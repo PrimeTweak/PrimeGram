@@ -1,0 +1,11 @@
+Package: com.primetweak.primegram
+Name: PrimeGram
+Version: 1.2.0
+Architecture: iphoneos-arm
+Description: Adds privacy, media and interface options to Instagram.
+Maintainer: PrimeTweak
+Author: PrimeTweak
+Section: Tweaks
+Depends: mobilesubstrate
+Conflicts: com.sparkle.sparkle
+Replaces: com.sparkle.sparkle

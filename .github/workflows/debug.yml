@@ -1,0 +1,280 @@
+name: Debug PrimeGram
+run-name: Debug · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Decrypted Instagram IPA link"
+        type: string
+        required: true
+      flex:
+        description: "Include FLEX explorer"
+        type: boolean
+        default: false
+      sidestore:
+        description: "Build for SideStore"
+        type: boolean
+        default: false
+      bundle_id:
+        description: "Bundle identifier"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      FLEX: ${{ inputs.flex }}
+      SIDESTORE: ${{ inputs.sidestore }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      THEOS: ${{ github.workspace }}/theos
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+
+    steps:
+      # The link is masked in the log. The runner decodes %25, %0D and %0A in a mask,
+      # so they are encoded first.
+      - name: Hide sensitive inputs
+        run: |
+          value=$(jq -r '.inputs.ipa_url // "" | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A")' "$GITHUB_EVENT_PATH")
+          if [ -n "$value" ]; then echo "::add-mask::$value"; fi
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          path: main
+          submodules: recursive
+
+      # The version in control, written into the tweak's About page for this build only.
+      - name: Read version
+        working-directory: main
+        run: |
+          version=$(awk '/^Version:/ {print $2; exit}' control)
+          version="${version#[vV]}"
+          if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::Version \"$version\" must look like 1, 1.2 or 1.2.3."
+            exit 1
+          fi
+          export VERSION="$version"
+          perl -pi -e 's/^Version:.*$/Version: $ENV{VERSION}/' control
+          perl -pi -e 's/(SPKVersionString = \@"v)[^"]*"/$1$ENV{VERSION}"/' src/Tweak.x
+          if ! grep -qx "Version: $version" control; then
+            echo "::error::control has no Version line."
+            exit 1
+          fi
+          if ! grep -qF "SPKVersionString = @\"v$version\"" src/Tweak.x; then
+            echo "::error::src/Tweak.x no longer defines SPKVersionString."
+            exit 1
+          fi
+          ios_min=$(awk -F: '/^TARGET/ {print $NF; exit}' Makefile | tr -d '[:space:]')
+          if ! [[ "$ios_min" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::The TARGET line of the Makefile does not end with the iOS minimum."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "IOS_MIN=$ios_min" >> "$GITHUB_ENV"
+
+      - name: Download IPA
+        working-directory: main
+        env:
+          IPA_URL: ${{ inputs.ipa_url }}
+        run: |
+          mkdir -p packages
+          curl -fL --retry 3 --silent --show-error -o packages/com.burbn.instagram.ipa "$IPA_URL"
+          if ! entries=$(unzip -Z1 packages/com.burbn.instagram.ipa 2> /dev/null) \
+             || ! grep -qE '^Payload/[^/]+\.app/Info\.plist$' <<< "$entries"; then
+            echo "::error::The link did not give an IPA."
+            exit 1
+          fi
+
+      # Instagram's version names the files; an app minimum iOS other than the Makefile's is
+      # flagged.
+      - name: Read Instagram version
+        working-directory: main
+        run: |
+          ipa=packages/com.burbn.instagram.ipa
+          plist=$(grep -m 1 -E '^Payload/[^/]+\.app/Info\.plist$' <<< "$(unzip -Z1 "$ipa")")
+          unzip -p "$ipa" "$plist" > "$RUNNER_TEMP/app-info.plist"
+          app_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/app-info.plist")
+          app_min=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$RUNNER_TEMP/app-info.plist" 2> /dev/null || true)
+          if [ -n "$app_min" ] && [ "$app_min" != "$IOS_MIN" ]; then
+            echo "::warning::Instagram asks for iOS $app_min; the Makefile targets iOS $IOS_MIN."
+          fi
+          echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
+
+      # Homebrew installs from the runner's own formula list, without updating it first.
+      - name: Install dependencies
+        run: |
+          brew install ldid dpkg make autoconf automake cmake libtool meson nasm ninja pkgconf wget yasm
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+
+      - name: Theos
+        uses: actions/checkout@v6
+        with:
+          repository: theos/theos
+          # Pinned: Logos 777925d breaks bare %orig parsing; this commit is the last that builds the tweak.
+          ref: 405e5c6ddb288615c030eeaedc6b265aae748285
+          path: theos
+          submodules: recursive
+
+      - name: Cache iOS SDK
+        id: sdk
+        uses: actions/cache@v5
+        with:
+          path: ${{ github.workspace }}/theos/sdks/
+          key: iPhoneOS16.2.sdk
+
+      - name: Download iOS SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet -n --depth=1 --filter=tree:0 https://github.com/xybp888/iOS-SDKs/ "$RUNNER_TEMP/iOS-SDKs"
+          cd "$RUNNER_TEMP/iOS-SDKs"
+          git sparse-checkout set --no-cone iPhoneOS16.2.sdk
+          git checkout
+          mv iPhoneOS16.2.sdk "$THEOS/sdks/"
+
+      - name: Cache FFmpegKit
+        uses: actions/cache@v5
+        with:
+          path: |
+            main/modules/ffmpegkit
+            main/.cache/ffmpegkit
+          key: ffmpegkit-${{ runner.os }}-${{ hashFiles('main/fetch-ffmpegkit.sh') }}
+
+      - name: Build FFmpegKit
+        working-directory: main
+        run: ./fetch-ffmpegkit.sh
+
+      - name: Build dylib
+        working-directory: main
+        run: |
+          flags=(--release --buildonly --dev)
+          if [ "$FLEX" = "true" ]; then flags+=(--flex); fi
+          ./build.sh ipa "${flags[@]}"
+
+      - name: Install cyan
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cyan"
+          "$RUNNER_TEMP/cyan/bin/pip" install --quiet https://github.com/asdfzxcvbn/pyzule-rw/archive/740d3716dcd98c20c000f12cdb88f1f0b2a533a4.zip
+          echo "$RUNNER_TEMP/cyan/bin" >> "$GITHUB_PATH"
+          # ipapatch applies the sideload fix to the IPA.
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/ipapatch" https://github.com/asdfzxcvbn/ipapatch/releases/download/v2.1.3/ipapatch.macos-arm64
+          chmod +x "$RUNNER_TEMP/bin/ipapatch"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Inject
+        working-directory: main
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          flags=(--release --prebuilt --dev)
+          if [ "$FLEX" = "true" ]; then flags+=(--flex); fi
+          if [ "$SIDESTORE" = "true" ]; then flags+=(--sidestore); fi
+          if [ -n "$BUNDLE_ID" ]; then flags+=(--bundle-id "$BUNDLE_ID"); fi
+          ./build.sh ipa "${flags[@]}"
+
+      - name: Name files
+        working-directory: main
+        run: |
+          suffix="-debug"
+          if [ "$FLEX" = "true" ]; then suffix+="-flex"; fi
+          if [ "$SIDESTORE" = "true" ]; then suffix+="-sidestore"; fi
+
+          dist="$GITHUB_WORKSPACE/dist"
+          rm -rf "$dist"
+          mkdir -p "$dist"
+          shopt -s nullglob
+          ipas=(packages/Sparkle*_IG_v*.ipa)
+          if [ "${#ipas[@]}" -ne 1 ]; then
+            echo "::error::Expected one built IPA, found ${#ipas[@]}."
+            exit 1
+          fi
+          ipa="$dist/PrimeGram-$VERSION-Instagram-$APP_VERSION$suffix.ipa"
+          mv "${ipas[0]}" "$ipa"
+          echo "IPA=$ipa" >> "$GITHUB_ENV"
+
+          ls -l "$dist"
+
+      # The archive is whole, the tweak's files match the options, Instagram still loads the
+      # tweak and Instagram's own version is unchanged.
+      - name: Check IPA
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          unzip -tq "$IPA" > /dev/null || fail "The IPA is not a valid archive."
+          entries=$(unzip -Z1 "$IPA")
+          app=$(grep -m 1 -oE '^Payload/[^/]+\.app/' <<< "$entries" || true)
+          [ -n "$app" ] || fail "The IPA has no app."
+          grep -qE '/Sparkle\.dylib$' <<< "$entries" || fail "Sparkle.dylib is missing from the IPA."
+          grep -qF "${app}Frameworks/ffmpegkit.framework/" <<< "$entries" || fail "FFmpegKit is missing from the IPA."
+          if [ "$FLEX" = "true" ]; then
+            grep -qE '/libFLEX\.dylib$' <<< "$entries" || fail "libFLEX.dylib is missing from the IPA."
+          elif grep -qE '/libFLEX\.dylib$' <<< "$entries"; then
+            fail "libFLEX.dylib is in an IPA built without FLEX."
+          fi
+          if [ "$SIDESTORE" = "true" ] && grep -qE '\.appex/' <<< "$entries"; then
+            fail "A SideStore IPA must have no app extension."
+          fi
+
+          tmp="$RUNNER_TEMP/check"
+          rm -rf "$tmp"
+          mkdir -p "$tmp"
+          unzip -q "$IPA" "${app}Info.plist" -d "$tmp"
+          read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$tmp/${app}Info.plist"; }
+          [ "$(read_plist CFBundleShortVersionString)" = "$APP_VERSION" ] || fail "The Instagram version changed in the IPA."
+          if [ -n "$BUNDLE_ID" ]; then
+            [ "$(read_plist CFBundleIdentifier)" = "$BUNDLE_ID" ] || fail "The bundle identifier is not $BUNDLE_ID."
+          fi
+          executable=$(read_plist CFBundleExecutable)
+          unzip -q "$IPA" "${app}${executable}" -d "$tmp"
+          libraries=$(otool -L "$tmp/${app}${executable}")
+          grep -q 'Sparkle\.dylib' <<< "$libraries" || fail "Instagram does not load Sparkle.dylib."
+          echo "$(basename "$IPA") is complete."
+
+      # The test build is a draft on the debug tag, replaced at each build. A draft creates no
+      # tag; it names the default branch, so GitHub never refuses it for a workflow change.
+      - name: Publish debug draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+                        --jq '.[] | select(.tag_name == "debug") | .id'); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/debug" > /dev/null 2>&1; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/debug"
+          fi
+          gh release create debug "$IPA" --repo "$GITHUB_REPOSITORY" --draft --target "$DEFAULT_BRANCH" \
+            --title "PrimeGram $VERSION · debug" --notes "For Instagram $APP_VERSION · iOS $IOS_MIN or later"
+
+      - name: Diagnose
+        if: failure()
+        run: |
+          set +e
+          echo "::group::Tools"
+          sw_vers
+          xcrun clang --version | head -n 1
+          make --version | head -n 1
+          git -C "$THEOS" rev-parse --short HEAD
+          ls "$THEOS/sdks"
+          echo "::endgroup::"
+          echo "::group::Build outputs"
+          ls -la main/packages "$GITHUB_WORKSPACE/dist"
+          find main/.theos/obj main/modules/SPKSideloadFix/.theos/obj main/modules/FLEXing/libflex/.theos/obj \
+            -maxdepth 2 -name '*.dylib'
+          ls main/modules/ffmpegkit
+          echo "::endgroup::"
+          df -h "$GITHUB_WORKSPACE" | tail -n 1
