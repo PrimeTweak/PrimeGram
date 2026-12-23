@@ -70,6 +70,10 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 
 @property (nonatomic) BOOL requiresRestart;
 
+/// For a switch worded as what is visible over a preference that hides it: on
+/// while the preference is off. The preference itself keeps its meaning.
+@property (nonatomic) BOOL invertsSwitchValue;
+
 /// When this switch is turned on, the bool at this key is forced off (and the table reloads). Used for prefs that share one gesture.
 @property (nonatomic, copy, nullable) NSString *mutuallyExclusiveDefaultsKey;
 
@@ -220,7 +224,7 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 
 #pragma mark - Instance methods
 
-- (UIMenu *)menuForButton:(UIButton *)button;
+- (UIMenu *)menuForButton:(nullable UIButton *)button;
 
 @end
 

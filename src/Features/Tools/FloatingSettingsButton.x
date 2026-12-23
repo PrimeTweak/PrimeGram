@@ -405,7 +405,7 @@ static void SPKFloatingButtonInstallInWindow(UIWindow *window) {
     button.layer.shadowOffset = CGSizeMake(0.0, 2.0);
     button.clipsToBounds = NO;
     button.translatesAutoresizingMaskIntoConstraints = YES;
-    button.accessibilityLabel = @"Sparkle settings";
+    button.accessibilityLabel = @"PrimeGram settings";
     [button addTarget:[SPKFloatingSettingsButtonTarget sharedTarget]
                action:@selector(tapped:)
      forControlEvents:UIControlEventTouchUpInside];

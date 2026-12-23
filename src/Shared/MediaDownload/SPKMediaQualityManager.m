@@ -2434,7 +2434,7 @@ static NSString *SPKMediaSuggestedBasename(id mediaObject,
                            ? @"photo"
                        : option.kind == SPKMediaOptionKindAudioDash ? @"audio"
                                                                     : @"video";
-    return [NSString stringWithFormat:@"sparkle_%@_%@", identifier, suffix];
+    return [NSString stringWithFormat:@"primegram_%@_%@", identifier, suffix];
 }
 
 static BOOL

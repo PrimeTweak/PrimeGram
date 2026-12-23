@@ -68,10 +68,10 @@ static NSArray *SPKInstantsSettingsSections(void) {
     skipCamera.searchKeywords = @"skip camera after sending";
 
     // Same glyph the button itself wears: the global Menu icon choice.
-    SPKSetting *cameraButton = [SPKSetting switchCellWithTitle:@"Sparkle button on camera"
+    SPKSetting *cameraButton = [SPKSetting switchCellWithTitle:@"PrimeGram button on camera"
                                                           icon:SPKSettingsIcon(SPKActionButtonOpenMenuIconName())
                                                    defaultsKey:@"instants_camera_btn"];
-    cameraButton.helpText = @"Adds a Sparkle button to the Instants camera: send a photo from Photos, the Gallery or Files, browse what you saved, or open these settings.";
+    cameraButton.helpText = @"Adds a PrimeGram button to the Instants camera: send a photo from Photos, the Gallery or Files, browse what you saved, or open these settings.";
     cameraButton.searchKeywords = @"camera view button upload gallery";
 
     BOOL cameraControlAvailable = SPKPrefIsAvailable(@"instants_disable_camera_control");

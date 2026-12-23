@@ -1206,7 +1206,7 @@ NSString *SPKPresenceDiagnosticsText(void) {
 
     NSArray<NSDictionary *> *tracked = SPKPresenceUserList();
     [lines addObject:[NSString stringWithFormat:@"Tracked users: %lu", (unsigned long)tracked.count]];
-    [lines addObject:@"Live snapshot: Refresh rereads Instagram's current store. Clear resets Sparkle's transition and cooldown memory."];
+    [lines addObject:@"Live snapshot: Refresh rereads Instagram's current store. Clear resets PrimeGram's transition and cooldown memory."];
     [lines addObject:[NSString stringWithFormat:@"\n%@", SPKAccurateActiveStatusDiagnosticsText()]];
 
     id session = [SPKUtils activeUserSession];

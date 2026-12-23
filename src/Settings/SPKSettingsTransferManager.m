@@ -909,7 +909,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
         [parts addObject:@"Analyzer"];
     NSString *content = parts.count == 0 ? @"Backup" : (parts.count > 2 ? @"Backup" : [parts componentsJoinedByString:@"+"]);
 
-    NSMutableString *name = [NSMutableString stringWithFormat:@"Sparkle-%@", content];
+    NSMutableString *name = [NSMutableString stringWithFormat:@"PrimeGram-%@", content];
     // Tag the filename by the scope that was chosen: a "this account" export always
     // carries the account's username; an all-accounts export is labelled only when it
     // actually included per-account-scopable content (settings or gallery).
@@ -1162,7 +1162,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
         return;
 
     if (!self.isImportMode) {
-        SPKNotify(kSPKNotificationSettingsExport, @"Export complete", @"Sparkle backup saved successfully.", @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
+        SPKNotify(kSPKNotificationSettingsExport, @"Export complete", @"PrimeGram backup saved successfully.", @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
         return;
     }
 
@@ -1448,8 +1448,8 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     BOOL currentScope = (scope == SPKTransferAccountScopeCurrentAccount);
     NSString *username = [SPKAccountManager currentAccountUsername];
     NSString *message = currentScope
-                            ? [NSString stringWithFormat:@"This restores every Sparkle preference for %@ to its default value. Other accounts and Gallery media are left untouched. This cannot be undone.", username.length ? username : @"the active account"]
-                            : @"This restores every Sparkle preference to its default value. Gallery media is left untouched. This cannot be undone.";
+                            ? [NSString stringWithFormat:@"This restores every PrimeGram preference for %@ to its default value. Other accounts and Gallery media are left untouched. This cannot be undone.", username.length ? username : @"the active account"]
+                            : @"This restores every PrimeGram preference to its default value. Gallery media is left untouched. This cannot be undone.";
     NSString *currentPK = [SPKAccountManager currentAccountPK];
     [SPKDialog presentFromController:controller
                                                   title:@"Reset every setting"
@@ -1478,7 +1478,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                                   }
                                                                                   SPKNotify(kSPKNotificationSettingsImport,
                                                                                             @"Settings reset",
-                                                                                            currentScope ? @"This account's Sparkle preferences were restored to defaults." : @"All Sparkle preferences were restored to defaults.",
+                                                                                            currentScope ? @"This account's PrimeGram preferences were restored to defaults." : @"All PrimeGram preferences were restored to defaults.",
                                                                                             @"circle_check_filled",
                                                                                             SPKNotificationToneForIconResource(@"circle_check_filled"));
                                                                                   [SPKUtils showRestartConfirmation];

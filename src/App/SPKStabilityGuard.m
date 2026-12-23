@@ -117,9 +117,9 @@ void SPKStabilityGuardPresentSafeModeAlertIfNeeded(void) {
     SPKLog(@"Stability", @"Presenting safe startup alert (reason: %@)", reason);
 
     [SPKDialog presentFromController:nil
-                                                 title:@"Sparkle safe mode"
-                                               message:@"Instagram closed before finishing launch several times in a row, so Sparkle turned its features off to get you back into the app.\n\n"
-                                                        "Every Sparkle feature is disabled right now. Only Sparkle Settings is reachable. Turn Safe Mode off to enable them again."
+                                                 title:@"PrimeGram safe mode"
+                                               message:@"Instagram closed before finishing launch several times in a row, so PrimeGram turned its features off to get you back into the app.\n\n"
+                                                        "Every PrimeGram feature is disabled right now. Only PrimeGram Settings is reachable. Turn Safe Mode off to enable them again."
                                                actions:@[
                                                    [SPKDialogAction actionWithTitle:@"Turn off safe mode"
                                                                                style:SPKDialogActionStyleDefault
@@ -127,7 +127,7 @@ void SPKStabilityGuardPresentSafeModeAlertIfNeeded(void) {
                                                                                  SPKStabilityGuardReset();
                                                                                  [SPKUtils showRestartConfirmation];
                                                                              }],
-                                                   [SPKDialogAction actionWithTitle:@"Open Sparkle settings"
+                                                   [SPKDialogAction actionWithTitle:@"Open PrimeGram settings"
                                                                                style:SPKDialogActionStyleDefault
                                                                              handler:^{
                                                                                  [SPKUtils showSettingsForTopicTitle:@"Tools"];

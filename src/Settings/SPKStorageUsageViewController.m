@@ -94,7 +94,7 @@
 
     // A header, because the ⓘ lives in one: without a title it floats over an
     // empty band.
-    clearAvatars.helpText = @"Profile pictures are a shared cache reused across Sparkle. Clearing them frees space; they re-download as needed.";
+    clearAvatars.helpText = @"Profile pictures are a shared cache reused across PrimeGram. Clearing them frees space; they re-download as needed.";
     [sections addObject:SPKTopicSection(@"Cache", @[ clearAvatars ], nil)];
 
     [self replaceSections:sections];

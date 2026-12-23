@@ -622,7 +622,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 
 - (SPKSetting *)spk_hideTabBarRow {
     SPKSetting *row = [SPKSetting switchCellWithTitle:@"Hide tab bar" icon:SPKSettingsIcon(@"eye_off") defaultsKey:@""];
-    row.helpText = @"Only Messages is left, so the tab bar can go. Sparkle stays one tap away from the \u2726 button in the Messages header.";
+    row.helpText = @"Only Messages is left, so the tab bar can go. PrimeGram stays one tap away from the \u2726 button in the Messages header.";
     __weak typeof(self) weakSelf = self;
     row.switchValueProvider = ^BOOL {
         return weakSelf.hidesTabBarWhenSingle;

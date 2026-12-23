@@ -15,6 +15,8 @@
 #import "SPKPreferences.h"
 #import "SPKWhatsNewViewController.h"
 #import "SPKSettingsHelpSheetViewController.h"
+#import "SPKSettingsPicture.h"
+#import "SPKTopicSettingsSupport.h"
 
 #pragma mark - Layout metrics (measured; one line per setting)
 // Measured from Instagram's native settings via screenshot comparison.
@@ -191,16 +193,14 @@ static double SPKNormalizedStepperValue(SPKSetting *row, double value) {
     return value;
 }
 
-@interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, UITableViewDropDelegate, UISearchResultsUpdating, UITextFieldDelegate>
+@interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, UITableViewDropDelegate, UISearchResultsUpdating, UITextFieldDelegate, SPKSettingsPictureDelegate>
 
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) NSMutableArray *sections;
 @property (nonatomic, strong) NSArray *originalSections;
 @property (nonatomic, strong) UISearchController *searchController;
-@property (nonatomic, strong) UIBarButtonItem *applyRestartItem;
+@property (nonatomic, strong, nullable) SPKSettingsPictureView *picture;
 @property (nonatomic) BOOL reduceMargin;
-@property (nonatomic) BOOL defersRestartPrompt;
-@property (nonatomic) BOOL hasPendingRestartChanges;
 @property (nonatomic) BOOL didAttemptOnboarding;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIView *> *footerViewCache;
 @property (nonatomic, strong) NSMapTable<NSNumber *, UIButton *> *helpButtons;
@@ -266,6 +266,10 @@ static NSMutableArray *SPKMutableSectionsCopy(NSArray *sections) {
 // that only exists while a lock switch is on) without restructuring the tree.
 static NSMutableArray *SPKVisibleSectionsCopy(NSArray *sections) {
     NSMutableArray *mutableSections = SPKMutableSectionsCopy(sections);
+    // The page's picture stands for these rows; search still reads them from the full list.
+    [mutableSections filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *section, __unused NSDictionary *bindings) {
+                         return section[SPKTopicSectionPictureKey] == nil;
+                     }]];
     for (NSMutableDictionary *section in mutableSections) {
         NSMutableArray *rows = section[@"rows"];
         if (![rows isKindOfClass:[NSArray class]])
@@ -289,7 +293,7 @@ static BOOL SPKSectionHidesRows(NSDictionary *displayedSection, NSArray *origina
     if (![displayedRows isKindOfClass:[NSArray class]])
         return NO;
     for (NSDictionary *original in originalSections) {
-        if (![original isKindOfClass:[NSDictionary class]])
+        if (![original isKindOfClass:[NSDictionary class]] || original[SPKTopicSectionPictureKey])
             continue;
         NSArray *originalRows = original[@"rows"];
         if (![originalRows isKindOfClass:[NSArray class]])
@@ -377,6 +381,57 @@ static BOOL SPKSettingsRowIsSearchable(SPKSetting *row) {
 static UIImage *SPKSettingsHelpGlyph(BOOL hidesRows) {
     return [UIImage systemImageNamed:(hidesRows ? @"info.circle.fill" : @"info.circle")
                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17.0 weight:UIImageSymbolWeightRegular]];
+}
+
+BOOL SPKSettingsSwitchRowIsOn(SPKSetting *row) {
+    if (row.switchValueProvider)
+        return row.switchValueProvider();
+    if (!SPKPrefIsAvailable(row.defaultsKey))
+        return NO;
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    id storedValue = [defaults objectForKey:SPKEffectivePreferenceKey(row.defaultsKey)] ?: [defaults objectForKey:row.defaultsKey];
+    NSNumber *defaultValue = row.userInfo[@"defaultValue"];
+    BOOL value = storedValue ? [storedValue boolValue] : defaultValue.boolValue;
+    return row.invertsSwitchValue ? !value : value;
+}
+
+static UICommand *SPKSettingsSelectedCommand(UIMenu *menu) {
+    for (UIMenuElement *element in menu.children) {
+        UICommand *command = nil;
+        if ([element isKindOfClass:[UIMenu class]])
+            command = SPKSettingsSelectedCommand((UIMenu *)element);
+        else if ([element isKindOfClass:[UICommand class]] &&
+                 [[SPKUtils getStringPref:((UICommand *)element).propertyList[@"defaultsKey"]] isEqualToString:((UICommand *)element).propertyList[@"value"]])
+            command = (UICommand *)element;
+        if (command)
+            return command;
+    }
+    return nil;
+}
+
+NSString *SPKSettingsMenuRowValue(SPKSetting *row) {
+    return SPKSettingsAccessoryText(row) ?: SPKSettingsSelectedCommand(row.baseMenu).title;
+}
+
+#pragma mark - Changes waiting for a restart
+
+// What each preference held before its first change, by effective key. Putting one back
+// to that value takes it off the list: nothing is left to restart for.
+static NSMutableDictionary<NSString *, id> *SPKSettingsRestartValues(void) {
+    static NSMutableDictionary<NSString *, id> *values;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        values = [NSMutableDictionary dictionary];
+    });
+    return values;
+}
+
+static void SPKSettingsNoteRestartChange(NSString *key, id before, id after) {
+    NSMutableDictionary<NSString *, id> *values = SPKSettingsRestartValues();
+    if (!values[key])
+        values[key] = before ?: NSNull.null;
+    if ([values[key] isEqual:after])
+        [values removeObjectForKey:key];
 }
 
 static NSArray<NSString *> *SPKSettingsSearchTokens(NSString *query) {
@@ -504,7 +559,7 @@ static UIBarButtonItem *SPKSettingsCloseBarButtonItem(id target, SEL action) {
 
 #pragma mark - Template shared with screens that keep their own table
 
-static UIButton *SPKSettingsHelpButton(BOOL hidesRows) {
+UIButton *SPKSettingsHelpButton(BOOL hidesRows) {
     UIButton *helpButton = [UIButton buttonWithType:UIButtonTypeSystem];
     helpButton.translatesAutoresizingMaskIntoConstraints = NO;
     helpButton.tintColor = [UIColor colorWithRed:0.651 green:0.651 blue:0.675 alpha:1.0];  // #A6A6AC
@@ -700,6 +755,7 @@ UIFont *SPKSettingsValueFont(void) {
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
 
     [self.view addSubview:self.tableView];
+    [self setupPicture];
     [self setupNavigationItems];
     [self setupSearchController];
 
@@ -731,6 +787,7 @@ UIFont *SPKSettingsValueFont(void) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self setupNavigationItems];
+    [self.picture refreshAnimated:NO];
     [self.tableView reloadData];
 }
 
@@ -746,9 +803,7 @@ UIFont *SPKSettingsValueFont(void) {
 //     it stamps both keys so a fresh install doesn't also get What's New.
 //   - Otherwise, already onboarded but a new version's notes are unseen (including
 //     upgraders who predate the feature) → What's New only.
-// Gating predicates live in SPKCore so the launch-time auto-open agrees. The Tools
-// "Show Onboarding" / "Show What's New" buttons replay each directly without
-// touching this state (onFinish is nil).
+// Gating predicates live in SPKCore so the launch-time auto-open agrees.
 - (void)presentIntroSheetsIfNeeded {
     if (self.didAttemptOnboarding)
         return;
@@ -784,19 +839,16 @@ UIFont *SPKSettingsValueFont(void) {
                                                    : @[];
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, leadingItems);
 
+    // One Restart button while changes wait for it, on the main page and on the pages
+    // that do not ask at each change.
     NSArray<UIBarButtonItem *> *trailingItems = @[];
-    if (self.defersRestartPrompt) {
-        UIBarButtonItem *applyItem = SPKMediaChromeTopBarButtonItemWithStyle(@"check",
-                                                                             self,
-                                                                             @selector(applyRestartChanges),
-                                                                             UIBarButtonItemStyleDone,
-                                                                             [SPKUtils SPKColor_InstagramPrimaryText],
-                                                                             @"Apply Liquid Glass changes");
-        applyItem.enabled = self.hasPendingRestartChanges;
-        self.applyRestartItem = applyItem;
-        trailingItems = @[ applyItem ];
-    } else {
-        self.applyRestartItem = nil;
+    if ([self showsRestartButton] && SPKSettingsRestartValues().count > 0) {
+        UIBarButtonItem *restart = [[UIBarButtonItem alloc] initWithTitle:@"Restart"
+                                                                    style:UIBarButtonItemStylePlain
+                                                                   target:self
+                                                                   action:@selector(restartTapped)];
+        restart.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
+        trailingItems = @[ restart ];
     }
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, trailingItems);
 }
@@ -1020,10 +1072,7 @@ UIFont *SPKSettingsValueFont(void) {
 
     case SPKTableCellLink: {
         cellContentConfig.textProperties.color = [SPKUtils SPKColor_InstagramBlue];
-        UIFont *linkFont = [row.userInfo[@"titleFont"] isKindOfClass:[UIFont class]]
-                               ? row.userInfo[@"titleFont"]
-                               : [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightMedium];
-        cellContentConfig.textProperties.font = linkFont;
+        cellContentConfig.textProperties.font = [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightMedium];
 
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
@@ -1036,17 +1085,7 @@ UIFont *SPKSettingsValueFont(void) {
 
     case SPKTableCellSwitch: {
         SPKSwitch *toggle = [SPKSwitch new];
-        NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-        if (row.switchValueProvider) {
-            toggle.on = row.switchValueProvider();
-        } else if (!SPKPrefIsAvailable(row.defaultsKey)) {
-            toggle.on = NO;
-        } else {
-            NSString *effectiveKey = SPKEffectivePreferenceKey(row.defaultsKey);
-            id storedValue = [defaults objectForKey:effectiveKey] ?: [defaults objectForKey:row.defaultsKey];
-            NSNumber *defaultValue = row.userInfo[@"defaultValue"];
-            toggle.on = storedValue ? [storedValue boolValue] : defaultValue.boolValue;
-        }
+        toggle.on = SPKSettingsSwitchRowIsOn(row);
         if (!row.switchValueProvider && row.mutuallyExclusiveDefaultsKey.length) {
             BOOL otherOn = [SPKUtils getBoolPref:row.mutuallyExclusiveDefaultsKey];
             toggle.enabled = toggle.isOn || !otherOn;
@@ -1431,27 +1470,30 @@ UIFont *SPKSettingsValueFont(void) {
             [tableView reloadData];
         }
     } else if (row.type == SPKTableCellNavigation) {
-        __weak __typeof(self) weakSelf = self;
-        void (^push)(void) = ^{
-            __strong __typeof(weakSelf) strongSelf = weakSelf;
-            if (!strongSelf)
-                return;
-            if (row.navSections.count > 0) {
-                UIViewController *vc = [[SPKSettingsViewController alloc] initWithTitle:row.title sections:row.navSections reduceMargin:NO];
-                ((SPKSettingsViewController *)vc).defersRestartPrompt = [row.userInfo[@"deferRestartPrompt"] boolValue];
-                vc.title = row.title;
-                [strongSelf.navigationController pushViewController:vc animated:YES];
-            } else if (row.navViewController) {
-                [strongSelf.navigationController pushViewController:row.navViewController animated:YES];
-            }
-        };
-        if (row.navigationGate)
-            row.navigationGate(push);
-        else
-            push();
+        [self openPageOfRow:row];
     }
 
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
+}
+
+- (void)openPageOfRow:(SPKSetting *)row {
+    __weak __typeof(self) weakSelf = self;
+    void (^push)(void) = ^{
+        __strong __typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf)
+            return;
+        if (row.navSections.count > 0) {
+            NSString *title = row.userInfo[@"pageTitle"] ?: row.title;
+            UIViewController *vc = [[SPKSettingsViewController alloc] initWithTitle:title sections:row.navSections reduceMargin:NO];
+            [strongSelf.navigationController pushViewController:vc animated:YES];
+        } else if (row.navViewController) {
+            [strongSelf.navigationController pushViewController:row.navViewController animated:YES];
+        }
+    };
+    if (row.navigationGate)
+        row.navigationGate(push);
+    else
+        push();
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1569,6 +1611,11 @@ UIFont *SPKSettingsValueFont(void) {
         self.sections = [self filterCurrentSettingsForQuery:query];
     }
     self.tableView.dragInteractionEnabled = ![self isSearching] && [self pageAllowsReordering];
+    if (self.picture) {
+        // Results replace the picture; it comes back up to date.
+        [self.picture refreshAnimated:NO];
+        self.tableView.tableHeaderView = [self isSearching] ? nil : self.picture;
+    }
     [self.tableView reloadData];
 }
 
@@ -1686,28 +1733,36 @@ UIFont *SPKSettingsValueFont(void) {
     // Taken before the write so the refresh can tell which rows changed.
     self.pendingEnabledStates = row.reloadsTableOnSwitchChange ? [self dependentRowEnabledStates] : nil;
 
+    [self setSwitchRow:row on:sender.isOn];
+
+    // Avoid reloading by default: rebuilding the cell swaps in a fresh switch set
+    // non-animated, which cuts the native (Liquid Glass) toggle animation short. A
+    // switch that gates other rows still has to refresh them, or their state is stale
+    // until the page is left and re-entered.
+    if (row.reloadsTableOnSwitchChange) {
+        [self refreshDependentRowsAfterSwitchChange:sender];
+    }
+}
+
+// Every way of flipping a switch row ends here: its switch, the picture and its menus.
+- (void)setSwitchRow:(SPKSetting *)row on:(BOOL)on {
     if (row.switchChangeHandler) {
-        row.switchChangeHandler(sender.isOn);
+        row.switchChangeHandler(on);
         if (row.action) {
             row.action();
-        }
-        // Avoid reloading by default: rebuilding the cell swaps in a fresh
-        // switch set non-animated, which cuts the native (Liquid Glass) toggle
-        // animation short. Handlers that need a table refresh either set
-        // reloadsTableOnSwitchChange or reload themselves (e.g. rebuildSections).
-        if (row.reloadsTableOnSwitchChange) {
-            [self refreshDependentRowsAfterSwitchChange:sender];
         }
         return;
     }
 
-    [[NSUserDefaults standardUserDefaults] setBool:sender.isOn forKey:SPKEffectivePreferenceKey(row.defaultsKey)];
-    if (sender.isOn && row.mutuallyExclusiveDefaultsKey.length) {
+    BOOL value = row.invertsSwitchValue ? !on : on;
+    NSString *writeKey = SPKEffectivePreferenceKey(row.defaultsKey);
+    [[NSUserDefaults standardUserDefaults] setBool:value forKey:writeKey];
+    if (value && row.mutuallyExclusiveDefaultsKey.length) {
         [[NSUserDefaults standardUserDefaults] setBool:NO forKey:SPKEffectivePreferenceKey(row.mutuallyExclusiveDefaultsKey)];
     }
 
-    SPKLog(@"General", @"Switch changed: %@", sender.isOn ? @"ON" : @"OFF");
-    if (sender.isOn && !row.requiresRestart) {
+    SPKLog(@"General", @"Switch changed: %@ = %@", writeKey, value ? @"ON" : @"OFF");
+    if (value && !row.requiresRestart) {
         SPKInstallEnabledFeatureHooks();
     }
 
@@ -1718,24 +1773,28 @@ UIFont *SPKSettingsValueFont(void) {
     if (row.requiresRestart) {
         // A restart may end the process before defaults flush on their own.
         [[NSUserDefaults standardUserDefaults] synchronize];
-        if (self.defersRestartPrompt) {
-            self.hasPendingRestartChanges = YES;
-            self.applyRestartItem.enabled = YES;
-        } else {
-            [SPKUtils showRestartConfirmation];
-        }
+        [self noteRestartForKey:writeKey before:@(!value) after:@(value)];
     }
 
     if (row.action) {
         row.action();
     }
+}
 
-    // Same contract as the switchChangeHandler branch above: a plain pref-backed switch
-    // that gates other rows still has to refresh them, or their enabledProvider state is
-    // stale until the page is left and re-entered.
-    if (row.reloadsTableOnSwitchChange) {
-        [self refreshDependentRowsAfterSwitchChange:sender];
-    }
+- (BOOL)showsRestartButton {
+    return self.searchesAllSettings || self.picture != nil;
+}
+
+- (void)noteRestartForKey:(NSString *)key before:(id)before after:(id)after {
+    SPKSettingsNoteRestartChange(key, before, after);
+    if ([self showsRestartButton])
+        [self setupNavigationItems];
+    else
+        [SPKUtils showRestartConfirmation];
+}
+
+- (void)restartTapped {
+    [SPKUtils showRestartConfirmation];
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
@@ -1754,10 +1813,6 @@ UIFont *SPKSettingsValueFont(void) {
 
     NSString *value = [sender.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     [[NSUserDefaults standardUserDefaults] setObject:value ?: @"" forKey:SPKEffectivePreferenceKey(row.defaultsKey)];
-}
-
-- (void)applyRestartChanges {
-    [SPKUtils showRestartConfirmation];
 }
 
 - (void)stepperChanged:(UIStepper *)sender {
@@ -1781,16 +1836,10 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     }
 }
 
-- (void)spk_menuButtonTapped:(UIButton *)sender {
-    SPKSetting *row = objc_getAssociatedObject(sender, kSPKMenuButtonRowKey);
-    UIMenu *menu = [row menuForButton:sender] ?: sender.menu;
-    if (!menu)
-        return;
-
+// The choices of a menu row, as items of the glass menu.
+- (NSArray<SPKToggleMenuItem *> *)choiceItemsInMenu:(UIMenu *)menu {
     NSMutableArray<UICommand *> *commands = [NSMutableArray array];
     SPKCollectMenuCommands(menu, commands);
-    if (commands.count == 0)
-        return;
 
     NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
     for (UICommand *command in commands) {
@@ -1815,6 +1864,16 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
         };
         [items addObject:item];
     }
+    return items;
+}
+
+- (void)spk_menuButtonTapped:(UIButton *)sender {
+    SPKSetting *row = objc_getAssociatedObject(sender, kSPKMenuButtonRowKey);
+    UIMenu *menu = [row menuForButton:sender] ?: sender.menu;
+    if (!menu)
+        return;
+
+    NSArray<SPKToggleMenuItem *> *items = [self choiceItemsInMenu:menu];
     if (items.count == 0) {
         // Never leave a dead control: hand the row back to the system menu.
         sender.menu = menu;
@@ -1833,6 +1892,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
 
     NSString *defaultsKey = properties[@"defaultsKey"];
     NSString *writeKey = SPKEffectivePreferenceKey(defaultsKey);
+    id valueBefore = SPKPreferenceObjectForKey(defaultsKey);
     [[NSUserDefaults standardUserDefaults] setValue:properties[@"value"] forKey:writeKey];
     // Flush immediately: a requiresRestart change may kill the app before the
     // automatic NSUserDefaults sync, losing the just-written value.
@@ -1855,8 +1915,100 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     [self refreshAfterMenuChangeFromSender:(command.sender ?: self.presentedMenuButton) enabledBefore:enabledBefore];
 
     if (properties[@"requiresRestart"]) {
-        [SPKUtils showRestartConfirmation];
+        [self noteRestartForKey:writeKey before:valueBefore after:properties[@"value"]];
     }
+}
+
+// MARK: - Picture
+
+- (void)setupPicture {
+    for (NSDictionary *section in self.originalSections) {
+        SPKSettingsPictureView * (^makePicture)(void) = section[SPKTopicSectionPictureKey];
+        if (!makePicture)
+            continue;
+        self.picture = makePicture();
+        self.picture.delegate = self;
+        self.picture.frame = CGRectMake(0.0, 0.0, CGRectGetWidth(self.tableView.bounds), self.picture.preferredHeight);
+        self.tableView.tableHeaderView = self.picture;
+        return;
+    }
+}
+
+// After a change made from the picture: the picture itself, and the rows below that
+// show the same setting.
+- (void)pictureSettingChanged {
+    [self.picture refreshAnimated:YES];
+    [[NSNotificationCenter defaultCenter] postNotificationName:SPKSettingAccessoryTextDidChangeNotification object:nil];
+}
+
+- (SPKToggleMenuItem *)pictureItemForRow:(SPKSetting *)row {
+    SPKToggleMenuItem *item = [SPKToggleMenuItem itemWithTitle:row.title iconName:@"" defaultsKey:row.defaultsKey ?: @""];
+    item.icon = row.iconProvider ? row.iconProvider() : row.icon;
+    item.hiddenProvider = row.hiddenProvider;
+    item.enabledProvider = ^BOOL {
+        return SPKSettingsRowEnabled(row);
+    };
+    __weak typeof(self) weakSelf = self;
+    if (row.type == SPKTableCellNavigation) {
+        item.openHandler = ^{
+            [weakSelf openPageOfRow:row];
+        };
+    } else if (row.type == SPKTableCellMenu) {
+        item.valueProvider = ^NSString * {
+            return SPKSettingsMenuRowValue(row) ?: @"";
+        };
+        item.choices = [self choiceItemsInMenu:[row menuForButton:nil]];
+        for (SPKToggleMenuItem *choice in item.choices) {
+            void (^pick)(void) = choice.pickHandler;
+            choice.pickHandler = ^{
+                pick();
+                [weakSelf pictureSettingChanged];
+            };
+        }
+    } else {
+        item.selectedProvider = ^BOOL {
+            return SPKSettingsSwitchRowIsOn(row);
+        };
+        item.pickHandler = ^{
+            [weakSelf setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
+            [weakSelf pictureSettingChanged];
+        };
+    }
+    return item;
+}
+
+- (void)picture:(SPKSettingsPictureView *)picture didTapElement:(SPKPictureElement *)element {
+    NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
+    for (SPKSetting *row in element.rows)
+        [items addObject:[self pictureItemForRow:row]];
+    self.presentedMenuButton = nil;
+    [SPKToggleMenu presentWithItems:items fromElement:element inViewController:self onDismiss:nil];
+}
+
+- (void)picture:(SPKSettingsPictureView *)picture didHoldElement:(SPKPictureElement *)element part:(SPKPicturePart *)part {
+    if (!part) {
+        [self picture:picture didTapElement:element];
+        return;
+    }
+    SPKSetting *row = part.row;
+    BOOL shown = !SPKSettingsSwitchRowIsOn(row);
+    [self setSwitchRow:row on:shown];
+    [self pictureSettingChanged];
+    BOOL waits = SPKSettingsRestartValues()[SPKEffectivePreferenceKey(row.defaultsKey)] != nil;
+    [picture showChangeOf:row.title
+                  outcome:[NSString stringWithFormat:@"%@%@", shown ? @"shown" : @"hidden", waits ? @" after a restart" : @""]];
+}
+
+- (void)pictureDidTapInfo:(SPKSettingsPictureView *)picture {
+    SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
+                                                    subtitle:@""
+                                                        icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
+    howItWorks.helpText = @"What is drawn can be changed, gray shapes cannot. Tap for options. Hold to hide, and hold again to bring it back.";
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    for (SPKPictureElement *element in picture.elements)
+        [rows addObjectsFromArray:element.rows];
+    NSArray<SPKSetting *> *entries = [@[ howItWorks ] arrayByAddingObjectsFromArray:SPKSettingsHelpRowsInSection(@{ @"rows" : rows })];
+    [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:entries fromViewController:self];
 }
 
 // MARK: - Helper

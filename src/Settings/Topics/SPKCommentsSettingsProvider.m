@@ -69,11 +69,11 @@
     commentGIFTitle.helpText = @"Shows a GIF comment's name and channel in its menu; tap to copy the name. Each lookup asks giphy.com about that GIF.";
     commentGIFTitle.searchKeywords = @"gif name title channel giphy copy";
 
-    SPKSetting *commentGalleryUpload = [SPKSetting switchCellWithTitle:@"Attach from Sparkle Gallery"
+    SPKSetting *commentGalleryUpload = [SPKSetting switchCellWithTitle:@"Attach from PrimeGram Gallery"
                                                                   icon:SPKSettingsIcon(@"photo")
                                                            defaultsKey:@"general_comments_gallery_upload"];
-    commentGalleryUpload.helpText = @"Long-press the composer's photo button to attach from your Sparkle Gallery.";
-    commentGalleryUpload.searchKeywords = @"attach photo to comments composer sparkle gallery upload";
+    commentGalleryUpload.helpText = @"Long-press the composer's photo button to attach from your PrimeGram Gallery.";
+    commentGalleryUpload.searchKeywords = @"attach photo to comments composer primegram gallery upload";
 
     SPKSetting *hideCommentShopping = [SPKSetting switchCellWithTitle:@"Hide shopping carousel"
                                                                  icon:SPKSettingsIcon(@"shopping_bag")

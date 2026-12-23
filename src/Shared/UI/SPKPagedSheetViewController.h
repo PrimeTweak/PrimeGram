@@ -39,10 +39,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// nil, `-finishButtonTitle` is used.
 @property (nonatomic, copy, nullable) NSString *finishTitleOverride;
 
-/// Presents the sheet modally as a page sheet from `presenter` (or the top-most
-/// view controller when nil). No-ops if a presentation is already in flight.
+/// Presents the sheet modally as a page sheet from `presenter`. No-ops if a
+/// presentation is already in flight.
 /// Polymorphic: works for any subclass via `+[self alloc]`.
-+ (void)presentFromViewController:(nullable UIViewController *)presenter
++ (void)presentFromViewController:(UIViewController *)presenter
                          onFinish:(nullable void (^)(void))onFinish;
 
 #pragma mark - Subclass hooks

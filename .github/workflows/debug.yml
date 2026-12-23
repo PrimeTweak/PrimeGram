@@ -56,7 +56,7 @@ jobs:
           path: main
           submodules: recursive
 
-      # The version in control, written into the tweak's About page for this build only.
+      # The version in control, written into the tweak for this build only.
       - name: Read version
         working-directory: main
         run: |

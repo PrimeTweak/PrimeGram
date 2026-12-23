@@ -94,7 +94,7 @@
     SPKSetting *style = [SPKSetting menuCellWithTitle:@"Style"
                                                  icon:SPKSettingsIcon(@"palette")
                                                  menu:SPKNotificationStyleMenu()];
-    style.helpText = @"Sparkle pill is Sparkle's own banner; Instagram uses the toast Instagram shows for its own confirmations. Both appear over every screen.";
+    style.helpText = @"PrimeGram pill is PrimeGram's own banner; Instagram uses the toast Instagram shows for its own confirmations. Both appear over every screen.";
     style.searchKeywords = @"toast pill banner instagram style";
 
     // Glow and Tint by result are one preference: the pill shows the result's
@@ -106,7 +106,7 @@
     glow.hiddenProvider = ^BOOL {
         return SPKNotificationUsesInstagramStyle();
     };
-    glow.requirementText = @"Set Style to Sparkle pill";
+    glow.requirementText = @"Set Style to PrimeGram pill";
     SPKSetting *tint = [SPKSetting switchCellWithTitle:@"Tint by result"
                                               subtitle:@""
                                                   icon:SPKSettingsIcon(@"aura")
@@ -125,7 +125,7 @@
     liquidGlass.hiddenProvider = ^BOOL {
         return SPKNotificationUsesInstagramStyle();
     };
-    liquidGlass.requirementText = @"Set Style to Sparkle pill";
+    liquidGlass.requirementText = @"Set Style to PrimeGram pill";
 
     SPKSetting *progress = [SPKSetting menuCellWithTitle:@"Progress details"
                                                     icon:SPKSettingsIcon(@"download")

@@ -18,7 +18,7 @@
     SPKSetting *destination = [SPKSetting menuCellWithTitle:@"Save to"
                                                        icon:SPKSettingsIcon(toPhotos ? @"photo_gallery" : @"sparkle_gallery")
                                                        menu:SPKAutoSaveDestinationMenu()];
-    destination.helpText = @"Sparkle Gallery keeps auto-saved media inside the tweak. Photos app saves it to your photo library, which iOS asks permission for the first time. "
+    destination.helpText = @"PrimeGram Gallery keeps auto-saved media inside the tweak. Photos app saves it to your photo library, which iOS asks permission for the first time. "
                            @"Each destination is tracked separately, so switching saves items the other one already has.";
 
     SPKSetting *photoQuality = [SPKSetting menuCellWithTitle:@"Photo quality"

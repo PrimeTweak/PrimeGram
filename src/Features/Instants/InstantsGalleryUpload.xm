@@ -941,7 +941,7 @@ static void SPKInstantsInstallGalleryButton(UIView *header) {
         button.menu = SPKInstantsCameraButtonMenu();
         button.adjustsImageWhenHighlighted = YES;
         button.tintColor = [UIColor whiteColor];
-        button.accessibilityLabel = @"Sparkle";
+        button.accessibilityLabel = @"PrimeGram";
         [button addTarget:[SPKInstantsGalleryButtonTarget shared]
                       action:@selector(buttonTapped:)
             forControlEvents:UIControlEventTouchUpInside];

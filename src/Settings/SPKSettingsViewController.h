@@ -43,6 +43,12 @@ FOUNDATION_EXPORT CGFloat SPKSettingsSectionHeaderHeight(UIView *_Nullable heade
 /// The band drawn between groups, and its height.
 FOUNDATION_EXPORT UIView *SPKSettingsGroupBandView(void);
 FOUNDATION_EXPORT CGFloat SPKSettingsGroupBandHeight(void);
+/// The ⓘ button, filled while its section hides rows.
+FOUNDATION_EXPORT UIButton *SPKSettingsHelpButton(BOOL hidesRows);
+/// What the switch of a row shows, whichever way its preference is worded.
+FOUNDATION_EXPORT BOOL SPKSettingsSwitchRowIsOn(SPKSetting *row);
+/// The current choice of a menu row.
+FOUNDATION_EXPORT NSString *_Nullable SPKSettingsMenuRowValue(SPKSetting *row);
 /// Value text beside a row title: 14 pt Regular, scaled with Dynamic Type.
 FOUNDATION_EXPORT UIFont *SPKSettingsValueFont(void);
 

@@ -52,8 +52,20 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString *pickValue;
 
 /// Called instead of the preference write when the host wants to apply the
-/// choice itself (the settings screen routes it through menuChanged:).
+/// choice itself (the settings screen routes it through menuChanged:). Without a
+/// `pickValue` the menu stays open.
 @property (nonatomic, copy, nullable) void (^pickHandler)(void);
+
+/// Replaces the glyph named by `iconName`.
+@property (nonatomic, strong, nullable) UIImage *icon;
+
+/// Shown at the end of the item with a chevron. The tap lists `choices` in the same
+/// menu, and picking one comes back.
+@property (nonatomic, copy, nullable) NSString * (^valueProvider)(void);
+@property (nonatomic, copy, nullable) NSArray<SPKToggleMenuItem *> *choices;
+
+/// Runs once the menu has closed, for an item that opens a page.
+@property (nonatomic, copy, nullable) void (^openHandler)(void);
 
 /// nil = the key's stored value decides. Set it on pages that stage their
 /// choices before writing them.
@@ -77,6 +89,12 @@ NS_ASSUME_NONNULL_BEGIN
                   fromView:(UIView *)anchorView
           inViewController:(UIViewController *)viewController
                  onDismiss:(void (^_Nullable)(void))onDismiss;
+
+/// The menu of an element of a settings picture: wider, and centered on it.
++ (void)presentWithItems:(NSArray<SPKToggleMenuItem *> *)items
+             fromElement:(UIView *)element
+        inViewController:(UIViewController *)viewController
+               onDismiss:(void (^_Nullable)(void))onDismiss;
 
 @end
 

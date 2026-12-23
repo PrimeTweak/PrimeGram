@@ -145,9 +145,7 @@
 
 + (void)presentFromViewController:(UIViewController *)presenter
                          onFinish:(void (^)(void))onFinish {
-    if (!presenter)
-        presenter = topMostController();
-    if (!presenter || presenter.presentedViewController)
+    if (presenter.presentedViewController)
         return;
 
     SPKPagedSheetViewController *sheet = [[self alloc] init];

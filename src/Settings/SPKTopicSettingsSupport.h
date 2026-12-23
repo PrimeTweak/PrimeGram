@@ -4,6 +4,8 @@
 #import "../Shared/ActionButton/SPKActionMenuSection.h"
 #import "SPKSetting.h"
 
+@class SPKSettingsPictureView;
+
 // ─────────────────────────────────────────────────────────────────────────────
 //  ROW ORDER CONVENTION (v2.2)
 //
@@ -46,6 +48,11 @@
 NS_ASSUME_NONNULL_BEGIN
 
 NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *_Nullable footer);
+/// Rows shown by a picture at the top of the page instead of in the list. They stay in
+/// the section, so search, counts and backups read them like any other row.
+NSDictionary *SPKTopicPictureSection(NSArray *rows, SPKSettingsPictureView * (^makePicture)(void));
+/// The block of a picture section.
+FOUNDATION_EXPORT NSString *const SPKTopicSectionPictureKey;
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
 UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolWeight weight);

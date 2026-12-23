@@ -48,7 +48,7 @@ static SEL SPKAudioDMVoiceLegacySelector(void) {
 }
 
 static NSURL *SPKAudioDMTemporaryURL(NSString *extension) {
-    NSString *name = [NSString stringWithFormat:@"sparkle-dm-audio-%@.%@",
+    NSString *name = [NSString stringWithFormat:@"primegram-dm-audio-%@.%@",
                                                 NSUUID.UUID.UUIDString,
                                                 extension.length ? extension : @"m4a"];
     return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
@@ -640,7 +640,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
 
 - (void)renderTrimResultThenSend:(SPKTrimResult *)result {
     [self beginUploadProgressWithTitle:@"Trimming audio" subtitle:nil];
-    NSString *basename = [NSString stringWithFormat:@"sparkle-dm-audio-trim-%@", NSUUID.UUID.UUIDString];
+    NSString *basename = [NSString stringWithFormat:@"primegram-dm-audio-trim-%@", NSUUID.UUID.UUIDString];
     __weak typeof(self) weakSelf = self;
     [SPKTrimRenderer renderTrimAudioForSourceURL:result.sourceURL
                                            asset:nil

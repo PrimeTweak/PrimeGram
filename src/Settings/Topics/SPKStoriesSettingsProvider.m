@@ -98,7 +98,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
                                                    defaultsKey:@"stories_allow_video_sticker"];
     videoSticker.helpText = @"Lets the photo sticker pick a video from your library, not just a still.";
 
-    SPKSetting *gallerySticker = [SPKSetting switchCellWithTitle:@"Sparkle Gallery in stickers"
+    SPKSetting *gallerySticker = [SPKSetting switchCellWithTitle:@"PrimeGram Gallery in stickers"
                                                             icon:SPKSettingsIcon(@"sparkle_gallery")
                                                      defaultsKey:@"stories_gallery_upload_sticker"];
     gallerySticker.helpText = @"Adds a Gallery button to the photo sticker picker.";

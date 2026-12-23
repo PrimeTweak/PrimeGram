@@ -115,7 +115,7 @@
     SPKSetting *ignoreLogoHold = [SPKSetting switchCellWithTitle:@"Ignore hold on logo"
                                                             icon:SPKSettingsIcon(@"circle_off")
                                                      defaultsKey:@"feed_disable_appicon_gesture"];
-    ignoreLogoHold.helpText = @"Holding the Instagram logo in Home no longer opens Instagram's icon picker. Sparkle's own picker is App icon.";
+    ignoreLogoHold.helpText = @"Holding the Instagram logo in Home no longer opens Instagram's icon picker. PrimeGram's own picker is App icon.";
     ignoreLogoHold.searchKeywords = @"disable app icon gesture logo long press picker";
 
     SPKSetting *disableHaptics = [SPKSetting switchCellWithTitle:@"Disable haptics"
@@ -162,11 +162,11 @@
 + (NSDictionary *)sparkleSection {
     // Sparkle's own look, on by default. It decides how Sparkle's menus and
     // confirmations are drawn, so it lives here rather than on any one button.
-    SPKSetting *sparkleLook = [SPKSetting switchCellWithTitle:@"Sparkle menu style"
+    SPKSetting *sparkleLook = [SPKSetting switchCellWithTitle:@"PrimeGram menu style"
                                                          icon:SPKSettingsIcon(@"list")
                                                   defaultsKey:kSPKPrefSparkleAppearance];
-    sparkleLook.helpText = @"Draws Sparkle's menus and confirmations in its own material, with a line between every row. Off leaves them to Instagram and iOS.";
-    sparkleLook.searchKeywords = @"sparkle style menu action button confirmation dialog alert native";
+    sparkleLook.helpText = @"Draws PrimeGram's menus and confirmations in its own material, with a line between every row. Off leaves them to Instagram and iOS.";
+    sparkleLook.searchKeywords = @"primegram style menu action button confirmation dialog alert native";
 
     SPKActionSectionIconPickerViewController *iconPicker =
         [[SPKActionSectionIconPickerViewController alloc] initWithSelectedIconName:SPKActionButtonOpenMenuIconName()
@@ -183,7 +183,7 @@
     menuIcon.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKActionButtonOpenMenuIconName());
     };
-    menuIcon.helpText = @"The icon of an action button whose tap opens the menu, and of the Sparkle button on the Instants camera.";
+    menuIcon.helpText = @"The icon of an action button whose tap opens the menu, and of the PrimeGram button on the Instants camera.";
     menuIcon.searchKeywords = @"glyph action button open menu icon";
 
     SPKSetting *showDateInMenu = [SPKSetting switchCellWithTitle:@"Show post date in menu"
@@ -192,24 +192,24 @@
     showDateInMenu.helpText = @"Shows when the post was published at the top of the action button's menu.";
     showDateInMenu.searchKeywords = @"show date in menu timestamp posted exact time";
 
-    SPKSetting *hideOnCapture = [SPKSetting switchCellWithTitle:@"Hide Sparkle in screenshots"
+    SPKSetting *hideOnCapture = [SPKSetting switchCellWithTitle:@"Hide PrimeGram in screenshots"
                                                            icon:SPKSettingsIcon(@"eye_off")
                                                     defaultsKey:@"interface_hide_ui_on_capture"];
     hideOnCapture.switchChangeHandler = ^(BOOL isOn) {
         [[NSUserDefaults standardUserDefaults] setBool:isOn forKey:@"interface_hide_ui_on_capture"];
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideUIOnCapturePreferenceDidChangeNotification object:nil];
     };
-    hideOnCapture.helpText = @"Sparkle's interface vanishes from screenshots, screen recordings and mirroring.";
+    hideOnCapture.helpText = @"PrimeGram's interface vanishes from screenshots, screen recordings and mirroring.";
     hideOnCapture.searchKeywords = @"hide controls on capture screenshot recording mirror redact";
 
     SPKSetting *banners = [SPKSetting navigationCellWithTitle:@"Banners"
                                                      subtitle:nil
                                                          icon:SPKSettingsIcon(@"notification")
                                                   navSections:[SPKNotificationSettingsProvider sections]];
-    banners.helpText = @"The banners Sparkle shows when something finishes or fails, not Instagram's notifications.";
+    banners.helpText = @"The banners PrimeGram shows when something finishes or fails, not Instagram's notifications.";
     banners.searchKeywords = @"notifications toast pill";
 
-    return SPKTopicSection(@"Sparkle", @[ sparkleLook, menuIcon, showDateInMenu, hideOnCapture, banners ], nil);
+    return SPKTopicSection(@"PrimeGram", @[ sparkleLook, menuIcon, showDateInMenu, hideOnCapture, banners ], nil);
 }
 
 + (SPKSetting *)rootSetting {

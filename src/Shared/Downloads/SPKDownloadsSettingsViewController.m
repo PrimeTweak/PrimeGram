@@ -180,7 +180,7 @@
             }),
             ({
                 SPKSetting *album = [SPKSetting textFieldCellWithTitle:@"Album name"
-                                                           placeholder:@"Sparkle"
+                                                           placeholder:@"PrimeGram"
                                                           keyboardType:UIKeyboardTypeDefault
                                                            defaultsKey:@"downloads_photos_album"];
                 album.icon = SPKSettingsIcon(@"folder");
@@ -191,7 +191,7 @@
                 album;
             }),
         ],
-                        @"1. Check before downloading whether the media is already saved, and ask what to do. Gallery checks are exact; Photos checks cover media Sparkle saved while tracking is enabled.\n"
+                        @"1. Check before downloading whether the media is already saved, and ask what to do. Gallery checks are exact; Photos checks cover media PrimeGram saved while tracking is enabled.\n"
                         @"2. How many downloads may run at the same time.\n"
                         @"3. How many finished entries the download history keeps before trimming the oldest.\n"
                         @"4. Group saved Photos media under a specific custom album."),

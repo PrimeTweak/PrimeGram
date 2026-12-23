@@ -285,10 +285,10 @@ static NSArray *SPKMessagesSettingsSections(void) {
     };
     trimAudio.requirementText = @"Turn on Send audio files";
 
-    SPKSetting *uploadGalleryPhoto = [SPKSetting switchCellWithTitle:@"Send from Sparkle Gallery"
+    SPKSetting *uploadGalleryPhoto = [SPKSetting switchCellWithTitle:@"Send from PrimeGram Gallery"
                                                                 icon:SPKSettingsIcon(@"photo")
                                                          defaultsKey:@"msgs_upload_gallery_media"];
-    uploadGalleryPhoto.helpText = @"Adds Upload photo to the + menu of a chat, to send media from your Sparkle Gallery.";
+    uploadGalleryPhoto.helpText = @"Adds Upload photo to the + menu of a chat, to send media from your PrimeGram Gallery.";
     uploadGalleryPhoto.searchKeywords = @"send photo from gallery composer plus menu picture send upload";
 
     SPKSetting *gifTitle = [SPKSetting switchCellWithTitle:@"Show GIF title"

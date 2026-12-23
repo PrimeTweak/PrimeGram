@@ -100,7 +100,7 @@ NSArray<SPKHeaderDestination *> *SPKHeaderButtonAllDestinations(void) {
                                                         [SPKDownloadService presentDownloadsHistorySheet];
                                                     }],
             [SPKHeaderDestination destinationWithIdentifier:kSPKHeaderDestSettings
-                                                      title:@"Sparkle settings"
+                                                      title:@"PrimeGram settings"
                                                    iconName:@"settings"
                                                     present:^(UIWindow *window) {
                                                         [SPKUtils showSettingsVC:window];
@@ -210,7 +210,7 @@ static UIView *SPKHeaderSubview(id header, NSArray<NSString *> *keys) {
                                                                                 pointSize:kSPKHeaderButtonGlyph
                                                                                  diameter:kSPKHeaderButtonSide];
     button.accessibilityIdentifier = @"spk-header-action-button";
-    button.accessibilityLabel = @"Sparkle";
+    button.accessibilityLabel = @"PrimeGram";
     button.translatesAutoresizingMaskIntoConstraints = YES;
     button.bubbleColor = UIColor.clearColor;
 
@@ -502,7 +502,7 @@ static CGRect SPKInboxHeaderFrameAvoidingControls(UIView *header, UIView *button
                                                                                 pointSize:kSPKHeaderButtonGlyph
                                                                                  diameter:kSPKHeaderButtonSide];
     button.accessibilityIdentifier = @"spk-inbox-header-action-button";
-    button.accessibilityLabel = @"Sparkle";
+    button.accessibilityLabel = @"PrimeGram";
     button.translatesAutoresizingMaskIntoConstraints = YES;
     button.bubbleColor = UIColor.clearColor;
 

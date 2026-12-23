@@ -14,6 +14,7 @@
 #import "../Utils.h"
 
 CGFloat const SPKSettingsCellIconPointSize = 24.0;
+NSString *const SPKTopicSectionPictureKey = @"spk_sectionPicture";
 
 UIViewController *SPKSettingsTopPresenter(void) {
     UIViewController *presenter = UIApplication.sharedApplication.keyWindow.rootViewController;
@@ -45,6 +46,10 @@ NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *footer)
     }
 
     return [section copy];
+}
+
+NSDictionary *SPKTopicPictureSection(NSArray *rows, SPKSettingsPictureView * (^makePicture)(void)) {
+    return @{ @"header" : @"", @"rows" : rows, SPKTopicSectionPictureKey : [makePicture copy] };
 }
 
 UIImage *SPKSettingsIcon(NSString *name) {
@@ -411,7 +416,7 @@ UIMenu *SPKNotificationProgressSubtitleStyleMenu(void) {
 
 UIMenu *SPKNotificationStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Sparkle pill", nil, nil, kSPKNotificationStyleKey, @"pill", NO),
+        SPKMenuCommand(@"PrimeGram pill", nil, nil, kSPKNotificationStyleKey, @"pill", NO),
         SPKMenuCommand(@"Instagram", nil, nil, kSPKNotificationStyleKey, @"instagram", NO)
     ]];
 }
@@ -455,7 +460,7 @@ UIMenu *SPKMediaPhotoQualityMenu(void) {
 // every story you happen to watch.
 UIMenu *SPKAutoSaveDestinationMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Sparkle Gallery", nil, nil, kSPKAutoSaveDestinationKey, @"gallery", NO),
+        SPKMenuCommand(@"PrimeGram Gallery", nil, nil, kSPKAutoSaveDestinationKey, @"gallery", NO),
         SPKMenuCommand(@"Photos app", nil, nil, kSPKAutoSaveDestinationKey, @"photos", NO)
     ]];
 }

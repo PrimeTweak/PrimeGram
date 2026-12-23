@@ -837,7 +837,7 @@ static NSString *SPKAudioBasename(SPKAudioItem *item) {
     NSString *identifier = item.mediaIdentifier.length > 0
                                ? item.mediaIdentifier
                                : NSUUID.UUID.UUIDString;
-    return [NSString stringWithFormat:@"sparkle_audio_%@", identifier];
+    return [NSString stringWithFormat:@"primegram_audio_%@", identifier];
 }
 
 static void SPKAudioPresentSaveToFiles(NSURL *fileURL,

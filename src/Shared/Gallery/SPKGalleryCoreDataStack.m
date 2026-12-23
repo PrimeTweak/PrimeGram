@@ -565,7 +565,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
             *error = [NSError errorWithDomain:@"com.sparkle.gallery"
                                          code:1
                                      userInfo:@{
-                                         NSLocalizedDescriptionKey : @"This backup's gallery database comes from a Sparkle version this build cannot read.",
+                                         NSLocalizedDescriptionKey : @"This backup's gallery database comes from a PrimeGram version this build cannot read.",
                                          NSUnderlyingErrorKey : migratingError ?: readOnlyError
                                      }];
         }

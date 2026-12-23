@@ -150,7 +150,7 @@ static NSString *SPKDMStorageOwnerPK(void) {
                                         subtitle:[self formattedSize:self.stagedMediaBytes]
                                             icon:SPKSettingsIcon(@"clock")],
               ],
-                                        @"View-once, view-twice, GIF, and sticker media is cached on-device before an unsend so it remains recoverable. It is excluded from deleted-message exports until the message is unsent. Cached profile pictures are shared across Sparkle — manage them in Storage & backup › Storage usage.")];
+                                        @"View-once, view-twice, GIF, and sticker media is cached on-device before an unsend so it remains recoverable. It is excluded from deleted-message exports until the message is unsent. Cached profile pictures are shared across PrimeGram — manage them in Storage & backup › Storage usage.")];
 
     __weak typeof(self) weakSelf = self;
 

@@ -2998,7 +2998,7 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     UIWindow *window = topMostController().view.window ?: UIApplication.sharedApplication.keyWindow;
     [SPKDialog presentInWindow:window
                          title:@"Restart to apply"
-                       message:@"This change takes effect the next time Instagram starts."
+                       message:@"Your changes take effect the next time Instagram starts."
                        actions:@[
                            [SPKDialogAction actionWithTitle:@"Later"
                                                       style:SPKDialogActionStyleCancel

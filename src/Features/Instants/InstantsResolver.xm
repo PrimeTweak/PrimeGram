@@ -1745,7 +1745,7 @@ static NSURL *SPKInstantsTempURLForImage(UIImage *image) {
     NSData *data = UIImageJPEGRepresentation(image, 1.0);
     if (!data)
         return nil;
-    NSString *name = [NSString stringWithFormat:@"sparkle-instant-%@.jpg", NSUUID.UUID.UUIDString];
+    NSString *name = [NSString stringWithFormat:@"primegram-instant-%@.jpg", NSUUID.UUID.UUIDString];
     NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:name]];
     if (![data writeToURL:url options:NSDataWritingAtomic error:nil])
         return nil;

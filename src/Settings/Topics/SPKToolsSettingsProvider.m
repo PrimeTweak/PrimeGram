@@ -8,8 +8,6 @@
 #import "../../Shared/Gallery/SPKGalleryLockViewController.h"
 #import "../../Shared/Settings/SPKSettingsLockManager.h"
 #import "../../Utils.h"
-#import "../SPKOnboardingViewController.h"
-#import "../SPKWhatsNewViewController.h"
 #import "../SPKSettingsViewController.h"
 #import "../SPKTopicSettingsSupport.h"
 #if SPK_DEV
@@ -20,7 +18,7 @@ static NSArray<SPKSetting *> *SPKSettingsLockRows(void) {
     SPKSetting *lockSwitch = [SPKSetting switchCellWithTitle:@"Passcode lock"
                                                         icon:SPKSettingsIcon(@"lock")
                                                  defaultsKey:@""];
-    lockSwitch.helpText = @"Ask for a passcode before opening Sparkle settings.";
+    lockSwitch.helpText = @"Ask for a passcode before opening PrimeGram settings.";
     lockSwitch.reloadsTableOnSwitchChange = YES;
     lockSwitch.switchValueProvider = ^BOOL {
         return [SPKSettingsLockManager sharedManager].isLockEnabled;
@@ -40,7 +38,7 @@ static NSArray<SPKSetting *> *SPKSettingsLockRows(void) {
         if (!enabled && currentManager.isLockEnabled) {
             [SPKDialog presentFromController:presenter
                                                           title:@"Turn off the settings passcode"
-                                                        message:@"Sparkle settings open without a passcode. Nothing is deleted."
+                                                        message:@"PrimeGram settings open without a passcode. Nothing is deleted."
                                                         actions:@[
                                                             [SPKDialogAction actionWithTitle:@"Cancel"
                                                                                         style:SPKDialogActionStyleCancel
@@ -67,7 +65,7 @@ static NSArray<SPKSetting *> *SPKSettingsLockRows(void) {
                                                                                              completion:^(__unused BOOL success){
                                                                                              }];
                                                           }];
-    changePasscode.helpText = @"Replace the passcode that opens Sparkle settings.";
+    changePasscode.helpText = @"Replace the passcode that opens PrimeGram settings.";
     changePasscode.hiddenProvider = ^BOOL {
         return !([SPKSettingsLockManager sharedManager].isLockEnabled);
     };
@@ -84,7 +82,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
     // captured at hook install, so a restart applies it cleanly.
     setting.requiresRestart = YES;
     // Mirrors the shared keys in SPKPrefIsGlobalKey (Utils.m), page by page; keep the two in step.
-    setting.helpText = @"Each logged-in account gets its own Sparkle settings. A newly seen "
+    setting.helpText = @"Each logged-in account gets its own PrimeGram settings. A newly seen "
                        @"account starts from your current settings until you change something.\n\n"
                        @"Shared by all accounts:\n"
                        @"•  Feed: Default feed, Tap to play videos\n"
@@ -92,7 +90,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
                        @"•  Explore: Hide posts grid, Hide trending searches\n"
                        @"•  Messages: the saved places of Fake location\n"
                        @"•  Interface: Tab editor, When scrolling, App font, Pure black dark mode, Pure black glass, "
-                       @"Disable Liquid Glass, Top bar edge, App icon, Hide Sparkle in screenshots\n"
+                       @"Disable Liquid Glass, Top bar edge, App icon, Hide PrimeGram in screenshots\n"
                        @"•  Gallery: all of its settings\n"
                        @"•  Downloads: encoding settings\n"
                        @"•  Tools: Settings shortcut, Fix duplicate notifications, Turn off all features\n\n"
@@ -164,7 +162,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
                                                               icon:SPKSettingsIcon(@"settings")
                                                        defaultsKey:@"tools_settings_shortcut"
                                                    requiresRestart:YES];
-    settingsShortcut.helpText = @"Long-press the Home tab, or the first visible tab when Home is hidden, to open Sparkle settings.";
+    settingsShortcut.helpText = @"Long-press the Home tab, or the first visible tab when Home is hidden, to open PrimeGram settings.";
     settingsShortcut.searchKeywords = @"quick settings access long press hold tab open settings";
 
     SPKSetting *shortcutHaptics = [SPKSetting switchCellWithTitle:@"Shortcut haptics"
@@ -176,26 +174,11 @@ static SPKSetting *SPKPerAccountSetting(void) {
     NSMutableArray<SPKSetting *> *settingsRows = [SPKSettingsLockRows() mutableCopy];
     [settingsRows addObjectsFromArray:@[ SPKPerAccountSetting(), settingsShortcut, shortcutHaptics ]];
 
-    SPKSetting *welcomeTour = [SPKSetting buttonCellWithTitle:@"Show welcome tour"
-                                                     subtitle:nil
-                                                         icon:SPKSettingsIcon(@"compass")
-                                                       action:^(void) {
-                                                           [SPKOnboardingViewController presentFromViewController:nil onFinish:nil];
-                                                       }];
-    welcomeTour.searchKeywords = @"onboarding intro welcome";
-
-    SPKSetting *whatsNew = [SPKSetting buttonCellWithTitle:@"Show what's new"
-                                                  subtitle:nil
-                                                      icon:SPKSettingsIcon(@"notes")
-                                                    action:^(void) {
-                                                        [SPKWhatsNewViewController presentFromViewController:nil onFinish:nil];
-                                                    }];
-
     // A way back into settings even when the shortcut or the tab bar fails.
     SPKSetting *openAtLaunch = [SPKSetting switchCellWithTitle:@"Open settings at launch"
                                                           icon:SPKSettingsIcon(@"play")
                                                    defaultsKey:@"tools_open_settings_on_launch"];
-    openAtLaunch.helpText = @"Opens Sparkle settings each time Instagram starts.";
+    openAtLaunch.helpText = @"Opens PrimeGram settings each time Instagram starts.";
     openAtLaunch.searchKeywords = @"startup launch open automatically";
 
     SPKSetting *turnOffSafeMode = [SPKSetting buttonCellWithTitle:@"Turn off safe mode"
@@ -205,7 +188,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
                                                                SPKStabilityGuardReset();
                                                                [SPKUtils showRestartConfirmation];
                                                            }];
-    turnOffSafeMode.helpText = @"Bring the features back after a crash put Sparkle to sleep.";
+    turnOffSafeMode.helpText = @"Bring the features back after a crash put PrimeGram to sleep.";
     turnOffSafeMode.searchKeywords = @"clear safe mode crash recovery";
 
     SPKSetting *turnOffAll = [SPKSetting switchCellWithTitle:@"Turn off all features"
@@ -232,7 +215,6 @@ static SPKSetting *SPKPerAccountSetting(void) {
     // Everyday settings first; recovery, which is rarely needed, closes the page.
     NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
         SPKTopicSection(@"Settings", settingsRows, nil),
-        SPKTopicSection(@"Help", @[ welcomeTour, whatsNew ], nil),
         SPKTopicSection(@"Instagram", instagramCells, instagramFooter),
     ]];
 #if SPK_DEV
@@ -242,7 +224,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
 #endif
     [sections addObject:SPKTopicSection(@"Recovery", recoveryRows,
                                         @"Turn off safe mode clears failed-launch counters and temporary hook suppression, for when features seem "
-                                        @"switched off. Turn off all features suppresses every Sparkle hook but the shortcut to this screen, to isolate a crash.")];
+                                        @"switched off. Turn off all features suppresses every PrimeGram hook but the shortcut to this screen, to isolate a crash.")];
 
     return SPKTopicNavigationSetting(@"Tools", @"toolbox", 24.0, sections);
 }

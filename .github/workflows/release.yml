@@ -64,8 +64,7 @@ jobs:
           path: main
           submodules: recursive
 
-      # The version typed at launch, written into control and the tweak's About page for
-      # this build only.
+      # The version typed at launch, written into control and the tweak for this build only.
       - name: Read version
         working-directory: main
         env:

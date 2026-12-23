@@ -118,7 +118,7 @@ static void SPKSeatSettingsEntryItem(UIViewController *controller) {
                                                  style:UIBarButtonItemStylePlain
                                                 target:[SPKNativeSettingsEntryTarget sharedTarget]
                                                 action:@selector(openSparkleSettings:)];
-        entry.accessibilityLabel = @"Sparkle";
+        entry.accessibilityLabel = @"PrimeGram";
         objc_setAssociatedObject(controller, kSPKSettingsEntryItemAssocKey, entry, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 

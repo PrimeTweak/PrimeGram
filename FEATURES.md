@@ -1,6 +1,6 @@
-# Sparkle Features
+# PrimeGram Features
 
-A complete catalog of Sparkle's options, grouped to mirror the in-app settings.
+A complete catalog of PrimeGram's options, grouped to mirror the in-app settings.
 
 Most toggles take effect immediately. Options that rebuild Instagram UI are
 marked **(restart)** and prompt for a relaunch when changed.
@@ -36,7 +36,7 @@ marked **(restart)** and prompt for a relaunch when changed.
 - **Confirm Comment Like**.
 - **Hide Comment Shopping**: Removes commerce carousels in comment threads.
 - **Hide Gifts Button**: Removes the Gifts shortcut from the comment composer and lets the input use the freed space.
-- **Upload Photos from Gallery**: Long-press the composer's photo button to attach an image from your Sparkle Gallery (a normal tap still opens Instagram's photo picker).
+- **Upload Photos from Gallery**: Long-press the composer's photo button to attach an image from your PrimeGram Gallery (a normal tap still opens Instagram's photo picker).
 - Comment options apply everywhere comments appear (feed, reels, etc.).
 
 ### Storage
@@ -45,12 +45,12 @@ marked **(restart)** and prompt for a relaunch when changed.
 
 ### App
 - **App Icon**: Choose an alternate icon from those exposed by the installed Instagram bundle. The chosen icon stays put: Instagram's launch-time reset of subscription icons (Throwback, Ricky, ...) is blocked.
-- **Open Menu Icon**: Choose the glyph shown on every action button whose default tap action is **Open Menu**. A single global choice (not per-surface), picked from the same unified icon picker used everywhere else. Defaults to the Sparkle action glyph.
+- **Open Menu Icon**: Choose the glyph shown on every action button whose default tap action is **Open Menu**. A single global choice (not per-surface), picked from the same unified icon picker used everywhere else. Defaults to the PrimeGram action glyph.
 - **Disable App Haptics**: Turns off in-app haptics and vibrations.
 
 ### Accounts
 - **Per-Account Settings**:
-  - Gives each logged-in Instagram account its own Sparkle preferences. A newly seen account inherits your current settings until you change something. Switching accounts in-app applies the right set immediately. **(restart)**
+  - Gives each logged-in Instagram account its own PrimeGram preferences. A newly seen account inherits your current settings until you change something. Switching accounts in-app applies the right set immediately. **(restart)**
   - Some settings stay shared across accounts; the ⓘ of the App section lists them page by page.
 
 ---
@@ -58,7 +58,7 @@ marked **(restart)** and prompt for a relaunch when changed.
 ## Interface
 
 ### Notifications
-Per-feature control of the Sparkle notification pill and its haptics. See **Notifications** below.
+Per-feature control of the PrimeGram notification pill and its haptics. See **Notifications** below.
 
 ### Tabs
 - **Launch Tab**: Opens Instagram on Feed, Explore, Reels, Messages, Profile, or Instagram's default tab. **(restart)**
@@ -67,7 +67,7 @@ Per-feature control of the Sparkle notification pill and its haptics. See **Noti
 - **Hide Tabs**:
   - Individually hide the Feed, Explore, Messages, Reels, Create, and Profile tabs. **(restart)**
   - **Hide Tab Bar in Messages Only**: Hides the bottom tab bar entirely when all tabs except Messages are hidden, for a clean messages-only interface.
-  - Settings access is safeguarded: if Quick Settings Access is on but the Home tab is hidden (or taken by the Gallery shortcut), the long-press to open Sparkle Settings automatically moves to another visible tab, so you can't hide your way out of reaching Settings. Additionally, settings can always be opened in DMs by long-pressing the new message composer button (if the tab bar is hidden).
+  - Settings access is safeguarded: if Quick Settings Access is on but the Home tab is hidden (or taken by the Gallery shortcut), the long-press to open PrimeGram Settings automatically moves to another visible tab, so you can't hide your way out of reaching Settings. Additionally, settings can always be opened in DMs by long-pressing the new message composer button (if the tab bar is hidden).
 
 ### Explore & Search
 - **Hide Explore Posts Grid**: Hides the suggested-post grid on Explore.
@@ -75,10 +75,10 @@ Per-feature control of the Sparkle notification pill and its haptics. See **Noti
 - **Open Clipboard Link**: Long-press the Explore tab to open an Instagram URL from the clipboard.
 
 ### Capture
-- **Hide UI on Capture**: Redacts Sparkle overlay buttons and labels (action button, seen/mentions buttons, poll vote-count badges, etc.) from screenshots, screen recordings, and mirroring.
+- **Hide UI on Capture**: Redacts PrimeGram overlay buttons and labels (action button, seen/mentions buttons, poll vote-count badges, etc.) from screenshots, screen recordings, and mirroring.
 
 ### Liquid Glass *(iOS 26+)*
-- **Liquid Glass**: Force-enables Instagram's native Liquid Glass UI for accounts/devices that don't already have it. **(restart)** Only ever forces it *on*; turning it off never suppresses Liquid Glass that Instagram already renders natively (server-rollout accounts) or that Sparkle's own screens (Gallery, Settings, etc.) pick up automatically from iOS 26: so Sparkle's UI never looks inconsistent with Instagram's regardless of this switch.
+- **Liquid Glass**: Force-enables Instagram's native Liquid Glass UI for accounts/devices that don't already have it. **(restart)** Only ever forces it *on*; turning it off never suppresses Liquid Glass that Instagram already renders natively (server-rollout accounts) or that PrimeGram's own screens (Gallery, Settings, etc.) pick up automatically from iOS 26: so PrimeGram's UI never looks inconsistent with Instagram's regardless of this switch.
 - **Progressive Blur**: Restores the native progressive navigation bar blur on scroll. Requires iOS 26 (relies on `UIScrollEdgeEffect`).
 - **Tab Bar Behavior**: Controls how the floating Liquid Glass tab bar behaves while scrolling.
 
@@ -99,27 +99,27 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Section icons**: Picking a section or submenu icon (including Bulk) opens the unified icon picker: a single searchable grid of the installed Instagram bundle's icons. There is no separate "shortcuts" row: your current icon is resolved and highlighted directly in the list. The same picker powers the App Icon and Open Menu Icon choosers.
 
 ### Header Shortcut
-- **Feed Header Button** **(restart)**: Adds a Sparkle button to the home feed header, to the left of the notifications heart. In the classic tab layout (create button moved to the bottom bar) it docks on the far left instead, and it scrolls/fades away with Instagram's own header buttons.
-- **Default Tap Action**: Tap runs the chosen action — **Open Menu** (default, button shows the Sparkle glyph) or jump straight to one destination (button mirrors that destination's icon). A long-press always opens the menu.
-- **Destinations**: A sub-page to pick which sheets the button can open — **Sparkle Settings**, **Profile Analyzer**, **Gallery**, **Deleted Messages**, **Downloads**. Enable one for a direct tap or several to choose from the long-press menu. Changes apply when you return to the feed (no restart).
+- **Feed Header Button** **(restart)**: Adds a PrimeGram button to the home feed header, to the left of the notifications heart. In the classic tab layout (create button moved to the bottom bar) it docks on the far left instead, and it scrolls/fades away with Instagram's own header buttons.
+- **Default Tap Action**: Tap runs the chosen action — **Open Menu** (default, button shows the PrimeGram glyph) or jump straight to one destination (button mirrors that destination's icon). A long-press always opens the menu.
+- **Destinations**: A sub-page to pick which sheets the button can open — **PrimeGram Settings**, **Profile Analyzer**, **Gallery**, **Deleted Messages**, **Downloads**. Enable one for a direct tap or several to choose from the long-press menu. Changes apply when you return to the feed (no restart).
 
-### Layout
-- **Main Feed**: `For You` or `Following`. Following mode forces the chronological feed, keeps pagination and cold starts on that source, and removes the For You picker entry. **(restart)**
-- **Disable App Icon Gesture**: Stops the feed header logo long-press from opening Instagram's app icon picker (Sparkle has its own under Settings).
-- **Hide Stories Tray**, **Hide Entire Feed**, **Hide Suggested Posts**, **Hide Suggested Accounts**, **Hide Suggested Reels**, **Hide Suggested Threads**.
-- **Hide Repost Button**: Removes the repost button from posts. **(restart)**
+### Picture
+The page opens on a live picture of the feed. Tap an element for its settings, hold it to hide or show it; gray shapes cannot be changed. Changes that need a restart wait behind one **Restart** button.
+- **Default feed**: `For you` or `Following`. Following forces the chronological feed, keeps pagination and cold starts on that source, and removes the For you picker entry. **(restart)**
+- **Stories tray**, **Posts**, **Ads**, **Suggested accounts**: Shown or hidden.
+- **Like count**, **Comment count**, **Repost count**, **Share count**: Shown or hidden.
+- **Repost button**: Shown or hidden. **(restart)**
+- **Tap to play videos**: Feed videos wait for a tap. **(restart)**
+- **Hold to open full screen**: Long-press feed media to open the expanded viewer.
+- **Gray out watched stories** (while stories are marked seen manually), **Hold Send to copy link**, **Action button** and its settings.
 
-### Metrics
-- **Hide Like / Comment / Repost / Reshare Count** under feed posts.
+### Behavior
+- **Home tab refresh**: Off, re-tapping the Home tab scrolls to top without reloading.
+- **Keep feed when reopening**: The feed no longer reloads by itself when you come back to Instagram.
 
-### Media
-- **Long Press to Expand**: Long-press feed media to open the expanded viewer.
-- **Disable Video Autoplay**: Prevents feed videos from auto-playing. **(restart)**
-- **Start Expanded Videos Muted**: Expanded videos open muted.
-
-### Refresh
-- **Disable Home Tab Refresh**: No refresh when re-tapping the Home tab.
-- **Disable Background Refresh**: Prevents background feed refresh.
+### On other pages
+- **Ads & suggestions**: suggested posts, reels and threads in the feed, and Meta promotions.
+- **Interface**: **Ignore hold on logo** stops the feed logo long-press from opening Instagram's app icon picker; **Start videos muted** opens full-screen videos muted.
 
 ### Confirmation
 - **Confirm Like**, **Confirm Double Tap**, **Confirm Repost**, **Confirm Posting Comment**.
@@ -149,11 +149,11 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 
 ### Creation
 - **Allow Videos in Photo Sticker**: Allows selecting video files in addition to photos when using the native photo sticker in Stories.
-- **Show Gallery Upload Button**: Adds a direct **Sparkle Gallery** button in the photo sticker picker to attach media saved in Sparkle as stickers.
+- **Show Gallery Upload Button**: Adds a direct **PrimeGram Gallery** button in the photo sticker picker to attach media saved in PrimeGram as stickers.
 - **Use Detailed Color Picker**: Long-press the eyedropper for finer text-color control.
 
 ### Other
-- **Search Viewer List**: Adds a search button to your own story's viewer list. Tapping it fetches the complete viewer list and opens a sheet where you can search by username or name and filter by follow relationship (All / Following / Not Following). A fully Sparkle-native alternative to the Instagram Plus viewer search.
+- **Search Viewer List**: Adds a search button to your own story's viewer list. Tapping it fetches the complete viewer list and opens a sheet where you can search by username or name and filter by follow relationship (All / Following / Not Following). A fully PrimeGram-native alternative to the Instagram Plus viewer search.
 - **Hide Story Midcards**: Removes the "Join a trending" / "Add Yours" promo cards from the stories tray. 
 - **Show Story Mentions**: Adds a mentions button listing mentioned users. Tapping a user opens their real profile over the story viewer instead of closing it, so swiping back or tapping the back button returns you straight to the story.
 - **Show Poll Vote Counts**: Shows vote counts next to poll options.
@@ -190,7 +190,7 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 
 ### Action Button
 - **Messages Action Button**, **Default Tap Action**, **Configure Actions**: For visual messages.
-- **Also Show on Chat Media**: Extends the action button to the full-screen viewer for permanent chat media — camera-roll photos and videos opened from a thread or the chat's shared-media grid. Replaces Instagram's native Save button, so media can be downloaded to Photos, the Sparkle Gallery, copied, shared, etc. Chat videos honor the **Download Video Quality** setting: when set to *Always Ask* the quality picker offers the video's full DASH ladder, same as feed/reels. Requires the Messages Action Button toggle.
+- **Also Show on Chat Media**: Extends the action button to the full-screen viewer for permanent chat media — camera-roll photos and videos opened from a thread or the chat's shared-media grid. Replaces Instagram's native Save button, so media can be downloaded to Photos, the PrimeGram Gallery, copied, shared, etc. Chat videos honor the **Download Video Quality** setting: when set to *Always Ask* the quality picker offers the video's full DASH ladder, same as feed/reels. Requires the Messages Action Button toggle.
 
 ### Messaging
 - **Unlock Message Preview (not available in v410.1.0)**: Unlocks the Instagram Plus "Message Preview" (chat peeks) — long-pressing a chat shows the real preview instead of the blurred upgrade upsell.
@@ -236,7 +236,7 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Trim Before Sending**: When uploading an audio message, offer to trim the audio in the trim editor before it's sent (Send now, or Trim & Send).
 
 ### Media
-- **Send Photo from Gallery**: Adds a "Send Photo" option to the composer plus (+) menu that sends a photo from the Sparkle Gallery into the chat. **(restart)**
+- **Send Photo from Gallery**: Adds a "Send Photo" option to the composer plus (+) menu that sends a photo from the PrimeGram Gallery into the chat. **(restart)**
 
 ### Confirmation
 - **Confirm Audio Call**, **Confirm Video Call**, **Confirm Double Tap**, **Confirm Reactions**, **Confirm Voice Messages**, **Confirm Follow Requests**, **Confirm Vanish Mode**, **Confirm Changing Theme**.
@@ -255,8 +255,8 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Disable Instants Creation**: Hard-blocks the Instant shutter (photo and video); the shutter is darkened and capture is blocked, with an optional notification + haptic. Received Instants still work.
 - **Skip Camera After Instants**: Skips the camera page Instagram opens after viewing the last Instant.
 - **Disable Camera Control**: Stops the hardware Camera Control button (iPhone 16/17) from taking an Instant. Only available on devices that have Camera Control.
-- **Camera View Button**: Adds one Sparkle button to the Instants camera view, in the slot the action button uses in the viewer, wearing the glyph set by **Open Menu Icon** in General settings. Its menu has three groups: upload a photo or video from **Photos / Gallery / Files** (see below); **Browse Saved Instants**; and **Instants Settings**.
-- **Upload a photo**: The picked photo opens in the Sparkle photo editor in locked-square mode, so you frame it exactly as it will be sent. Tap the shutter to send it.
+- **Camera View Button**: Adds one PrimeGram button to the Instants camera view, in the slot the action button uses in the viewer, wearing the glyph set by **Open Menu Icon** in General settings. Its menu has three groups: upload a photo or video from **Photos / Gallery / Files** (see below); **Browse Saved Instants**; and **Instants Settings**.
+- **Upload a photo**: The picked photo opens in the PrimeGram photo editor in locked-square mode, so you frame it exactly as it will be sent. Tap the shutter to send it.
 - **Upload a video**: The picked video opens in the trim editor, capped at the 6 second Instant length and pre-framed to the square, so it is ready to send without opening the crop editor (open it to reframe). Press and hold the shutter to record it, exactly as you would a live Instant: the clip plays into the camera from its first frame the moment you hold, and holds still on that frame until then, so the take always starts at the beginning of the clip rather than mid-playback.
 - **Browse Saved Instants**: Lists everyone you have saved Instants from, with a count per user. Picking one navigates to the Gallery filtered to that user's Instants (across folders), titled with their username and with a back chevron to the list; filter and search are dropped there, since the screen already is the filter. Behind the Gallery lock when one is set.
 
@@ -289,10 +289,10 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 
 ## Gallery
 
-Sparkle's built-in media library: a private, on-device gallery with folders,
+PrimeGram's built-in media library: a private, on-device gallery with folders,
 metadata, search, and an optional passcode/biometric lock. Media saved through
 the action buttons or media preview lands here. Gallery data, deleted-message
-logs, and Profile Analyzer data live locally under `Documents/Sparkle/`.
+logs, and Profile Analyzer data live locally under `Documents/PrimeGram/`.
 
 ### Access
 - **Open Gallery**: Opens the Gallery from settings; its icon turns into a padlock while the Gallery is locked.
@@ -306,7 +306,7 @@ logs, and Profile Analyzer data live locally under `Documents/Sparkle/`.
 - **Source & username overlays**: Grid items can show the source-type icon and `@username` (toggleable; username shows at lower densities). Video/audio items show a duration label.
 - **Grid / list view** and **sort / filter** controls in the bottom toolbar.
 - **Two-finger selection drag**: In list view, drag down (or up) with two fingers to start selecting and sweep across rows, the same gesture the Files app uses. Starting on an item that is already selected unselects everything the drag passes over, and a drag that ends up selecting nothing leaves selection mode again.
-- **Picker sheets**: Anywhere Sparkle asks you to choose saved media — Direct uploads, the comment composer, Instants, story stickers — you get the same browser as the Gallery itself: folder chips with item counts, grid/list toggle, pinch density, sort, filter, and search with a **This Folder** / **All Folders** scope. Folders open in place with a back button rather than stacking sheets, and your scroll position is restored when you come back out. An empty sheet explains itself rather than showing a bare grid. Picking an item whose file has since gone missing reports it instead of failing silently. Multi-select pickers show the running count on the **Add** button.
+- **Picker sheets**: Anywhere PrimeGram asks you to choose saved media — Direct uploads, the comment composer, Instants, story stickers — you get the same browser as the Gallery itself: folder chips with item counts, grid/list toggle, pinch density, sort, filter, and search with a **This Folder** / **All Folders** scope. Folders open in place with a back button rather than stacking sheets, and your scroll position is restored when you come back out. An empty sheet explains itself rather than showing a bare grid. Picking an item whose file has since gone missing reports it instead of failing silently. Multi-select pickers show the running count on the **Add** button.
 - **Item actions**: Each item's menu can **Open Story / Reel / Post** (the label and link match the saved source: posts and reels open on their own page over the Gallery, so you return straight to where you were when done, and the `instagram.com/p/...` or `instagram.com/reel/...` permalink is kept as a fallback; stories open `instagram.com/stories/...`) and **Open Profile** (opens the real profile over the Gallery the same way; older items saved without an account attached are looked up once and remembered, so every later open is instant), plus favorite, rename, move, share, **Trim** (videos and audio), **Edit** (photos: see Editing), and delete. **Edit Details** also lists the item's original link (post, reel or story) when there is one; tapping it copies the link. Audio saved from an audio page gets **Open Audio Page** (`instagram.com/reels/audio/<id>/`, opened over the Gallery), and Edit Details lists that link.
 - **Automatic Live Text**: Static image previews enable native text selection on supported iOS versions. Animated GIF/WebP previews and iOS 15 skip analysis.
 
@@ -324,7 +324,7 @@ logs, and Profile Analyzer data live locally under `Documents/Sparkle/`.
 ### Importing
 - **Import Media**: Bring media into the Gallery from the Files app — images, GIFs, videos, and audio — with full editable metadata. Picked files land in a queue you can review before committing: each row previews the file (tap the thumbnail for a full-screen preview) and opens a details form to set its **display name**, **username**, **source**, **date**, and, under **Advanced**, the user/media IDs, shortcode, permalink, pixel size, and duration. **Paste link to autofill** fills the form from a copied Instagram link. A **Shared details** row applies the same values to every queued file that you haven't edited individually, so a batch from one account only needs filling in once. Files are imported into the Gallery folder you opened Settings from.
 - **Queue persistence**: The queue survives leaving the screen and app relaunches — picked files are staged on disk, so a half-filled batch is never lost. Entries are cleared as they import, or via swipe / **Clear Queue**.
-- **Regram Media Vault import**: Coming from Regram? Pick your exported folder, `MediaVault.zip`, or the full `Regram-Data.zip` and Sparkle reads the vault's database directly, enqueueing every file with its metadata already filled in — source, username, dates, dimensions, and favorites — mapped onto Sparkle's own sources. Everything stays editable before import. (ZIP64 archives, which is what macOS and the Files app produce, are supported.)
+- **Regram Media Vault import**: Coming from Regram? Pick your exported folder, `MediaVault.zip`, or the full `Regram-Data.zip` and PrimeGram reads the vault's database directly, enqueueing every file with its metadata already filled in — source, username, dates, dimensions, and favorites — mapped onto PrimeGram's own sources. Everything stays editable before import. (ZIP64 archives, which is what macOS and the Files app produce, are supported.)
 
 ### Gallery Settings
 - **Pinch to Zoom**: Enables grid density pinching.
@@ -360,7 +360,7 @@ Every surface has the same **Filter Mode**: `All` saves everything except what y
 - **Messages**: Auto-saves view-once and replayable DM photos and videos as you open them — the media you otherwise can't get back. Keyed by **chat**, so group threads work without resolving a per-message sender.
   - **Excluded / Selected Chats**: Manageable from the list itself (add by username, which resolves your 1:1 thread with them) or from the visual message viewer's action menu (*Toggle Chat Auto-Save*). Groups can only be added from the viewer.
 - **Instants**: Auto-saves instants as you open them. Keyed by **username**, since a resolved snap carries no author id — which also means the list is curated by typing a username, with no lookup needed.
-- **Save To**: `Sparkle Gallery` keeps auto-saved media inside the tweak; `Photos App` saves it to your system photo library (iOS asks for photo library permission the first time). The skip-if-already-saved check follows the destination you pick, so switching destinations re-saves items the new one doesn't have yet — and deleting an item from its destination lets it be saved again next time you view it.
+- **Save To**: `PrimeGram Gallery` keeps auto-saved media inside the tweak; `Photos App` saves it to your system photo library (iOS asks for photo library permission the first time). The skip-if-already-saved check follows the destination you pick, so switching destinations re-saves items the new one doesn't have yet — and deleting an item from its destination lets it be saved again next time you view it.
 - **Photo Quality** / **Video Quality**: Quality tier for auto-saved media. `Default` takes Instagram's ready-to-play file — fastest, no re-encode per item; `High` merges DASH video + audio for best quality at the cost of an FFmpeg pass per item (**requires FFmpegKit**). Auto-save never prompts, so there is no `Always Ask`.
 - **Keep in Download History**: Auto-saves are pruned from the download history once saved. Enable to keep them listed.
 - **Notifications**: Feedback is per viewing session, not per item — tapping through twenty stories costs two toasts, not forty. All of it is configured under *Notifications › Auto-Save*, where each toast can be a pill, haptic-only, or silent:
@@ -369,14 +369,14 @@ Every surface has the same **Filter Mode**: `All` saves everything except what y
   - *Auto-Save Still Working*: only when you leave the viewer while items are mid-flight (typically `High` video quality muxing DASH audio), explaining why the summary hasn't arrived yet.
 
 ### Behavior
-- **Detect Duplicate Downloads**: Skips media already saved: Gallery checks are exact by persistent media identity; Photos checks cover saves Sparkle recorded while tracking is enabled. Existing Photos-library items cannot be discovered retroactively.
+- **Detect Duplicate Downloads**: Skips media already saved: Gallery checks are exact by persistent media identity; Photos checks cover saves PrimeGram recorded while tracking is enabled. Existing Photos-library items cannot be discovered retroactively.
 - **Parallel Downloads**: Limits concurrent download work from 1–4 (default 2) across direct saves, carousel items, conversions, and DASH merge pipelines.
 - **History Limit**: Caps saved download actions at a configurable history limit (default 300 entries).
 - **Save to Custom Album**: Toggles saving Photos-destination downloads to a specific custom album in the iOS Photos app.
-- **Album Name**: Configures the title of the custom Photos album (defaults to "Sparkle", disabled when the toggle is off). If empty, saving falls back to the default Recents camera roll.
+- **Album Name**: Configures the title of the custom Photos album (defaults to "PrimeGram", disabled when the toggle is off). If empty, saving falls back to the default Recents camera roll.
 
 ### Storage
-- Each download keeps a **staged copy on disk** so its history entry stays previewable on tap; this staged data (plus staged source/preview scratch) is what the **Storage Usage → Downloads** figure counts. Clearing a download from history — via **Clear Finished Downloads**, a swipe-delete, or the history-limit trim — frees its staged copy automatically. Media already saved to Photos or the Gallery is never affected. On launch, Sparkle also sweeps any **orphaned** staged leftovers no longer tied to a history entry (interrupted downloads, crash leftovers, or backlog from older builds), so the cache stays bounded by your history without any manual step.
+- Each download keeps a **staged copy on disk** so its history entry stays previewable on tap; this staged data (plus staged source/preview scratch) is what the **Storage Usage → Downloads** figure counts. Clearing a download from history — via **Clear Finished Downloads**, a swipe-delete, or the history-limit trim — frees its staged copy automatically. Media already saved to Photos or the Gallery is never affected. On launch, PrimeGram also sweeps any **orphaned** staged leftovers no longer tied to a history entry (interrupted downloads, crash leftovers, or backlog from older builds), so the cache stays bounded by your history without any manual step.
 
 ### Quality
 - **Fetch 4K Images**: Mimics a desktop web browser to retrieve 4K/high-resolution image candidates from the web version of the Instagram API (fetched on-demand when downloading, copying, or displaying the quality picker — including downloads and copies started from the full-screen media preview).
@@ -430,7 +430,7 @@ can't be analyzed because a single scan would hit Instagram's rate limits.
 
 ### Maintenance
 - **Reset Profile Analyzer Data**: Deletes all stored snapshots, the change history, and visited-profile history.
-- **Refresh Profile Pictures**: Avatars self-heal: when a stored CDN URL has expired, Sparkle silently re-resolves a fresh one from Instagram, so simply reopening a list restores missing pictures. A list's **More** menu force-refreshes them all, and individual placeholders can be tapped to retry. Profile pictures are a shared cache managed under **Data & Settings › Storage**.
+- **Refresh Profile Pictures**: Avatars self-heal: when a stored CDN URL has expired, PrimeGram silently re-resolves a fresh one from Instagram, so simply reopening a list restores missing pictures. A list's **More** menu force-refreshes them all, and individual placeholders can be tapped to retry. Profile pictures are a shared cache managed under **Data & Settings › Storage**.
 
 ### Notifications
 - **Profile Analyzer Complete**: Pill + haptic when an analysis finishes (toggleable under Notifications).
@@ -439,7 +439,7 @@ can't be analyzed because a single scan would hit Instagram's rate limits.
 
 ## Notifications
 
-The Sparkle notification pill is configurable.
+The PrimeGram notification pill is configurable.
 
 ### Appearance
 - **Glow**: Glow effect around notifications.
@@ -464,13 +464,11 @@ clearing, and more.
 - **Open FLEX Now**, **Three-finger Hold**, **Open on App Launch**, **Open on App Focus**. Requires `libFLEX.dylib` to be bundled (build the ipa with `--flex` flag or install `libFLEX.dylib` if jailbroken).
 
 ### Tweak
-- **Quick Settings Access**: Long-press the Home tab to open Sparkle Settings. **(restart)** If the Home tab is hidden or claimed by the Gallery shortcut, the long-press automatically falls back to another visible tab so Settings is always reachable. Additionally, you can long-press the new message composer button in DMs to open Sparkle Settings (when the tab bar is hidden).
+- **Quick Settings Access**: Long-press the Home tab to open PrimeGram Settings. **(restart)** If the Home tab is hidden or claimed by the Gallery shortcut, the long-press automatically falls back to another visible tab so Settings is always reachable. Additionally, you can long-press the new message composer button in DMs to open PrimeGram Settings (when the tab bar is hidden).
 - **Shortcut Haptics**: Light haptic feedback when opening Settings / Gallery.
 - **Show Settings on App Launch**.
 - **Disable All Settings**: Master kill switch; only Settings access remains. **(restart)**
-- **Show Onboarding**: Replays the first-run introduction sheet at any time.
-- **Show What's New**: Replays this release's What's New sheet at any time.
-- **Reset Safe Startup Mode**: Clears Sparkle's failed-launch counters and re-enables feature hooks after the launch failsafe kicked in.
+- **Reset Safe Startup Mode**: Clears PrimeGram's failed-launch counters and re-enables feature hooks after the launch failsafe kicked in.
 
 ### Settings Lock
 - **Enable Settings Passcode Lock** + **Change Settings Passcode**: Uses an independent keychain-backed passcode and Face ID / Touch ID unlock. Protects full Settings and topic sheets opened from action buttons; Settings remains unlocked until its modal is dismissed.
@@ -484,7 +482,7 @@ clearing, and more.
 ## Data & Settings
 
 ### Storage
-- **Storage Usage**: Total on-device space used by all Sparkle data, with a per-feature breakdown (Gallery, Downloads, Deleted Messages, Profile Analyzer, and the shared Profile Pictures cache). Includes **Clear Cached Profile Pictures**, which frees the app-wide avatar cache (pictures re-download as needed). Instagram's own cache is not included.
+- **Storage Usage**: Total on-device space used by all PrimeGram data, with a per-feature breakdown (Gallery, Downloads, Deleted Messages, Profile Analyzer, and the shared Profile Pictures cache). Includes **Clear Cached Profile Pictures**, which frees the app-wide avatar cache (pictures re-download as needed). Instagram's own cache is not included.
 
 ### Backup & Transfer
 - **Export / Import**: Export/import any combination of **Settings**, **Gallery** media + metadata, **Deleted Messages**, and **Profile Analyzer** data to a single `.zip` file. Media Recovery Cache assets are intentionally excluded until they belong to an unsent message. Imports also accept backups re-compressed by Files, iCloud, or desktop tools.

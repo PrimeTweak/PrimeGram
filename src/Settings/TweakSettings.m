@@ -1,6 +1,5 @@
 #import "TweakSettings.h"
 
-#import "Topics/SPKAboutSettingsProvider.h"
 #import "Topics/SPKAdsSettingsProvider.h"
 #import "Topics/SPKCommentsSettingsProvider.h"
 #import "Topics/SPKDataSettingsProvider.h"
@@ -81,7 +80,7 @@ static SPKSetting *SPKRootRow(SPKSetting *topic) {
         NSUInteger on = 0, total = 0;
         SPKCountRowsInSections(sections, &on, &total);
         if (total == 0)
-            return nil;  // nothing to switch on (About): no accessory
+            return nil;  // nothing to switch on (Storage & backup): no accessory
         return on == 0 ? @"Off" : [NSString stringWithFormat:@"%lu active", (unsigned long)on];
     };
     return topic;
@@ -122,18 +121,17 @@ static SPKSetting *SPKRootRow(SPKSetting *topic) {
             ]
         },
         @{
-            @"header" : @"Sparkle",
+            @"header" : @"PrimeGram",
             @"rows" : @[
                 SPKRootRow([SPKToolsSettingsProvider rootSetting]),
-                SPKRootRow([SPKDataSettingsProvider rootSetting]),
-                SPKRootRow([SPKAboutSettingsProvider rootSetting])
+                SPKRootRow([SPKDataSettingsProvider rootSetting])
             ]
         }
     ];
 }
 
 + (NSString *)title {
-    return @"Sparkle";
+    return @"PrimeGram";
 }
 
 @end

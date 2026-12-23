@@ -545,7 +545,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
 
     NSMutableArray *sections = [NSMutableArray array];
     [sections addObject:SPKTopicSection(@"Font", fontRows,
-                                        @"Replaces the font across Instagram and Sparkle. Instagram's logo, the story text tool, and numbers that stay column-aligned keep their own fonts.")];
+                                        @"Replaces the font across Instagram and PrimeGram. Instagram's logo, the story text tool, and numbers that stay column-aligned keep their own fonts.")];
 
     if (self.fileGroups.count > 0) {
         NSMutableArray<SPKSetting *> *fileRows = [NSMutableArray array];
@@ -580,7 +580,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
             }
         }
         [sections addObject:SPKTopicSection(@"Imported files", fileRows,
-                                            @"Tap a family to see its files, and swipe a file to delete it. A family split across several files needs all of them for its weights to work. Files are stored inside Sparkle, so uninstalling removes them.")];
+                                            @"Tap a family to see its files, and swipe a file to delete it. A family split across several files needs all of them for its weights to work. Files are stored inside PrimeGram, so uninstalling removes them.")];
     }
 
     [self replaceSections:sections];

@@ -153,7 +153,7 @@ static NSString *SPKFFmpegExportLogsFile(void) {
     if (body.length == 0) {
         return nil;
     }
-    NSString *exportPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"Sparkle-FFmpeg-Logs.txt"];
+    NSString *exportPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"PrimeGram-FFmpeg-Logs.txt"];
     [body writeToFile:exportPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
     return exportPath;
 }
