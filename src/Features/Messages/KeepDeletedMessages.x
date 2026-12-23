@@ -1,7 +1,9 @@
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
+#import "../../Shared/Messages/SPKDirectHiddenChats.h"
 #import "../../Shared/Messages/SPKDirectSeenContext.h"
 #import "../../Shared/Messages/SPKDirectUserResolver.h"
+#import "../../Shared/Messages/SPKPresenceTracking.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 #import "DeletedMessagesLog/SPKDeletedMessagesCapture.h"
@@ -1065,6 +1067,12 @@ static SPKUnsentToastBatcher *spkUnsentReactionBatcher(void) {
     return batcher;
 }
 
+// Banners need Instagram on screen. Behind another app, iOS shows the message instead.
+static BOOL spkUnsentGoesToNotification(void) {
+    return spkKeepDeletedEnabled() && [SPKUtils getBoolPref:@"msgs_unsent_background_notification"] &&
+           UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
+}
+
 static void spkShowUnsentToast(NSDictionary *preview, NSString *fallbackSender, NSString *fallbackSenderPk, NSString *fallbackThreadId, NSString *ownerAccount, NSString *fallbackSid) {
     NSString *sender = preview ? spkDisplayNameForPreview(preview, fallbackSender) : (fallbackSender.length ? fallbackSender : @"Someone");
     SPKDeletedMessageKind kind = [preview[@"kind"] isKindOfClass:NSNumber.class] ? (SPKDeletedMessageKind)[preview[@"kind"] integerValue] : SPKDeletedMessageKindUnknown;
@@ -1089,6 +1097,11 @@ static void spkShowUnsentToast(NSDictionary *preview, NSString *fallbackSender, 
     // action). Prefer the message's own thread/sender, falling back to the pass's.
     NSString *threadId = [preview[@"threadId"] isKindOfClass:NSString.class] ? preview[@"threadId"] : fallbackThreadId;
     NSString *senderPk = [preview[@"senderPk"] isKindOfClass:NSString.class] ? preview[@"senderPk"] : fallbackSenderPk;
+    if (spkUnsentGoesToNotification()) {
+        if (!SPKDirectHiddenChatsSuppressesNotification(threadId, senderPk))
+            SPKPresencePostLocalNotification(title, nil, subtitle, threadId);
+        return;
+    }
     void (^onTap)(void) = (threadId.length || senderPk.length) ? ^{
         [SPKDeletedMessagesViewController presentForThreadId:threadId senderPK:senderPk senderName:nil fromViewController:nil];
     }
@@ -1225,7 +1238,7 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
     dispatch_async(dispatch_get_main_queue(), ^{
         if (foreground)
             spkRefreshVisibleCellIndicators();
-        if (toastOn) {
+        if (toastOn || spkUnsentGoesToNotification()) {
             if (toastPreviews.count) {
                 for (NSDictionary *preview in toastPreviews)
                     spkShowUnsentToast(preview, toastSenderName, toastSenderPk, nil, ownerName, toastSid);

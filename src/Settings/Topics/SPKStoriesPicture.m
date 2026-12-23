@@ -25,7 +25,7 @@ static CGFloat const kSPKStoriesHiddenAlpha = 0.5;
     SPKPicturePlace([[SPKPicturePhotoView alloc] initWithPost:story], self.canvas, 0.0, 0.0, 0.0, 0.0);
     SPKPicturePlace([SPKPictureShadeView new], self.canvas, 0.0, 0.0, 0.0, 0.0);
     SPKPicturePlace([self progress], self.canvas, 12.0, 14.0, SPKPictureFree, 14.0);
-    SPKPicturePlace([self authorOf:story], self.canvas, 25.0, 14.0, SPKPictureFree, 14.0);
+    SPKPicturePlace([self authorOf:story], self.canvas, 20.0, 14.0, SPKPictureFree, 14.0);
     [self addPoll];
     SPKPicturePlace([self buttons], self.canvas, SPKPictureFree, 12.0, 72.0, 12.0);
     SPKPicturePlace([self replyBar], self.canvas, SPKPictureFree, 14.0, 16.0, 16.0);
@@ -45,15 +45,26 @@ static CGFloat const kSPKStoriesHiddenAlpha = 0.5;
 }
 
 - (UIView *)authorOf:(SPKPicturePost *)story {
-    UILabel *age = SPKPictureLabel(@"3h", [UIFont systemFontOfSize:15.0], UIColor.whiteColor);
-    age.alpha = 0.8;
     UILabel *name = SPKPictureLabel(story.author.name, SPKPictureNameFont(), UIColor.whiteColor);
     [name setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *row = SPKPictureRow(@[
-        SPKPictureAvatar(story.author, 34.0), name, age, SPKPictureSpacer(), SPKPictureIcon(@"more", kSPKStoriesIconSide), SPKPictureIcon(@"xmark", kSPKStoriesIconSide)
+        SPKPictureAvatar(story.author, 34.0), name, [self age], SPKPictureSpacer(), SPKPictureIcon(@"more", kSPKStoriesIconSide), SPKPictureIcon(@"xmark", kSPKStoriesIconSide)
     ],
                                      9.0);
     return SPKPictureWhite(row);
+}
+
+// Instagram shows the hours; PrimeGram adds the minutes.
+- (UIView *)age {
+    UIFont *font = [UIFont systemFontOfSize:15.0];
+    UIView *hours = SPKPictureLabel(@"3h", font, UIColor.whiteColor);
+    hours.alpha = 0.8;
+    SPKPicturePart *minutes = [[SPKPicturePart alloc] initWithContent:SPKPictureLabel(@"12m", font, UIColor.whiteColor) rows:@[ _rows.exactTime ]];
+    minutes.hiddenAlpha = kSPKStoriesHiddenAlpha;
+    UIStackView *text = SPKPictureInset(SPKPictureRow(@[ hours, minutes ], 4.0), 44.0, 0.0, 0.0, 0.0);
+    SPKPictureElement *age = [[SPKPictureElement alloc] initWithName:@"Exact time" content:text rows:@[ _rows.exactTime ]];
+    [age addSignAtTrailing:-14.0 top:-1.0];
+    return age;
 }
 
 #pragma mark - Poll

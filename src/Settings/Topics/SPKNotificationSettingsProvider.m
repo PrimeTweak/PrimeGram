@@ -133,6 +133,13 @@
     progress.helpText = @"What a download banner shows under its title: the percentage, the size downloaded, or both. Off keeps the banner without them.";
     progress.searchKeywords = @"download progress percent bytes size";
 
+    SPKSetting *senderName = SPKVisibleSwitchSetting(@"Sender name", @"user", @"notifs_ig_hide_sender", @"hide sender name picture message notification privacy");
+    senderName.helpText = @"Off, the banner of a new message says Instagram instead of who wrote, with no picture.";
+    SPKSetting *messageText = SPKVisibleSwitchSetting(@"Message text", @"comment", @"notifs_ig_hide_text", @"hide message text preview notification privacy");
+    messageText.helpText = @"Off, the banner says New message instead of what was written.";
+    SPKSetting *bannerSound = SPKVisibleSwitchSetting(@"Sound", @"volume", @"notifs_ig_mute_sound", @"mute sound silent in-app notification");
+    bannerSound.helpText = @"Off silences every banner Instagram shows while it is open.";
+
     NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
         SPKTopicSection(@"Appearance", @[
             style,
@@ -162,6 +169,8 @@
                         @"Glow effect draws a soft halo so a banner reads against a busy screen. "
                         @"Haptics with banners covers the banners only \u2014 Disable haptics in "
                         @"Interface silences every haptic the tweak produces."),
+        SPKTopicSection(@"From Instagram", @[ senderName, messageText, bannerSound ],
+                        @"The banners Instagram drops from the top while you use it. Notifications on the lock screen come from iOS and don't change."),
         SPKTopicSection(@"Show for",
                         [self spk_sectionRows],
                         @"Each switch covers every banner of its kind. Action buttons are the ones a "

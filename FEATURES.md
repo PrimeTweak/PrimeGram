@@ -60,6 +60,7 @@ Per-feature control of the PrimeGram notification pill and its haptics. See **No
 - **Launch Tab**: Opens Instagram on Feed, Explore, Reels, Messages, Profile, or Instagram's default tab. **(restart)**
 - **Tab Icon Order**: `Default`, `Standard` (Home, Reels, Messages, Explore, Profile), `Classic` (Messages in the top-right), `Alternate` (Home/Reels swapped).
 - **Swipe Between Tabs**: `Default`, `Enabled`, or `Disabled`.
+- **Swipe up to switch account**: A swipe up on the tab bar opens Instagram's list of your accounts.
 - **Hide Tabs**:
   - Individually hide the Feed, Explore, Messages, Reels, Create, and Profile tabs. **(restart)**
   - **Hide Tab Bar in Messages Only**: Hides the bottom tab bar entirely when all tabs except Messages are hidden, for a clean messages-only interface.
@@ -106,6 +107,7 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 ### Behavior
 - **Home tab refresh**: Off, re-tapping the Home tab scrolls to top without reloading.
 - **Keep feed when reopening**: The feed no longer reloads by itself when you come back to Instagram.
+- **Save liked posts**: Liking a post in the feed also saves it. Unliking it leaves it saved.
 
 ### On other pages
 - **Ads & suggestions**: suggested posts, reels and threads in the feed, and Meta promotions.
@@ -130,6 +132,7 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Mute button**: Adds a speaker button above the story bar.
 - **Playback controls**: Adds a button to video stories for speed, seeking and pause. Its option, **Keep speed for**, says how long a picked speed lasts.
 - **Mentions button**: Lists the mentioned users. Tapping one opens their real profile over the story viewer instead of closing it, so going back returns you straight to the story. Its option, **Mention count**, shows how many there are.
+- **Exact time**: Adds the minutes to a story's age ("3h 12m"). Highlights show the date they were posted.
 - **Poll votes**: Shows vote counts next to poll options.
 - **Action button**.
 
@@ -242,6 +245,7 @@ Comment options apply everywhere comments appear (feed, reels, etc.).
 - **Log deleted messages** (hold Unsent messages): Records normalized message snapshots before removal, then reconciles unsends after cold launches or later cache refreshes.
 - **Log removed reactions** (hold Unsent messages): Records removed reactions.
 - **Skip excluded chats** (hold Unsent messages): Skips log capture, ephemeral-media staging, and unsent notifications for chats in your manual-seen include/exclude list. Keeping unsent messages in the chat remains independent.
+- **Notify in background** (hold Unsent messages): Posts a notification when a message is unsent while you are in another app, for as long as iOS keeps Instagram running.
 - **Deleted Messages Log**: Browsable log of preserved messages. 1:1 chats are grouped by sender; group chats collapse into a single entry titled with the real group name (resolved from IG's thread metadata: the custom name, or participant names for untitled groups). Group rows show the group's custom photo when set (else a group glyph), and group detail labels each unsent message with its sender.
 - **Media Recovery Cache**: Pre-caches view-once/view-twice photos and videos, GIFs, and stickers until manually cleared from the Deleted Messages storage page. Media for messages that were never unsent is excluded from exports; clearing it retains lightweight metadata for best-effort fallback downloads.
 - **Refresh Profile Pictures**: Avatars self-heal: expired CDN URLs are silently re-resolved from Instagram, so reopening the log restores missing pictures. The log and sender-detail ⋯ menus force-refresh them all, and individual placeholders can be tapped to retry. Profile pictures are a shared cache managed under **Data & Settings › Storage**.
@@ -250,7 +254,7 @@ Comment options apply everywhere comments appear (feed, reels, etc.).
 ### Interface
 - **Last Active**: Shows the exact time someone was last active in the chat header ("Active at 1:15 AM") instead of a relative label ("Active 2h ago"). Only reformats the presence Instagram already shows — no extra tracking — and leaves the live "Active now" window untouched. Choose **Off**, **Smart** (time alone for today, adds the date for older days), or **Date & Time** (always shows both).
 - **Hide Typing Status**: Suppresses your typing indicator.
-- On the picture: **Reels blend**, **Audio call**, **Video call**, **Flag button**, **Suggested chats**, shown or hidden.
+- On the picture: **Muted icon**, **Reels blend**, **Audio call**, **Video call**, **Flag button**, **Suggested chats**, shown or hidden.
 
 ### Visual Messages
 - **Manually Mark Seen** + **Advance After Manual Seen**.
@@ -275,6 +279,10 @@ Comment options apply everywhere comments appear (feed, reels, etc.).
 
 ### Media
 - **Send Photo from Gallery**: Adds a "Send Photo" option to the composer plus (+) menu that sends a photo from the PrimeGram Gallery into the chat. **(restart)**
+- **Send files**: Adds "Upload file" to the composer plus (+) menu, to send a document of up to 25 MB from the Files app.
+- **Always send in HD**: Turns on Instagram's HD button each time you pick photos and videos for a chat.
+- **Send silently**: Your messages arrive without a notification.
+- **Save GIFs and stickers**: Adds a Save row to the long-press menu of GIFs and animated stickers. They go to Photos.
 
 ### Confirmation
 - **Confirm Audio Call**, **Confirm Video Call**, **Confirm Double Tap**, **Confirm Reactions**, **Confirm Voice Messages**, **Confirm Follow Requests**, **Confirm Vanish Mode**, **Confirm Changing Theme**.
@@ -321,6 +329,9 @@ Comment options apply everywhere comments appear (feed, reels, etc.).
 - **Threads badge**: Shown or hidden in the profile header.
 - **Suggested accounts**: The button next to Message, shown or hidden.
 - **Square grid**: Shows the posts and tagged grids as squares instead of the taller 3:4 layout.
+
+### Your profile
+- **Follower lists**: Off, nobody else can open the lists of who follows you and who you follow. It is a setting of your Instagram account, so it holds even without PrimeGram.
 
 ### Confirmation
 - **Confirm Follow**, **Confirm Unfollow**.
@@ -486,6 +497,12 @@ The PrimeGram notification pill is configurable.
 - **Liquid Glass**: Renders the notification pill with iOS 26 Liquid Glass (adaptive text/icons). Requires iOS 26; falls back to the standard material on iOS 18 and lower.
 - **Download Progress**: Subtitle style for download-progress pills.
 - **Duration**: Auto-dismiss delay (0.5–5.0s).
+
+### From Instagram
+The banners Instagram drops from the top while you use it, not the notifications of the lock screen.
+- **Sender name**: Off, the banner of a new message says Instagram, with no picture.
+- **Message text**: Off, it says "New message".
+- **Sound**: Off, Instagram's banners are silent.
 
 ### Preview
 - **Test Notification**: Cycles success / error / info previews.

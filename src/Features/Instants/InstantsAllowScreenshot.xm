@@ -104,6 +104,39 @@ static UITextField *SPKInstantsSecureTextFieldAncestor(UIView *view) {
     return nil;
 }
 
+// Instagram protects an Instant with the canvas it takes out of a secure text field, often
+// before the viewer is on screen. Those fields wait here, with their canvas.
+static NSMapTable<UITextField *, UIView *> *SPKInstantsWaitingFields(void) {
+    static NSMapTable *fields;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        fields = [NSMapTable weakToWeakObjectsMapTable];
+    });
+    return fields;
+}
+
+static void SPKInstantsRememberSecureField(UITextField *field) {
+    if (!NSThread.isMainThread || field.window || !SPKInstantsAllowScreenshotEnabled())
+        return;
+    [field layoutIfNeeded];
+    UIView *canvas = field.subviews.firstObject;
+    if (canvas)
+        [SPKInstantsWaitingFields() setObject:canvas forKey:field];
+}
+
+// Lifts the protection of the canvases shown in an Instants viewer.
+static void SPKInstantsLiftProtectionInViewer(UIViewController *viewer) {
+    NSMapTable<UITextField *, UIView *> *fields = SPKInstantsWaitingFields();
+    if (fields.count == 0 || !viewer.viewIfLoaded || !SPKInstantsAllowScreenshotEnabled())
+        return;
+    for (UITextField *field in fields.keyEnumerator.allObjects) {
+        if (![[fields objectForKey:field] isDescendantOfView:viewer.view])
+            continue;
+        field.secureTextEntry = NO;
+        [fields removeObjectForKey:field];
+    }
+}
+
 %group SPKInstantsAllowScreenshotHooks
 
 %hook UIScreen
@@ -142,6 +175,46 @@ static UITextField *SPKInstantsSecureTextFieldAncestor(UIView *view) {
         return;
     }
     %orig;
+    if (secureTextEntry && !SPKChromeCanvasOwnsSecureField((UITextField *)self))
+        SPKInstantsRememberSecureField((UITextField *)self);
+}
+%end
+
+%hook IGQuickSnapConsumptionViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    SPKInstantsLiftProtectionInViewer((UIViewController *)self);
+}
+%end
+
+%hook IGQuickSnapViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    SPKInstantsLiftProtectionInViewer((UIViewController *)self);
+}
+%end
+
+%hook IGQuickSnapHistoryViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    SPKInstantsLiftProtectionInViewer((UIViewController *)self);
+}
+%end
+
+%hook IGQuickSnapHistoryGridPreviewViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    SPKInstantsLiftProtectionInViewer((UIViewController *)self);
+}
+%end
+
+// The message Instagram leaves in a screenshot, whatever its language.
+%hook IGScreenCaptureProtectionGenericBackgroundView
+- (void)layoutSubviews {
+    %orig;
+    UIView *message = (UIView *)self;
+    if (!message.hidden && SPKInstantsScreenshotBypassActive())
+        message.hidden = YES;
 }
 %end
 
@@ -172,7 +245,12 @@ static UITextField *SPKInstantsSecureTextFieldAncestor(UIView *view) {
 extern "C" void SPKInstallInstantsAllowScreenshotHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        %init(SPKInstantsAllowScreenshotHooks);
+        %init(SPKInstantsAllowScreenshotHooks,
+                       IGQuickSnapConsumptionViewController = SPKResolveIGClass(@"IGQuickSnapConsumptionCore.IGQuickSnapConsumptionViewController", nil),
+                       IGQuickSnapViewController = SPKResolveIGClass(@"IGQuickSnap.IGQuickSnapViewController", nil),
+                       IGQuickSnapHistoryViewController = SPKResolveIGClass(@"IGQuickSnapHistoryCore.IGQuickSnapHistoryViewController", nil),
+                       IGQuickSnapHistoryGridPreviewViewController = SPKResolveIGClass(@"IGQuicksnapHistoryUI.IGQuickSnapHistoryGridPreviewViewController", nil),
+                       IGScreenCaptureProtectionGenericBackgroundView = SPKResolveIGClass(@"IGScreenCaptureProtection.IGScreenCaptureProtectionGenericBackgroundView", nil));
         SPKLog(@"Instants", @"[Sparkle] Instants allow screenshot hooks installed");
     });
 }

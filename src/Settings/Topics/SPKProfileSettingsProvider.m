@@ -3,7 +3,9 @@
 #import "../../App/SPKStartupHooks.h"
 #import "../../AssetUtils.h"
 #import "../../Features/Profile/FollowIndicator.h"
+#import "../../Features/Profile/FollowListVisibility.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
+#import "../../Shared/UI/SPKDialog.h"
 #import "../../Utils.h"
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
@@ -116,6 +118,27 @@ static SPKSetting *SPKFollowIndicatorPartSetting(NSString *title, NSString *icon
     return row;
 }
 
+// A setting of the Instagram account, not of the app: the switch asks Instagram for it.
+static SPKSetting *SPKFollowListsSetting(void) {
+    SPKSetting *row = [SPKSetting switchCellWithTitle:@"Follower lists" icon:SPKSettingsIcon(@"users") defaultsKey:@""];
+    row.helpText = @"Off, nobody else can open the lists of who follows you and who you follow. Instagram applies it to your account, so it holds even without PrimeGram.";
+    row.searchKeywords = @"hide followers following list private";
+    row.switchValueProvider = ^BOOL {
+        return !SPKFollowListsAreHidden();
+    };
+    row.switchChangeHandler = ^(BOOL isOn) {
+        SPKFollowListsSetHidden(!isOn, ^{
+            UIViewController *presenter = SPKSettingsTopPresenter();
+            SPKSettingsReloadPresenter(presenter);
+            [SPKDialog presentFromController:presenter
+                                       title:@"Nothing changed"
+                                     message:@"Instagram refused to change who can see your follower lists."
+                                     actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
+        });
+    };
+    return row;
+}
+
 @implementation SPKProfileSettingsProvider
 
 // The switches the picture makes of the badge menu: shown or not, and each of its halves.
@@ -212,6 +235,7 @@ static SPKSetting *SPKFollowIndicatorPartSetting(NSString *title, NSString *icon
                                }),
         SPKTopicSection(@"Photo", @[ enlarge, fullRes ], nil),
         SPKTopicSection(@"Layout", @[ shown.exactFollowers, shown.squareGrid ], nil),
+        SPKTopicSection(@"Your profile", @[ SPKFollowListsSetting() ], nil),
         // Convention v1.2 gate row — see SPKToggleMenu.h.
         SPKTopicSection(@"", @[
             SPKActionButtonRowSetting(@"profile_action_btn",

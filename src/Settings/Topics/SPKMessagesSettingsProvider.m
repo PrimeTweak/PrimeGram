@@ -8,6 +8,7 @@
 #import "../../Shared/Location/SPKFakeLocationSettingsViewController.h"
 #import "../../Shared/Messages/SPKDirectHiddenChats.h"
 #import "../../Shared/Messages/SPKDirectHiddenChatsLockManager.h"
+#import "../../Shared/Messages/SPKPresenceTracking.h"
 #import "../../Shared/UI/SPKDialog.h"
 #import "../../Utils.h"
 #import "../SPKSettingsViewController.h"
@@ -216,6 +217,8 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.downloadNotesAudio = SPKAudioGatedSwitch(@"Download Notes audio", SPKSettingsIcon(@"audio"), @"msgs_download_notes_audio");
     rows.downloadNotesAudio.helpText = @"Long-press a note in the tray — the option appears when the note has audio. Needs Audio downloads, in Downloads.";
     rows.friendsMap = SPKVisibleSwitchSetting(@"Friends map", @"map", @"msgs_hide_friends_map", @"hide friends map");
+    rows.mutedIcon = SPKVisibleSwitchSetting(@"Muted icon", @"notification_off", @"msgs_hide_muted_icon", @"hide muted icon bell mute chats");
+    rows.mutedIcon.helpText = @"Off removes the crossed-out bell from muted chats. They stay muted.";
     // A second way to a switch of Ads & suggestions.
     rows.suggestedChats = SPKVisibleSwitchSetting(@"Suggested chats", @"messages", @"msgs_hide_suggested_chats", nil);
 
@@ -238,7 +241,14 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.logReactions.helpText = @"Saves the reactions people take back.";
     rows.skipExcluded = [SPKSetting switchCellWithTitle:@"Skip excluded chats" icon:SPKSettingsIcon(@"eye") defaultsKey:@"msgs_deleted_log_respect_seen_list"];
     rows.skipExcluded.helpText = @"Leaves the chats on your seen list out of the log and its notifications.";
-    for (SPKSetting *row in @[ rows.logDeleted, rows.logReactions, rows.skipExcluded ]) {
+    rows.backgroundNotification = [SPKSetting switchCellWithTitle:@"Notify in background" icon:SPKSettingsIcon(@"notification") defaultsKey:@"msgs_unsent_background_notification"];
+    rows.backgroundNotification.helpText = @"A notification when someone unsends a message while you are in another app. It works for as long as iOS keeps Instagram running.";
+    // Runs after the preference is written.
+    rows.backgroundNotification.action = ^{
+        if ([SPKUtils getBoolPref:@"msgs_unsent_background_notification"])
+            SPKPresenceRequestNotificationAuthorization();
+    };
+    for (SPKSetting *row in @[ rows.logDeleted, rows.logReactions, rows.skipExcluded, rows.backgroundNotification ]) {
         row.searchKeywords = @"what to save log deleted removed reactions respect seen chat list";
         row.hiddenProvider = ^BOOL {
             return ![SPKUtils getBoolPref:@"msgs_keep_deleted"];
@@ -304,6 +314,30 @@ static NSArray *SPKMessagesSettingsSections(void) {
                                                          defaultsKey:@"msgs_upload_gallery_media"];
     uploadGalleryPhoto.helpText = @"Adds Upload photo to the + menu of a chat, to send media from your PrimeGram Gallery.";
     uploadGalleryPhoto.searchKeywords = @"send photo from gallery composer plus menu picture send upload";
+
+    SPKSetting *sendFiles = [SPKSetting switchCellWithTitle:@"Send files"
+                                                       icon:SPKSettingsIcon(@"document")
+                                                defaultsKey:@"msgs_send_files"];
+    sendFiles.helpText = @"Adds Upload file to the + menu of a chat, to send a document from the Files app. Up to 25 MB, Instagram's own limit.";
+    sendFiles.searchKeywords = @"send document pdf upload composer plus menu";
+
+    SPKSetting *sendHD = [SPKSetting switchCellWithTitle:@"Always send in HD"
+                                                    icon:SPKSettingsIcon(@"hd")
+                                             defaultsKey:@"msgs_send_hd"];
+    sendHD.helpText = @"Turns on Instagram's HD button each time you pick photos and videos for a chat. You can still turn it off there.";
+    sendHD.searchKeywords = @"quality high resolution photo video send";
+
+    SPKSetting *sendSilently = [SPKSetting switchCellWithTitle:@"Send silently"
+                                                          icon:SPKSettingsIcon(@"notification_off")
+                                                   defaultsKey:@"msgs_send_silently"];
+    sendSilently.helpText = @"Your messages arrive without a notification on the other person's phone.";
+    sendSilently.searchKeywords = @"silent message without notification quiet";
+
+    SPKSetting *saveGifs = [SPKSetting switchCellWithTitle:@"Save GIFs and stickers"
+                                                      icon:SPKSettingsIcon(@"sticker")
+                                               defaultsKey:@"msgs_save_gifs"];
+    saveGifs.helpText = @"Adds a Save row to the long-press menu of GIFs and animated stickers. They go to Photos.";
+    saveGifs.searchKeywords = @"download gif sticker giphy save";
 
     SPKSetting *gifTitle = [SPKSetting switchCellWithTitle:@"Show GIF title"
                                                       icon:SPKSettingsIcon(@"gif")
@@ -393,14 +427,14 @@ static NSArray *SPKMessagesSettingsSections(void) {
     return @[
         SPKTopicPictureSection(@[
             shown.notesTray, shown.noteText, shown.downloadNotesAudio, shown.friendsMap, shown.reelsBlend, shown.audioCall, shown.videoCall, shown.flagButton,
-            shown.keepUnsent, shown.logDeleted, shown.logReactions, shown.skipExcluded
+            shown.mutedIcon, shown.keepUnsent, shown.logDeleted, shown.logReactions, shown.skipExcluded, shown.backgroundNotification
         ],
                                @[ shown.suggestedChats ],
                                ^SPKSettingsPictureView * {
                                    return [[SPKMessagesPicture alloc] initWithRows:shown];
                                }),
         SPKTopicSection(@"Inbox", @[ hiddenChatsEntry, fakeLocation ], nil),
-        SPKTopicSection(@"Chat", @[ lastActiveFormat, downloadVoice, uploadAudio, trimAudio, uploadGalleryPhoto, gifTitle, vanishSwipe, viewDeletedLog ], nil),
+        SPKTopicSection(@"Chat", @[ lastActiveFormat, downloadVoice, uploadAudio, trimAudio, uploadGalleryPhoto, sendFiles, sendHD, sendSilently, gifTitle, saveGifs, vanishSwipe, viewDeletedLog ], nil),
         SPKTopicSection(@"Disappearing", @[ disableViewOnce, disableAutoAdvance ], nil),
         SPKTopicSection(@"", @[ actionButton, confirmations ], nil),
     ];

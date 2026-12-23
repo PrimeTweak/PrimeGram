@@ -8,6 +8,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *noteText;
 @property (nonatomic, strong) SPKSetting *downloadNotesAudio;
 @property (nonatomic, strong) SPKSetting *friendsMap;
+@property (nonatomic, strong) SPKSetting *mutedIcon;
 @property (nonatomic, strong) SPKSetting *suggestedChats;
 @property (nonatomic, strong) SPKSetting *flagButton;
 @property (nonatomic, strong) SPKSetting *audioCall;
@@ -16,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *logDeleted;
 @property (nonatomic, strong) SPKSetting *logReactions;
 @property (nonatomic, strong) SPKSetting *skipExcluded;
+@property (nonatomic, strong) SPKSetting *backgroundNotification;
 @property (nonatomic, strong) SPKSetting *reelsBlend;
 @end
 

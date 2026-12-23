@@ -89,6 +89,9 @@ void SPKPresenceNoteStreamStarted(void);
 /// while IG is backgrounded.
 void SPKPresenceRequestNotificationAuthorization(void);
 
+/// Posts a notification of PrimeGram's own. For when Instagram is not on screen.
+void SPKPresencePostLocalNotification(NSString *title, NSString *_Nullable subtitle, NSString *_Nullable body, NSString *_Nullable threadID);
+
 /// Key set in a Sparkle activity notification's userInfo. Instagram's own foreground
 /// presentation handler drops notifications it does not recognize, so the hook that
 /// lets ours through needs a marker it can match on.

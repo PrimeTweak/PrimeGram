@@ -1,18 +1,17 @@
-#import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
-// Disable story data source
+// Read while Instagram builds the Home feed, which then has no row of stories at all.
 %group SPKHideStoryTrayHooks
 
-%hook IGMainStoryTrayDataSource
-- (id)initWithUserSession:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"feed_hide_stories_tray"]) {
-        SPKLog(@"General", @"[Sparkle] Hiding story tray");
+%hook IGMainFeedViewModel
+- (BOOL)hidesStoriesTray {
+    return [SPKUtils getBoolPref:@"feed_hide_stories_tray"] ? YES : %orig;
+}
+%end
 
-        return nil;
-    }
-
-    return %orig;
+%hook IGTempHCImmersiveFeedViewModel
+- (BOOL)hidesStoriesTray {
+    return [SPKUtils getBoolPref:@"feed_hide_stories_tray"] ? YES : %orig;
 }
 %end
 
@@ -24,7 +23,6 @@ void SPKInstallHideStoryTrayHooksIfEnabled(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        %init(SPKHideStoryTrayHooks,
-                       IGMainStoryTrayDataSource = SPKResolveIGClass(@"IGMainStoryTrayDataSource.IGMainStoryTrayDataSource", @"IGMainStoryTrayDataSource"));
+        %init(SPKHideStoryTrayHooks);
     });
 }

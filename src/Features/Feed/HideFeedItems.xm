@@ -308,6 +308,17 @@ static NSArray *spkSundialFilterAndLimit(NSArray *list, id dataSource) {
 
 %group SPKAdBlockingEarlyHooks
 
+// Home asks for no ads in the first place. The lists below still drop any that arrive.
+%hook IGMainFeedViewModel
+- (BOOL)surfaceSupportsAd {
+    return [SPKUtils getBoolPref:@"general_hide_ads_feed"] ? NO : %orig;
+}
+%end
+%hook IGTempHCImmersiveFeedViewModel
+- (BOOL)surfaceSupportsAd {
+    return [SPKUtils getBoolPref:@"general_hide_ads_feed"] ? NO : %orig;
+}
+%end
 %hook IGContextualFeedViewController
 - (NSArray *)objectsForListAdapter:(id)arg1 {
     if ([SPKUtils getBoolPref:@"general_hide_ads_feed"]) {

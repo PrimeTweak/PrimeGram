@@ -98,6 +98,12 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     keepFeed.helpText = @"When you come back to Instagram, the feed no longer reloads by itself.";
     keepFeed.searchKeywords = @"disable background refresh reload return resume";
 
+    SPKSetting *saveOnLike = [SPKSetting switchCellWithTitle:@"Save liked posts"
+                                                        icon:SPKSettingsIcon(@"save")
+                                                 defaultsKey:@"feed_save_on_like"];
+    saveOnLike.helpText = @"Liking a post in the feed also adds it to your saved posts. Unliking it doesn't remove it from there.";
+    saveOnLike.searchKeywords = @"auto save on like bookmark collection";
+
     SPKFeedPictureRows *rows = [self pictureRows];
     return SPKTopicNavigationSetting(@"Feed", @"feed", 24.0, @[
         SPKTopicPictureSection(@[
@@ -108,7 +114,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                ^SPKSettingsPictureView * {
                                    return [[SPKFeedPicture alloc] initWithRows:rows];
                                }),
-        SPKTopicSection(@"Behavior", @[ homeRefresh, keepFeed ], nil),
+        SPKTopicSection(@"Behavior", @[ homeRefresh, keepFeed, saveOnLike ], nil),
         SPKTopicSection(@"", @[ actionButton, confirmations ], nil),
     ]);
 }

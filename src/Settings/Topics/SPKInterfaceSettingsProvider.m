@@ -43,7 +43,13 @@
     whenScrolling.helpText = @"What the tab bar does as you scroll: Default follows Instagram, Always shown keeps it in place, Hide slides it away.";
     whenScrolling.searchKeywords = @"hide on scroll tab bar behavior fixed";
 
-    return SPKTopicSection(@"Tab bar", @[ tabEditor, whenScrolling ], nil);
+    SPKSetting *swipeUp = [SPKSetting switchCellWithTitle:@"Swipe up to switch account"
+                                                     icon:SPKSettingsIcon(@"user_circle")
+                                              defaultsKey:@"interface_swipe_up_accounts"];
+    swipeUp.helpText = @"Swipe up on the tab bar to open Instagram's list of your accounts.";
+    swipeUp.searchKeywords = @"account switcher gesture change profile multiple accounts";
+
+    return SPKTopicSection(@"Tab bar", @[ tabEditor, whenScrolling, swipeUp ], nil);
 }
 
 + (NSDictionary *)appearanceSection {
@@ -206,7 +212,7 @@
                                                      subtitle:nil
                                                          icon:SPKSettingsIcon(@"notification")
                                                   navSections:[SPKNotificationSettingsProvider sections]];
-    banners.helpText = @"The banners PrimeGram shows when something finishes or fails, not Instagram's notifications.";
+    banners.helpText = @"The banners PrimeGram shows when something finishes or fails, and what Instagram's own banners reveal.";
     banners.searchKeywords = @"notifications toast pill";
 
     return SPKTopicSection(@"PrimeGram", @[ sparkleLook, menuIcon, showDateInMenu, hideOnCapture, banners ], nil);

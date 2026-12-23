@@ -13,6 +13,7 @@
 #import "../../Shared/Audio/SPKAudioDownloadCoordinator.h"
 #import "../../Shared/Audio/SPKAudioItem.h"
 #import "../../Shared/Gallery/SPKGallerySaveMetadata.h"
+#import "../../Shared/MediaUpload/SPKFileDMUploadCoordinator.h"
 #import "../../Shared/MediaUpload/SPKMediaDMUploadCoordinator.h"
 #import "../../Shared/Messages/SPKDirectAudioResolver.h"
 #import "../../Shared/Messages/SPKDirectMenuElement.h"
@@ -20,6 +21,7 @@
 #import "../../Shared/UI/SPKIGAlertPresenter.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
+#import "DMGifSave.h"
 #import "DMGifTitle.h"
 
 static __unsafe_unretained id sSPKDMComposerForOverflowMenu = nil;
@@ -28,6 +30,7 @@ static __unsafe_unretained id sSPKDMComposerForOverflowMenu = nil;
 // claimed by exactly one of them.
 static BOOL sSPKDMComposerAudioInjected = NO;
 static BOOL sSPKDMComposerMediaInjected = NO;
+static BOOL sSPKDMComposerFileInjected = NO;
 static BOOL sSPKDMAudioRowPending = NO;
 static id sSPKDMAudioRowViewModel = nil;
 
@@ -60,7 +63,8 @@ static id SPKDMComposerFromOverflowController(id overflowController) {
 
 static BOOL SPKDMUploadMenuEnabled(void) {
     return [SPKUtils getBoolPref:@"msgs_upload_audio_messages"] ||
-           [SPKUtils getBoolPref:@"msgs_upload_gallery_media"];
+           [SPKUtils getBoolPref:@"msgs_upload_gallery_media"] ||
+           [SPKUtils getBoolPref:@"msgs_send_files"];
 }
 
 static id SPKDMComposerFromView(id view) {
@@ -141,6 +145,28 @@ static id SPKDMUploadMediaMenuItemForComposer(id composer) {
     });
 }
 
+// What the file row of the composer menu does, or nil when the menu gets none.
+static void (^SPKDMUploadFileHandler(id composer))(void) {
+    if (sSPKDMComposerFileInjected)
+        return nil;
+    id senderTarget = SPKDMComposerSenderTarget(composer);
+    if (![SPKUtils getBoolPref:@"msgs_send_files"] || ![SPKFileDMUploadCoordinator senderTargetSupportsFileUpload:senderTarget])
+        return nil;
+    __weak id weakComposer = composer;
+    return ^{
+        id strongComposer = weakComposer;
+        if (!strongComposer)
+            return;
+        UIView *composerView = [strongComposer isKindOfClass:UIView.class] ? (UIView *)strongComposer : nil;
+        UIViewController *presenter = (composerView ? [SPKUtils viewControllerForAncestralView:composerView] : nil) ?: topMostController();
+        [SPKFileDMUploadCoordinator presentFilePickerForSenderTarget:senderTarget presenter:presenter];
+    };
+}
+
+static UIImage *SPKDMUploadFileIcon(void) {
+    return [SPKAssetUtils instagramIconNamed:@"document" pointSize:24.0];
+}
+
 // Builds the Sparkle items appended to the composer overflow (+) menu, in order.
 //
 // IGDSMenu carries plain items with no submenu case, but it renders through a
@@ -162,6 +188,16 @@ static NSArray *SPKDMComposerExtraMenuItems(id composer) {
         if (mediaItem) {
             [items addObject:mediaItem];
             sSPKDMComposerMediaInjected = YES;
+        }
+    }
+    void (^fileHandler)(void) = SPKDMUploadFileHandler(composer);
+    if (fileHandler) {
+        id fileItem = SPKDMMenuItem(@"Upload file", SPKDMUploadFileIcon(), ^(__unused id item) {
+            fileHandler();
+        });
+        if (fileItem) {
+            [items addObject:fileItem];
+            sSPKDMComposerFileInjected = YES;
         }
     }
     return items;
@@ -414,6 +450,13 @@ static NSArray *SPKDMPrismUploadElementsForComposer(id composer, id templateElem
         }
     }
 
+    void (^fileHandler)(void) = SPKDMUploadFileHandler(composer);
+    id fileElement = fileHandler ? SPKDirectPrismMenuElement(templateElement, @"Upload file", SPKDMUploadFileIcon(), fileHandler) : nil;
+    if (fileElement) {
+        [elements addObject:fileElement];
+        sSPKDMComposerFileInjected = YES;
+    }
+
     return elements;
 }
 
@@ -444,21 +487,17 @@ static NSArray *SPKDMPrismMenuElementsWithAudioDownload(NSArray *elements) {
     return [updated copy];
 }
 
-static NSArray *SPKDMPrismMenuElementsWithGifTitle(NSArray *elements) {
+// The rows of a GIF message: its title, then Save.
+static NSArray *SPKDMPrismMenuElementsWithGifRows(NSArray *elements) {
     if (![elements isKindOfClass:NSArray.class] || elements.count == 0)
         return elements;
 
-    NSArray *titleElements = SPKDMGifTitleElementsForMenu(elements);
-    if (titleElements.count == 0)
-        return elements;
-
-    NSMutableArray *updated = [NSMutableArray arrayWithArray:titleElements];
-    [updated addObjectsFromArray:elements];
-    return [updated copy];
+    NSArray *gifElements = [SPKDMGifTitleElementsForMenu(elements) arrayByAddingObjectsFromArray:SPKDMGifSaveElementsForMenu(elements)];
+    return [gifElements arrayByAddingObjectsFromArray:elements];
 }
 
 static NSArray *SPKDMPrismMenuElementsWithInjections(NSArray *elements) {
-    NSArray *updated = SPKDMPrismMenuElementsWithGifTitle(elements);
+    NSArray *updated = SPKDMPrismMenuElementsWithGifRows(elements);
     updated = SPKDMPrismMenuElementsWithAudioDownload(updated);
     if (!SPKDMUploadMenuEnabled() || !sSPKDMComposerForOverflowMenu ||
         ![updated isKindOfClass:NSArray.class] || updated.count == 0) {
@@ -530,18 +569,21 @@ static void SPKDMSetUploadComposerContext(id composer) {
     sSPKDMComposerForOverflowMenu = composer;
     sSPKDMComposerAudioInjected = NO;
     sSPKDMComposerMediaInjected = NO;
+    sSPKDMComposerFileInjected = NO;
 }
 
 static void SPKDMClearUploadComposerContext(void) {
     sSPKDMComposerForOverflowMenu = nil;
     sSPKDMComposerAudioInjected = NO;
     sSPKDMComposerMediaInjected = NO;
+    sSPKDMComposerFileInjected = NO;
 }
 
 // Records the message a long-press menu is being built for, so the prism menu
 // init that follows can add the rows that depend on it.
 static void SPKDMNoteMessageMenuViewModel(id viewModel) {
     SPKDMGifTitleNoteMenuViewModel(viewModel);
+    SPKDMGifSaveNoteMenuViewModel(viewModel);
     if ([SPKUtils getBoolPref:@"downloads_audio_enabled"] &&
         [SPKUtils getBoolPref:@"msgs_download_audio_messages"] &&
         [SPKAudioDownloadCoordinator bestAudioURLFromMediaObject:viewModel]) {
@@ -726,13 +768,13 @@ static id SPKDMProcessMenuItems(id menuItems) {
 
 extern "C" void SPKInstallDirectMessageMenuHooksIfNeeded(void) {
     // Audio download/upload features sit behind the audio-downloads master switch;
-    // gallery photo upload is independent of it.
+    // sending photos and files is independent of it.
     BOOL audioFeatureEnabled = [SPKUtils getBoolPref:@"downloads_audio_enabled"] &&
                                ([SPKUtils getBoolPref:@"msgs_download_audio_messages"] ||
                                 [SPKUtils getBoolPref:@"msgs_download_notes_audio"] ||
                                 [SPKUtils getBoolPref:@"msgs_upload_audio_messages"]);
-    BOOL mediaUploadEnabled = [SPKUtils getBoolPref:@"msgs_upload_gallery_media"];
-    if (!audioFeatureEnabled && !mediaUploadEnabled && !SPKDMGifTitleEnabled())
+    BOOL uploadEnabled = [SPKUtils getBoolPref:@"msgs_upload_gallery_media"] || [SPKUtils getBoolPref:@"msgs_send_files"];
+    if (!audioFeatureEnabled && !uploadEnabled && !SPKDMGifTitleEnabled() && !SPKDMGifSaveEnabled())
         return;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{

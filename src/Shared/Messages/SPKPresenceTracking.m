@@ -219,10 +219,7 @@ void SPKPresenceRequestNotificationAuthorization(void) {
 // only posted when it is not: filing a second copy of something the user just watched
 // slide across the screen only clutters Notification Center. There is no background
 // keepalive, so this covers the window before iOS suspends IG rather than indefinitely.
-static void SPKPresencePostLocalNotification(NSString *title,
-                                             NSString *subtitle,
-                                             NSString *body,
-                                             NSString *threadID) {
+void SPKPresencePostLocalNotification(NSString *title, NSString *subtitle, NSString *body, NSString *threadID) {
     UNMutableNotificationContent *content = [UNMutableNotificationContent new];
     content.title = title;
     if (subtitle.length > 0)

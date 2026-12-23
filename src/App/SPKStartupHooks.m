@@ -140,6 +140,13 @@ FOUNDATION_EXPORT void SPKInstallTappableTextLinksHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallBrowserLinkRoutingHooksIfNeeded(void);
 FOUNDATION_EXPORT void SPKInstallEditsShareFallbackHooksIfNeeded(void);
 FOUNDATION_EXPORT void SPKInstallDownloadNotificationRoutingHooks(void);
+FOUNDATION_EXPORT void SPKInstallSaveOnLikeHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallExactStoryTimeHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallSendSilentlyHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallSendHDHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallHideMutedIconHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallSwipeUpAccountsHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallInstagramBannerHooksIfEnabled(void);
 
 // Master kill switch: when YES, suppress all feature hook installation, but
 // keep the home long-press shortcut so users can still reach Settings to turn
@@ -191,6 +198,8 @@ void SPKInstallLaunchCriticalHooks(void) {
     SPK_INSTALL(SPKInstallTweakLaunchCriticalHooks);
     SPK_INSTALL(SPKInstallFollowingFeedHooksIfEnabled);
     SPK_INSTALL(SPKInstallAdBlockingEarlyHooksIfEnabled);
+    // Home asks once, while it is being built, whether it has a row of stories.
+    SPK_INSTALL(SPKInstallHideStoryTrayHooksIfEnabled);
     // Instagram starts locating (and the Friends Map uploads) as the session comes
     // up. A fake location installed with the delayed Messages surface would let
     // that first upload carry the real position.
@@ -234,6 +243,7 @@ void SPKInstallFeedSurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallHideStoryTrayHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideRepostButtonHooksIfEnabled);
     SPK_INSTALL(SPKInstallDisableHomeButtonRefreshHooksIfEnabled);
+    SPK_INSTALL(SPKInstallSaveOnLikeHooksIfEnabled);
     SPK_INSTALL(SPKInstallCopyDescriptionHooksIfEnabled);
     SPK_INSTALL(SPKInstallTappableTextLinksHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideMetricsHooksIfEnabled);
@@ -259,6 +269,7 @@ void SPKInstallStorySurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallDisableStorySeenHooksIfNeeded);
     SPK_INSTALL(SPKInstallStickerInteractConfirmHooksIfEnabled);
     SPK_INSTALL(SPKInstallStoryPollVoteCountsHooksIfEnabled);
+    SPK_INSTALL(SPKInstallExactStoryTimeHooksIfEnabled);
     SPK_INSTALL(SPKInstallDetailedColorPickerHooksIfEnabled);
     SPK_INSTALL(SPKInstallUnlockStoryPreviewHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideViewerPlusButtonHooksIfEnabled);
@@ -332,6 +343,9 @@ void SPKInstallMessagesSurfaceHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallNotesActionsHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideDirectCallButtonsHooksIfEnabled);
     SPK_INSTALL(SPKInstallHideFlagButtonHooksIfEnabled);
+    SPK_INSTALL(SPKInstallHideMutedIconHooksIfEnabled);
+    SPK_INSTALL(SPKInstallSendSilentlyHooksIfEnabled);
+    SPK_INSTALL(SPKInstallSendHDHooksIfEnabled);
     SPK_INSTALL(SPKInstallUnlockMessagePreviewHooksIfEnabled);
     SPK_INSTALL(SPKInstallDetailedColorPickerHooksIfEnabled);
     SPK_INSTALL(SPKInstallHeaderActionButtonHooksIfEnabled);
@@ -397,6 +411,8 @@ void SPKInstallGeneralUIHooksIfNeeded(void) {
     SPK_INSTALL(SPKInstallCustomFontHooksIfEnabled);
     SPK_INSTALL(SPKInstallOLEDDarkModeHooksIfEnabled);
     SPK_INSTALL(SPKInstallPresenceNotificationsHooksIfEnabled);
+    SPK_INSTALL(SPKInstallInstagramBannerHooksIfEnabled);
+    SPK_INSTALL(SPKInstallSwipeUpAccountsHooksIfEnabled);
     SPK_INSTALL(SPKInstallDirectMessageMenuHooksIfNeeded);
     SPK_INSTALL(SPKInstallStoryAudioToggleHooksIfEnabled);
 }

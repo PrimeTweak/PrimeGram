@@ -7,6 +7,7 @@
 #import "SPKPerfMeter.h"
 #import "SPKStabilityGuard.h"
 #import "SPKStartupProfiler.h"
+#import "SPKVersionWarning.h"
 
 static BOOL sSPKAppDidBecomeActive = NO;
 static BOOL sSPKStagedHooksFinished = NO;
@@ -140,7 +141,9 @@ static void SPKScheduleStagedFeatureHooks(void) {
         if (SPKCoreOnboardingPending() || SPKCoreWhatsNewPending() || [SPKUtils getBoolPref:@"tools_open_settings_on_launch"]) {
             SPKLog(@"Bootstrap", @"Intro sheet pending or launch-open enabled; presenting settings");
             SPKCoreShowSettingsIfNeeded([self window]);
+            return;
         }
+        SPKPresentVersionWarningIfNeeded();
     });
     if ([SPKUtils getBoolPref:@"tools_flex_app_launch"]) {
         SPKFlexShowExplorer(@"launch");

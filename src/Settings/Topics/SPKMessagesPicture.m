@@ -6,6 +6,7 @@ static CGFloat const kSPKMessagesPictureHeight = 448.0;
 static CGFloat const kSPKMessagesNoteWidth = 78.0;
 static CGFloat const kSPKMessagesNoteSide = 64.0;
 static CGFloat const kSPKMessagesIconSide = 25.0;
+static CGFloat const kSPKMessagesMutedSide = 44.0;
 
 @implementation SPKMessagesPictureRows
 @end
@@ -46,10 +47,32 @@ static CGFloat const kSPKMessagesIconSide = 25.0;
         UIImageView *camera = SPKPictureSymbol(@"camera", 22.0);
         camera.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
         // Real chats show who, never what was said.
-        [chats addObject:SPKPicturePersonRow(person, person.fullName ?: person.name, person.line ?: person.name, camera, 44.0, 6.0, 16.0, 6.0)];
+        UIStackView *chat = SPKPicturePersonRow(person, person.fullName ?: person.name, person.line ?: person.name, camera, 44.0, 6.0, 16.0, 6.0);
+        if (chats.count == 0)
+            [self addMutedIconTo:chat before:camera];
+        [chats addObject:chat];
     }
     [chats addObject:[self suggestedChat]];
     SPKPicturePlace(SPKPictureColumn(chats, 0.0, UIStackViewAlignmentFill), scene, 160.0, 0.0, SPKPictureFree, 0.0);
+}
+
+// Where Instagram puts it: right after the second line of the chat.
+- (void)addMutedIconTo:(UIStackView *)chat before:(UIView *)camera {
+    UIImageView *icon = SPKPictureIcon(@"notification_off", 13.0);
+    icon.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
+    UIStackView *content = SPKPictureInset(SPKPictureRow(@[ icon, SPKPictureSpacer() ], 0.0), kSPKMessagesMutedSide, 0.0, 0.0, 0.0);
+    SPKPictureElement *muted = [self elementNamed:@"Muted icon" content:content rows:@[ _rows.mutedIcon ]];
+    [muted addSignAtLeading:16.0 top:12.5];
+    SPKPictureSize(muted, kSPKMessagesMutedSide, SPKPictureFree);
+    muted.translatesAutoresizingMaskIntoConstraints = NO;
+    [chat addSubview:muted];
+    UIStackView *names = chat.arrangedSubviews[1];
+    UIView *line = names.arrangedSubviews.lastObject;
+    [NSLayoutConstraint activateConstraints:@[
+        [muted.leadingAnchor constraintEqualToAnchor:line.trailingAnchor constant:4.0],
+        [muted.centerYAnchor constraintEqualToAnchor:line.centerYAnchor],
+        [muted.trailingAnchor constraintLessThanOrEqualToAnchor:camera.leadingAnchor],
+    ]];
 }
 
 - (UIView *)notesOf:(NSArray<SPKPicturePerson *> *)people {
@@ -100,7 +123,7 @@ static CGFloat const kSPKMessagesIconSide = 25.0;
     UIImageView *undo = SPKPictureIcon(@"undo_circle", 20.0);
     undo.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
     UIStackView *unsent = SPKPictureInset(SPKPictureRow(@[ [self bubble:@"Never mind"], undo ], 7.0), 44.0, 0.0, 0.0, 0.0);
-    SPKPictureElement *kept = [self elementNamed:@"Unsent messages" content:unsent rows:@[ _rows.keepUnsent, _rows.logDeleted, _rows.logReactions, _rows.skipExcluded ]];
+    SPKPictureElement *kept = [self elementNamed:@"Unsent messages" content:unsent rows:@[ _rows.keepUnsent, _rows.logDeleted, _rows.logReactions, _rows.skipExcluded, _rows.backgroundNotification ]];
     [kept addSignAtLeading:-7.0 top:-5.0];
     SPKPicturePlace(kept, scene, 166.0, 16.0, SPKPictureFree, SPKPictureFree);
 

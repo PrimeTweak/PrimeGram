@@ -68,6 +68,12 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     pollVotes.helpText = @"Shows how many votes each poll option has.";
     pollVotes.searchKeywords = @"show poll vote counts";
 
+    SPKSetting *exactTime = [SPKSetting switchCellWithTitle:@"Exact time"
+                                                       icon:SPKSettingsIcon(@"clock")
+                                                defaultsKey:@"stories_exact_time"];
+    exactTime.helpText = @"Adds the minutes to a story's age: \"3h 12m\" instead of \"3h\". Highlights show the date they were posted.";
+    exactTime.searchKeywords = @"story time minutes posted date age";
+
     SPKSetting *highlights = SPKVisibleSwitchSetting(@"Highlights in tray", @"highlights", @"stories_hide_recent_highlights", @"hide highlights recent resurfaced tray");
     highlights.helpText = @"Off drops resurfaced highlights from the tray, from tapping forward and from swiping sideways.";
 
@@ -132,10 +138,11 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     shown.mentionsButton = mentionsButton;
     shown.mentionCount = mentionCount;
     shown.pollVotes = pollVotes;
+    shown.exactTime = exactTime;
     shown.actionButton = SPKActionButtonPictureSetting(kSPKStoriesActionButtonEnabledKey);
 
     return SPKTopicNavigationSetting(@"Stories", @"story", 24.0, @[
-        SPKTopicPictureSection(@[ playbackControls, keepSpeed, muteButton, mentionsButton, mentionCount, pollVotes ], @[],
+        SPKTopicPictureSection(@[ playbackControls, keepSpeed, muteButton, mentionsButton, mentionCount, pollVotes, exactTime ], @[],
                                ^SPKSettingsPictureView * {
                                    return [[SPKStoriesPicture alloc] initWithRows:shown];
                                }),
