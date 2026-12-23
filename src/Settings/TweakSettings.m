@@ -20,6 +20,7 @@
 #import "SPKPreferenceAvailability.h"
 #import "SPKSetting.h"
 #import "SPKToggleMenu.h"
+#import "SPKTopicSettingsSupport.h"
 #import "../Utils.h"
 
 @implementation SPKTweakSettings
@@ -27,10 +28,11 @@
 
 #pragma mark - Root accessory
 
-// The "N active" accessory of each page: its switches and the checklist-menu
-// items that are on, read again on every display. A row that is hidden, greyed
-// out or unavailable on this device does nothing, so it does not count.
-static void SPKCountRows(NSArray *rows, NSUInteger *on, NSUInteger *total) {
+// How many of these settings are in use, read again on every display: switches, checklist
+// items, and the switch of an action button page. A row that is hidden, greyed out or
+// unavailable on this device does nothing, so it does not count.
+static NSUInteger SPKCountRows(NSArray *rows) {
+    NSUInteger count = 0;
     for (SPKSetting *row in rows) {
         if (![row isKindOfClass:[SPKSetting class]])
             continue;
@@ -39,35 +41,24 @@ static void SPKCountRows(NSArray *rows, NSUInteger *on, NSUInteger *total) {
         NSArray<SPKToggleMenuItem *> *items = row.userInfo[@"spk_toggleMenuItems"];
         if ([items isKindOfClass:[NSArray class]]) {
             for (SPKToggleMenuItem *item in SPKToggleMenuVisibleItems(items)) {
-                if (item.enabledProvider && !item.enabledProvider())
-                    continue;
-                (*total)++;
-                if ([SPKUtils getBoolPref:item.defaultsKey])
-                    (*on)++;
+                if ((!item.enabledProvider || item.enabledProvider()) && [SPKUtils getBoolPref:item.defaultsKey])
+                    count++;
             }
             continue;
         }
-        // Not recursive: a sub-page counts on its own screen, not in its parent.
-        if (row.navSections.count > 0 || row.searchSectionsProvider != nil)
-            continue;
-        // A stepper's number or a menu's choice is a value, not something switched on.
-        if (row.type != SPKTableCellSwitch || !SPKPrefIsAvailable(row.defaultsKey))
-            continue;
-        if (row.defaultsKey.length == 0 && !row.switchValueProvider)
-            continue;
-        (*total)++;
-        if (row.switchValueProvider ? row.switchValueProvider() : [SPKUtils getBoolPref:row.defaultsKey])
-            (*on)++;
+        // A stepper's number or a menu's choice is a value, and the rest of a sub-page
+        // counts on its own screen.
+        NSString *key = row.type == SPKTableCellSwitch ? row.defaultsKey : row.userInfo[SPKSettingMasterSwitchKey];
+        if (row.type == SPKTableCellSwitch && row.switchValueProvider)
+            count += SPKPrefIsAvailable(key) && row.switchValueProvider() ? 1 : 0;
+        else if (key.length > 0 && SPKPrefIsAvailable(key))
+            count += [SPKUtils getBoolPref:key] ? 1 : 0;
     }
+    return count;
 }
 
-static void SPKCountRowsInSections(NSArray *sections, NSUInteger *on, NSUInteger *total) {
-    for (NSDictionary *section in sections) {
-        SPKCountRows(section[@"rows"], on, total);
-    }
-}
-
-static SPKSetting *SPKRootRow(SPKSetting *topic) {
+// `noun` says what is counted: a "change" made to Instagram, or an "active" option.
+static SPKSetting *SPKRootRow(SPKSetting *topic, NSString *noun) {
     // Stories, Messages and Instants carry no navSections: their sections live
     // behind searchSectionsProvider, the same block that feeds search. The count
     // reads from that source, lazily, on every display.
@@ -76,12 +67,13 @@ static SPKSetting *SPKRootRow(SPKSetting *topic) {
     if (eagerSections.count == 0 && lazySections == nil)
         return topic;
     topic.accessoryTextProvider = ^NSString * {
-        NSArray *sections = eagerSections.count > 0 ? eagerSections : lazySections();
-        NSUInteger on = 0, total = 0;
-        SPKCountRowsInSections(sections, &on, &total);
-        if (total == 0)
-            return nil;  // nothing to switch on (Storage & backup): no accessory
-        return on == 0 ? @"Off" : [NSString stringWithFormat:@"%lu active", (unsigned long)on];
+        NSUInteger count = 0;
+        for (NSDictionary *section in eagerSections.count > 0 ? eagerSections : lazySections())
+            count += SPKCountRows(section[@"rows"]) + SPKCountRows(section[SPKTopicSectionSharedRowsKey]);
+        if (count == 0)
+            return nil;
+        BOOL plural = count > 1 && [noun isEqualToString:@"change"];
+        return [NSString stringWithFormat:@"%lu %@%@", (unsigned long)count, noun, plural ? @"s" : @""];
     };
     return topic;
 }
@@ -92,39 +84,39 @@ static SPKSetting *SPKRootRow(SPKSetting *topic) {
             // One page per Instagram screen, where its effect shows.
             @"header" : @"Instagram",
             @"rows" : @[
-                SPKRootRow([SPKFeedSettingsProvider rootSetting]),
-                SPKRootRow([SPKStoriesSettingsProvider rootSetting]),
-                SPKRootRow([SPKReelsSettingsProvider rootSetting]),
-                SPKRootRow([SPKCommentsSettingsProvider rootSetting]),
-                SPKRootRow([SPKExploreSettingsProvider rootSetting]),
-                SPKRootRow([SPKMessagesSettingsProvider rootSetting]),
-                SPKRootRow([SPKInstantsSettingsProvider rootSetting]),
-                SPKRootRow([SPKProfileSettingsProvider rootSetting])
+                SPKRootRow([SPKFeedSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKStoriesSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKReelsSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKCommentsSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKExploreSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKMessagesSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKInstantsSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKProfileSettingsProvider rootSetting], @"change")
             ]
         },
         @{
             // What shows on no single screen, named by intent.
             @"header" : @"Everywhere",
             @"rows" : @[
-                SPKRootRow([SPKPrivacySettingsProvider rootSetting]),
-                SPKRootRow([SPKAdsSettingsProvider rootSetting]),
-                SPKRootRow([SPKSharingSettingsProvider rootSetting]),
-                SPKRootRow([SPKInterfaceSettingsProvider rootSetting])
+                SPKRootRow([SPKPrivacySettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKAdsSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKSharingSettingsProvider rootSetting], @"change"),
+                SPKRootRow([SPKInterfaceSettingsProvider rootSetting], @"change")
             ]
         },
         @{
             @"header" : @"Library",
             @"rows" : @[
-                SPKRootRow([SPKGallerySettingsProvider rootSetting]),
-                SPKRootRow([SPKDownloadsSettingsProvider rootSetting]),
-                SPKRootRow([SPKProfileAnalyzerSettingsProvider rootSetting])
+                SPKRootRow([SPKGallerySettingsProvider rootSetting], @"active"),
+                SPKRootRow([SPKDownloadsSettingsProvider rootSetting], @"active"),
+                SPKRootRow([SPKProfileAnalyzerSettingsProvider rootSetting], @"active")
             ]
         },
         @{
             @"header" : @"PrimeGram",
             @"rows" : @[
-                SPKRootRow([SPKToolsSettingsProvider rootSetting]),
-                SPKRootRow([SPKDataSettingsProvider rootSetting])
+                SPKRootRow([SPKToolsSettingsProvider rootSetting], @"active"),
+                SPKRootRow([SPKDataSettingsProvider rootSetting], @"active")
             ]
         }
     ];

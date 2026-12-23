@@ -104,14 +104,14 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Destinations**: A sub-page to pick which sheets the button can open — **PrimeGram Settings**, **Profile Analyzer**, **Gallery**, **Deleted Messages**, **Downloads**. Enable one for a direct tap or several to choose from the long-press menu. Changes apply when you return to the feed (no restart).
 
 ### Picture
-The page opens on a live picture of the feed. Tap an element for its settings, hold it to hide or show it; gray shapes cannot be changed. Changes that need a restart wait behind one **Restart** button.
+The page opens on a live picture of the feed, filled with the first post and the stories Instagram has loaded. **−** hides an element in one tap, **+** brings it back and **•••** opens its options. Holding any of them hides it or brings it back. Changes that need a restart wait behind one **Restart** button.
 - **Default feed**: `For you` or `Following`. Following forces the chronological feed, keeps pagination and cold starts on that source, and removes the For you picker entry. **(restart)**
 - **Stories tray**, **Posts**, **Ads**, **Suggested accounts**: Shown or hidden.
 - **Like count**, **Comment count**, **Repost count**, **Share count**: Shown or hidden.
 - **Repost button**: Shown or hidden. **(restart)**
 - **Tap to play videos**: Feed videos wait for a tap. **(restart)**
 - **Hold to open full screen**: Long-press feed media to open the expanded viewer.
-- **Gray out watched stories** (while stories are marked seen manually), **Hold Send to copy link**, **Action button** and its settings.
+- **Gray out watched stories** (while stories are marked seen manually), **Hold Send to copy link**, **Action button**.
 
 ### Behavior
 - **Home tab refresh**: Off, re-tapping the Home tab scrolls to top without reloading.
@@ -292,7 +292,7 @@ The page opens on a live picture of the feed. Tap an element for its settings, h
 PrimeGram's built-in media library: a private, on-device gallery with folders,
 metadata, search, and an optional passcode/biometric lock. Media saved through
 the action buttons or media preview lands here. Gallery data, deleted-message
-logs, and Profile Analyzer data live locally under `Documents/PrimeGram/`.
+logs, and Profile Analyzer data live locally under `Documents/Sparkle/`.
 
 ### Access
 - **Open Gallery**: Opens the Gallery from settings; its icon turns into a padlock while the Gallery is locked.

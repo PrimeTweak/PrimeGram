@@ -1470,30 +1470,25 @@ UIFont *SPKSettingsValueFont(void) {
             [tableView reloadData];
         }
     } else if (row.type == SPKTableCellNavigation) {
-        [self openPageOfRow:row];
+        __weak __typeof(self) weakSelf = self;
+        void (^push)(void) = ^{
+            __strong __typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf)
+                return;
+            if (row.navSections.count > 0) {
+                UIViewController *vc = [[SPKSettingsViewController alloc] initWithTitle:row.title sections:row.navSections reduceMargin:NO];
+                [strongSelf.navigationController pushViewController:vc animated:YES];
+            } else if (row.navViewController) {
+                [strongSelf.navigationController pushViewController:row.navViewController animated:YES];
+            }
+        };
+        if (row.navigationGate)
+            row.navigationGate(push);
+        else
+            push();
     }
 
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-}
-
-- (void)openPageOfRow:(SPKSetting *)row {
-    __weak __typeof(self) weakSelf = self;
-    void (^push)(void) = ^{
-        __strong __typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf)
-            return;
-        if (row.navSections.count > 0) {
-            NSString *title = row.userInfo[@"pageTitle"] ?: row.title;
-            UIViewController *vc = [[SPKSettingsViewController alloc] initWithTitle:title sections:row.navSections reduceMargin:NO];
-            [strongSelf.navigationController pushViewController:vc animated:YES];
-        } else if (row.navViewController) {
-            [strongSelf.navigationController pushViewController:row.navViewController animated:YES];
-        }
-    };
-    if (row.navigationGate)
-        row.navigationGate(push);
-    else
-        push();
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1949,11 +1944,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
         return SPKSettingsRowEnabled(row);
     };
     __weak typeof(self) weakSelf = self;
-    if (row.type == SPKTableCellNavigation) {
-        item.openHandler = ^{
-            [weakSelf openPageOfRow:row];
-        };
-    } else if (row.type == SPKTableCellMenu) {
+    if (row.type == SPKTableCellMenu) {
         item.valueProvider = ^NSString * {
             return SPKSettingsMenuRowValue(row) ?: @"";
         };
@@ -1977,7 +1968,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     return item;
 }
 
-- (void)picture:(SPKSettingsPictureView *)picture didTapElement:(SPKPictureElement *)element {
+- (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element {
     NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
     for (SPKSetting *row in element.rows)
         [items addObject:[self pictureItemForRow:row]];
@@ -1985,12 +1976,8 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     [SPKToggleMenu presentWithItems:items fromElement:element inViewController:self onDismiss:nil];
 }
 
-- (void)picture:(SPKSettingsPictureView *)picture didHoldElement:(SPKPictureElement *)element part:(SPKPicturePart *)part {
-    if (!part) {
-        [self picture:picture didTapElement:element];
-        return;
-    }
-    SPKSetting *row = part.row;
+- (void)picture:(SPKSettingsPictureView *)picture toggleElement:(SPKPictureElement *)element {
+    SPKSetting *row = element.hidingRow;
     BOOL shown = !SPKSettingsSwitchRowIsOn(row);
     [self setSwitchRow:row on:shown];
     [self pictureSettingChanged];
@@ -2003,7 +1990,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"What is drawn can be changed, gray shapes cannot. Tap for options. Hold to hide, and hold again to bring it back.";
+    howItWorks.helpText = @"− hides it in one tap, + brings it back and ••• opens its options. Hold any of them to hide it, and hold again to bring it back. Hidden parts stay pale here and are gone in Instagram.";
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (SPKPictureElement *element in picture.elements)
         [rows addObjectsFromArray:element.rows];

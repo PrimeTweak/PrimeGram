@@ -17,12 +17,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *shareCount;
 @property (nonatomic, strong) SPKSetting *holdSend;
 @property (nonatomic, strong) SPKSetting *actionButton;
-@property (nonatomic, strong) SPKSetting *actionButtonSettings;
 @property (nonatomic, strong) SPKSetting *ads;
 @property (nonatomic, strong) SPKSetting *suggestedAccounts;
 @end
 
-/// The home feed: header, stories, a post with its buttons, an ad and a suggestion.
+/// The home feed: header, stories, a post with its buttons, an ad and a suggestion, filled
+/// with what Instagram has loaded.
 @interface SPKFeedPicture : SPKSettingsPictureView
 - (instancetype)initWithRows:(SPKFeedPictureRows *)rows;
 @end

@@ -15,6 +15,8 @@
 
 CGFloat const SPKSettingsCellIconPointSize = 24.0;
 NSString *const SPKTopicSectionPictureKey = @"spk_sectionPicture";
+NSString *const SPKTopicSectionSharedRowsKey = @"spk_sectionSharedRows";
+NSString *const SPKSettingMasterSwitchKey = @"spk_masterSwitch";
 
 UIViewController *SPKSettingsTopPresenter(void) {
     UIViewController *presenter = UIApplication.sharedApplication.keyWindow.rootViewController;
@@ -48,8 +50,13 @@ NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *footer)
     return [section copy];
 }
 
-NSDictionary *SPKTopicPictureSection(NSArray *rows, SPKSettingsPictureView * (^makePicture)(void)) {
-    return @{ @"header" : @"", @"rows" : rows, SPKTopicSectionPictureKey : [makePicture copy] };
+NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSettingsPictureView * (^makePicture)(void)) {
+    return @{
+        @"header" : @"",
+        @"rows" : rows,
+        SPKTopicSectionPictureKey : [makePicture copy],
+        SPKTopicSectionSharedRowsKey : sharedRows
+    };
 }
 
 UIImage *SPKSettingsIcon(NSString *name) {
@@ -202,6 +209,7 @@ SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *
     row.accessoryTextProvider = ^NSString * {
         return [SPKUtils getBoolPref:enabledKey] ? @"On" : @"Off";
     };
+    row.userInfo = @{SPKSettingMasterSwitchKey : enabledKey};
     row.searchKeywords = @"action button shortcut long press";
     return row;
 }

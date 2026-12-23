@@ -4,36 +4,36 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// The live picture of an Instagram screen at the top of its settings page. What is drawn can
-// be changed, the rest is a plain gray shape. Tap an element for its settings, hold it to hide it.
+// The live picture of an Instagram screen at the top of its settings page, drawn as Instagram
+// shows it. A sign marks what can be changed: − hides it in one tap, + brings it back, •••
+// opens its options. Holding any of them hides it or brings it back.
 
-/// What a hold acts on: a view that fades while the switch of `row` is off.
+/// A view that turns pale and gray while a switch of `rows` is off.
 @interface SPKPicturePart : UIView
-
-@property (nonatomic, strong, readonly) SPKSetting *row;
-
-/// `marked` adds a crossed-out eye while hidden, for blocks a fade alone leaves unclear.
-- (instancetype)initWithContent:(UIView *)content row:(SPKSetting *)row marked:(BOOL)marked;
-
+- (instancetype)initWithContent:(UIView *)content rows:(NSArray<SPKSetting *> *)rows;
 @end
 
-/// A touchable element: its settings, and the parts of it that can be hidden.
+/// A touchable element. The first of its rows is what a hold hides or brings back.
 @interface SPKPictureElement : UIView
 
 /// Listed in this order by the element's menu.
 @property (nonatomic, copy, readonly) NSArray<SPKSetting *> *rows;
+/// nil when the element has nothing to hide.
+@property (nonatomic, strong, readonly, nullable) SPKSetting *hidingRow;
 
 /// `content` fills the element. The parts are found inside it.
 - (instancetype)initWithName:(NSString *)name content:(UIView *)content rows:(NSArray<SPKSetting *> *)rows;
+
+- (void)addSignAtLeading:(CGFloat)leading top:(CGFloat)top;
+- (void)addSignAtTrailing:(CGFloat)trailing top:(CGFloat)top;
 
 @end
 
 @class SPKSettingsPictureView;
 
 @protocol SPKSettingsPictureDelegate <NSObject>
-- (void)picture:(SPKSettingsPictureView *)picture didTapElement:(SPKPictureElement *)element;
-/// `part` is nil when the element has nothing to hide.
-- (void)picture:(SPKSettingsPictureView *)picture didHoldElement:(SPKPictureElement *)element part:(nullable SPKPicturePart *)part;
+- (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element;
+- (void)picture:(SPKSettingsPictureView *)picture toggleElement:(SPKPictureElement *)element;
 - (void)pictureDidTapInfo:(SPKSettingsPictureView *)picture;
 @end
 
@@ -61,10 +61,15 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Drawing helpers
 
-/// The gray shape standing for what cannot be changed.
-UIView *SPKPictureShape(CGFloat width, CGFloat height, CGFloat radius);
+/// A photo that fills its frame, over a gray ground until it is loaded. `sample` stands in
+/// when there is nothing to load or it fails.
+@interface SPKPicturePhotoView : UIImageView
+- (void)showPhotoAtURL:(nullable NSURL *)url sample:(nullable UIImage *)sample;
+- (void)showAvatarOfPK:(nullable NSString *)pk URL:(nullable NSString *)url sample:(nullable UIImage *)sample;
+@end
+
 UIImageView *SPKPictureIcon(NSString *iconName, CGFloat side);
-UILabel *SPKPictureLabel(NSString *text, UIFont *font, UIColor *color);
+UILabel *SPKPictureLabel(NSString *_Nullable text, UIFont *font, UIColor *color);
 UIStackView *SPKPictureRow(NSArray<UIView *> *views, CGFloat spacing);
 /// Takes the room left in a row.
 UIView *SPKPictureSpacer(void);

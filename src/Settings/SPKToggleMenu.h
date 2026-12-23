@@ -64,9 +64,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString * (^valueProvider)(void);
 @property (nonatomic, copy, nullable) NSArray<SPKToggleMenuItem *> *choices;
 
-/// Runs once the menu has closed, for an item that opens a page.
-@property (nonatomic, copy, nullable) void (^openHandler)(void);
-
 /// nil = the key's stored value decides. Set it on pages that stage their
 /// choices before writing them.
 @property (nonatomic, copy, nullable) BOOL (^selectedProvider)(void);

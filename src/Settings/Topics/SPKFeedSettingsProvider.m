@@ -21,8 +21,8 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
 @implementation SPKFeedSettingsProvider
 
 // The rows drawn by the picture. Those of another page (Ads & suggestions, Sharing & links,
-// Privacy) are a second way to the same preference; search and counts leave them to that page.
-+ (SPKFeedPictureRows *)pictureRowsWithActionButton:(SPKSetting *)actionButtonPage {
+// Privacy, the Action button) are a second way to the same preference; search leaves them there.
++ (SPKFeedPictureRows *)pictureRows {
     SPKFeedPictureRows *rows = [SPKFeedPictureRows new];
 
     rows.defaultFeed = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Default feed" icon:SPKSettingsIcon(@"feed") menu:SPKMainFeedModeMenu()],
@@ -70,11 +70,6 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
                                                    icon:SPKSettingsIcon(@"action")
                                             defaultsKey:kSPKFeedActionButtonEnabledKey];
     rows.actionButton.helpText = @"Tap runs the default action. Long-press opens the full action menu.";
-    rows.actionButtonSettings = [SPKSetting navigationCellWithTitle:@"Settings"
-                                                           subtitle:nil
-                                                               icon:SPKSettingsIcon(@"slider")
-                                                        navSections:actionButtonPage.navSections];
-    rows.actionButtonSettings.userInfo = @{@"pageTitle" : actionButtonPage.title};
 
     rows.ads = SPKFeedVisibleSwitch(@"Ads", @"ads", @"general_hide_ads_feed", nil);
     rows.suggestedAccounts = SPKFeedVisibleSwitch(@"Suggested accounts", @"users", @"general_hide_suggested_users_feed", nil);
@@ -115,12 +110,13 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
     keepFeed.helpText = @"When you come back to Instagram, the feed no longer reloads by itself.";
     keepFeed.searchKeywords = @"disable background refresh reload return resume";
 
-    SPKFeedPictureRows *rows = [self pictureRowsWithActionButton:actionButton];
+    SPKFeedPictureRows *rows = [self pictureRows];
     return SPKTopicNavigationSetting(@"Feed", @"feed", 24.0, @[
         SPKTopicPictureSection(@[
             rows.defaultFeed, rows.storiesTray, rows.posts, rows.tapToPlay, rows.holdFullScreen, rows.likeCount,
             rows.commentCount, rows.repostButton, rows.repostCount, rows.shareCount
         ],
+                               @[ rows.grayWatched, rows.holdSend, rows.ads, rows.suggestedAccounts ],
                                ^SPKSettingsPictureView * {
                                    return [[SPKFeedPicture alloc] initWithRows:rows];
                                }),

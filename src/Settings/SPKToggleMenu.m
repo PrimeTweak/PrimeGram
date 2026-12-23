@@ -77,10 +77,9 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
 
 @interface SPKToggleMenuItemControl : UIControl
 /// Set by the overlay, which owns the animation and onDismiss: what follows a
-/// pick, an item that lists choices, and one that opens a page.
+/// pick, and an item that lists choices.
 @property (nonatomic, copy, nullable) void (^pickedHandler)(void);
 @property (nonatomic, copy, nullable) void (^choicesHandler)(void);
-@property (nonatomic, copy, nullable) void (^openHandler)(void);
 @property (nonatomic, strong) SPKToggleMenuItem *item;
 - (void)refreshAnimated:(BOOL)animated;
 @property (nonatomic, strong) UIImageView *iconView;
@@ -115,7 +114,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
         [self addSubview:_titleLabel];
 
         // An item that leads somewhere ends with a chevron instead of a checkmark.
-        BOOL leads = item.choices.count > 0 || item.openHandler != nil;
+        BOOL leads = item.choices.count > 0;
         _checkView = [[UIImageView alloc] initWithImage:
             [UIImage systemImageNamed:leads ? @"chevron.right" : @"checkmark"
                     withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14.0
@@ -172,7 +171,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
 
 - (void)refreshAnimated:(BOOL)animated {
     BOOL enabled = [self.item isEnabled];
-    if (self.item.choices.count > 0 || self.item.openHandler) {
+    if (self.item.choices.count > 0) {
         self.alpha = enabled ? 1.0 : 0.35;
         self.valueLabel.text = self.item.valueProvider ? self.item.valueProvider() : nil;
         self.accessibilityValue = self.valueLabel.text;
@@ -208,10 +207,6 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     if (self.item.choices.count > 0) {
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         self.choicesHandler();
-        return;
-    }
-    if (self.item.openHandler) {
-        self.openHandler();
         return;
     }
 
@@ -336,15 +331,6 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
         control.choicesHandler = ^{
             weakSelf.parentItems = items;
             [weakSelf showItems:item.choices showsDone:NO];
-        };
-        control.openHandler = ^{
-            void (^onDismiss)(void) = weakSelf.onDismiss;
-            weakSelf.onDismiss = ^{
-                if (onDismiss)
-                    onDismiss();
-                item.openHandler();
-            };
-            [weakSelf spk_dismissFromDone];
         };
         control.frame = CGRectMake(0, y, width, kSPKToggleMenuItemHeight);
         [self.panel.contentView addSubview:control];

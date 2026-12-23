@@ -49,10 +49,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *_Nullable footer);
 /// Rows shown by a picture at the top of the page instead of in the list. They stay in
-/// the section, so search, counts and backups read them like any other row.
-NSDictionary *SPKTopicPictureSection(NSArray *rows, SPKSettingsPictureView * (^makePicture)(void));
-/// The block of a picture section.
+/// the section, so search, counts and backups read them like any other row. `sharedRows`
+/// belong to another page: the picture also shows them, so this page counts them too.
+NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSettingsPictureView * (^makePicture)(void));
+/// The block and the shared rows of a picture section.
 FOUNDATION_EXPORT NSString *const SPKTopicSectionPictureKey;
+FOUNDATION_EXPORT NSString *const SPKTopicSectionSharedRowsKey;
+/// In the `userInfo` of a page row: the preference its On or Off reads.
+FOUNDATION_EXPORT NSString *const SPKSettingMasterSwitchKey;
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
 UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolWeight weight);

@@ -1,6 +1,11 @@
 #import "SPKSettingsPicture.h"
 
+#import <objc/message.h>
+
 #import "../AssetUtils.h"
+#import "../Shared/Avatars/SPKAvatarCache.h"
+#import "../Shared/MediaPreview/SPKMediaCacheManager.h"
+#import "../Shared/MediaPreview/SPKMediaItem.h"
 #import "../Utils.h"
 #import "SPKSettingsViewController.h"
 
@@ -8,8 +13,8 @@ static CGFloat const kSPKPictureTop = 6.0;
 static CGFloat const kSPKPictureSide = 16.0;
 static CGFloat const kSPKPictureRadius = 24.0;
 static CGFloat const kSPKPictureCaptionHeight = 44.0;
-static CGFloat const kSPKPictureFaded = 0.26;
-static CGFloat const kSPKPictureFadedBlock = 0.20;  // a block also carries the crossed-out eye
+static CGFloat const kSPKPictureSignSide = 19.0;
+static CGFloat const kSPKPictureHiddenAlpha = 0.24;
 static CGFloat const kSPKPictureWideElement = 170.0;  // wider ones move less
 static NSTimeInterval const kSPKPictureHoldDuration = 0.43;
 static NSTimeInterval const kSPKPictureMessageDuration = 2.6;
@@ -25,17 +30,6 @@ static void SPKPictureFill(UIView *host, UIView *content) {
         [content.topAnchor constraintEqualToAnchor:host.topAnchor],
         [content.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
     ]];
-}
-
-UIView *SPKPictureShape(CGFloat width, CGFloat height, CGFloat radius) {
-    UIView *shape = [UIView new];
-    shape.translatesAutoresizingMaskIntoConstraints = NO;
-    shape.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
-    shape.layer.cornerRadius = radius;
-    shape.layer.cornerCurve = kCACornerCurveContinuous;
-    [shape.widthAnchor constraintEqualToConstant:width].active = YES;
-    [shape.heightAnchor constraintEqualToConstant:height].active = YES;
-    return shape;
 }
 
 UIImageView *SPKPictureIcon(NSString *iconName, CGFloat side) {
@@ -69,6 +63,58 @@ UIView *SPKPictureSpacer(void) {
     return [UIView new];
 }
 
+@implementation SPKPicturePhotoView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.contentMode = UIViewContentModeScaleAspectFill;
+        self.clipsToBounds = YES;
+        self.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
+        // The frame comes from the layout, never from the size of the image.
+        for (NSNumber *axis in @[ @(UILayoutConstraintAxisHorizontal), @(UILayoutConstraintAxisVertical) ]) {
+            [self setContentHuggingPriority:1.0 forAxis:axis.integerValue];
+            [self setContentCompressionResistancePriority:1.0 forAxis:axis.integerValue];
+        }
+    }
+    return self;
+}
+
+- (void)showPhotoAtURL:(NSURL *)url sample:(UIImage *)sample {
+    if (!url) {
+        self.image = sample;
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    [[SPKMediaCacheManager sharedManager] loadImageForItem:[SPKMediaItem itemWithFileURL:url]
+                                                completion:^(UIImage *image, __unused NSError *error) {
+                                                    [weakSelf reveal:image ?: sample];
+                                                }];
+}
+
+- (void)showAvatarOfPK:(NSString *)pk URL:(NSString *)url sample:(UIImage *)sample {
+    self.image = pk.length > 0 ? [[SPKAvatarCache shared] cachedImageForPK:pk] : sample;
+    if (self.image || pk.length == 0)
+        return;
+    __weak typeof(self) weakSelf = self;
+    [[SPKAvatarCache shared] avatarForPK:pk
+                               urlString:url
+                              completion:^(UIImage *image) {
+                                  [weakSelf reveal:image ?: sample];
+                              }];
+}
+
+- (void)reveal:(UIImage *)image {
+    [UIView transitionWithView:self
+                      duration:0.25
+                       options:UIViewAnimationOptionTransitionCrossDissolve
+                    animations:^{
+                        self.image = image;
+                    }
+                    completion:nil];
+}
+
+@end
+
 #pragma mark - Part
 
 @interface SPKPicturePart ()
@@ -76,29 +122,97 @@ UIView *SPKPictureSpacer(void) {
 @end
 
 @implementation SPKPicturePart {
-    UIView *_content;
-    UIImageView *_mark;
+    NSArray<SPKSetting *> *_rows;
 }
 
-- (instancetype)initWithContent:(UIView *)content row:(SPKSetting *)row marked:(BOOL)marked {
+- (instancetype)initWithContent:(UIView *)content rows:(NSArray<SPKSetting *> *)rows {
     if ((self = [super initWithFrame:CGRectZero])) {
-        _row = row;
-        _content = content;
+        _rows = [rows copy];
         SPKPictureFill(self, content);
-        if (marked) {
-            _mark = SPKPictureIcon(@"eye_off", 24.0);
-            [self addSubview:_mark];
-            [_mark.centerXAnchor constraintEqualToAnchor:self.centerXAnchor].active = YES;
-            [_mark.centerYAnchor constraintEqualToAnchor:self.centerYAnchor].active = YES;
-        }
     }
     return self;
 }
 
 - (void)refresh {
-    BOOL shown = SPKSettingsSwitchRowIsOn(self.row);
-    _content.alpha = shown ? 1.0 : (_mark ? kSPKPictureFadedBlock : kSPKPictureFaded);
-    _mark.alpha = shown ? 0.0 : 0.6;
+    BOOL shown = YES;
+    for (SPKSetting *row in _rows)
+        shown = shown && SPKSettingsSwitchRowIsOn(row);
+    self.alpha = shown ? 1.0 : kSPKPictureHiddenAlpha;
+    self.layer.filters = shown ? nil : [SPKPicturePart grayFilters];
+}
+
+// Takes the color out of a layer. Without it, a hidden part is only pale.
++ (NSArray *)grayFilters {
+    Class filterClass = NSClassFromString(@"CAFilter");
+    SEL filterWithType = NSSelectorFromString(@"filterWithType:");
+    if (![filterClass respondsToSelector:filterWithType])
+        return nil;
+    @try {
+        id filter = ((id (*)(id, SEL, NSString *))objc_msgSend)(filterClass, filterWithType, @"colorSaturate");
+        [filter setValue:@0.0 forKey:@"inputAmount"];
+        return filter ? @[ filter ] : nil;
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+@end
+
+#pragma mark - Sign
+
+typedef NS_ENUM(NSInteger, SPKPictureSignKind) {
+    SPKPictureSignKindHide,
+    SPKPictureSignKindShow,
+    SPKPictureSignKindOptions,
+};
+
+// The small round mark of an element. It only informs: the whole element is the button.
+@interface SPKPictureSign : UIView
+@property (nonatomic) SPKPictureSignKind kind;
+@end
+
+@implementation SPKPictureSign {
+    UIImageView *_glyph;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.widthAnchor constraintEqualToConstant:kSPKPictureSignSide].active = YES;
+        [self.heightAnchor constraintEqualToConstant:kSPKPictureSignSide].active = YES;
+        self.layer.cornerRadius = kSPKPictureSignSide / 2.0;
+        self.layer.borderWidth = 0.5;
+        self.layer.borderColor = [UIColor colorWithWhite:0.0 alpha:0.12].CGColor;
+        self.layer.shadowColor = UIColor.blackColor.CGColor;
+        self.layer.shadowOpacity = 0.16;
+        self.layer.shadowRadius = 1.5;
+        self.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+        self.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0.0, 0.0, kSPKPictureSignSide, kSPKPictureSignSide)].CGPath;
+        _glyph = [UIImageView new];
+        _glyph.contentMode = UIViewContentModeCenter;
+        SPKPictureFill(self, _glyph);
+        [self apply];
+    }
+    return self;
+}
+
+- (void)setKind:(SPKPictureSignKind)kind {
+    if (_kind == kind)
+        return;
+    _kind = kind;
+    [self apply];
+}
+
+- (void)apply {
+    BOOL brings = self.kind == SPKPictureSignKindShow;
+    NSString *symbol = @[ @"minus", @"plus", @"ellipsis" ][self.kind];
+    _glyph.image = [UIImage systemImageNamed:symbol
+                           withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9.0 weight:UIImageSymbolWeightBold]];
+    _glyph.tintColor = brings ? [SPKUtils SPKColor_InstagramBackground] : [SPKUtils SPKColor_InstagramPrimaryText];
+    self.backgroundColor = brings ? [SPKUtils SPKColor_InstagramPrimaryText] : [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? [UIColor colorWithRed:0.23 green:0.26 blue:0.30 alpha:0.95]
+                                                                     : [UIColor colorWithRed:0.89 green:0.90 blue:0.92 alpha:0.95];
+    }];
 }
 
 @end
@@ -118,11 +232,14 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     }
 }
 
-@implementation SPKPictureElement
+@implementation SPKPictureElement {
+    SPKPictureSign *_sign;
+}
 
 - (instancetype)initWithName:(NSString *)name content:(UIView *)content rows:(NSArray<SPKSetting *> *)rows {
     if ((self = [super initWithFrame:CGRectZero])) {
         _rows = [rows copy];
+        _hidingRow = rows.firstObject.type == SPKTableCellSwitch ? rows.firstObject : nil;
         SPKPictureFill(self, content);
         NSMutableArray<SPKPicturePart *> *parts = [NSMutableArray array];
         SPKPictureCollect(self, [SPKPicturePart class], parts);
@@ -131,7 +248,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         self.isAccessibilityElement = YES;
         self.accessibilityLabel = name;
         self.accessibilityTraits = UIAccessibilityTraitButton;
-        if (_parts.count > 0) {
+        if (_hidingRow) {
             self.accessibilityCustomActions = @[ [[UIAccessibilityCustomAction alloc] initWithName:@"Hide or show"
                                                                                            target:self
                                                                                          selector:@selector(toggleForAccessibility)] ];
@@ -146,27 +263,45 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     return YES;
 }
 
-- (BOOL)isWide {
-    return CGRectGetWidth(self.bounds) > kSPKPictureWideElement;
+#pragma mark Sign
+
+- (void)addSignAtLeading:(CGFloat)leading top:(CGFloat)top {
+    [self addSignAtTop:top];
+    [_sign.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:leading].active = YES;
 }
 
-// A little room around small elements, so a finger does not have to be exact.
-- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    CGRect area = [self isWide] ? self.bounds : CGRectInset(self.bounds, -6.0, -8.0);
-    return CGRectContainsPoint(area, point);
+- (void)addSignAtTrailing:(CGFloat)trailing top:(CGFloat)top {
+    [self addSignAtTop:top];
+    [_sign.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-trailing].active = YES;
 }
 
-// The part under the finger, or the first one: every element that can hide does so
-// wherever it is held.
-- (SPKPicturePart *)partAtPoint:(CGPoint)point {
-    for (SPKPicturePart *part in self.parts) {
-        if (CGRectContainsPoint(CGRectInset([part convertRect:part.bounds toView:self], -3.0, -8.0), point))
-            return part;
-    }
-    return self.parts.firstObject;
+- (void)addSignAtTop:(CGFloat)top {
+    _sign = [SPKPictureSign new];
+    [self addSubview:_sign];
+    [_sign.topAnchor constraintEqualToAnchor:self.topAnchor constant:top].active = YES;
+}
+
+// With a single thing to do, a tap does it: a menu of one line would be one tap more.
+- (BOOL)togglesOnTap {
+    NSUInteger visible = 0;
+    for (SPKSetting *row in self.rows)
+        visible += row.hiddenProvider && row.hiddenProvider() ? 0 : 1;
+    return self.hidingRow && visible == 1;
+}
+
+- (void)refresh {
+    for (SPKPicturePart *part in self.parts)
+        [part refresh];
+    BOOL shown = !self.hidingRow || SPKSettingsSwitchRowIsOn(self.hidingRow);
+    _sign.kind = ![self togglesOnTap] ? SPKPictureSignKindOptions : shown ? SPKPictureSignKindHide : SPKPictureSignKindShow;
+    self.accessibilityValue = !self.hidingRow ? nil : shown ? @"Shown" : @"Hidden";
 }
 
 #pragma mark Press feedback
+
+- (BOOL)isWide {
+    return CGRectGetWidth(self.bounds) > kSPKPictureWideElement;
+}
 
 - (void)setPressed:(BOOL)pressed {
     CGFloat scale = [self isWide] ? 0.97 : 0.86;
@@ -193,6 +328,18 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     [self setPressed:NO];
 }
 
+#pragma mark Wiggle
+
+// As apps do on the Home Screen while they can be edited.
+- (void)wiggle {
+    CGFloat angle = ([self isWide] ? 0.35 : 2.2) * M_PI / 180.0;
+    CAKeyframeAnimation *wiggle = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
+    wiggle.values = @[ @0.0, @(angle), @(-angle), @(angle), @(-angle), @0.0 ];
+    wiggle.duration = 0.34;
+    wiggle.repeatCount = 3.0;
+    [self.layer addAnimation:wiggle forKey:@"spk_wiggle"];
+}
+
 @end
 
 #pragma mark - Picture
@@ -217,7 +364,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         _canvas.layer.cornerCurve = kCACornerCurveContinuous;
         _canvas.layer.borderWidth = 1.0;
         [self addSubview:_canvas];
-        [_canvas addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(shapeTapped:)]];
+        [_canvas addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(canvasTapped:)]];
 
         _caption = [UILabel new];
         _caption.textAlignment = NSTextAlignmentCenter;
@@ -261,7 +408,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         [element addGestureRecognizer:hold];
         __weak SPKPictureElement *weakElement = element;
         element.toggleHandler = ^{
-            [weakSelf holdElement:weakElement part:weakElement.parts.firstObject];
+            [weakSelf toggleElement:weakElement];
         };
     }
     [self refreshAnimated:NO];
@@ -286,16 +433,10 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 }
 
 - (void)refreshAnimated:(BOOL)animated {
-    void (^apply)(void) = ^{
-        for (SPKPictureElement *element in self.elements) {
-            for (SPKPicturePart *part in element.parts)
-                [part refresh];
-        }
-    };
-    if (animated)
-        [UIView animateWithDuration:0.3 animations:apply];
-    else
-        apply();
+    [UIView animateWithDuration:animated ? 0.3 : 0.0 animations:^{
+        for (SPKPictureElement *element in self.elements)
+            [element refresh];
+    }];
 }
 
 #pragma mark Line under the picture
@@ -315,7 +456,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 }
 
 - (void)showInstructions {
-    [self setCaptionParts:@[ @"Tap", @" for options · ", @"Hold", @" to hide or show" ]];
+    [self setCaptionParts:@[ @"Tap", @" to change · ", @"Hold", @" to hide or show" ]];
 }
 
 - (void)showChangeOf:(NSString *)name outcome:(NSString *)outcome {
@@ -337,83 +478,56 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 #pragma mark Touches
 
 - (void)elementTapped:(UITapGestureRecognizer *)tap {
-    [self.delegate picture:self didTapElement:(SPKPictureElement *)tap.view];
+    SPKPictureElement *element = (SPKPictureElement *)tap.view;
+    if ([element togglesOnTap])
+        [self toggleElement:element];
+    else
+        [self.delegate picture:self openOptionsOfElement:element];
 }
 
 - (void)elementHeld:(UILongPressGestureRecognizer *)hold {
-    if (hold.state != UIGestureRecognizerStateBegan)
-        return;
-    SPKPictureElement *element = (SPKPictureElement *)hold.view;
-    [self holdElement:element part:[element partAtPoint:[hold locationInView:element]]];
+    if (hold.state == UIGestureRecognizerStateBegan)
+        [self toggleElement:(SPKPictureElement *)hold.view];
 }
 
-- (void)holdElement:(SPKPictureElement *)element part:(SPKPicturePart *)part {
+- (void)toggleElement:(SPKPictureElement *)element {
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-    [self.delegate picture:self didHoldElement:element part:part];
-    if (part)
-        [self animate:part keys:@[ @0.7, @1.12, @1.0 ] opacity:nil duration:0.32 delay:0.0];
+    if (element.hidingRow)
+        [self.delegate picture:self toggleElement:element];
+    else
+        [self.delegate picture:self openOptionsOfElement:element];
 }
 
-- (void)shapeTapped:(UITapGestureRecognizer *)tap {
+// A touch on something that cannot be changed points at what can.
+- (void)canvasTapped:(UITapGestureRecognizer *)tap {
     for (SPKPictureElement *element in self.elements) {
         if ([element pointInside:[tap locationInView:element] withEvent:nil])
             return;
     }
-    [self eachElement:^(SPKPictureElement *element, CGFloat top, BOOL wide) {
-        [self animate:element keys:@[ @1.0, wide ? @1.025 : @1.16, @1.0 ] opacity:nil duration:0.36 delay:top * 0.00018];
-    }];
+    [self wiggle];
 }
 
 - (void)infoTapped {
     [self.delegate pictureDidTapInfo:self];
 }
 
-#pragma mark Animations
-
-- (void)eachElement:(void (^)(SPKPictureElement *element, CGFloat top, BOOL wide))block {
-    [self layoutIfNeeded];
-    [self.canvas layoutIfNeeded];
-    for (SPKPictureElement *element in self.elements) {
-        CGFloat top = CGRectGetMinY([element convertRect:element.bounds toView:self.canvas]);
-        block(element, top, [element isWide]);
-    }
-}
-
-// Layer animations on top of the real values, so an interrupted one leaves nothing behind.
-- (void)animate:(UIView *)view keys:(NSArray<NSNumber *> *)scales opacity:(NSArray<NSNumber *> *)opacity duration:(NSTimeInterval)duration delay:(NSTimeInterval)delay {
+- (void)wiggle {
     if (UIAccessibilityIsReduceMotionEnabled())
         return;
-    CAKeyframeAnimation *scale = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-    scale.values = scales;
-    scale.duration = duration;
-    CAAnimationGroup *group = [CAAnimationGroup animation];
-    group.animations = @[ scale ];
-    if (opacity) {
-        CAKeyframeAnimation *fade = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
-        fade.values = opacity;
-        fade.duration = duration;
-        group.animations = @[ scale, fade ];
-    }
-    group.duration = duration;
-    group.beginTime = [view.layer convertTime:CACurrentMediaTime() fromLayer:nil] + delay;
-    group.fillMode = kCAFillModeBackwards;
-    group.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-    [view.layer addAnimation:group forKey:@"spk_picture"];
+    for (SPKPictureElement *element in self.elements)
+        [element wiggle];
 }
 
-// The first time the page shows, what can be changed comes to life from top to bottom.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (!self.window || _hasAppeared)
         return;
     _hasAppeared = YES;
-    [self eachElement:^(SPKPictureElement *element, CGFloat top, BOOL wide) {
-        [self animate:element
-                 keys:@[ @0.94, wide ? @1.012 : @1.07, @1.0 ]
-              opacity:@[ @0.12, @1.0, @1.0 ]
-             duration:0.52
-                delay:0.12 + top * 0.0008];
-    }];
+    __weak typeof(self) weakSelf = self;
+    // Once the page has slid in, or the movement would be lost in it.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf wiggle];
+    });
 }
 
 @end
