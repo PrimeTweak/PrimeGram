@@ -17,8 +17,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, strong) SPKFeedPerson *author;
 @property (nonatomic, copy, nullable) NSString *place;
-@property (nonatomic, copy, nullable) NSString *caption;
-@property (nonatomic, copy, nullable) NSString *age;
 @property (nonatomic, strong, nullable) NSURL *photoURL;
 /// Stands in when there is no photo, or it cannot be loaded.
 @property (nonatomic, strong, nullable) UIImage *samplePhoto;

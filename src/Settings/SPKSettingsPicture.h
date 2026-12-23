@@ -5,21 +5,23 @@
 NS_ASSUME_NONNULL_BEGIN
 
 // The live picture of an Instagram screen at the top of its settings page, drawn as Instagram
-// shows it. A sign marks what can be changed: − hides it in one tap, + brings it back, •••
-// opens its options. Holding any of them hides it or brings it back.
+// shows it. A tap hides an element or brings it back. A sign marks each one: − while it shows,
+// + while it is hidden, ••• when holding it opens more options.
 
 /// A view that turns pale and gray while a switch of `rows` is off.
 @interface SPKPicturePart : UIView
 - (instancetype)initWithContent:(UIView *)content rows:(NSArray<SPKSetting *> *)rows;
 @end
 
-/// A touchable element. The first of its rows is what a hold hides or brings back.
+/// A touchable element. A first row that is a switch is what a tap flips; the others are its
+/// options. With no switch first, every row is an option and the tap opens them.
 @interface SPKPictureElement : UIView
 
-/// Listed in this order by the element's menu.
 @property (nonatomic, copy, readonly) NSArray<SPKSetting *> *rows;
 /// nil when the element has nothing to hide.
 @property (nonatomic, strong, readonly, nullable) SPKSetting *hidingRow;
+/// The options that apply right now.
+@property (nonatomic, copy, readonly) NSArray<SPKSetting *> *options;
 
 /// `content` fills the element. The parts are found inside it.
 - (instancetype)initWithName:(NSString *)name content:(UIView *)content rows:(NSArray<SPKSetting *> *)rows;
@@ -32,8 +34,8 @@ NS_ASSUME_NONNULL_BEGIN
 @class SPKSettingsPictureView;
 
 @protocol SPKSettingsPictureDelegate <NSObject>
-- (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element;
 - (void)picture:(SPKSettingsPictureView *)picture toggleElement:(SPKPictureElement *)element;
+- (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element;
 - (void)pictureDidTapInfo:(SPKSettingsPictureView *)picture;
 @end
 

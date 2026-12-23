@@ -4,13 +4,14 @@
 #import "../SPKSettingsViewController.h"
 #import "SPKFeedContent.h"
 
-// The post takes what the other rows leave: 272 pt.
-static CGFloat const kSPKFeedPictureHeight = 691.0;
-static CGFloat const kSPKFeedStorySide = 76.0;
+// The post takes what the other rows leave: 200 pt.
+static CGFloat const kSPKFeedPictureHeight = 521.0;
+static CGFloat const kSPKFeedHeaderHeight = 46.0;
+static CGFloat const kSPKFeedStorySide = 60.0;
 static CGFloat const kSPKFeedAvatarSide = 34.0;
 static CGFloat const kSPKFeedIconSide = 25.0;
 static CGFloat const kSPKFeedMoreIconSide = 22.0;
-static CGFloat const kSPKFeedButtonHeight = 56.0;
+static CGFloat const kSPKFeedButtonHeight = 50.0;
 static CGFloat const kSPKFeedButtonMinWidth = 48.0;
 
 static UIColor *SPKFeedColor(CGFloat red, CGFloat green, CGFloat blue) {
@@ -46,7 +47,7 @@ static SPKPicturePhotoView *SPKFeedAvatar(SPKFeedPerson *person, CGFloat side) {
         self.contentMode = UIViewContentModeRedraw;
         [self.widthAnchor constraintEqualToConstant:kSPKFeedStorySide].active = YES;
         [self.heightAnchor constraintEqualToConstant:kSPKFeedStorySide].active = YES;
-        UIView *avatar = SPKFeedAvatar(person, kSPKFeedStorySide - 11.0);
+        UIView *avatar = SPKFeedAvatar(person, kSPKFeedStorySide - 10.0);
         [self addSubview:avatar];
         [avatar.centerXAnchor constraintEqualToAnchor:self.centerXAnchor].active = YES;
         [avatar.centerYAnchor constraintEqualToAnchor:self.centerYAnchor].active = YES;
@@ -110,7 +111,7 @@ static SPKPicturePhotoView *SPKFeedAvatar(SPKFeedPerson *person, CGFloat side) {
 
 - (void)build {
     UIStackView *page = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self header], [self stories], [self author], [self photo], [self buttons], [self caption], [self ad], [self suggestion]
+        [self header], [self stories], [self author], [self photo], [self buttons], [self ad], [self suggestion]
     ]];
     page.axis = UILayoutConstraintAxisVertical;
     page.frame = self.canvas.bounds;
@@ -169,18 +170,18 @@ static UIView *SPKFeedButtonContent(NSArray<UIView *> *views, CGFloat height) {
 }
 
 - (UIView *)header {
-    _feedName = SPKPictureLabel(nil, [UIFont systemFontOfSize:21.0 weight:UIFontWeightSemibold], [SPKUtils SPKColor_InstagramPrimaryText]);
+    _feedName = SPKPictureLabel(nil, [UIFont systemFontOfSize:20.0 weight:UIFontWeightSemibold], [SPKUtils SPKColor_InstagramPrimaryText]);
     UIImageView *chevron = [[UIImageView alloc] initWithImage:
         [UIImage systemImageNamed:@"chevron.down"
                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightSemibold]]];
     chevron.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     // Its chevron is Instagram's own sign for a menu.
     SPKPictureElement *name = [[SPKPictureElement alloc] initWithName:@"Default feed"
-                                                              content:SPKFeedButtonContent(@[ _feedName, chevron ], 50.0)
+                                                              content:SPKFeedButtonContent(@[ _feedName, chevron ], kSPKFeedHeaderHeight)
                                                                  rows:@[ _rows.defaultFeed ]];
     UIStackView *row = SPKPictureRow(@[ SPKPictureIcon(@"plus", kSPKFeedIconSide), name, SPKPictureIcon(@"heart", kSPKFeedIconSide) ], 0.0);
     row.distribution = UIStackViewDistributionEqualSpacing;
-    return SPKFeedInset(row, 50.0, 0.0, 16.0, 0.0);
+    return SPKFeedInset(row, kSPKFeedHeaderHeight, 0.0, 14.0, 0.0);
 }
 
 - (UIView *)stories {
@@ -189,37 +190,37 @@ static UIView *SPKFeedButtonContent(NSArray<UIView *> *views, CGFloat height) {
     for (SPKFeedPerson *person in _content.stories) {
         SPKFeedStoryView *ring = [[SPKFeedStoryView alloc] initWithPerson:person watched:rings.count == 0];
         [rings addObject:ring];
-        UILabel *name = SPKPictureLabel(person.name, [UIFont systemFontOfSize:12.0], [SPKUtils SPKColor_InstagramPrimaryText]);
+        UILabel *name = SPKPictureLabel(person.name, [UIFont systemFontOfSize:11.0], [SPKUtils SPKColor_InstagramPrimaryText]);
         name.textAlignment = NSTextAlignmentCenter;
         [name setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[ ring, name ]];
         column.axis = UILayoutConstraintAxisVertical;
-        column.spacing = 5.0;
+        column.spacing = 4.0;
         [columns addObject:column];
     }
     // The last ones on screen show what "Gray out watched stories" does.
     NSUInteger watched = MIN(2, rings.count - 1);
-    _watchedStories = [rings subarrayWithRange:NSMakeRange(MIN(rings.count, 5) - watched, watched)];
+    _watchedStories = [rings subarrayWithRange:NSMakeRange(MIN(rings.count, 6) - watched, watched)];
 
     // Runs past the edge, as the tray does in Instagram.
-    UIStackView *row = SPKPictureRow(columns, 11.0);
+    UIStackView *row = SPKPictureRow(columns, 12.0);
     row.translatesAutoresizingMaskIntoConstraints = NO;
     UIView *tray = [UIView new];
     [tray addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
         [row.leadingAnchor constraintEqualToAnchor:tray.leadingAnchor constant:12.0],
-        [row.topAnchor constraintEqualToAnchor:tray.topAnchor constant:4.0],
-        [tray.heightAnchor constraintEqualToConstant:111.0],
+        [row.topAnchor constraintEqualToAnchor:tray.topAnchor constant:2.0],
+        [tray.heightAnchor constraintEqualToConstant:88.0],
     ]];
     SPKPictureElement *element = [[SPKPictureElement alloc] initWithName:@"Stories tray"
                                                                  content:[[SPKPicturePart alloc] initWithContent:tray rows:@[ _rows.storiesTray ]]
                                                                     rows:@[ _rows.storiesTray, _rows.grayWatched ]];
-    [element addSignAtLeading:9.0 top:6.0];
+    [element addSignAtLeading:5.0 top:0.0];
     return element;
 }
 
 - (UIView *)author {
-    return SPKFeedPersonRow(_content.author, _content.place, SPKPictureIcon(@"more", kSPKFeedMoreIconSide), 0.0, 9.0);
+    return SPKFeedPersonRow(_content.author, _content.place, SPKPictureIcon(@"more", kSPKFeedMoreIconSide), 0.0, 8.0);
 }
 
 - (UIView *)photo {
@@ -263,7 +264,7 @@ static UIView *SPKFeedButtonContent(NSArray<UIView *> *views, CGFloat height) {
         [views addObject:[[SPKPicturePart alloc] initWithContent:label rows:countRows]];
     }
     SPKPictureElement *button = [[SPKPictureElement alloc] initWithName:name content:SPKFeedButtonContent(views, kSPKFeedButtonHeight) rows:rows];
-    [button addSignAtTrailing:0.0 top:4.0];
+    [button addSignAtTrailing:0.0 top:1.0];
     return button;
 }
 
@@ -284,41 +285,22 @@ static UIView *SPKFeedButtonContent(NSArray<UIView *> *views, CGFloat height) {
     return SPKFeedInset(row, kSPKFeedButtonHeight, 0.0, 7.0, 0.0);
 }
 
-- (UIView *)caption {
-    UIColor *color = [SPKUtils SPKColor_InstagramPrimaryText];
-    NSMutableAttributedString *text = [[NSMutableAttributedString alloc]
-        initWithString:_content.author.name
-            attributes:@{NSFontAttributeName : [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold], NSForegroundColorAttributeName : color}];
-    if (_content.caption.length > 0)
-        [text appendAttributedString:[[NSAttributedString alloc] initWithString:[@" " stringByAppendingString:_content.caption]
-                                                                     attributes:@{NSFontAttributeName : [UIFont systemFontOfSize:14.0], NSForegroundColorAttributeName : color}]];
-    UILabel *caption = [UILabel new];
-    caption.attributedText = text;
-    caption.lineBreakMode = NSLineBreakByTruncatingTail;
-    UILabel *age = SPKPictureLabel(_content.age, [UIFont systemFontOfSize:12.0], [SPKUtils SPKColor_InstagramSecondaryText]);
-    [age setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[ caption, age, SPKPictureSpacer() ]];
-    lines.axis = UILayoutConstraintAxisVertical;
-    lines.spacing = 3.0;
-    return SPKFeedInset(lines, 50.0, 0.0, 14.0, 0.0);
-}
-
 - (UIView *)ad {
-    UIView *content = SPKFeedPersonRow(_content.ad, @"Sponsored", SPKPictureIcon(@"more", kSPKFeedMoreIconSide), 9.0, 9.0);
+    UIView *content = SPKFeedPersonRow(_content.ad, @"Sponsored", SPKPictureIcon(@"more", kSPKFeedMoreIconSide), 6.0, 6.0);
     SPKPictureElement *element = [[SPKPictureElement alloc] initWithName:@"Ads"
                                                                  content:[[SPKPicturePart alloc] initWithContent:content rows:@[ _rows.ads ]]
                                                                     rows:@[ _rows.ads ]];
-    [element addSignAtLeading:7.0 top:3.0];
+    [element addSignAtLeading:7.0 top:0.0];
     return element;
 }
 
 - (UIView *)suggestion {
     UILabel *follow = SPKPictureLabel(@"Follow", SPKFeedNameFont(), [SPKUtils SPKColor_InstagramBlue]);
-    UIView *content = SPKFeedPersonRow(_content.suggestion, @"Suggested for you", follow, 8.0, 15.0);
+    UIView *content = SPKFeedPersonRow(_content.suggestion, @"Suggested for you", follow, 6.0, 9.0);
     SPKPictureElement *element = [[SPKPictureElement alloc] initWithName:@"Suggested accounts"
                                                                  content:[[SPKPicturePart alloc] initWithContent:content rows:@[ _rows.suggestedAccounts ]]
                                                                     rows:@[ _rows.suggestedAccounts ]];
-    [element addSignAtLeading:7.0 top:2.0];
+    [element addSignAtLeading:7.0 top:0.0];
     return element;
 }
 

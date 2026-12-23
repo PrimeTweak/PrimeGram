@@ -7,7 +7,7 @@
 #import "../../Utils.h"
 #import "../SPKPictureSamples.h"
 
-static NSUInteger const kSPKFeedStoryLimit = 6;
+static NSUInteger const kSPKFeedStoryLimit = 7;
 
 @implementation SPKFeedPerson
 @end
@@ -43,18 +43,6 @@ static NSString *SPKFeedCount(id number, NSString *example) {
     return [NSString stringWithFormat:shown < 10.0 && shown != floor(shown) ? @"%.1f%@" : @"%.0f%@", shown, unit];
 }
 
-static NSString *SPKFeedAge(id post) {
-    id date = SPKObjectForSelector(post, @"takenAtDate") ?: SPKObjectForSelector(post, @"takenAt");
-    if ([date isKindOfClass:[NSNumber class]])
-        date = [NSDate dateWithTimeIntervalSince1970:[date doubleValue]];
-    if (![date isKindOfClass:[NSDate class]])
-        return nil;
-    NSRelativeDateTimeFormatter *formatter = [NSRelativeDateTimeFormatter new];
-    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US"];
-    formatter.unitsStyle = NSRelativeDateTimeFormatterUnitsStyleFull;
-    return [formatter localizedStringForDate:date relativeToDate:[NSDate date]];
-}
-
 // A carousel has no photo of its own: its first page stands for it.
 static NSURL *SPKFeedPhotoURL(id post) {
     return [SPKUtils getPhotoUrlForMedia:post] ?: [SPKUtils getPhotoUrlForMedia:SPKActionButtonCarouselChildren(post).firstObject];
@@ -79,8 +67,6 @@ static BOOL SPKFeedIsSponsored(id post) {
     if ((self = [super init])) {
         _author = SPKFeedExample(@"espresso.bar", SPKPictureSampleCoffee);
         _place = @"Montréal";
-        _caption = @"The first one of the day.";
-        _age = @"2 hours ago";
         _samplePhoto = SPKPictureSampleImage(SPKPictureSampleCoffee);
         _likes = @"248";
         _comments = @"17";
@@ -89,7 +75,7 @@ static BOOL SPKFeedIsSponsored(id post) {
         _stories = @[
             SPKFeedExample(@"Your story", SPKPictureSampleCoffee), SPKFeedExample(@"mia.cat", SPKPictureSampleCat),
             SPKFeedExample(@"launch.day", SPKPictureSampleRocket), SPKFeedExample(@"deep.sky", SPKPictureSampleStars),
-            SPKFeedExample(@"espresso.bar", SPKPictureSampleCoffee)
+            SPKFeedExample(@"espresso.bar", SPKPictureSampleCoffee), SPKFeedExample(@"blue.sky", SPKPictureSampleRocket)
         ];
         _ad = SPKFeedExample(@"launch.day", SPKPictureSampleRocket);
         _suggestion = SPKFeedExample(@"mia.cat", SPKPictureSampleCat);
@@ -125,9 +111,6 @@ static BOOL SPKFeedIsSponsored(id post) {
     self.photoURL = photo;
     id place = SPKObjectForSelector(SPKObjectForSelector(post, @"location"), @"name");
     self.place = [place isKindOfClass:[NSString class]] ? place : nil;
-    NSString *caption = SPKCaptionFromMediaObject(post);
-    self.caption = [[caption componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
-    self.age = SPKFeedAge(post);
     self.likes = SPKFeedCount(SPKObjectForSelector(post, @"likeCount"), self.likes);
     self.comments = SPKFeedCount(SPKObjectForSelector(post, @"commentCount"), self.comments);
     self.reposts = SPKFeedCount(SPKObjectForSelector(post, @"mediaRepostCount"), self.reposts);
@@ -144,7 +127,8 @@ static BOOL SPKFeedIsSponsored(id post) {
     for (id reel in reels) {
         if (stories.count == kSPKFeedStoryLimit)
             break;
-        SPKFeedPerson *person = SPKFeedPersonFromUser([SPKUtils getIvarForObj:SPKObjectForSelector(reel, @"owner") name:"_userReelOwner_user"]);
+        // The owner of a story is the user, or a group without a username.
+        SPKFeedPerson *person = SPKFeedPersonFromUser(SPKObjectForSelector(reel, @"owner"));
         if (person && ![person.pk isEqualToString:me.pk])
             [stories addObject:person];
     }

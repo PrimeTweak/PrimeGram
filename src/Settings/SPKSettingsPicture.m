@@ -160,15 +160,16 @@ UIView *SPKPictureSpacer(void) {
 
 #pragma mark - Sign
 
-typedef NS_ENUM(NSInteger, SPKPictureSignKind) {
-    SPKPictureSignKindHide,
-    SPKPictureSignKindShow,
-    SPKPictureSignKindOptions,
-};
+static UIColor *SPKPictureSignColor(void) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? [UIColor colorWithRed:0.23 green:0.26 blue:0.30 alpha:0.95]
+                                                                     : [UIColor colorWithRed:0.89 green:0.90 blue:0.92 alpha:0.95];
+    }];
+}
 
 // The small round mark of an element. It only informs: the whole element is the button.
 @interface SPKPictureSign : UIView
-@property (nonatomic) SPKPictureSignKind kind;
+- (void)showHidden:(BOOL)hidden options:(BOOL)options;
 @end
 
 @implementation SPKPictureSign {
@@ -191,28 +192,16 @@ typedef NS_ENUM(NSInteger, SPKPictureSignKind) {
         _glyph = [UIImageView new];
         _glyph.contentMode = UIViewContentModeCenter;
         SPKPictureFill(self, _glyph);
-        [self apply];
     }
     return self;
 }
 
-- (void)setKind:(SPKPictureSignKind)kind {
-    if (_kind == kind)
-        return;
-    _kind = kind;
-    [self apply];
-}
-
-- (void)apply {
-    BOOL brings = self.kind == SPKPictureSignKindShow;
-    NSString *symbol = @[ @"minus", @"plus", @"ellipsis" ][self.kind];
-    _glyph.image = [UIImage systemImageNamed:symbol
+// Hidden reads the same on every sign: a dark circle.
+- (void)showHidden:(BOOL)hidden options:(BOOL)options {
+    _glyph.image = [UIImage systemImageNamed:options ? @"ellipsis" : hidden ? @"plus" : @"minus"
                            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:9.0 weight:UIImageSymbolWeightBold]];
-    _glyph.tintColor = brings ? [SPKUtils SPKColor_InstagramBackground] : [SPKUtils SPKColor_InstagramPrimaryText];
-    self.backgroundColor = brings ? [SPKUtils SPKColor_InstagramPrimaryText] : [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? [UIColor colorWithRed:0.23 green:0.26 blue:0.30 alpha:0.95]
-                                                                     : [UIColor colorWithRed:0.89 green:0.90 blue:0.92 alpha:0.95];
-    }];
+    _glyph.tintColor = hidden ? [SPKUtils SPKColor_InstagramBackground] : [SPKUtils SPKColor_InstagramPrimaryText];
+    self.backgroundColor = hidden ? [SPKUtils SPKColor_InstagramPrimaryText] : SPKPictureSignColor();
 }
 
 @end
@@ -221,7 +210,7 @@ typedef NS_ENUM(NSInteger, SPKPictureSignKind) {
 
 @interface SPKPictureElement ()
 @property (nonatomic, copy, readonly) NSArray<SPKPicturePart *> *parts;
-@property (nonatomic, copy, nullable) void (^toggleHandler)(void);
+@property (nonatomic, copy, nullable) void (^optionsHandler)(void);
 @end
 
 static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
@@ -248,19 +237,24 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         self.isAccessibilityElement = YES;
         self.accessibilityLabel = name;
         self.accessibilityTraits = UIAccessibilityTraitButton;
-        if (_hidingRow) {
-            self.accessibilityCustomActions = @[ [[UIAccessibilityCustomAction alloc] initWithName:@"Hide or show"
-                                                                                           target:self
-                                                                                         selector:@selector(toggleForAccessibility)] ];
-        }
     }
     return self;
 }
 
-- (BOOL)toggleForAccessibility {
-    if (self.toggleHandler)
-        self.toggleHandler();
+- (NSArray<SPKSetting *> *)options {
+    return [self.rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKSetting *row, __unused NSDictionary *bindings) {
+        return row != self.hidingRow && !(row.hiddenProvider && row.hiddenProvider());
+    }]];
+}
+
+- (BOOL)openOptionsForAccessibility {
+    self.optionsHandler();
     return YES;
+}
+
+// Holding an element without options stays a tap, however slow the finger is.
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
+    return ![recognizer isKindOfClass:[UILongPressGestureRecognizer class]] || self.options.count > 0;
 }
 
 #pragma mark Sign
@@ -281,20 +275,16 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     [_sign.topAnchor constraintEqualToAnchor:self.topAnchor constant:top].active = YES;
 }
 
-// With a single thing to do, a tap does it: a menu of one line would be one tap more.
-- (BOOL)togglesOnTap {
-    NSUInteger visible = 0;
-    for (SPKSetting *row in self.rows)
-        visible += row.hiddenProvider && row.hiddenProvider() ? 0 : 1;
-    return self.hidingRow && visible == 1;
-}
-
 - (void)refresh {
     for (SPKPicturePart *part in self.parts)
         [part refresh];
-    BOOL shown = !self.hidingRow || SPKSettingsSwitchRowIsOn(self.hidingRow);
-    _sign.kind = ![self togglesOnTap] ? SPKPictureSignKindOptions : shown ? SPKPictureSignKindHide : SPKPictureSignKindShow;
-    self.accessibilityValue = !self.hidingRow ? nil : shown ? @"Shown" : @"Hidden";
+    BOOL hidden = self.hidingRow && !SPKSettingsSwitchRowIsOn(self.hidingRow);
+    BOOL options = self.options.count > 0;
+    [_sign showHidden:hidden options:options];
+    self.accessibilityValue = !self.hidingRow ? nil : hidden ? @"Hidden" : @"Shown";
+    self.accessibilityCustomActions = !self.hidingRow || !options ? nil : @[ [[UIAccessibilityCustomAction alloc] initWithName:@"Options"
+                                                                                                                        target:self
+                                                                                                                      selector:@selector(openOptionsForAccessibility)] ];
 }
 
 #pragma mark Press feedback
@@ -371,7 +361,6 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         _caption.adjustsFontSizeToFitWidth = YES;
         _caption.minimumScaleFactor = 0.8;
         [self addSubview:_caption];
-        [self showInstructions];
 
         UIButton *info = SPKSettingsHelpButton(NO);
         [info addTarget:self action:@selector(infoTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -407,11 +396,12 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         hold.minimumPressDuration = kSPKPictureHoldDuration;
         [element addGestureRecognizer:hold];
         __weak SPKPictureElement *weakElement = element;
-        element.toggleHandler = ^{
-            [weakSelf toggleElement:weakElement];
+        element.optionsHandler = ^{
+            [weakSelf openOptionsOfElement:weakElement];
         };
     }
     [self refreshAnimated:NO];
+    [self showInstructions];
 }
 
 - (void)layoutSubviews {
@@ -425,9 +415,10 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
     [super traitCollectionDidChange:previousTraitCollection];
     [self applyBorderColor];
+    [self showInstructions];
 }
 
-// A layer color does not follow the appearance on its own.
+// A layer color does not follow the appearance on its own, nor does an image in a text.
 - (void)applyBorderColor {
     self.canvas.layer.borderColor = [[SPKUtils SPKColor_InstagramSeparator] resolvedColorWithTraitCollection:self.traitCollection].CGColor;
 }
@@ -441,27 +432,43 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 #pragma mark Line under the picture
 
-- (void)setCaptionParts:(NSArray<NSString *> *)parts {
-    NSMutableAttributedString *text = [NSMutableAttributedString new];
-    [parts enumerateObjectsUsingBlock:^(NSString *part, NSUInteger index, __unused BOOL *stop) {
-        BOOL strong = index % 2 == 0;
-        [text appendAttributedString:[[NSAttributedString alloc]
-                                         initWithString:part
-                                             attributes:@{
-                                                 NSFontAttributeName : [UIFont systemFontOfSize:14.0 weight:strong ? UIFontWeightSemibold : UIFontWeightRegular],
-                                                 NSForegroundColorAttributeName : strong ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramSecondaryText]
-                                             }]];
-    }];
-    _caption.attributedText = text;
+static NSAttributedString *SPKPictureCaption(NSString *text, BOOL strong) {
+    return [[NSAttributedString alloc] initWithString:text
+                                           attributes:@{
+                                               NSFontAttributeName : [UIFont systemFontOfSize:14.0 weight:strong ? UIFontWeightSemibold : UIFontWeightRegular],
+                                               NSForegroundColorAttributeName : strong ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramSecondaryText]
+                                           }];
 }
 
+// "Tap to hide or show · Hold ••• for options", the dots drawn as on the picture.
 - (void)showInstructions {
-    [self setCaptionParts:@[ @"Tap", @" to change · ", @"Hold", @" to hide or show" ]];
+    NSMutableAttributedString *text = [NSMutableAttributedString new];
+    [text appendAttributedString:SPKPictureCaption(@"Tap", YES)];
+    [text appendAttributedString:SPKPictureCaption(@" to hide or show · ", NO)];
+    [text appendAttributedString:SPKPictureCaption(@"Hold", YES)];
+    [text appendAttributedString:SPKPictureCaption(@" ", NO)];
+    NSArray<UIColor *> *colors = @[
+        [[SPKUtils SPKColor_InstagramPrimaryText] resolvedColorWithTraitCollection:self.traitCollection],
+        [SPKPictureSignColor() resolvedColorWithTraitCollection:self.traitCollection]
+    ];
+    NSTextAttachment *sign = [NSTextAttachment new];
+    // Original colors, or the label would paint the whole sign in the color of its text.
+    sign.image = [[UIImage systemImageNamed:@"ellipsis.circle.fill"
+                          withConfiguration:[UIImageSymbolConfiguration configurationWithPaletteColors:colors]]
+        imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    sign.bounds = CGRectMake(0.0, -3.5, 17.0, 17.0);
+    [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:sign]];
+    [text appendAttributedString:SPKPictureCaption(@" for options", NO)];
+    _caption.attributedText = text;
+    _caption.accessibilityLabel = @"Tap to hide or show. Hold for options.";
 }
 
 - (void)showChangeOf:(NSString *)name outcome:(NSString *)outcome {
-    [self setCaptionParts:@[ name, [@" " stringByAppendingString:outcome] ]];
-    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, _caption.attributedText.string);
+    NSMutableAttributedString *text = [SPKPictureCaption(name, YES) mutableCopy];
+    [text appendAttributedString:SPKPictureCaption([@" " stringByAppendingString:outcome], NO)];
+    _caption.attributedText = text;
+    _caption.accessibilityLabel = text.string;
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, text.string);
     NSUInteger message = ++_messageCount;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKPictureMessageDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -479,23 +486,22 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 - (void)elementTapped:(UITapGestureRecognizer *)tap {
     SPKPictureElement *element = (SPKPictureElement *)tap.view;
-    if ([element togglesOnTap])
-        [self toggleElement:element];
-    else
-        [self.delegate picture:self openOptionsOfElement:element];
+    if (!element.hidingRow) {
+        [self openOptionsOfElement:element];
+        return;
+    }
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self.delegate picture:self toggleElement:element];
 }
 
 - (void)elementHeld:(UILongPressGestureRecognizer *)hold {
     if (hold.state == UIGestureRecognizerStateBegan)
-        [self toggleElement:(SPKPictureElement *)hold.view];
+        [self openOptionsOfElement:(SPKPictureElement *)hold.view];
 }
 
-- (void)toggleElement:(SPKPictureElement *)element {
+- (void)openOptionsOfElement:(SPKPictureElement *)element {
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-    if (element.hidingRow)
-        [self.delegate picture:self toggleElement:element];
-    else
-        [self.delegate picture:self openOptionsOfElement:element];
+    [self.delegate picture:self openOptionsOfElement:element];
 }
 
 // A touch on something that cannot be changed points at what can.

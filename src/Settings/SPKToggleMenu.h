@@ -59,11 +59,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// Replaces the glyph named by `iconName`.
 @property (nonatomic, strong, nullable) UIImage *icon;
 
-/// Shown at the end of the item with a chevron. The tap lists `choices` in the same
-/// menu, and picking one comes back.
-@property (nonatomic, copy, nullable) NSString * (^valueProvider)(void);
-@property (nonatomic, copy, nullable) NSArray<SPKToggleMenuItem *> *choices;
-
 /// nil = the key's stored value decides. Set it on pages that stage their
 /// choices before writing them.
 @property (nonatomic, copy, nullable) BOOL (^selectedProvider)(void);
@@ -87,11 +82,11 @@ NS_ASSUME_NONNULL_BEGIN
           inViewController:(UIViewController *)viewController
                  onDismiss:(void (^_Nullable)(void))onDismiss;
 
-/// The menu of an element of a settings picture: wider, and centered on it.
+/// The options of an element of a settings picture: wider, and centered on it. Choices
+/// close it, as above.
 + (void)presentWithItems:(NSArray<SPKToggleMenuItem *> *)items
              fromElement:(UIView *)element
-        inViewController:(UIViewController *)viewController
-               onDismiss:(void (^_Nullable)(void))onDismiss;
+        inViewController:(UIViewController *)viewController;
 
 @end
 

@@ -1936,44 +1936,48 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKSettingAccessoryTextDidChangeNotification object:nil];
 }
 
-- (SPKToggleMenuItem *)pictureItemForRow:(SPKSetting *)row {
+- (SPKToggleMenuItem *)optionItemForRow:(SPKSetting *)row {
     SPKToggleMenuItem *item = [SPKToggleMenuItem itemWithTitle:row.title iconName:@"" defaultsKey:row.defaultsKey ?: @""];
     item.icon = row.iconProvider ? row.iconProvider() : row.icon;
-    item.hiddenProvider = row.hiddenProvider;
     item.enabledProvider = ^BOOL {
         return SPKSettingsRowEnabled(row);
     };
+    item.selectedProvider = ^BOOL {
+        return SPKSettingsSwitchRowIsOn(row);
+    };
     __weak typeof(self) weakSelf = self;
-    if (row.type == SPKTableCellMenu) {
-        item.valueProvider = ^NSString * {
-            return SPKSettingsMenuRowValue(row) ?: @"";
-        };
-        item.choices = [self choiceItemsInMenu:[row menuForButton:nil]];
-        for (SPKToggleMenuItem *choice in item.choices) {
-            void (^pick)(void) = choice.pickHandler;
-            choice.pickHandler = ^{
-                pick();
-                [weakSelf pictureSettingChanged];
-            };
-        }
-    } else {
-        item.selectedProvider = ^BOOL {
-            return SPKSettingsSwitchRowIsOn(row);
-        };
-        item.pickHandler = ^{
-            [weakSelf setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
-            [weakSelf pictureSettingChanged];
-        };
-    }
+    item.pickHandler = ^{
+        [weakSelf setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
+        [weakSelf pictureSettingChanged];
+    };
     return item;
 }
 
+- (NSArray<SPKToggleMenuItem *> *)choiceItemsForRow:(SPKSetting *)row {
+    NSArray<SPKToggleMenuItem *> *items = [self choiceItemsInMenu:[row menuForButton:nil]];
+    __weak typeof(self) weakSelf = self;
+    for (SPKToggleMenuItem *item in items) {
+        void (^pick)(void) = item.pickHandler;
+        item.pickHandler = ^{
+            pick();
+            [weakSelf pictureSettingChanged];
+        };
+    }
+    return items;
+}
+
+// A picker opens on its choices. Anything else lists its switches.
 - (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element {
+    NSArray<SPKSetting *> *options = element.options;
     NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
-    for (SPKSetting *row in element.rows)
-        [items addObject:[self pictureItemForRow:row]];
+    if (options.firstObject.type == SPKTableCellMenu) {
+        [items addObjectsFromArray:[self choiceItemsForRow:options.firstObject]];
+    } else {
+        for (SPKSetting *row in options)
+            [items addObject:[self optionItemForRow:row]];
+    }
     self.presentedMenuButton = nil;
-    [SPKToggleMenu presentWithItems:items fromElement:element inViewController:self onDismiss:nil];
+    [SPKToggleMenu presentWithItems:items fromElement:element inViewController:self];
 }
 
 - (void)picture:(SPKSettingsPictureView *)picture toggleElement:(SPKPictureElement *)element {
@@ -1990,7 +1994,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"− hides it in one tap, + brings it back and ••• opens its options. Hold any of them to hide it, and hold again to bring it back. Hidden parts stay pale here and are gone in Instagram.";
+    howItWorks.helpText = @"Tap an element to hide it, and tap it again to bring it back. ••• means it has options: hold it to open them. A dark circle means hidden.";
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (SPKPictureElement *element in picture.elements)
         [rows addObjectsFromArray:element.rows];

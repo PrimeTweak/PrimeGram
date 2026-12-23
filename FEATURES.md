@@ -104,7 +104,7 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Destinations**: A sub-page to pick which sheets the button can open — **PrimeGram Settings**, **Profile Analyzer**, **Gallery**, **Deleted Messages**, **Downloads**. Enable one for a direct tap or several to choose from the long-press menu. Changes apply when you return to the feed (no restart).
 
 ### Picture
-The page opens on a live picture of the feed, filled with the first post and the stories Instagram has loaded. **−** hides an element in one tap, **+** brings it back and **•••** opens its options. Holding any of them hides it or brings it back. Changes that need a restart wait behind one **Restart** button.
+The page opens on a live picture of the feed, filled with the first post and the stories Instagram has loaded. A tap hides an element (**−**) or brings it back (**+**). Holding one marked **•••** opens its other options. Changes that need a restart wait behind one **Restart** button.
 - **Default feed**: `For you` or `Following`. Following forces the chronological feed, keeps pagination and cold starts on that source, and removes the For you picker entry. **(restart)**
 - **Stories tray**, **Posts**, **Ads**, **Suggested accounts**: Shown or hidden.
 - **Like count**, **Comment count**, **Repost count**, **Share count**: Shown or hidden.
