@@ -14,6 +14,7 @@ static CGFloat const kSPKToggleMenuWidth = 240.0;
 // Options of a picture have longer titles than the items of a row.
 static CGFloat const kSPKToggleMenuElementWidth = 302.0;
 static CGFloat const kSPKToggleMenuItemHeight = 44.0;  // = SPKUI_RowHeight
+static CGFloat const kSPKToggleMenuTitleHeight = 32.0;
 static CGFloat const kSPKToggleMenuCornerRadius = 13.0;
 static CGFloat const kSPKToggleMenuIconSize = 22.0;
 static CGFloat const kSPKToggleMenuHPad = 14.0;
@@ -267,7 +268,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
                   fromView:(UIView *)anchorView
           inViewController:(UIViewController *)viewController
                  onDismiss:(void (^)(void))onDismiss {
-    [self spk_presentItems:items fromView:anchorView inViewController:viewController
+    [self spk_presentItems:items title:nil fromView:anchorView inViewController:viewController
                  showsDone:NO isElement:NO onDismiss:onDismiss];
 }
 
@@ -275,18 +276,20 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
                 fromView:(UIView *)anchorView
         inViewController:(UIViewController *)viewController
                onDismiss:(void (^)(void))onDismiss {
-    [self spk_presentItems:items fromView:anchorView inViewController:viewController
+    [self spk_presentItems:items title:nil fromView:anchorView inViewController:viewController
                  showsDone:YES isElement:NO onDismiss:onDismiss];
 }
 
 + (void)presentWithItems:(NSArray<SPKToggleMenuItem *> *)items
+                   title:(NSString *)title
              fromElement:(UIView *)element
         inViewController:(UIViewController *)viewController {
-    [self spk_presentItems:items fromView:element inViewController:viewController
+    [self spk_presentItems:items title:title fromView:element inViewController:viewController
                  showsDone:items.firstObject.pickValue.length == 0 isElement:YES onDismiss:nil];
 }
 
 + (void)spk_presentItems:(NSArray<SPKToggleMenuItem *> *)items
+                   title:(NSString *)title
                 fromView:(UIView *)anchorView
         inViewController:(UIViewController *)viewController
                showsDone:(BOOL)showsDone
@@ -299,7 +302,8 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
 
     CGFloat width = isElement ? kSPKToggleMenuElementWidth : kSPKToggleMenuWidth;
     CGFloat hairline = 1.0 / MAX(UIScreen.mainScreen.scale, 1.0);
-    CGFloat menuHeight = 2.0 * kSPKToggleMenuContentPadding
+    CGFloat titleHeight = title.length > 0 ? kSPKToggleMenuTitleHeight + hairline : 0.0;
+    CGFloat menuHeight = 2.0 * kSPKToggleMenuContentPadding + titleHeight
         + items.count * kSPKToggleMenuItemHeight + (items.count - 1) * hairline
         + (showsDone ? kSPKToggleMenuFooterGap + kSPKToggleMenuFooterHeight : 0.0);
 
@@ -351,6 +355,18 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     }
 
     CGFloat y = kSPKToggleMenuContentPadding;
+    if (title.length > 0) {
+        UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(kSPKToggleMenuHPad, y, width - 2.0 * kSPKToggleMenuHPad, kSPKToggleMenuTitleHeight)];
+        titleLabel.text = title;
+        titleLabel.font = [UIFont systemFontOfSize:13.0];
+        titleLabel.textColor = UIColor.secondaryLabelColor;
+        [blurView.contentView addSubview:titleLabel];
+        y += kSPKToggleMenuTitleHeight;
+        UIView *separator = [[UIView alloc] initWithFrame:CGRectMake(0, y, width, hairline)];
+        separator.backgroundColor = UIColor.separatorColor;
+        [blurView.contentView addSubview:separator];
+        y += hairline;
+    }
     for (NSUInteger i = 0; i < items.count; i++) {
         if (i > 0) {
             UIView *separator = [UIView new];

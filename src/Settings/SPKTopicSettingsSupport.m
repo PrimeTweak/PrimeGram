@@ -59,6 +59,13 @@ NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSett
     };
 }
 
+SPKSetting *SPKVisibleSwitchSetting(NSString *title, NSString *iconName, NSString *hidingKey, NSString *keywords) {
+    SPKSetting *row = [SPKSetting switchCellWithTitle:title icon:SPKSettingsIcon(iconName) defaultsKey:hidingKey];
+    row.invertsSwitchValue = YES;
+    row.searchKeywords = keywords;
+    return row;
+}
+
 UIImage *SPKSettingsIcon(NSString *name) {
     return [SPKAssetUtils instagramIconNamed:name pointSize:SPKSettingsCellIconPointSize];
 }
@@ -156,6 +163,12 @@ SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFlo
                                                                   icon:[SPKAssetUtils instagramIconNamed:iconName pointSize:resolvedIconSize]
                                                            navSections:sections],
                                    [SPKUtils SPKColor_InstagramPrimaryText]);
+}
+
+SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey) {
+    SPKSetting *row = [SPKSetting switchCellWithTitle:@"Action button" icon:SPKSettingsIcon(@"action") defaultsKey:enabledKey];
+    row.helpText = @"Tap runs the default action. Long-press opens the full action menu.";
+    return row;
 }
 
 SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *> *rows) {

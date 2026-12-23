@@ -338,7 +338,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
     if (!loggingEnabled && !hasAnyData) {
         self.emptyStateIcon.image = [SPKAssetUtils instagramIconNamed:@"messages_empty" pointSize:96.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
         self.emptyStateTitle.text = @"Logging is off";
-        self.emptyStateSubtitle.text = @"Turn on Log deleted messages in Settings to start capturing unsent messages.";
+        self.emptyStateSubtitle.text = @"In the Messages settings, hold Unsent messages and turn on Log deleted messages to start capturing them.";
     } else if (hasAnyData && hasFiltersActive) {
         self.emptyStateTitle.text = @"No matches";
         self.emptyStateSubtitle.text = @"No deleted messages match the current filters.";

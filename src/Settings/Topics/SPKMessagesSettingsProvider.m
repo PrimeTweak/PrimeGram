@@ -13,6 +13,7 @@
 #import "../SPKSettingsViewController.h"
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
+#import "SPKMessagesPicture.h"
 
 static NSString *const kSPKMessagesActionButtonEnabledKey = @"msgs_action_btn";
 static NSString *const kSPKMessagesActionButtonChatMediaKey = @"msgs_action_btn_chat_media";
@@ -202,6 +203,51 @@ static SPKSetting *SPKAudioGatedSwitch(NSString *title, UIImage *icon, NSString 
 }
 @end
 
+// The rows drawn by the picture.
+static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
+    SPKMessagesPictureRows *rows = [SPKMessagesPictureRows new];
+
+    rows.notesTray = SPKVisibleSwitchSetting(@"Notes tray", @"notes", @"msgs_hide_notes_tray", @"hide notes tray");
+    rows.notesTray.helpText = @"Off removes the row of notes at the top of the inbox.";
+    rows.noteText = [SPKSetting switchCellWithTitle:@"Copy note text"
+                                               icon:SPKSettingsIcon(@"copy")
+                                        defaultsKey:@"msgs_copy_note_text"];
+    rows.noteText.helpText = @"Long-press a note in the tray — the option appears when the note has text.";
+    rows.downloadNotesAudio = SPKAudioGatedSwitch(@"Download Notes audio", SPKSettingsIcon(@"audio"), @"msgs_download_notes_audio");
+    rows.downloadNotesAudio.helpText = @"Long-press a note in the tray — the option appears when the note has audio. Needs Audio downloads, in Downloads.";
+    rows.friendsMap = SPKVisibleSwitchSetting(@"Friends map", @"map", @"msgs_hide_friends_map", @"hide friends map");
+    // A second way to a switch of Ads & suggestions.
+    rows.suggestedChats = SPKVisibleSwitchSetting(@"Suggested chats", @"messages", @"msgs_hide_suggested_chats", nil);
+
+    NSString *elementKeywords = @"hide chat elements reels blend audio video call flag button";
+    rows.reelsBlend = SPKVisibleSwitchSetting(@"Reels blend", @"blend", @"msgs_hide_reels_blend", elementKeywords);
+    rows.audioCall = SPKVisibleSwitchSetting(@"Audio call", @"call", @"msgs_hide_audio_call_btn", elementKeywords);
+    rows.videoCall = SPKVisibleSwitchSetting(@"Video call", @"video", @"msgs_hide_video_call_btn", elementKeywords);
+    rows.flagButton = SPKVisibleSwitchSetting(@"Flag button", @"flag", @"msgs_hide_flag_btn", elementKeywords);
+
+    rows.keepUnsent = [SPKSetting switchCellWithTitle:@"Unsent messages"
+                                                 icon:SPKSettingsIcon(@"undo_circle")
+                                          defaultsKey:@"msgs_keep_deleted"];
+    rows.keepUnsent.helpText = @"On, unsent messages stay in the chat with an undo marker until the inbox reloads. It also reveals the Deleted messages page and what to save in it.";
+    rows.keepUnsent.searchKeywords = @"keep unsent deleted messages unsend";
+    rows.keepUnsent.reloadsTableOnSwitchChange = YES;
+
+    rows.logDeleted = [SPKSetting switchCellWithTitle:@"Log deleted messages" icon:SPKSettingsIcon(@"logs") defaultsKey:@"msgs_deleted_log"];
+    rows.logDeleted.helpText = @"Saves each message before it disappears, including view-once media, until you clear the log.";
+    rows.logReactions = [SPKSetting switchCellWithTitle:@"Log removed reactions" icon:SPKSettingsIcon(@"reactions") defaultsKey:@"msgs_deleted_log_reactions"];
+    rows.logReactions.helpText = @"Saves the reactions people take back.";
+    rows.skipExcluded = [SPKSetting switchCellWithTitle:@"Skip excluded chats" icon:SPKSettingsIcon(@"eye") defaultsKey:@"msgs_deleted_log_respect_seen_list"];
+    rows.skipExcluded.helpText = @"Leaves the chats on your seen list out of the log and its notifications.";
+    for (SPKSetting *row in @[ rows.logDeleted, rows.logReactions, rows.skipExcluded ]) {
+        row.searchKeywords = @"what to save log deleted removed reactions respect seen chat list";
+        row.hiddenProvider = ^BOOL {
+            return ![SPKUtils getBoolPref:@"msgs_keep_deleted"];
+        };
+        row.requirementText = @"Turn on Unsent messages";
+    }
+    return rows;
+}
+
 static NSArray *SPKMessagesSettingsSections(void) {
     SPKSetting *hiddenChatsEntry = [SPKSetting navigationCellWithTitle:@"Hidden chats"
                                                               subtitle:nil
@@ -214,22 +260,6 @@ static NSArray *SPKMessagesSettingsSections(void) {
         return SPKHiddenChatsSettingsSections();
     };
 
-    SPKSetting *hideNotesTray = [SPKSetting switchCellWithTitle:@"Hide Notes tray"
-                                                           icon:SPKSettingsIcon(@"notes")
-                                                    defaultsKey:@"msgs_hide_notes_tray"];
-
-    SPKSetting *copyNoteText = [SPKSetting switchCellWithTitle:@"Copy note text"
-                                                          icon:SPKSettingsIcon(@"copy")
-                                                   defaultsKey:@"msgs_copy_note_text"];
-    copyNoteText.helpText = @"Long-press a note in the tray — the option appears when the note has text.";
-
-    SPKSetting *downloadNotesAudio = SPKAudioGatedSwitch(@"Download Notes audio", SPKSettingsIcon(@"audio"), @"msgs_download_notes_audio");
-    downloadNotesAudio.helpText = @"Long-press a note in the tray — the option appears when the note has audio.";
-
-    SPKSetting *hideFriendsMap = [SPKSetting switchCellWithTitle:@"Hide friends map"
-                                                            icon:SPKSettingsIcon(@"map")
-                                                     defaultsKey:@"msgs_hide_friends_map"];
-
     SPKSetting *fakeLocation = [SPKSetting navigationCellWithTitle:@"Fake location"
                                                           subtitle:nil
                                                               icon:SPKSettingsIcon(@"location")
@@ -240,22 +270,6 @@ static NSArray *SPKMessagesSettingsSections(void) {
     fakeLocation.searchSectionsProvider = ^NSArray * {
         return SPKFakeLocationSettingsSections();
     };
-
-    SPKSetting *hideChatElements = SPKToggleMenuRowSetting(@"Hide chat elements", @"eye_off", @[
-        [SPKToggleMenuItem itemWithTitle:@"Reels blend"
-                                iconName:@"blend"
-                             defaultsKey:@"msgs_hide_reels_blend"],
-        [SPKToggleMenuItem itemWithTitle:@"Audio call"
-                                iconName:@"call"
-                             defaultsKey:@"msgs_hide_audio_call_btn"],
-        [SPKToggleMenuItem itemWithTitle:@"Video call"
-                                iconName:@"video"
-                             defaultsKey:@"msgs_hide_video_call_btn"],
-        [SPKToggleMenuItem itemWithTitle:@"Flag button"
-                                iconName:@"flag"
-                             defaultsKey:@"msgs_hide_flag_btn"],
-    ]);
-    hideChatElements.searchKeywords = @"hide reels blend audio video call flag button";
 
     SPKSetting *lastActiveFormat = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Exact last-active time"
                                                                                             icon:SPKSettingsIcon(@"clock")
@@ -309,37 +323,8 @@ static NSArray *SPKMessagesSettingsSections(void) {
     disableViewOnce.helpText = @"Photos and videos sent to view once can be opened again.";
     disableViewOnce.searchKeywords = @"disable view-once limitations replay view twice limit";
 
-    SPKSetting *disableVanishSwipe = [SPKSetting switchCellWithTitle:@"Disable vanish mode swipe"
-                                                                icon:SPKSettingsIcon(@"arrow_up")
-                                                         defaultsKey:@"msgs_disable_vanish_swipe_up"];
-    disableVanishSwipe.helpText = @"Stops the swipe up in a chat that turns on vanish mode.";
-    disableVanishSwipe.searchKeywords = @"disable vanish swipe-up gesture vanish mode";
-
-    SPKSetting *keepDeleted = [SPKSetting switchCellWithTitle:@"Keep unsent messages"
-                                                         icon:SPKSettingsIcon(@"undo_circle")
-                                                  defaultsKey:@"msgs_keep_deleted"];
-    keepDeleted.helpText = @"Unsent messages stay in the chat with an undo marker until the inbox reloads. Turning this on reveals What to save and Deleted messages.";
-    keepDeleted.searchKeywords = @"keep deleted messages unsend";
-    keepDeleted.reloadsTableOnSwitchChange = YES;
-
-    SPKSetting *whatToSave = SPKToggleMenuRowSetting(@"What to save", @"save", @[
-        [SPKToggleMenuItem itemWithTitle:@"Log deleted messages"
-                                iconName:@"logs"
-                             defaultsKey:@"msgs_deleted_log"],
-        [SPKToggleMenuItem itemWithTitle:@"Log removed reactions"
-                                iconName:@"reactions"
-                             defaultsKey:@"msgs_deleted_log_reactions"],
-        [SPKToggleMenuItem itemWithTitle:@"Skip excluded chats"
-                                iconName:@"eye"
-                             defaultsKey:@"msgs_deleted_log_respect_seen_list"],
-    ]);
-    whatToSave.helpText = @"Saves each message before it disappears, including view-once media, until you clear the log. "
-                          @"Skip excluded chats leaves the chats on your seen list out of the log and its notifications.";
-    whatToSave.searchKeywords = @"log deleted removed reactions seen chat list respect seen chat list";
-    whatToSave.hiddenProvider = ^BOOL {
-        return ![SPKUtils getBoolPref:@"msgs_keep_deleted"];
-    };
-    whatToSave.requirementText = @"Turn on Keep unsent messages";
+    SPKSetting *vanishSwipe = SPKVisibleSwitchSetting(@"Vanish mode swipe", @"arrow_up", @"msgs_disable_vanish_swipe_up", @"disable vanish mode swipe swipe-up gesture");
+    vanishSwipe.helpText = @"Off stops the swipe up in a chat that turns on vanish mode.";
 
     // Counted once per page appearance, like the other list counts — never from an
     // accessoryTextProvider, which would re-read the log JSON on every cell pass.
@@ -352,7 +337,7 @@ static NSArray *SPKMessagesSettingsSections(void) {
     viewDeletedLog.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"msgs_keep_deleted"];
     };
-    viewDeletedLog.requirementText = @"Turn on Keep unsent messages";
+    viewDeletedLog.requirementText = @"Turn on Unsent messages";
     viewDeletedLog.searchKeywords = @"saved messages log";
     viewDeletedLog.userInfo = @{@"accessoryText" : [NSString stringWithFormat:@"%lu", (unsigned long)deletedLogCount]};
 
@@ -404,11 +389,19 @@ static NSArray *SPKMessagesSettingsSections(void) {
                              defaultsKey:@"msgs_confirm_theme_change"],
     ]);
 
+    SPKMessagesPictureRows *shown = SPKMessagesPictureSettings();
     return @[
-        SPKTopicSection(@"Inbox", @[ hiddenChatsEntry, hideNotesTray, copyNoteText, downloadNotesAudio, hideFriendsMap, fakeLocation ], nil),
-        SPKTopicSection(@"Chat screen", @[ hideChatElements, lastActiveFormat ], nil),
-        SPKTopicSection(@"Audio & media", @[ downloadVoice, uploadAudio, trimAudio, uploadGalleryPhoto, gifTitle ], nil),
-        SPKTopicSection(@"Disappearing & deleted", @[ disableAutoAdvance, disableViewOnce, disableVanishSwipe, keepDeleted, whatToSave, viewDeletedLog ], nil),
+        SPKTopicPictureSection(@[
+            shown.notesTray, shown.noteText, shown.downloadNotesAudio, shown.friendsMap, shown.reelsBlend, shown.audioCall, shown.videoCall, shown.flagButton,
+            shown.keepUnsent, shown.logDeleted, shown.logReactions, shown.skipExcluded
+        ],
+                               @[ shown.suggestedChats ],
+                               ^SPKSettingsPictureView * {
+                                   return [[SPKMessagesPicture alloc] initWithRows:shown];
+                               }),
+        SPKTopicSection(@"Inbox", @[ hiddenChatsEntry, fakeLocation ], nil),
+        SPKTopicSection(@"Chat", @[ lastActiveFormat, downloadVoice, uploadAudio, trimAudio, uploadGalleryPhoto, gifTitle, vanishSwipe, viewDeletedLog ], nil),
+        SPKTopicSection(@"Disappearing", @[ disableViewOnce, disableAutoAdvance ], nil),
         SPKTopicSection(@"", @[ actionButton, confirmations ], nil),
     ];
 }

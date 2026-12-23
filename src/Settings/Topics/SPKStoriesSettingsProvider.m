@@ -5,6 +5,7 @@
 #import "../../Utils.h"
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
+#import "SPKStoriesPicture.h"
 
 static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn";
 
@@ -20,7 +21,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     SPKSetting *playbackControls = [SPKSetting switchCellWithTitle:@"Playback controls"
                                                               icon:SPKSettingsIcon(@"playback")
                                                        defaultsKey:@"stories_playback_controls"];
-    playbackControls.helpText = @"Adds a button to video stories for speed, seeking and pause controls. Turning this on reveals Keep speed for.";
+    playbackControls.helpText = @"Adds a button to video stories for speed, seeking and pause controls. While on, Keep speed for sets how long a picked speed lasts.";
     playbackControls.searchKeywords = @"speed seek pause playback rate faster slower";
     playbackControls.reloadsTableOnSwitchChange = YES;
 
@@ -47,51 +48,42 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     SPKSetting *mentionsButton = [SPKSetting switchCellWithTitle:@"Mentions button"
                                                             icon:SPKSettingsIcon(@"mention")
                                                      defaultsKey:@"stories_mentions_btn"];
-    mentionsButton.helpText = @"Adds a button above the story bar that lists every mentioned account. Turning this on reveals Show mention count.";
+    mentionsButton.helpText = @"Adds a button above the story bar that lists every mentioned account. While on, it can also show how many there are.";
     mentionsButton.searchKeywords = @"show story mentions tagged accounts";
     mentionsButton.reloadsTableOnSwitchChange = YES;
 
-    SPKSetting *mentionCount = [SPKSetting switchCellWithTitle:@"Show mention count"
+    SPKSetting *mentionCount = [SPKSetting switchCellWithTitle:@"Mention count"
                                                           icon:SPKSettingsIcon(@"users")
                                                    defaultsKey:@"stories_mentions_count_badge"];
     mentionCount.helpText = @"Shows the number of mentioned accounts on the mentions button.";
+    mentionCount.searchKeywords = @"show mention count number";
     mentionCount.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"stories_mentions_btn"];
     };
     mentionCount.requirementText = @"Turn on Mentions button";
 
-    SPKSetting *pollVotes = [SPKSetting switchCellWithTitle:@"Show poll vote counts"
+    SPKSetting *pollVotes = [SPKSetting switchCellWithTitle:@"Poll votes"
                                                        icon:SPKSettingsIcon(@"poll")
                                                 defaultsKey:@"stories_poll_vote_counts"];
     pollVotes.helpText = @"Shows how many votes each poll option has.";
+    pollVotes.searchKeywords = @"show poll vote counts";
 
-    SPKSetting *hideHighlights = [SPKSetting switchCellWithTitle:@"Hide highlights in tray"
-                                                            icon:SPKSettingsIcon(@"highlights")
-                                                     defaultsKey:@"stories_hide_recent_highlights"];
-    hideHighlights.helpText = @"Drops resurfaced highlights from the tray, from tapping forward and from swiping sideways.";
-    hideHighlights.searchKeywords = @"highlights recent resurfaced tray hide";
+    SPKSetting *highlights = SPKVisibleSwitchSetting(@"Highlights in tray", @"highlights", @"stories_hide_recent_highlights", @"hide highlights recent resurfaced tray");
+    highlights.helpText = @"Off drops resurfaced highlights from the tray, from tapping forward and from swiping sideways.";
 
-    SPKSetting *hideSuggestionCards = [SPKSetting switchCellWithTitle:@"Hide suggestion cards"
-                                                                 icon:SPKSettingsIcon(@"arrow_up_right")
-                                                          defaultsKey:@"stories_hide_join_trending"];
-    hideSuggestionCards.helpText = @"Removes the \"Recommended for you\", suggested account and \"Add Yours\" cards Instagram slips into stories.";
-    hideSuggestionCards.searchKeywords = @"hide trending prompts join add yours recommended";
+    SPKSetting *suggestionCards = SPKVisibleSwitchSetting(@"Suggestion cards", @"arrow_up_right", @"stories_hide_join_trending", @"hide suggestion cards trending prompts join add yours recommended");
+    suggestionCards.helpText = @"Off removes the \"Recommended for you\", suggested account and \"Add Yours\" cards Instagram slips into stories.";
 
-    SPKSetting *hideAudioUnavailable = [SPKSetting switchCellWithTitle:@"Hide audio unavailable message"
-                                                                  icon:SPKSettingsIcon(@"error")
-                                                           defaultsKey:@"stories_hide_audio_unavailable_toast"];
-    hideAudioUnavailable.helpText = @"Hides Instagram's message when a story's audio can't be played in your region.";
-    hideAudioUnavailable.searchKeywords = @"audio unavailable toast region music sound";
+    SPKSetting *audioUnavailable = SPKVisibleSwitchSetting(@"Audio unavailable message", @"error", @"stories_hide_audio_unavailable_toast", @"hide audio unavailable toast region music sound");
+    audioUnavailable.helpText = @"Off hides Instagram's message when a story's audio can't be played in your region.";
 
     SPKSetting *searchViewerList = [SPKSetting switchCellWithTitle:@"Search viewer list"
                                                               icon:SPKSettingsIcon(@"search")
                                                        defaultsKey:@"stories_search_viewer_list"];
     searchViewerList.helpText = @"Adds a search button to your story's viewer list, to search, filter and star viewers.";
 
-    SPKSetting *hidePlusButton = [SPKSetting switchCellWithTitle:@"Hide Instagram Plus button"
-                                                            icon:SPKSettingsIcon(@"aura")
-                                                     defaultsKey:@"stories_hide_ig_plus_button"];
-    hidePlusButton.helpText = @"Removes the Instagram Plus button from your story's viewer list.";
+    SPKSetting *plusButton = SPKVisibleSwitchSetting(@"Instagram Plus button", @"aura", @"stories_hide_ig_plus_button", @"hide instagram plus button");
+    plusButton.helpText = @"Off removes the Instagram Plus button from your story's viewer list.";
 
     SPKSetting *videoSticker = [SPKSetting switchCellWithTitle:@"Allow videos in photo sticker"
                                                           icon:SPKSettingsIcon(@"video")
@@ -133,10 +125,23 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
                              defaultsKey:@"stories_confirm_mark_seen"],
     ]);
 
+    SPKStoriesPictureRows *shown = [SPKStoriesPictureRows new];
+    shown.muteButton = muteButton;
+    shown.playbackControls = playbackControls;
+    shown.keepSpeed = keepSpeed;
+    shown.mentionsButton = mentionsButton;
+    shown.mentionCount = mentionCount;
+    shown.pollVotes = pollVotes;
+    shown.actionButton = SPKActionButtonPictureSetting(kSPKStoriesActionButtonEnabledKey);
+
     return SPKTopicNavigationSetting(@"Stories", @"story", 24.0, @[
-        SPKTopicSection(@"While viewing", @[ stayOnStory, playbackControls, keepSpeed, muteButton, mentionsButton, mentionCount, pollVotes ], nil),
-        SPKTopicSection(@"Layout", @[ hideHighlights, hideSuggestionCards, hideAudioUnavailable ], nil),
-        SPKTopicSection(@"Your story", @[ searchViewerList, hidePlusButton ], nil),
+        SPKTopicPictureSection(@[ playbackControls, keepSpeed, muteButton, mentionsButton, mentionCount, pollVotes ], @[],
+                               ^SPKSettingsPictureView * {
+                                   return [[SPKStoriesPicture alloc] initWithRows:shown];
+                               }),
+        SPKTopicSection(@"Playback", @[ stayOnStory ], nil),
+        SPKTopicSection(@"Tray", @[ highlights, suggestionCards, audioUnavailable ], nil),
+        SPKTopicSection(@"Your story", @[ searchViewerList, plusButton ], nil),
         SPKTopicSection(@"Creation", @[ videoSticker, gallerySticker, colorPicker ], nil),
         SPKTopicSection(@"", @[ actionButton, confirmations ], nil),
     ]);

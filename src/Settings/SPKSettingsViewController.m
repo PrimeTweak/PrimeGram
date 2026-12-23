@@ -1729,6 +1729,8 @@ UIFont *SPKSettingsValueFont(void) {
     self.pendingEnabledStates = row.reloadsTableOnSwitchChange ? [self dependentRowEnabledStates] : nil;
 
     [self setSwitchRow:row on:sender.isOn];
+    // Some rows of the list show what they do on the picture.
+    [self.picture refreshAnimated:YES];
 
     // Avoid reloading by default: rebuilding the cell swaps in a fresh switch set
     // non-animated, which cuts the native (Liquid Glass) toggle animation short. A
@@ -1929,10 +1931,13 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     }
 }
 
-// After a change made from the picture: the picture itself, and the rows below that
-// show the same setting.
-- (void)pictureSettingChanged {
+// Makes a change from the picture, then updates the picture itself and the rows below that
+// show the same setting or depend on it.
+- (void)changeFromPicture:(void (^)(void))change {
+    NSMapTable<SPKSetting *, NSNumber *> *enabledBefore = [self dependentRowEnabledStates];
+    change();
     [self.picture refreshAnimated:YES];
+    [self applyDependentRowChangesWithEnabledBefore:enabledBefore skippingRow:nil];
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKSettingAccessoryTextDidChangeNotification object:nil];
 }
 
@@ -1947,8 +1952,9 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     };
     __weak typeof(self) weakSelf = self;
     item.pickHandler = ^{
-        [weakSelf setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
-        [weakSelf pictureSettingChanged];
+        [weakSelf changeFromPicture:^{
+            [weakSelf setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
+        }];
     };
     return item;
 }
@@ -1959,8 +1965,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     for (SPKToggleMenuItem *item in items) {
         void (^pick)(void) = item.pickHandler;
         item.pickHandler = ^{
-            pick();
-            [weakSelf pictureSettingChanged];
+            [weakSelf changeFromPicture:pick];
         };
     }
     return items;
@@ -1970,21 +1975,25 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
 - (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element {
     NSArray<SPKSetting *> *options = element.options;
     NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
+    NSString *title = nil;
     if (options.firstObject.type == SPKTableCellMenu) {
         [items addObjectsFromArray:[self choiceItemsForRow:options.firstObject]];
+        // An element that is nothing but a picker says it itself.
+        title = element.hidingRow ? options.firstObject.title : nil;
     } else {
         for (SPKSetting *row in options)
             [items addObject:[self optionItemForRow:row]];
     }
     self.presentedMenuButton = nil;
-    [SPKToggleMenu presentWithItems:items fromElement:element inViewController:self];
+    [SPKToggleMenu presentWithItems:items title:title fromElement:element inViewController:self];
 }
 
 - (void)picture:(SPKSettingsPictureView *)picture toggleElement:(SPKPictureElement *)element {
     SPKSetting *row = element.hidingRow;
     BOOL shown = !SPKSettingsSwitchRowIsOn(row);
-    [self setSwitchRow:row on:shown];
-    [self pictureSettingChanged];
+    [self changeFromPicture:^{
+        [self setSwitchRow:row on:shown];
+    }];
     BOOL waits = SPKSettingsRestartValues()[SPKEffectivePreferenceKey(row.defaultsKey)] != nil;
     [picture showChangeOf:row.title
                   outcome:[NSString stringWithFormat:@"%@%@", shown ? @"shown" : @"hidden", waits ? @" after a restart" : @""]];
@@ -1994,7 +2003,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"Tap an element to hide it, and tap it again to bring it back. ••• means it has options: hold it to open them. A dark circle means hidden.";
+    howItWorks.helpText = @"Tap an element to hide it, and tap it again to bring it back. ••• means it has options: hold it to open them. Whatever is hidden turns pale, and its sign stands out.";
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (SPKPictureElement *element in picture.elements)
         [rows addObjectsFromArray:element.rows];

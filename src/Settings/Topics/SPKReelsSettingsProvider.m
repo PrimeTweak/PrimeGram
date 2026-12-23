@@ -6,78 +6,65 @@
 #import "../../Utils.h"
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
+#import "SPKReelsPicture.h"
 
 static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
 
 @implementation SPKReelsSettingsProvider
 
+// The rows drawn by the picture. The shopping button (Ads & suggestions), Hold Send (Sharing &
+// links) and the action button are a second way to a switch of another page.
++ (SPKReelsPictureRows *)pictureRows {
+    SPKReelsPictureRows *rows = [SPKReelsPictureRows new];
+
+    rows.header = SPKVisibleSwitchSetting(@"Header", @"reels", @"reels_hide_header", @"hide reels header top bar");
+    rows.header.helpText = @"The bar at the top of the reels viewer.";
+    // The viewer builds its bar once per session, so a change has to reach the one on screen.
+    rows.header.action = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideReelsHeaderDidChangeNotification object:nil];
+    };
+
+    rows.commentBar = SPKVisibleSwitchSetting(@"Comment bar", @"comment", @"reels_hide_viewer_comment_bar", @"hide comment bar viewer reels field");
+    rows.commentBar.requiresRestart = YES;
+    rows.commentBar.helpText = @"Off removes the comment field at the bottom of the reels viewer.";
+    rows.visualSearch = SPKVisibleSwitchSetting(@"Visual search", @"visual_search", @"reels_hide_visual_search_btn", @"hide visual search lens image button");
+    rows.visualSearch.helpText = @"Off removes the visual search button from reels.";
+
+    NSString *countKeywords = @"hide like comment repost reshare save count metrics likes comments reposts shares saves";
+    rows.likeCount = SPKVisibleSwitchSetting(@"Like count", @"poll", @"reels_hide_like_count", countKeywords);
+    rows.commentCount = SPKVisibleSwitchSetting(@"Comment count", @"comment", @"reels_hide_comment_count", countKeywords);
+    rows.repostCount = SPKVisibleSwitchSetting(@"Repost count", @"poll", @"reels_hide_repost_count", countKeywords);
+    rows.shareCount = SPKVisibleSwitchSetting(@"Share count", @"shares", @"reels_hide_reshare_count", countKeywords);
+    rows.saveCount = SPKVisibleSwitchSetting(@"Save count", @"save", @"reels_hide_save_count", countKeywords);
+
+    rows.repostButton = SPKVisibleSwitchSetting(@"Repost button", @"repost", @"reels_hide_repost_btn", @"hide repost button");
+    rows.repostButton.requiresRestart = YES;
+    rows.repostDate = [SPKSetting switchCellWithTitle:@"Show repost date"
+                                                 icon:SPKSettingsIcon(@"calendar")
+                                          defaultsKey:@"reels_show_repost_date"];
+    rows.repostDate.helpText = @"Shows when the reel was reposted, under the name in the sheet opened from the repost bubble.";
+    rows.repostDate.searchKeywords = @"repost date time reposted when";
+
+    rows.holdSend = [SPKSetting switchCellWithTitle:@"Hold Send to copy link"
+                                               icon:SPKSettingsIcon(@"link")
+                                        defaultsKey:@"general_hold_send_copy_link"];
+    rows.holdSend.helpText = @"Long-press the send or share button to get the post link.";
+    rows.shoppingButton = SPKVisibleSwitchSetting(@"Shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", nil);
+    rows.actionButton = SPKActionButtonPictureSetting(kSPKReelsActionButtonEnabledKey);
+    return rows;
+}
+
 + (SPKSetting *)rootSetting {
+    SPKReelsPictureRows *rows = [self pictureRows];
     return SPKTopicNavigationSetting(@"Reels", @"reels", 24.0, @[
-        SPKTopicSection(@"Layout", @[
-            ({
-                // The reels viewer builds its bar once per session, so a change has to reach
-                // the bar already on screen.
-                SPKSetting *hideHeader = [SPKSetting switchCellWithTitle:@"Hide Reels header"
-                                                                    icon:SPKSettingsIcon(@"reels")
-                                                             defaultsKey:@"reels_hide_header"];
-                hideHeader.action = ^{
-                    [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideReelsHeaderDidChangeNotification
-                                                                        object:nil];
-                };
-                hideHeader;
-            }),
-            ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Hide comment bar"
-                                                             icon:SPKSettingsIcon(@"comment")
-                                                      defaultsKey:@"reels_hide_viewer_comment_bar"
-                                                  requiresRestart:YES];
-                row.helpText = @"Removes the comment field at the bottom of the reels viewer.";
-                row.searchKeywords = @"comment bar viewer reels hide field";
-                row;
-            }),
-            [SPKSetting switchCellWithTitle:@"Hide repost button"
-                                       icon:SPKSettingsIcon(@"repost")
-                                defaultsKey:@"reels_hide_repost_btn"
-                            requiresRestart:YES],
-            ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Hide visual search button"
-                                                             icon:SPKSettingsIcon(@"visual_search")
-                                                      defaultsKey:@"reels_hide_visual_search_btn"];
-                row.helpText = @"Removes the visual search button from reels.";
-                row.searchKeywords = @"visual search lens image button";
-                row;
-            }),
-            ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Show repost date"
-                                                             icon:SPKSettingsIcon(@"calendar")
-                                                      defaultsKey:@"reels_show_repost_date"];
-                row.helpText = @"Shows when the reel was reposted, under the name in the sheet opened from the repost bubble.";
-                row.searchKeywords = @"repost date time reposted when";
-                row;
-            }),
-            ({
-                SPKSetting *g = SPKToggleMenuRowSetting(@"Hide counts", @"heart", @[
-                    [SPKToggleMenuItem itemWithTitle:@"Likes"
-                                            iconName:@"poll"
-                                         defaultsKey:@"reels_hide_like_count"],
-                    [SPKToggleMenuItem itemWithTitle:@"Comments"
-                                            iconName:@"comment"
-                                         defaultsKey:@"reels_hide_comment_count"],
-                    [SPKToggleMenuItem itemWithTitle:@"Reposts"
-                                            iconName:@"repost"
-                                         defaultsKey:@"reels_hide_repost_count"],
-                    [SPKToggleMenuItem itemWithTitle:@"Shares"
-                                            iconName:@"shares"
-                                         defaultsKey:@"reels_hide_reshare_count"],
-                    [SPKToggleMenuItem itemWithTitle:@"Saves"
-                                            iconName:@"save"
-                                         defaultsKey:@"reels_hide_save_count"],
-                ]);
-                g.searchKeywords = @"hide like comment repost reshare save count metrics";
-                g;
-            }),
+        SPKTopicPictureSection(@[
+            rows.header, rows.commentBar, rows.repostButton, rows.visualSearch, rows.repostDate, rows.likeCount, rows.commentCount, rows.repostCount,
+            rows.shareCount, rows.saveCount
         ],
-                        nil),
+                               @[ rows.holdSend, rows.shoppingButton ],
+                               ^SPKSettingsPictureView * {
+                                   return [[SPKReelsPicture alloc] initWithRows:rows];
+                               }),
         SPKTopicSection(@"Playback", @[
             ({
                 SPKSetting *row = [SPKSetting menuCellWithTitle:@"Tap on reel"
@@ -116,12 +103,12 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                 row;
             }),
             ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Start Reels muted"
+                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Start muted"
                                        icon:SPKSettingsIcon(@"volume_off")
                                 defaultsKey:@"reels_disable_auto_unmute"
                             requiresRestart:YES];
                 row.helpText = @"Reels start without sound until you unmute them. Applies to every account.";
-                row.searchKeywords = @"keep muted sound volume mute";
+                row.searchKeywords = @"start reels muted keep muted sound volume mute";
                 row;
             }),
         ],
@@ -137,26 +124,21 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                 row.enabledProvider = ^BOOL {
                     return ![SPKUtils getBoolPref:@"reels_disable_scrolling"];
                 };
-                row.requirementText = @"Turn off Disable reel swiping";
+                row.requirementText = @"Turn on Reel swiping";
                 row;
             }),
             ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Disable reel swiping"
-                                       icon:SPKSettingsIcon(@"pin")
-                                defaultsKey:@"reels_disable_scrolling"
-                            requiresRestart:YES];
-                row.helpText = @"You stay on the reel you opened: swiping to other reels and auto scroll are both turned off.";
-                row.searchKeywords = @"one reel at a time scrolling swipe";
-                // Greys Auto scroll and Disable looping out in place.
+                SPKSetting *row = SPKVisibleSwitchSetting(@"Reel swiping", @"reels", @"reels_disable_scrolling", @"disable reel swiping one reel at a time scrolling swipe");
+                row.icon = SPKSettingsSystemIcon(@"arrow.up.arrow.down", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
+                row.requiresRestart = YES;
+                row.helpText = @"Off, you stay on the reel you opened: swiping to other reels and auto scroll are both turned off.";
+                // Greys Auto scroll and Looping out in place.
                 row.reloadsTableOnSwitchChange = YES;
                 row;
             }),
             ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Disable looping"
-                                                             icon:SPKSettingsIcon(@"loop")
-                                                      defaultsKey:@"reels_stop_looping"];
-                row.helpText = @"Reels stop on their last frame instead of looping; tap play to watch again. Paused while Auto scroll is On.";
-                row.searchKeywords = @"stop looping loop replay repeat end";
+                SPKSetting *row = SPKVisibleSwitchSetting(@"Looping", @"loop", @"reels_stop_looping", @"disable looping stop loop replay repeat end");
+                row.helpText = @"Off, reels stop on their last frame instead of looping; tap play to watch again. Does nothing while Auto scroll is On.";
                 row.enabledProvider = ^BOOL {
                     return ![SPKReelsAutoScrollEffectiveMode() isEqualToString:@"on"];
                 };
@@ -164,10 +146,8 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                 row;
             }),
             ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Disable Reels tab refresh"
-                                                             icon:SPKSettingsIcon(@"arrow_cw")
-                                                      defaultsKey:@"reels_disable_tab_refresh"];
-                row.helpText = @"Re-tapping the Reels tab no longer reloads it.";
+                SPKSetting *row = SPKVisibleSwitchSetting(@"Reels tab refresh", @"arrow_cw", @"reels_disable_tab_refresh", @"disable reels tab refresh");
+                row.helpText = @"Off, re-tapping the Reels tab no longer reloads it.";
                 row;
             }),
             ({
@@ -197,7 +177,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
             }),
         ],
                         nil),
-        // "Reel refresh" keeps its qualifier: the page also has Disable Reels tab refresh.
+        // "Reel refresh" keeps its qualifier: the page also has Reels tab refresh.
         SPKTopicSection(@"", @[
             SPKActionButtonRowSetting(kSPKReelsActionButtonEnabledKey,
                                       @[

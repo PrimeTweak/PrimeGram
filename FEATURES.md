@@ -5,13 +5,18 @@ A complete catalog of PrimeGram's options, grouped to mirror the in-app settings
 Most toggles take effect immediately. Options that rebuild Instagram UI are
 marked **(restart)** and prompt for a relaunch when changed.
 
+The page of each Instagram screen (Feed, Stories, Reels, Comments, Explore, Messages, Instants, Profile)
+opens on a live picture of that screen, filled with what Instagram has already loaded. A tap hides an
+element (**−**) or brings it back (**+**). Holding one marked **•••** opens its other options. What does
+not show on the screen is listed below the picture. Changes that need a restart wait behind one
+**Restart** button.
+
 ---
 
 ## General
 
 ### Behavior
 - **Copy Text**: Long-press text fields across the app to copy them.
-- **No Recent Searches**: Stops search bars from saving recent queries.
 - **Copy Links Without Tracking**: Strips the username path and tracking parameters from copied links.
 - **Hold Send to Copy Link**: Long-press the send/share button to copy the post link.
 
@@ -29,15 +34,6 @@ marked **(restart)** and prompt for a relaunch when changed.
 - **Meta AI**: Hide Meta AI in Direct, Explore & Search, Comments, Creation Tools, and global AI chrome. Hiding it in Explore & Search also restores the plain search glyph in the search bar (replacing the gen-AI search icon). Global AI chrome also removes the Meta AI destination from the share sheet's external share row.
 - **Muse**: Hide Muse in the share sheet (the destination that pushes the other options out of view) and the Muse button next to the menu button on your profile. Shown only where Instagram has Muse.
 - **Suggested Users**: Hide suggested-user surfaces: Feed, Reels, Direct, Search, Profile, Activity, follow lists, and subscriptions.
-
-### Comments
-- **Swipe to Close Comments** + **Swipe Direction**: Adds a horizontal swipe-to-dismiss gesture to comment sheets.
-- **Comment Menu Actions**: Adds opt-in comment text copying, plus Photos/Share/Gallery/clipboard actions and link copying for both GIF and photo comments (GIF gets a Giphy link, photo gets a direct image download link). Gallery saves use a dedicated `Comments` source.
-- **Confirm Comment Like**.
-- **Hide Comment Shopping**: Removes commerce carousels in comment threads.
-- **Hide Gifts Button**: Removes the Gifts shortcut from the comment composer and lets the input use the freed space.
-- **Upload Photos from Gallery**: Long-press the composer's photo button to attach an image from your PrimeGram Gallery (a normal tap still opens Instagram's photo picker).
-- Comment options apply everywhere comments appear (feed, reels, etc.).
 
 ### Storage
 - **Clear Cache**: Clears temporary caches now (shows current cache size). The confirmation notification reports how much was freed.
@@ -69,11 +65,6 @@ Per-feature control of the PrimeGram notification pill and its haptics. See **No
   - **Hide Tab Bar in Messages Only**: Hides the bottom tab bar entirely when all tabs except Messages are hidden, for a clean messages-only interface.
   - Settings access is safeguarded: if Quick Settings Access is on but the Home tab is hidden (or taken by the Gallery shortcut), the long-press to open PrimeGram Settings automatically moves to another visible tab, so you can't hide your way out of reaching Settings. Additionally, settings can always be opened in DMs by long-pressing the new message composer button (if the tab bar is hidden).
 
-### Explore & Search
-- **Hide Explore Posts Grid**: Hides the suggested-post grid on Explore.
-- **Hide Trending Searches**: Hides trending searches under the Explore search bar.
-- **Open Clipboard Link**: Long-press the Explore tab to open an Instagram URL from the clipboard.
-
 ### Capture
 - **Hide UI on Capture**: Redacts PrimeGram overlay buttons and labels (action button, seen/mentions buttons, poll vote-count badges, etc.) from screenshots, screen recordings, and mirroring.
 
@@ -104,7 +95,6 @@ On systems without Liquid Glass, the tab bar section is replaced by a focused to
 - **Destinations**: A sub-page to pick which sheets the button can open — **PrimeGram Settings**, **Profile Analyzer**, **Gallery**, **Deleted Messages**, **Downloads**. Enable one for a direct tap or several to choose from the long-press menu. Changes apply when you return to the feed (no restart).
 
 ### Picture
-The page opens on a live picture of the feed, filled with the first post and the stories Instagram has loaded. A tap hides an element (**−**) or brings it back (**+**). Holding one marked **•••** opens its other options. Changes that need a restart wait behind one **Restart** button.
 - **Default feed**: `For you` or `Following`. Following forces the chronological feed, keeps pagination and cold starts on that source, and removes the For you picker entry. **(restart)**
 - **Stories tray**, **Posts**, **Ads**, **Suggested accounts**: Shown or hidden.
 - **Like count**, **Comment count**, **Repost count**, **Share count**: Shown or hidden.
@@ -136,27 +126,34 @@ The page opens on a live picture of the feed, filled with the first post and the
 - **Included / Excluded Users**: Two separate per-account lists, selected by Manually Mark Seen: when off, the *Included Users* list (only those users get the eye button / require manual seen); when on, the *Excluded Users* list (those users keep normal automatic seen). Each list is independent and stored per account. Manageable from the eye button, long-press, or the list.
 - **Mark Seen on Like**, **Mark Seen on Reply**: disabled unless Manually Mark Seen is on.
 
-### Story Navigation
-- **Stop Auto Advance**: Prevents auto-advancing to the next story.
-- **Advance on Eye Button / Story Like / Story Reply**: Advances after the respective mark-seen action.
+### Picture
+- **Mute button**: Adds a speaker button above the story bar.
+- **Playback controls**: Adds a button to video stories for speed, seeking and pause. Its option, **Keep speed for**, says how long a picked speed lasts.
+- **Mentions button**: Lists the mentioned users. Tapping one opens their real profile over the story viewer instead of closing it, so going back returns you straight to the story. Its option, **Mention count**, shows how many there are.
+- **Poll votes**: Shows vote counts next to poll options.
+- **Action button**.
+
+### Playback
+- **Stay on current story**: Prevents auto-advancing to the next story.
+- **Advance on Eye Button / Story Like / Story Reply** (in Privacy): Advances after the respective mark-seen action.
+
+### Tray
+- **Highlights in tray**, **Suggestion cards** ("Join a trending", "Add Yours"), **Audio unavailable message**: Shown or hidden.
 
 ### Confirmations
 - **Confirm Like**, **Confirm Quick Reaction**, **Confirm Sticker Interaction**.
 
 ### Instagram Plus (not available in v410.1.0)
 - **Unlock Story Preview**: Unlocks the Instagram Plus "Story Preview" — long-pressing a story shows the real preview (photo, video, auto-advance) instead of the blurred upgrade upsell, without appearing on the viewer list. Also removes the "Try Instagram Plus" row from the long-press menu. Works from the feed story tray, feed posts and reels, profiles, and DMs.
-- **Hide Viewer List Plus Button**: Hides the Instagram Plus button in your story's viewer list.
+- **Instagram Plus button**: Shown or hidden in your story's viewer list.
 
 ### Creation
 - **Allow Videos in Photo Sticker**: Allows selecting video files in addition to photos when using the native photo sticker in Stories.
-- **Show Gallery Upload Button**: Adds a direct **PrimeGram Gallery** button in the photo sticker picker to attach media saved in PrimeGram as stickers.
-- **Use Detailed Color Picker**: Long-press the eyedropper for finer text-color control.
+- **PrimeGram Gallery in stickers**: Adds a direct **PrimeGram Gallery** button in the photo sticker picker to attach media saved in PrimeGram as stickers.
+- **Full color picker**: Long-press the eyedropper for finer text-color control.
 
-### Other
-- **Search Viewer List**: Adds a search button to your own story's viewer list. Tapping it fetches the complete viewer list and opens a sheet where you can search by username or name and filter by follow relationship (All / Following / Not Following). A fully PrimeGram-native alternative to the Instagram Plus viewer search.
-- **Hide Story Midcards**: Removes the "Join a trending" / "Add Yours" promo cards from the stories tray. 
-- **Show Story Mentions**: Adds a mentions button listing mentioned users. Tapping a user opens their real profile over the story viewer instead of closing it, so swiping back or tapping the back button returns you straight to the story.
-- **Show Poll Vote Counts**: Shows vote counts next to poll options.
+### Your story
+- **Search viewer list**: Adds a search button to your own story's viewer list. Tapping it fetches the complete viewer list and opens a sheet where you can search by username or name and filter by follow relationship (All / Following / Not Following). A fully PrimeGram-native alternative to the Instagram Plus viewer search.
 
 ---
 
@@ -165,24 +162,65 @@ The page opens on a live picture of the feed, filled with the first post and the
 ### Action Button
 - **Reels Action Button**, **Default Tap Action**, **Configure Actions**.
 
-### Behavior
-- **Tap Controls**: `Default`, `Pause/Play`, or `Mute/Unmute`.
-- **Hold to Pause**: Holding a reel pauses it, as it used to, instead of opening the playback menu Instagram is rolling out to some accounts. Holding the sides still plays at 2x.
-- **Disable Auto-Unmuting Reels**: Prevents unmute on volume/silent-switch changes. **(restart)**
-- **Disable Reels Tab Refresh**: No refresh when re-tapping the Reels tab.
+### Picture
+- **Header**, **Visual search**, **Shopping button**: Shown or hidden.
+- **Comment bar**: Shown or hidden. **(restart)**
+- **Like count**, **Comment count**, **Save count**, **Share count**: Shown or hidden. **Share count** also holds **Hold Send to copy link**.
+- **Repost button**: Shown or hidden. **(restart)** Its options are **Repost count** and **Show repost date**.
+- **Action button**.
 
-### Limits
-- **Disable Scrolling Reels**: Blocks scrolling to the next reel. **(restart)**
-- **Prevent Doom Scrolling** + **Doom Scrolling Limit**: Caps the number of reels that load (1–100).
+### Playback
+- **Tap on reel**: `Default`, `Pause/Play`, or `Mute/Unmute`. **(restart)**
+- **Hold to pause**: Holding a reel pauses it, as it used to, instead of opening the playback menu Instagram is rolling out to some accounts. Holding the sides still plays at 2x.
+- **Playback controls** and **Keep speed for**: Speed, seeking and pause controls, from a long press on a reel's more button.
+- **Start muted**: Reels start without sound until you unmute them. **(restart)**
 
-### Layout
-- **Hide Reels Header**, **Hide Repost Button** **(restart)**, **Hide Suggested Accounts**.
-
-### Metrics
-- **Hide Like / Comment / Repost / Reshare / Save Count**.
+### Scrolling
+- **Auto scroll**: `Default`, `On` or `Off` at each launch.
+- **Reel swiping**: Off, you stay on the reel you opened. **(restart)**
+- **Looping**: Off, reels stop on their last frame.
+- **Reels tab refresh**: Off, re-tapping the Reels tab no longer reloads it.
+- **Limit Reels per session** and **Reels per session**: Caps the number of reels that load (1–100).
 
 ### Confirmation
 - **Confirm Like**, **Confirm Double Tap**, **Confirm Reel Refresh**, **Confirm Repost**.
+
+---
+
+## Comments
+
+### Picture
+- **Sort button**: Reorders the loaded comments by date and adds a button on the thread to switch order. **(restart)** Its option, **Comment order**, sets the order the thread opens in.
+- **Shopping carousel**: Shown or hidden in comment threads.
+- **Emoji bar**: The row of quick reactions above the comment box, shown or hidden.
+- **Gifts button**: Shown or hidden in the composer. Hidden, the input uses the freed space.
+
+### Swipe
+- **Swipe to close**, **Swipe direction**, **Close fully**: Closes the comment sheet with a sideways swipe.
+
+### Actions
+- **Copy comment**, **GIF and photo actions**: Adds text copying, plus Photos, Share, Gallery, clipboard and link actions for GIF and photo comments (a GIF gives its Giphy link, a photo its direct image link). Gallery saves use a dedicated `Comments` source.
+- **Show GIF title**: Shows a GIF comment's name and channel in its menu.
+- **Attach from PrimeGram Gallery**: Long-press the composer's photo button to attach an image from your PrimeGram Gallery (a normal tap still opens Instagram's photo picker).
+
+### Confirmation
+- **Post comment**, **Like**.
+
+Comment options apply everywhere comments appear (feed, reels, etc.).
+
+---
+
+## Explore
+
+### Picture
+- **Posts grid**: Shown or hidden. Its option, **Square grid**, shows the tiles as squares instead of the taller 3:4 layout.
+- **Trending searches**: Shown or hidden under the search bar. **(restart)**
+- **Recent searches**: Hidden, they are no longer shown or saved.
+- **Meta AI**.
+
+### Copied links
+- **Open copied link**: Long-press the Explore tab to open an Instagram link from the clipboard.
+- **Open copied username**: Does the same with a copied username.
 
 ---
 
@@ -200,10 +238,10 @@ The page opens on a live picture of the feed, filled with the first post and the
 - **Included / Excluded Chats**: two separate per-account lists (Included when off, Excluded when on), same model as stories.
 
 ### Deleted Messages
-- **Keep Deleted Messages**: Preserves remotely-unsent messages in the chat, marked with an undo-circle indicator.
-- **Log Deleted Messages**: Records normalized message snapshots before removal, then reconciles unsends after cold launches or later cache refreshes.
-- **Log Removed Reactions**: Records removed reactions.
-- **Respect Seen Chat List**: Skips log capture, ephemeral-media staging, and unsent notifications for chats in your manual-seen include/exclude list. Keep Deleted Messages preservation remains independent.
+- **Unsent messages**: Preserves remotely-unsent messages in the chat, marked with an undo-circle indicator.
+- **Log deleted messages** (hold Unsent messages): Records normalized message snapshots before removal, then reconciles unsends after cold launches or later cache refreshes.
+- **Log removed reactions** (hold Unsent messages): Records removed reactions.
+- **Skip excluded chats** (hold Unsent messages): Skips log capture, ephemeral-media staging, and unsent notifications for chats in your manual-seen include/exclude list. Keeping unsent messages in the chat remains independent.
 - **Deleted Messages Log**: Browsable log of preserved messages. 1:1 chats are grouped by sender; group chats collapse into a single entry titled with the real group name (resolved from IG's thread metadata: the custom name, or participant names for untitled groups). Group rows show the group's custom photo when set (else a group glyph), and group detail labels each unsent message with its sender.
 - **Media Recovery Cache**: Pre-caches view-once/view-twice photos and videos, GIFs, and stickers until manually cleared from the Deleted Messages storage page. Media for messages that were never unsent is excluded from exports; clearing it retains lightweight metadata for best-effort fallback downloads.
 - **Refresh Profile Pictures**: Avatars self-heal: expired CDN URLs are silently re-resolved from Instagram, so reopening the log restores missing pictures. The log and sender-detail ⋯ menus force-refresh them all, and individual placeholders can be tapped to retry. Profile pictures are a shared cache managed under **Data & Settings › Storage**.
@@ -212,7 +250,7 @@ The page opens on a live picture of the feed, filled with the first post and the
 ### Interface
 - **Last Active**: Shows the exact time someone was last active in the chat header ("Active at 1:15 AM") instead of a relative label ("Active 2h ago"). Only reformats the presence Instagram already shows — no extra tracking — and leaves the live "Active now" window untouched. Choose **Off**, **Smart** (time alone for today, adds the date for older days), or **Date & Time** (always shows both).
 - **Hide Typing Status**: Suppresses your typing indicator.
-- **Hide Reels Blend Button**, **Hide Audio Call Button**, **Hide Video Call Button**, **Hide Flag Button**, **No Suggested Chats**.
+- On the picture: **Reels blend**, **Audio call**, **Video call**, **Flag button**, **Suggested chats**, shown or hidden.
 
 ### Visual Messages
 - **Manually Mark Seen** + **Advance After Manual Seen**.
@@ -221,11 +259,11 @@ The page opens on a live picture of the feed, filled with the first post and the
 - **Disable Screenshot Detection**: Allows screen capture of visual messages.
 
 ### Vanish Mode
-- **Disable Swipe-Up Gesture**: Disables the gesture that enables vanish mode.
+- **Vanish mode swipe**: Off, the swipe up no longer turns vanish mode on.
 - **Disable Screenshot Detection**: Allows screen capture while vanish mode is active.
 
 ### Notes
-- **Hide Notes Tray**, **Hide Friends Map**.
+- On the picture: **Notes tray** and **Friends map**, shown or hidden. The two options below open by holding the Notes tray.
 - **Download Notes Audio**: Long-press a note in the tray to add a "Save audio" row to its menu (Save Audio to Files, Share Audio, Save Audio to Gallery, Play Audio, or Copy Audio Download URL). Only appears on notes that carry audio. **(restart)**
 - **Copy Note Text**: Long-press a note to add a "Copy text" row to its menu. Only appears on text notes. **(restart)**
 - _Note actions are not supported on IG 410.1.0 (yet)._
@@ -252,10 +290,11 @@ The page opens on a live picture of the feed, filled with the first post and the
 - **Allow Screenshots**: Bypasses screenshot/screen-recording detection in the Instants viewer.
 
 ### Creation
-- **Disable Instants Creation**: Hard-blocks the Instant shutter (photo and video); the shutter is darkened and capture is blocked, with an optional notification + haptic. Received Instants still work.
-- **Skip Camera After Instants**: Skips the camera page Instagram opens after viewing the last Instant.
-- **Disable Camera Control**: Stops the hardware Camera Control button (iPhone 16/17) from taking an Instant. Only available on devices that have Camera Control.
-- **Camera View Button**: Adds one PrimeGram button to the Instants camera view, in the slot the action button uses in the viewer, wearing the glyph set by **Open Menu Icon** in General settings. Its menu has three groups: upload a photo or video from **Photos / Gallery / Files** (see below); **Browse Saved Instants**; and **Instants Settings**.
+- **Instants in inbox** (on the picture): Hidden, the Instants stack stays out of your inbox.
+- **Instants creation**: Off, hard-blocks the Instant shutter (photo and video); the shutter is darkened and capture is blocked, with an optional notification + haptic. Received Instants still work.
+- **Skip camera after viewing**: Skips the camera page Instagram opens after viewing the last Instant.
+- **Camera Control**: Off, stops the hardware Camera Control button (iPhone 16/17) from taking an Instant. Only available on devices that have Camera Control.
+- **PrimeGram button** (on the picture): Adds one PrimeGram button to the Instants camera view, in the slot the action button uses in the viewer, wearing the glyph set by **Open Menu Icon** in General settings. Its menu has three groups: upload a photo or video from **Photos / Gallery / Files** (see below); **Browse Saved Instants**; and **Instants Settings**.
 - **Upload a photo**: The picked photo opens in the PrimeGram photo editor in locked-square mode, so you frame it exactly as it will be sent. Tap the shutter to send it.
 - **Upload a video**: The picked video opens in the trim editor, capped at the 6 second Instant length and pre-framed to the square, so it is ready to send without opening the crop editor (open it to reframe). Press and hold the shutter to record it, exactly as you would a live Instant: the clip plays into the camera from its first frame the moment you hold, and holds still on that frame until then, so the take always starts at the beginning of the clip rather than mid-playback.
 - **Browse Saved Instants**: Lists everyone you have saved Instants from, with a count per user. Picking one navigates to the Gallery filtered to that user's Instants (across folders), titled with their username and with a back chevron to the list; filter and search are dropped there, since the screen already is the filter. Behind the Gallery lock when one is set.
@@ -275,12 +314,13 @@ The page opens on a live picture of the feed, filled with the first post and the
 ### Profile Picture
 - **Long Press to Expand**: Long-press the profile picture on a profile page to open it expanded. With **Unlock Story Preview** on, long-pressing a profile picture that has a story ring shows the story preview instead, and its **View profile picture** row opens the expanded photo.
 
-### Indicators
-- **Following Indicator**: Shows whether the profile follows you back, under their stats. Choose **Off**, **Icon**, **Text**, or **Icon & Text**.
-- **Colorful Indicator**: Turn on to use the colored green/red instead of the native gray.
-- **Hide Notes Bubble**: Removes the notes thought-bubble over the profile picture.
+### Header and grid
+- **Follows you badge**: Shows whether the profile follows you back, under their stats. Its options are **Icon**, **Text** and **Colored badge**.
+- **Notes bubble**: The thought-bubble over the profile picture, shown or hidden.
 - **Exact Follower Count**: Shows the full follower count in the profile header, using your device's number format.
-- **Hide Threads Button**: Removes the Threads switch button from the profile header.
+- **Threads badge**: Shown or hidden in the profile header.
+- **Suggested accounts**: The button next to Message, shown or hidden.
+- **Square grid**: Shows the posts and tagged grids as squares instead of the taller 3:4 layout.
 
 ### Confirmation
 - **Confirm Follow**, **Confirm Unfollow**.

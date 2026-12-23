@@ -455,7 +455,6 @@ then
     COMPRESSION=9
     if [ "$OPT_DEV" -eq 1 ]; then
         MAKEARGS='SIDELOAD=1 DEV=1'
-        COMPRESSION=0
     fi
 
     if [ "$OPT_FLEX" -eq 1 ]; then

@@ -3,17 +3,18 @@
 #import "../../Utils.h"
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
+#import "SPKCommentsPicture.h"
 
 // The comment thread is shared by posts and reels, so its settings get a page of their own.
 @implementation SPKCommentsSettingsProvider
 
 + (SPKSetting *)rootSetting {
-    SPKSetting *commentSort = [SPKSetting switchCellWithTitle:@"Sort comments"
+    SPKSetting *commentSort = [SPKSetting switchCellWithTitle:@"Sort button"
                                                          icon:SPKSettingsIcon(@"sort")
                                                   defaultsKey:@"feed_comments_sort_menu"
                                               requiresRestart:YES];
-    commentSort.helpText = @"Reorders the thread by the date each comment was posted, and adds a button on the thread to switch order. Only loaded comments are reordered. Turning this on reveals Comment order.";
-    commentSort.searchKeywords = @"comment sort order chronological newest oldest top recent date";
+    commentSort.helpText = @"Reorders the thread by the date each comment was posted, and adds a button on the thread to switch order. Only loaded comments are reordered. While on, Comment order sets the order the thread opens in.";
+    commentSort.searchKeywords = @"sort comments comment sort order chronological newest oldest top recent date";
     commentSort.reloadsTableOnSwitchChange = YES;
 
     SPKSetting *commentSortMode = [SPKSetting menuCellWithTitle:@"Comment order"
@@ -21,7 +22,7 @@
                                                            menu:SPKCommentSortModeMenu()];
     commentSortMode.helpText = @"Order the thread opens in. The button on the thread cycles through the same three.";
     commentSortMode.searchKeywords = @"comment order newest oldest chronological date";
-    commentSortMode.requirementText = @"Turn on Sort comments";
+    commentSortMode.requirementText = @"Turn on Sort button";
     commentSortMode.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"feed_comments_sort_menu"];
     };
@@ -75,23 +76,14 @@
     commentGalleryUpload.helpText = @"Long-press the composer's photo button to attach from your PrimeGram Gallery.";
     commentGalleryUpload.searchKeywords = @"attach photo to comments composer primegram gallery upload";
 
-    SPKSetting *hideCommentShopping = [SPKSetting switchCellWithTitle:@"Hide shopping carousel"
-                                                                 icon:SPKSettingsIcon(@"shopping_bag")
-                                                          defaultsKey:@"general_comments_hide_shopping"];
-    hideCommentShopping.helpText = @"Removes commerce carousels from comment threads.";
-    hideCommentShopping.searchKeywords = @"comment commerce carousel shop shopping";
+    SPKSetting *shopping = SPKVisibleSwitchSetting(@"Shopping carousel", @"shopping_bag", @"general_comments_hide_shopping", @"hide comment commerce carousel shop shopping");
+    shopping.helpText = @"Off removes commerce carousels from comment threads.";
 
-    SPKSetting *hideGiftsButton = [SPKSetting switchCellWithTitle:@"Hide gifts button"
-                                                             icon:SPKSettingsIcon(@"gift")
-                                                      defaultsKey:@"general_comments_hide_gifts_button"];
-    hideGiftsButton.helpText = @"Removes the gift shortcut from the composer.";
-    hideGiftsButton.searchKeywords = @"gift composer shortcut";
+    SPKSetting *giftsButton = SPKVisibleSwitchSetting(@"Gifts button", @"gift", @"general_comments_hide_gifts_button", @"hide gift composer shortcut");
+    giftsButton.helpText = @"Off removes the gift shortcut from the composer.";
 
-    SPKSetting *hideEmojiBar = [SPKSetting switchCellWithTitle:@"Hide emoji bar"
-                                                          icon:SPKSettingsIcon(@"reactions")
-                                                   defaultsKey:@"general_comments_hide_emoji_bar"];
-    hideEmojiBar.helpText = @"Removes the row of quick reaction emojis above the comment box.";
-    hideEmojiBar.searchKeywords = @"emoji reactions composer quick";
+    SPKSetting *emojiBar = SPKVisibleSwitchSetting(@"Emoji bar", @"reactions", @"general_comments_hide_emoji_bar", @"hide emoji reactions composer quick");
+    emojiBar.helpText = @"Off removes the row of quick reaction emojis above the comment box.";
 
     SPKSetting *confirmations = SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
         [SPKToggleMenuItem itemWithTitle:@"Post comment"
@@ -102,10 +94,20 @@
                              defaultsKey:@"general_comments_confirm_like"],
     ]);
 
+    SPKCommentsPictureRows *shown = [SPKCommentsPictureRows new];
+    shown.sortButton = commentSort;
+    shown.commentOrder = commentSortMode;
+    shown.shopping = shopping;
+    shown.emojiBar = emojiBar;
+    shown.giftsButton = giftsButton;
+
     return SPKTopicNavigationSetting(@"Comments", @"comment", 24.0, @[
-        SPKTopicSection(@"Behavior", @[ commentSort, commentSortMode, swipeCloseComments, swipeDirection, swipeCloseFully ], nil),
+        SPKTopicPictureSection(@[ commentSort, commentSortMode, shopping, giftsButton, emojiBar ], @[],
+                               ^SPKSettingsPictureView * {
+                                   return [[SPKCommentsPicture alloc] initWithRows:shown];
+                               }),
+        SPKTopicSection(@"Swipe", @[ swipeCloseComments, swipeDirection, swipeCloseFully ], nil),
         SPKTopicSection(@"Actions", @[ copyComment, commentMediaActions, commentGIFTitle, commentGalleryUpload ], nil),
-        SPKTopicSection(@"Layout", @[ hideCommentShopping, hideGiftsButton, hideEmojiBar ], nil),
         SPKTopicSection(@"", @[ confirmations ], nil),
     ]);
 }

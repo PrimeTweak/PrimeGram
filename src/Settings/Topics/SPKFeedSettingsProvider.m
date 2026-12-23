@@ -9,15 +9,6 @@
 
 static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
 
-// A switch named after what it shows, over a preference that hides it. The old wording
-// stays in the keywords, so a search for "hide" still finds it.
-static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSString *hidingKey, NSString *keywords) {
-    SPKSetting *row = [SPKSetting switchCellWithTitle:title icon:SPKSettingsIcon(iconName) defaultsKey:hidingKey];
-    row.invertsSwitchValue = YES;
-    row.searchKeywords = keywords;
-    return row;
-}
-
 @implementation SPKFeedSettingsProvider
 
 // The rows drawn by the picture. Those of another page (Ads & suggestions, Sharing & links,
@@ -30,7 +21,7 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
     rows.defaultFeed.helpText = @"Following is the chronological feed of accounts you follow — Instagram keeps labelling the tab \"For you\".";
     rows.defaultFeed.searchKeywords = @"following chronological algorithm for you main feed";
 
-    rows.storiesTray = SPKFeedVisibleSwitch(@"Stories tray", @"story", @"feed_hide_stories_tray", @"hide feed elements stories tray bar top");
+    rows.storiesTray = SPKVisibleSwitchSetting(@"Stories tray", @"story", @"feed_hide_stories_tray", @"hide feed elements stories tray bar top");
     rows.storiesTray.helpText = @"Off removes the row of stories at the top of the feed.";
     rows.grayWatched = [SPKSetting switchCellWithTitle:@"Gray out watched stories"
                                                   icon:SPKSettingsIcon(@"circle")
@@ -41,7 +32,7 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
         return !SPKStoryManualSeenEnabled();
     };
 
-    rows.posts = SPKFeedVisibleSwitch(@"Posts", @"feed", @"feed_hide_entire_feed", @"hide entire feed posts");
+    rows.posts = SPKVisibleSwitchSetting(@"Posts", @"feed", @"feed_hide_entire_feed", @"hide entire feed posts");
     rows.posts.helpText = @"Off hides every post and leaves only the feed header.";
     rows.tapToPlay = [SPKSetting switchCellWithTitle:@"Tap to play videos"
                                                 icon:SPKSettingsIcon(@"autoplay_off")
@@ -55,24 +46,21 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
     rows.holdFullScreen.searchKeywords = @"long press to expand full screen viewer";
 
     NSString *countKeywords = @"hide like comment repost reshare count metrics likes comments reposts shares";
-    rows.likeCount = SPKFeedVisibleSwitch(@"Like count", @"poll", @"feed_hide_like_count", countKeywords);
-    rows.commentCount = SPKFeedVisibleSwitch(@"Comment count", @"comment", @"feed_hide_comment_count", countKeywords);
-    rows.repostCount = SPKFeedVisibleSwitch(@"Repost count", @"poll", @"feed_hide_repost_count", countKeywords);
-    rows.shareCount = SPKFeedVisibleSwitch(@"Share count", @"shares", @"feed_hide_reshare_count", countKeywords);
-    rows.repostButton = SPKFeedVisibleSwitch(@"Repost button", @"repost", @"feed_hide_repost_btn", @"hide repost button");
+    rows.likeCount = SPKVisibleSwitchSetting(@"Like count", @"poll", @"feed_hide_like_count", countKeywords);
+    rows.commentCount = SPKVisibleSwitchSetting(@"Comment count", @"comment", @"feed_hide_comment_count", countKeywords);
+    rows.repostCount = SPKVisibleSwitchSetting(@"Repost count", @"poll", @"feed_hide_repost_count", countKeywords);
+    rows.shareCount = SPKVisibleSwitchSetting(@"Share count", @"shares", @"feed_hide_reshare_count", countKeywords);
+    rows.repostButton = SPKVisibleSwitchSetting(@"Repost button", @"repost", @"feed_hide_repost_btn", @"hide repost button");
     rows.repostButton.requiresRestart = YES;
     rows.holdSend = [SPKSetting switchCellWithTitle:@"Hold Send to copy link"
                                                icon:SPKSettingsIcon(@"link")
                                         defaultsKey:@"general_hold_send_copy_link"];
     rows.holdSend.helpText = @"Long-press the send or share button to get the post link.";
 
-    rows.actionButton = [SPKSetting switchCellWithTitle:@"Action button"
-                                                   icon:SPKSettingsIcon(@"action")
-                                            defaultsKey:kSPKFeedActionButtonEnabledKey];
-    rows.actionButton.helpText = @"Tap runs the default action. Long-press opens the full action menu.";
+    rows.actionButton = SPKActionButtonPictureSetting(kSPKFeedActionButtonEnabledKey);
 
-    rows.ads = SPKFeedVisibleSwitch(@"Ads", @"ads", @"general_hide_ads_feed", nil);
-    rows.suggestedAccounts = SPKFeedVisibleSwitch(@"Suggested accounts", @"users", @"general_hide_suggested_users_feed", nil);
+    rows.ads = SPKVisibleSwitchSetting(@"Ads", @"ads", @"general_hide_ads_feed", nil);
+    rows.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_feed", nil);
     return rows;
 }
 
@@ -101,7 +89,7 @@ static SPKSetting *SPKFeedVisibleSwitch(NSString *title, NSString *iconName, NSS
                              defaultsKey:@"feed_confirm_repost"],
     ]);
 
-    SPKSetting *homeRefresh = SPKFeedVisibleSwitch(@"Home tab refresh", @"home", @"feed_disable_home_refresh", @"disable home tab refresh");
+    SPKSetting *homeRefresh = SPKVisibleSwitchSetting(@"Home tab refresh", @"home", @"feed_disable_home_refresh", @"disable home tab refresh");
     homeRefresh.helpText = @"Off: re-tapping the Home tab scrolls back to top without reloading the feed.";
 
     SPKSetting *keepFeed = [SPKSetting switchCellWithTitle:@"Keep feed when reopening"

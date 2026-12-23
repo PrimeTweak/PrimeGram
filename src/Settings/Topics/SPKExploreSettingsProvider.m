@@ -2,18 +2,16 @@
 
 #import "../../Utils.h"
 #import "../SPKTopicSettingsSupport.h"
+#import "SPKExplorePicture.h"
 
 @implementation SPKExploreSettingsProvider
 
 + (SPKSetting *)rootSetting {
-    SPKSetting *hidePostsGrid = [SPKSetting switchCellWithTitle:@"Hide posts grid"
-                                                           icon:SPKSettingsIcon(@"explore_grid")
-                                                    defaultsKey:@"interface_hide_explore_grid"];
-    hidePostsGrid.switchChangeHandler = ^(BOOL isOn) {
-        SPKPreferenceSetObject(@(isOn), @"interface_hide_explore_grid");
+    SPKSetting *postsGrid = SPKVisibleSwitchSetting(@"Posts grid", @"explore_grid", @"interface_hide_explore_grid", @"hide posts grid explore suggested");
+    // The grid already on screen follows.
+    postsGrid.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideExploreGridPreferenceDidChangeNotification object:nil];
     };
-    hidePostsGrid.searchKeywords = @"explore suggested grid";
 
     SPKSetting *squareGrid = [SPKSetting switchCellWithTitle:@"Square grid"
                                                         icon:SPKSettingsIcon(@"grid_square")
@@ -21,16 +19,11 @@
     squareGrid.helpText = @"Shows Explore tiles as squares instead of the taller 3:4 layout. Reopen Explore to apply.";
     squareGrid.searchKeywords = @"square grid tiles explore 3:4 ratio";
 
-    SPKSetting *hideTrending = [SPKSetting switchCellWithTitle:@"Hide trending searches"
-                                                          icon:SPKSettingsIcon(@"trending")
-                                                   defaultsKey:@"interface_hide_trending_searches"
-                                               requiresRestart:YES];
+    SPKSetting *trendingSearches = SPKVisibleSwitchSetting(@"Trending searches", @"trending", @"interface_hide_trending_searches", @"hide trending searches");
+    trendingSearches.requiresRestart = YES;
 
-    SPKSetting *noRecentSearches = [SPKSetting switchCellWithTitle:@"Turn off recent searches"
-                                                              icon:SPKSettingsIcon(@"search")
-                                                       defaultsKey:@"general_no_recent_searches"];
-    noRecentSearches.helpText = @"Hides your recent searches and stops saving new ones.";
-    noRecentSearches.searchKeywords = @"hide recent searches no history log recent";
+    SPKSetting *recentSearches = SPKVisibleSwitchSetting(@"Recent searches", @"search", @"general_no_recent_searches", @"turn off hide recent searches no history log recent");
+    recentSearches.helpText = @"Off hides your recent searches and stops saving new ones.";
 
     SPKSetting *openLink = [SPKSetting switchCellWithTitle:@"Open copied link"
                                                       icon:SPKSettingsIcon(@"link")
@@ -49,9 +42,21 @@
     };
     openUsername.requirementText = @"Turn on Open copied link";
 
+    SPKExplorePictureRows *shown = [SPKExplorePictureRows new];
+    shown.postsGrid = postsGrid;
+    shown.squareGrid = squareGrid;
+    shown.trendingSearches = trendingSearches;
+    shown.recentSearches = recentSearches;
+    // A second way to a switch of Ads & suggestions.
+    shown.metaAI = SPKVisibleSwitchSetting(@"Meta AI", @"meta_ai", @"general_hide_meta_ai_explore", nil);
+    shown.metaAI.helpText = @"Off removes Meta AI from Explore and search.";
+
     return SPKTopicNavigationSetting(@"Explore", @"compass", 24.0, @[
-        SPKTopicSection(@"Grid", @[ hidePostsGrid, squareGrid ], nil),
-        SPKTopicSection(@"Search", @[ hideTrending, noRecentSearches, openLink, openUsername ], nil),
+        SPKTopicPictureSection(@[ postsGrid, squareGrid, trendingSearches, recentSearches ], @[ shown.metaAI ],
+                               ^SPKSettingsPictureView * {
+                                   return [[SPKExplorePicture alloc] initWithRows:shown];
+                               }),
+        SPKTopicSection(@"Copied links", @[ openLink, openUsername ], nil),
     ]);
 }
 

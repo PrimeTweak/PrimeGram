@@ -57,6 +57,11 @@ FOUNDATION_EXPORT NSString *const SPKTopicSectionPictureKey;
 FOUNDATION_EXPORT NSString *const SPKTopicSectionSharedRowsKey;
 /// In the `userInfo` of a page row: the preference its On or Off reads.
 FOUNDATION_EXPORT NSString *const SPKSettingMasterSwitchKey;
+/// A switch named after what it shows, over a preference that hides it. The old wording
+/// goes in `keywords`, so a search for "hide" still finds it.
+SPKSetting *SPKVisibleSwitchSetting(NSString *title, NSString *iconName, NSString *hidingKey, NSString *_Nullable keywords);
+/// The action button as a picture shows it: a second way to the switch of its page.
+SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey);
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
 UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolWeight weight);

@@ -2,10 +2,6 @@
 
 #import <objc/message.h>
 
-#import "../AssetUtils.h"
-#import "../Shared/Avatars/SPKAvatarCache.h"
-#import "../Shared/MediaPreview/SPKMediaCacheManager.h"
-#import "../Shared/MediaPreview/SPKMediaItem.h"
 #import "../Utils.h"
 #import "SPKSettingsViewController.h"
 
@@ -13,107 +9,13 @@ static CGFloat const kSPKPictureTop = 6.0;
 static CGFloat const kSPKPictureSide = 16.0;
 static CGFloat const kSPKPictureRadius = 24.0;
 static CGFloat const kSPKPictureCaptionHeight = 44.0;
+static CGFloat const kSPKPictureSceneControlHeight = 34.0;
+static CGFloat const kSPKPictureSceneControlGap = 10.0;
 static CGFloat const kSPKPictureSignSide = 19.0;
 static CGFloat const kSPKPictureHiddenAlpha = 0.24;
 static CGFloat const kSPKPictureWideElement = 170.0;  // wider ones move less
 static NSTimeInterval const kSPKPictureHoldDuration = 0.43;
 static NSTimeInterval const kSPKPictureMessageDuration = 2.6;
-
-#pragma mark - Drawing helpers
-
-static void SPKPictureFill(UIView *host, UIView *content) {
-    content.translatesAutoresizingMaskIntoConstraints = NO;
-    [host addSubview:content];
-    [NSLayoutConstraint activateConstraints:@[
-        [content.leadingAnchor constraintEqualToAnchor:host.leadingAnchor],
-        [content.trailingAnchor constraintEqualToAnchor:host.trailingAnchor],
-        [content.topAnchor constraintEqualToAnchor:host.topAnchor],
-        [content.bottomAnchor constraintEqualToAnchor:host.bottomAnchor],
-    ]];
-}
-
-UIImageView *SPKPictureIcon(NSString *iconName, CGFloat side) {
-    UIImage *image = [SPKAssetUtils instagramIconNamed:iconName pointSize:side renderingMode:UIImageRenderingModeAlwaysTemplate];
-    UIImageView *icon = [[UIImageView alloc] initWithImage:image];
-    icon.translatesAutoresizingMaskIntoConstraints = NO;
-    icon.contentMode = UIViewContentModeScaleAspectFit;
-    icon.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    [icon.widthAnchor constraintEqualToConstant:side].active = YES;
-    [icon.heightAnchor constraintEqualToConstant:side].active = YES;
-    return icon;
-}
-
-UILabel *SPKPictureLabel(NSString *text, UIFont *font, UIColor *color) {
-    UILabel *label = [UILabel new];
-    label.text = text;
-    label.font = font;
-    label.textColor = color;
-    [label setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    return label;
-}
-
-UIStackView *SPKPictureRow(NSArray<UIView *> *views, CGFloat spacing) {
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:views];
-    row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = spacing;
-    return row;
-}
-
-UIView *SPKPictureSpacer(void) {
-    return [UIView new];
-}
-
-@implementation SPKPicturePhotoView
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    if ((self = [super initWithFrame:frame])) {
-        self.contentMode = UIViewContentModeScaleAspectFill;
-        self.clipsToBounds = YES;
-        self.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
-        // The frame comes from the layout, never from the size of the image.
-        for (NSNumber *axis in @[ @(UILayoutConstraintAxisHorizontal), @(UILayoutConstraintAxisVertical) ]) {
-            [self setContentHuggingPriority:1.0 forAxis:axis.integerValue];
-            [self setContentCompressionResistancePriority:1.0 forAxis:axis.integerValue];
-        }
-    }
-    return self;
-}
-
-- (void)showPhotoAtURL:(NSURL *)url sample:(UIImage *)sample {
-    if (!url) {
-        self.image = sample;
-        return;
-    }
-    __weak typeof(self) weakSelf = self;
-    [[SPKMediaCacheManager sharedManager] loadImageForItem:[SPKMediaItem itemWithFileURL:url]
-                                                completion:^(UIImage *image, __unused NSError *error) {
-                                                    [weakSelf reveal:image ?: sample];
-                                                }];
-}
-
-- (void)showAvatarOfPK:(NSString *)pk URL:(NSString *)url sample:(UIImage *)sample {
-    self.image = pk.length > 0 ? [[SPKAvatarCache shared] cachedImageForPK:pk] : sample;
-    if (self.image || pk.length == 0)
-        return;
-    __weak typeof(self) weakSelf = self;
-    [[SPKAvatarCache shared] avatarForPK:pk
-                               urlString:url
-                              completion:^(UIImage *image) {
-                                  [weakSelf reveal:image ?: sample];
-                              }];
-}
-
-- (void)reveal:(UIImage *)image {
-    [UIView transitionWithView:self
-                      duration:0.25
-                       options:UIViewAnimationOptionTransitionCrossDissolve
-                    animations:^{
-                        self.image = image;
-                    }
-                    completion:nil];
-}
-
-@end
 
 #pragma mark - Part
 
@@ -128,7 +30,8 @@ UIView *SPKPictureSpacer(void) {
 - (instancetype)initWithContent:(UIView *)content rows:(NSArray<SPKSetting *> *)rows {
     if ((self = [super initWithFrame:CGRectZero])) {
         _rows = [rows copy];
-        SPKPictureFill(self, content);
+        _hiddenAlpha = kSPKPictureHiddenAlpha;
+        SPKPicturePlace(content, self, 0.0, 0.0, 0.0, 0.0);
     }
     return self;
 }
@@ -137,7 +40,7 @@ UIView *SPKPictureSpacer(void) {
     BOOL shown = YES;
     for (SPKSetting *row in _rows)
         shown = shown && SPKSettingsSwitchRowIsOn(row);
-    self.alpha = shown ? 1.0 : kSPKPictureHiddenAlpha;
+    self.alpha = shown ? 1.0 : self.hiddenAlpha;
     self.layer.filters = shown ? nil : [SPKPicturePart grayFilters];
 }
 
@@ -191,7 +94,7 @@ static UIColor *SPKPictureSignColor(void) {
         self.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0.0, 0.0, kSPKPictureSignSide, kSPKPictureSignSide)].CGPath;
         _glyph = [UIImageView new];
         _glyph.contentMode = UIViewContentModeCenter;
-        SPKPictureFill(self, _glyph);
+        SPKPicturePlace(_glyph, self, 0.0, 0.0, 0.0, 0.0);
     }
     return self;
 }
@@ -229,7 +132,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     if ((self = [super initWithFrame:CGRectZero])) {
         _rows = [rows copy];
         _hidingRow = rows.firstObject.type == SPKTableCellSwitch ? rows.firstObject : nil;
-        SPKPictureFill(self, content);
+        SPKPicturePlace(content, self, 0.0, 0.0, 0.0, 0.0);
         NSMutableArray<SPKPicturePart *> *parts = [NSMutableArray array];
         SPKPictureCollect(self, [SPKPicturePart class], parts);
         _parts = [parts copy];
@@ -255,6 +158,11 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 // Holding an element without options stays a tap, however slow the finger is.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     return ![recognizer isKindOfClass:[UILongPressGestureRecognizer class]] || self.options.count > 0;
+}
+
+// A sign can stick out of its element: touching it counts all the same.
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return [super pointInside:point withEvent:event] || (_sign && CGRectContainsPoint(CGRectInset(_sign.frame, -4.0, -4.0), point));
 }
 
 #pragma mark Sign
@@ -336,18 +244,25 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 @implementation SPKSettingsPictureView {
     CGFloat _canvasHeight;
+    UISegmentedControl *_sceneControl;
     UILabel *_caption;
     NSUInteger _messageCount;
     BOOL _hasAppeared;
 }
 
 - (instancetype)initWithCanvasHeight:(CGFloat)canvasHeight {
+    return [self initWithCanvasHeight:canvasHeight sceneTitles:nil];
+}
+
+- (instancetype)initWithCanvasHeight:(CGFloat)canvasHeight sceneTitles:(NSArray<NSString *> *)titles {
     if ((self = [super initWithFrame:CGRectZero])) {
         _canvasHeight = canvasHeight;
         self.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
 
         // A nominal width until the first layout, so what fills it never starts at zero.
-        _canvas = [[UIView alloc] initWithFrame:CGRectMake(kSPKPictureSide, kSPKPictureTop, 360.0, canvasHeight)];
+        if (titles)
+            [self addSceneControlWithTitles:titles];
+        _canvas = [[UIView alloc] initWithFrame:CGRectMake(kSPKPictureSide, [self canvasTop], 360.0, canvasHeight)];
         _canvas.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
         _canvas.clipsToBounds = YES;
         _canvas.layer.cornerRadius = kSPKPictureRadius;
@@ -355,6 +270,14 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         _canvas.layer.borderWidth = 1.0;
         [self addSubview:_canvas];
         [_canvas addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(canvasTapped:)]];
+        NSMutableArray<UIView *> *scenes = [NSMutableArray array];
+        for (NSUInteger index = 0; index < titles.count; index++) {
+            UIView *scene = [UIView new];
+            scene.hidden = index > 0;
+            SPKPicturePlace(scene, _canvas, 0.0, 0.0, 0.0, 0.0);
+            [scenes addObject:scene];
+        }
+        _scenes = [scenes copy];
 
         _caption = [UILabel new];
         _caption.textAlignment = NSTextAlignmentCenter;
@@ -370,7 +293,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
         [self addSubview:band];
         [NSLayoutConstraint activateConstraints:@[
             [info.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-6.0],
-            [info.centerYAnchor constraintEqualToAnchor:self.topAnchor constant:kSPKPictureTop + canvasHeight + kSPKPictureCaptionHeight / 2.0],
+            [info.centerYAnchor constraintEqualToAnchor:self.topAnchor constant:[self canvasTop] + canvasHeight + kSPKPictureCaptionHeight / 2.0],
             [band.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
             [band.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
             [band.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
@@ -381,8 +304,31 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     return self;
 }
 
+- (CGFloat)canvasTop {
+    return kSPKPictureTop + (_sceneControl ? kSPKPictureSceneControlHeight + kSPKPictureSceneControlGap : 0.0);
+}
+
+- (void)addSceneControlWithTitles:(NSArray<NSString *> *)titles {
+    _sceneControl = [[UISegmentedControl alloc] initWithItems:titles];
+    _sceneControl.selectedSegmentIndex = 0;
+    [_sceneControl addTarget:self action:@selector(sceneChanged) forControlEvents:UIControlEventValueChanged];
+    [self addSubview:_sceneControl];
+}
+
+- (void)sceneChanged {
+    [UIView transitionWithView:self.canvas
+                      duration:0.2
+                       options:UIViewAnimationOptionTransitionCrossDissolve
+                    animations:^{
+                        [self.scenes enumerateObjectsUsingBlock:^(UIView *scene, NSUInteger index, __unused BOOL *stop) {
+                            scene.hidden = (NSInteger)index != self->_sceneControl.selectedSegmentIndex;
+                        }];
+                    }
+                    completion:nil];
+}
+
 - (CGFloat)preferredHeight {
-    return kSPKPictureTop + _canvasHeight + kSPKPictureCaptionHeight + SPKSettingsGroupBandHeight();
+    return [self canvasTop] + _canvasHeight + kSPKPictureCaptionHeight + SPKSettingsGroupBandHeight();
 }
 
 - (void)finishBuilding {
@@ -407,9 +353,11 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = CGRectGetWidth(self.bounds);
-    self.canvas.frame = CGRectMake(kSPKPictureSide, kSPKPictureTop, MAX(0.0, width - 2.0 * kSPKPictureSide), _canvasHeight);
+    CGFloat canvasWidth = MAX(0.0, width - 2.0 * kSPKPictureSide);
+    _sceneControl.frame = CGRectMake(kSPKPictureSide, kSPKPictureTop, canvasWidth, kSPKPictureSceneControlHeight);
+    self.canvas.frame = CGRectMake(kSPKPictureSide, [self canvasTop], canvasWidth, _canvasHeight);
     // The ⓘ keeps its room on both sides, so the text stays centered.
-    _caption.frame = CGRectMake(50.0, kSPKPictureTop + _canvasHeight, MAX(0.0, width - 100.0), kSPKPictureCaptionHeight);
+    _caption.frame = CGRectMake(50.0, [self canvasTop] + _canvasHeight, MAX(0.0, width - 100.0), kSPKPictureCaptionHeight);
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
@@ -440,11 +388,24 @@ static NSAttributedString *SPKPictureCaption(NSString *text, BOOL strong) {
                                            }];
 }
 
+- (BOOL)hasOptions {
+    for (SPKPictureElement *element in self.elements) {
+        if (!element.hidingRow || element.rows.count > 1)
+            return YES;
+    }
+    return NO;
+}
+
 // "Tap to hide or show · Hold ••• for options", the dots drawn as on the picture.
 - (void)showInstructions {
     NSMutableAttributedString *text = [NSMutableAttributedString new];
     [text appendAttributedString:SPKPictureCaption(@"Tap", YES)];
-    [text appendAttributedString:SPKPictureCaption(@" to hide or show · ", NO)];
+    [text appendAttributedString:SPKPictureCaption(@" to hide or show", NO)];
+    _caption.attributedText = text;
+    _caption.accessibilityLabel = text.string;
+    if (![self hasOptions])
+        return;
+    [text appendAttributedString:SPKPictureCaption(@" · ", NO)];
     [text appendAttributedString:SPKPictureCaption(@"Hold", YES)];
     [text appendAttributedString:SPKPictureCaption(@" ", NO)];
     NSArray<UIColor *> *colors = @[
@@ -504,10 +465,19 @@ static NSAttributedString *SPKPictureCaption(NSString *text, BOOL strong) {
     [self.delegate picture:self openOptionsOfElement:element];
 }
 
+// NO for an element of a scene that is not picked.
+- (BOOL)shows:(SPKPictureElement *)element {
+    for (UIView *scene in self.scenes) {
+        if (scene.hidden && [element isDescendantOfView:scene])
+            return NO;
+    }
+    return YES;
+}
+
 // A touch on something that cannot be changed points at what can.
 - (void)canvasTapped:(UITapGestureRecognizer *)tap {
     for (SPKPictureElement *element in self.elements) {
-        if ([element pointInside:[tap locationInView:element] withEvent:nil])
+        if ([self shows:element] && [element pointInside:[tap locationInView:element] withEvent:nil])
             return;
     }
     [self wiggle];

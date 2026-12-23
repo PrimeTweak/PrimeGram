@@ -83,8 +83,9 @@ NS_ASSUME_NONNULL_BEGIN
                  onDismiss:(void (^_Nullable)(void))onDismiss;
 
 /// The options of an element of a settings picture: wider, and centered on it. Choices
-/// close it, as above.
+/// close it, as above, under a `title` when it takes one to understand them.
 + (void)presentWithItems:(NSArray<SPKToggleMenuItem *> *)items
+                   title:(nullable NSString *)title
              fromElement:(UIView *)element
         inViewController:(UIViewController *)viewController;
 

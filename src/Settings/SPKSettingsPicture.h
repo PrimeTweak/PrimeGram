@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 
+#import "SPKPictureDrawing.h"
 #import "SPKSetting.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -10,6 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// A view that turns pale and gray while a switch of `rows` is off.
 @interface SPKPicturePart : UIView
+/// How much of it is left then. Something over a photo needs more to stay readable.
+@property (nonatomic) CGFloat hiddenAlpha;
 - (instancetype)initWithContent:(UIView *)content rows:(NSArray<SPKSetting *> *)rows;
 @end
 
@@ -48,6 +51,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSArray<SPKPictureElement *> *elements;
 
 - (instancetype)initWithCanvasHeight:(CGFloat)canvasHeight;
+/// Several screens share the canvas, with a control above it to pick one.
+- (instancetype)initWithCanvasHeight:(CGFloat)canvasHeight sceneTitles:(nullable NSArray<NSString *> *)titles;
+/// One view per title, each filling the canvas.
+@property (nonatomic, copy, readonly) NSArray<UIView *> *scenes;
 - (void)finishBuilding;
 
 /// Height of the whole view, for the table header it becomes.
@@ -60,20 +67,5 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)showChangeOf:(NSString *)name outcome:(NSString *)outcome;
 
 @end
-
-#pragma mark - Drawing helpers
-
-/// A photo that fills its frame, over a gray ground until it is loaded. `sample` stands in
-/// when there is nothing to load or it fails.
-@interface SPKPicturePhotoView : UIImageView
-- (void)showPhotoAtURL:(nullable NSURL *)url sample:(nullable UIImage *)sample;
-- (void)showAvatarOfPK:(nullable NSString *)pk URL:(nullable NSString *)url sample:(nullable UIImage *)sample;
-@end
-
-UIImageView *SPKPictureIcon(NSString *iconName, CGFloat side);
-UILabel *SPKPictureLabel(NSString *_Nullable text, UIFont *font, UIColor *color);
-UIStackView *SPKPictureRow(NSArray<UIView *> *views, CGFloat spacing);
-/// Takes the room left in a row.
-UIView *SPKPictureSpacer(void);
 
 NS_ASSUME_NONNULL_END
