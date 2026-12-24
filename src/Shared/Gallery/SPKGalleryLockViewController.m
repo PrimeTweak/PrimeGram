@@ -18,9 +18,9 @@ static NSInteger const kPasscodeLength = 4;
 @property (nonatomic, strong) UISelectionFeedbackGenerator *keyPressFeedbackGenerator;
 
 @property (nonatomic, strong) NSMutableString *enteredPasscode;
-@property (nonatomic, copy, nullable) NSString *firstPasscode; // for set/change confirm
+@property (nonatomic, copy, nullable) NSString *firstPasscode; // the first code, to compare
 
-/// For change mode: once we've verified the old passcode, we switch to "set new" sub-state.
+/// YES once the old code was right.
 @property (nonatomic, assign) BOOL hasVerifiedOldPasscode;
 @property (nonatomic, strong) SPKGalleryManager *lockManager;
 
@@ -48,9 +48,8 @@ static NSInteger const kPasscodeLength = 4;
                 return;
             }
 
-            // A deliberate cancel should abort the unlock entirely rather than
-            // dropping the user into the passcode keypad. Only genuine auth
-            // failures (or an explicit fallback request) open the keypad.
+            // Cancelling closes everything. The keypad opens only after a failure, or when
+            // asked for.
             switch (err.code) {
             case LAErrorUserCancel:
             case LAErrorSystemCancel:
@@ -191,7 +190,7 @@ static NSInteger const kPasscodeLength = 4;
         @[ @1, @2, @3 ],
         @[ @4, @5, @6 ],
         @[ @7, @8, @9 ],
-        @[ @(-3), @0, @(-2) ], // -3 = biometric, -2 = delete
+        @[ @(-3), @0, @(-2) ], // -3 Face ID, -2 delete
     ];
 
     for (NSArray<NSNumber *> *row in layout) {
@@ -211,9 +210,7 @@ static NSInteger const kPasscodeLength = 4;
                 ]];
                 [rowStack addArrangedSubview:spacer];
             } else if (n == -3) {
-                // Biometric unlock, mirroring the backspace button's position.
-                // Always present so the keypad stays symmetric; visibility is
-                // toggled per-mode in -updateUIForMode.
+                // The Face ID button, always there to keep the keypad balanced.
                 UIButton *bio = [self createKeypadButton:nil tag:-3];
                 bio.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
                 [bio addTarget:self action:@selector(triggerBiometrics) forControlEvents:UIControlEventTouchUpInside];
@@ -314,8 +311,7 @@ static NSInteger const kPasscodeLength = 4;
         break;
     }
 
-    // Biometrics button only active during unlock, when available. We keep the
-    // slot occupied (alpha 0 rather than hidden) so the keypad stays symmetric.
+    // Transparent when it cannot be used.
     SPKGalleryManager *mgr = self.lockManager;
     BOOL showBiometrics = (self.mode == SPKGalleryLockModeUnlock) && [mgr isBiometricsAvailable];
     self.biometricButton.alpha = showBiometrics ? 1.0 : 0.0;

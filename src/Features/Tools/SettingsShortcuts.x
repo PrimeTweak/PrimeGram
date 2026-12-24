@@ -6,7 +6,6 @@
 #import "../../Shared/Gallery/SPKGalleryViewController.h"
 #import "../../Shared/Navigation/SPKTabConfiguration.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 static const void *kSPKHomeTabSettingsLongPressAssocKey = &kSPKHomeTabSettingsLongPressAssocKey;
 static const void *kSPKGalleryTabLongPressAssocKey = &kSPKGalleryTabLongPressAssocKey;
@@ -23,9 +22,7 @@ static NSString *const kSPKGalleryQuickAccessDisabledValue = @"none";
 - (void)handleDirectInboxTabLongPress:(UILongPressGestureRecognizer *)sender;
 @end
 
-// Light confirmation tap fired when a tab-bar shortcut activates. The global
-// UIImpactFeedbackGenerator hook (DisableHaptics.x) already respects
-// general_disable_haptics, so this stays silent when the user disabled haptics.
+// A light vibration when a shortcut opens. It follows the option that turns vibrations off.
 static void SPKFireShortcutHaptic(void) {
     if (![SPKUtils getBoolPref:@"tools_shortcut_haptics"])
         return;
@@ -93,8 +90,7 @@ static NSString *SPKSparkleTabIdentifierForAccessibilityIdentifier(NSString *ide
 
 static BOOL SPKTabHiddenForIdentifier(NSString *identifier) {
     BOOL usesClassic = [[SPKUtils getStringPref:@"interface_nav_order"] isEqualToString:@"classic"];
-    // A hidden tab that Saved borrows keeps its button on the bar, so the
-    // shortcut stays on it instead of moving to the next tab.
+    // "Saved" can use the place of a hidden tab, so the shortcut stays on it.
     NSString *sparkleIdentifier = SPKSparkleTabIdentifierForAccessibilityIdentifier(identifier);
     if (sparkleIdentifier && [sparkleIdentifier isEqualToString:SPKEffectiveSavedCarrier()])
         return NO;
@@ -113,7 +109,7 @@ static BOOL SPKTabHiddenForIdentifier(NSString *identifier) {
     return NO;
 }
 
-// Quick settings access sits on Home, or on the first visible tab when Home is hidden.
+// On Home, or on the first tab when Home is hidden.
 static NSString *SPKResolvedSettingsShortcutTabIdentifier(void) {
     if (![SPKUtils getBoolPref:@"tools_settings_shortcut"])
         return nil;
@@ -124,8 +120,7 @@ static NSString *SPKResolvedSettingsShortcutTabIdentifier(void) {
     return nil;
 }
 
-// The settings shortcut keeps its tab when both ask for the same one; the gallery
-// moves to the next visible tab.
+// When both ask for the same tab, the Gallery goes to the next one.
 static NSString *SPKResolvedGalleryShortcutTabIdentifier(void) {
     NSString *preferred = SPKGalleryShortcutTabIdentifier();
     if (preferred.length == 0 || [preferred isEqualToString:kSPKGalleryQuickAccessDisabledValue])
@@ -144,7 +139,7 @@ static BOOL SPKTabIdentifierMatchesGalleryShortcut(NSString *identifier, NSStrin
     return SPKTabButtonMatchesTarget(identifier, label, SPKResolvedGalleryShortcutTabIdentifier());
 }
 
-// The accessibility label is localized, so identity comes from the identifier match.
+// Recognized by the identifier, since the name changes with the language.
 static BOOL SPKShouldReplaceProfileTabLongPress(NSString *identifier, NSString *label) {
     return [SPKResolvedGalleryShortcutTabIdentifier() isEqualToString:@"profile-tab"] &&
            SPKTabButtonMatchesTarget(identifier, label, @"profile-tab");
@@ -166,7 +161,6 @@ static BOOL SPKShouldReplaceProfileTabLongPress(NSString *identifier, NSString *
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"SettingsShortcuts.layoutSubviews");
 
     NSString *identifier = self.accessibilityIdentifier ?: @"";
     NSString *label = self.accessibilityLabel ?: @"";
@@ -177,8 +171,7 @@ static BOOL SPKShouldReplaceProfileTabLongPress(NSString *identifier, NSString *
 
     if (hostsSettings) {
         [self spk_addLongPressWithAction:@selector(handleHomeTabLongPress:) marker:kSPKHomeTabSettingsLongPressAssocKey minimumDuration:kSPKHomeTabLongPressDuration];
-        // Instagram's own long press on the tab has the same duration, which makes
-        // the failure requirement unreliable, so it gives way entirely.
+        // Instagram's own long press would open at the same time, so it is turned off.
         for (UIGestureRecognizer *gesture in [self.gestureRecognizers copy]) {
             if ([gesture isKindOfClass:[UILongPressGestureRecognizer class]] &&
                 !objc_getAssociatedObject(gesture, kSPKHomeTabSettingsLongPressAssocKey))

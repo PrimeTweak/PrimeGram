@@ -6,15 +6,12 @@
 - (NSInteger)viewMode {
     NSInteger mode = %orig;
 
-    // * Modes *
-    // 0 - View Once
-    // 1 - Replayable
+    // 0: view once, 1: replayable
 
     if ([SPKUtils getBoolPref:@"msgs_disable_view_once"]) {
         if (mode == 0) {
             mode = 1;
 
-            SPKLog(@"General", @"[Sparkle] Modifying visual message from read-once to replayable");
         }
     }
 

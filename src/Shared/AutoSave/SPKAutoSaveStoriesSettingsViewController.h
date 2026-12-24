@@ -4,15 +4,15 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Downloads > Auto-Save > Stories.
+/// Downloads > Auto-save > Stories
 @interface SPKAutoSaveStoriesSettingsViewController : SPKAutoSaveSurfaceSettingsViewController
 @end
 
-/// Downloads > Auto-Save > Messages. View-once / replayable DM media, keyed by chat.
+/// Downloads > Auto-save > Messages, for photos and videos that open once or twice
 @interface SPKAutoSaveMessagesSettingsViewController : SPKAutoSaveSurfaceSettingsViewController
 @end
 
-/// Downloads > Auto-Save > Instants.
+/// Downloads > Auto-save > Instants
 @interface SPKAutoSaveInstantsSettingsViewController : SPKAutoSaveSurfaceSettingsViewController
 @end
 

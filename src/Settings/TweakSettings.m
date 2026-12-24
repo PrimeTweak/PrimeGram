@@ -28,9 +28,7 @@
 
 #pragma mark - Root accessory
 
-// How many of these settings are in use, read again on every display: switches, checklist
-// items, and the switch of an action button page. A row that is hidden, greyed out or
-// unavailable on this device does nothing, so it does not count.
+// How many settings are on. Hidden or unavailable ones do not count.
 static NSUInteger SPKCountRows(NSArray *rows) {
     NSUInteger count = 0;
     for (SPKSetting *row in rows) {
@@ -46,8 +44,7 @@ static NSUInteger SPKCountRows(NSArray *rows) {
             }
             continue;
         }
-        // A stepper's number or a menu's choice is a value, and the rest of a sub-page
-        // counts on its own screen.
+        // A number or a choice is not counted, and neither is an inner page.
         NSString *key = row.type == SPKTableCellSwitch ? row.defaultsKey : row.userInfo[SPKSettingMasterSwitchKey];
         if (row.type == SPKTableCellSwitch && row.switchValueProvider)
             count += SPKPrefIsAvailable(key) && row.switchValueProvider() ? 1 : 0;
@@ -57,11 +54,9 @@ static NSUInteger SPKCountRows(NSArray *rows) {
     return count;
 }
 
-// `noun` says what is counted: a "change" made to Instagram, or an "active" option.
+// `noun` is the word after the number: "change" or "active".
 static SPKSetting *SPKRootRow(SPKSetting *topic, NSString *noun) {
-    // Stories, Messages and Instants carry no navSections: their sections live
-    // behind searchSectionsProvider, the same block that feeds search. The count
-    // reads from that source, lazily, on every display.
+    // These three pages build their sections only when needed.
     NSArray *eagerSections = topic.navSections;
     NSArray * (^lazySections)(void) = topic.searchSectionsProvider;
     if (eagerSections.count == 0 && lazySections == nil)
@@ -81,7 +76,7 @@ static SPKSetting *SPKRootRow(SPKSetting *topic, NSString *noun) {
 + (NSArray *)sections {
     return @[
         @{
-            // One page per Instagram screen, where its effect shows.
+            // One page per Instagram screen.
             @"header" : @"Instagram",
             @"rows" : @[
                 SPKRootRow([SPKFeedSettingsProvider rootSetting], @"change"),
@@ -95,7 +90,7 @@ static SPKSetting *SPKRootRow(SPKSetting *topic, NSString *noun) {
             ]
         },
         @{
-            // What shows on no single screen, named by intent.
+            // What concerns no single screen.
             @"header" : @"Everywhere",
             @"rows" : @[
                 SPKRootRow([SPKPrivacySettingsProvider rootSetting], @"change"),

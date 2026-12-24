@@ -15,56 +15,28 @@ BOOL createDirectoryIfNotExists(NSString *path) {
 								 error:&error];
 
 	if (error) {
-		SPKSideloadLog(@"Failed to create directory at path=%@ error=%@", path, error);
+		SPKSideloadLog(@"Could not create the folder %@: %@", path, error);
 		return NO;
 	}
 
-	SPKSideloadLog(@"Created directory at path=%@", path);
 	return YES;
 }
 
+// The folder of the first app group, or nil. Asked again until it is known.
 NSURL *getAppGroupPathIfExists() {
 	static NSURL *cachedAppGroupPath = nil;
 	if (cachedAppGroupPath) return cachedAppGroupPath;
 
 	LSBundleProxy *bundleProxy = [objc_getClass("LSBundleProxy") bundleProxyForCurrentProcess];
-	if (!bundleProxy) {
-		SPKSideloadLog(@"Failed to retrieve LSBundleProxy for current process");
-		return nil;
-	}
-
 	NSDictionary *entitlements = bundleProxy.entitlements;
-	if (!entitlements || ![entitlements isKindOfClass:[NSDictionary class]]) {
-		SPKSideloadLog(@"Failed to retrieve entitlements");
-		return nil;
-	}
+	if (![entitlements isKindOfClass:[NSDictionary class]]) return nil;
 
 	NSArray *appGroups = entitlements[@"com.apple.security.application-groups"];
-	if (!appGroups) {
-		SPKSideloadLog(@"No app groups found in entitlements");
-		return nil;
-	}
-
-	if (appGroups.count == 0) {
-		SPKSideloadLog(@"App group entitlement exists but contains no groups");
-		return nil;
-	}
-
-	NSString *appGroupName = [appGroups firstObject];
+	if (appGroups.count == 0) return nil;
 
 	NSDictionary *appGroupsPaths = bundleProxy.groupContainerURLs;
-	if (!appGroupsPaths || ![appGroupsPaths isKindOfClass:[NSDictionary class]]) {
-		SPKSideloadLog(@"Failed to retrieve group container URLs");
-		return nil;
-	}
+	if (![appGroupsPaths isKindOfClass:[NSDictionary class]]) return nil;
 
-	NSURL *ourAppGroupURL = appGroupsPaths[appGroupName];
-	if (ourAppGroupURL) {
-		cachedAppGroupPath = ourAppGroupURL;
-		SPKSideloadLog(@"Resolved app group path for group=%@", appGroupName);
-	} else {
-		SPKSideloadLog(@"No path found for app group=%@", appGroupName);
-	}
-	
+	cachedAppGroupPath = appGroupsPaths[appGroups.firstObject];
 	return cachedAppGroupPath;
 }

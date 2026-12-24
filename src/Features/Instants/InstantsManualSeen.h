@@ -1,35 +1,27 @@
 #import <Foundation/Foundation.h>
 
-/// Manually Mark Seen keeps viewed Instants in the tray until one is released: consumed PKs
-/// are stripped from the stored seen state, the seen sync never reaches the server, and the
-/// list is refetched when the viewer closes so the snaps return unseen.
+/// "Manually mark seen": watched Instants stay in the inbox until they are marked by hand. They
+/// are taken out of the seen list, and Instagram's server is not told.
 
-/// YES when the pref is on. Re-read at call time.
+/// The option is read each time.
 FOUNDATION_EXPORT BOOL SPKInstantsManualSeenIsEnabled(void);
 
-/// Records every snap the service announces so the feature knows which PKs to keep unseen.
-/// Cheap: PK reads only, no media resolution.
+/// Remembers the Instants to keep unseen.
 FOUNDATION_EXPORT void SPKInstantsManualSeenNoteServiceMedia(NSArray *mediaList);
 
-/// Strips every protected PK from the persisted seen state, on every service update since
-/// Instagram rewrites it as snaps are consumed. While the viewer is open nothing is reloaded:
-/// that would push the consumed snap back under the viewer.
+/// Takes them out of the saved seen list, each time Instagram writes it. Nothing is refreshed
+/// while the viewer is open, or a watched Instant would come back under it.
 FOUNDATION_EXPORT void SPKInstantsManualSeenHoldUnseen(id service);
 
-/// Tells the feature whether the consumption viewer is on screen, which is what decides between
-/// the silent write above and an immediate reload.
+/// Whether the viewer is on screen.
 FOUNDATION_EXPORT void SPKInstantsManualSeenSetViewerOpen(BOOL open);
 
-/// Closes a viewing session: strips anything left over, reloads the seen state, then forces a
-/// refetch so the tray picks the Instants back up. This is the only point at which the feature
-/// makes snaps reappear, so the viewer plays through to the end and dismisses normally.
+/// When the viewer closes, refreshes the list so the Instants come back.
 FOUNDATION_EXPORT void SPKInstantsManualSeenEndViewerSession(id service);
 
-/// Installs the seen-sync block, so a tray refetch does not come back with the Instants
-/// already marked seen server-side.
+/// Keeps Instagram's server from being told that they were seen.
 FOUNDATION_EXPORT void SPKInstallInstantsManualSeenHooksIfEnabled(void);
 
-/// Releases one snap: stops protecting it and marks it seen for real. This is the manual
-/// half of the feature, so a held Instant can be cleared deliberately.
+/// Marks one Instant as seen for real.
 FOUNDATION_EXPORT void SPKInstantsManualSeenMarkMediaPK(NSString *mediaPK);
 

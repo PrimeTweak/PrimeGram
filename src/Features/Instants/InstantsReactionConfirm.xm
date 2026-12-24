@@ -73,6 +73,5 @@ extern "C" void SPKInstallInstantsReactionConfirmHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKInstantsReactionConfirmHooks);
-        SPKLog(@"Instants", @"[Sparkle] Instants reaction confirm hooks installed");
     });
 }

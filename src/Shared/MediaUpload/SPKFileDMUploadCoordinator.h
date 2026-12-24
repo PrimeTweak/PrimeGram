@@ -2,11 +2,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Sends a file from the Files app into the current chat, through the file
-/// sender Instagram ships but only shows to some accounts.
+/// Sends a file in the open chat. Instagram has this, but shows it only to some accounts.
 @interface SPKFileDMUploadCoordinator : NSObject
 
-/// `senderTarget` is the composer's button delegate, as for photos and audio.
+/// `senderTarget` is what sends the messages of the chat.
 + (BOOL)senderTargetSupportsFileUpload:(nullable id)senderTarget;
 
 + (void)presentFilePickerForSenderTarget:(id)senderTarget presenter:(UIViewController *)presenter;

@@ -6,7 +6,7 @@
 
 %group SPKSendSilentlyHooks
 
-// What is about to be sent, and not the messages that arrive.
+// Only what is sent, not what is received.
 %hook IGDirectOutgoingMessagePayload
 - (BOOL)sendSilently {
     return [SPKUtils getBoolPref:@"msgs_send_silently"] ? YES : %orig;
@@ -17,7 +17,7 @@
 
 %group SPKSendHDHooks
 
-// Turns on the HD button of the photo picker, where Instagram shows one.
+// Turns on Instagram's HD button in the photo picker, where there is one.
 %hook IGDirectUnifiedGalleryViewController
 - (void)viewDidLoad {
     %orig;

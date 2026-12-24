@@ -14,8 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) NSMutableArray<SPKActionMenuSection *> *sections;
 @property (nonatomic, strong) NSMutableArray<NSString *> *disabledActions;
 @property (nonatomic, strong) NSMutableArray<NSString *> *unassignedActions;
-// Bulk rows the user took out. Bulk itself stays derived from the single-item
-// actions; this is the one thing about it that is stored.
+// The actions removed from "Bulk".
 @property (nonatomic, strong) NSMutableArray<NSString *> *excludedBulkActions;
 
 + (instancetype)configurationForSource:(SPKActionButtonSource)source
@@ -39,18 +38,14 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)normalize;
 - (nullable SPKActionMenuSection *)sectionWithIdentifier:(NSString *)identifier;
 - (NSArray<SPKActionMenuSection *> *)visibleSections;
-- (NSArray<NSString *> *)assignedActions;
 - (nullable NSString *)sectionIdentifierForAction:(NSString *)identifier;
 - (void)setAction:(NSString *)identifier assignedToSectionIdentifier:(nullable NSString *)sectionIdentifier;
-- (void)moveSectionFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex;
 - (void)moveActionInSectionIdentifier:(NSString *)sectionIdentifier fromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex;
 
 @end
 
-// The four zones of Configure Menu. "menu" is the first level of the runtime
-// menu (collapsible NO), every other non-bulk section is a submenu, "bulk" is
-// derived from the single-item actions, and whatever is in neither a section
-// nor unassignedActions is catalogue stock reachable from the "+".
+// The parts of the menu: "menu" is the first level, the others are submenus, and "bulk" is for
+// several photos. An action in none of them is offered by the "+".
 FOUNDATION_EXPORT NSString *const kSPKActionMenuTopLevelSectionIdentifier;
 FOUNDATION_EXPORT NSString *const kSPKActionMenuBulkSectionIdentifier;
 
@@ -60,8 +55,7 @@ FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonSupportedActionsForSource(
 FOUNDATION_EXPORT NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonBulkDownloadSupportedActionsForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonBulkCopySupportedActionsForSource(SPKActionButtonSource source);
-// Bulk destinations are derived from the configured single-item actions (see
-// implementation); there is no separate bulk store to set.
+// The actions for several photos, taken from the ones for a single photo.
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonConfiguredBulkDownloadActionsForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonConfiguredBulkCopyActionsForSource(SPKActionButtonSource source);
 

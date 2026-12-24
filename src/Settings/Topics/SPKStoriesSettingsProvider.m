@@ -113,7 +113,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
                                    icon:SPKSettingsIcon(@"action")
                             defaultsKey:kSPKStoriesActionButtonEnabledKey],
         SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceStories),
-        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceStories, @"Stories", SPKActionButtonSupportedActionsForSource(SPKActionButtonSourceStories), SPKActionButtonDefaultSectionsForSource(SPKActionButtonSourceStories)),
+        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceStories, @"Stories"),
     ]);
 
     SPKSetting *confirmations = SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[

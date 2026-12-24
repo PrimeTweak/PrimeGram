@@ -6,25 +6,23 @@
 
 @implementation SPKInstantsVideoStreamer
 
-// All state is guarded by `sLock`. The frame requests arrive on the capture
-// callback queue, while arm/stop/restart come from the main thread.
+// Protected, since the camera and the screen use it at the same time.
 static NSLock *sLock = nil;
 static NSURL *sVideoURL = nil;
 static AVAssetReader *sReader = nil;
 static AVAssetReaderOutput *sOutput = nil;
 
-// `sHeld` is the frame currently due; `sNext` is the peeked frame after it, kept
-// so we can tell when it becomes due without losing it.
+// The image to show now, and the next one.
 static CMSampleBufferRef sHeld = NULL;
 static CMSampleBufferRef sNext = NULL;
 
-// Camera time of the first frame request, i.e. the origin the video plays from.
+// When the video started.
 static CMTime sEpoch;
-// Geometry the current reader was built for; a change rebuilds it.
+// The size of the camera, checked each time.
 static int32_t sWidth = 0;
 static int32_t sHeight = 0;
 static OSType sFormat = 0;
-// While NO, the first frame is held as a still preview and the clock is ignored.
+// NO shows the first image only.
 static BOOL sPlaying = NO;
 
 + (void)initialize {
@@ -55,10 +53,7 @@ static void SPKInstantsStreamerTeardownReader(void) {
     sEpoch = kCMTimeInvalid;
 }
 
-/// Builds the composition that maps the source video into the camera's frame:
-/// aspect-fit inside a centered square of side min(w, h), black elsewhere. This
-/// mirrors the still-image injector's drawRect so a photo and a video Instant
-/// are framed identically.
+/// Places the video like a photo: centered, with black around it.
 static AVVideoComposition *SPKInstantsStreamerComposition(AVAsset *asset, AVAssetTrack *track,
                                                           int32_t width, int32_t height) {
     CGSize natural = track.naturalSize;
@@ -72,8 +67,7 @@ static AVVideoComposition *SPKInstantsStreamerComposition(AVAsset *asset, AVAsse
     CGFloat scale = side / MAX(oriented.width, oriented.height);
     CGSize fitted = CGSizeMake(oriented.width * scale, oriented.height * scale);
 
-    // preferredTransform puts the picture upright at `oriented` size with its
-    // origin at 0,0; scale it into the square and centre it in the camera frame.
+    // The right way up, then in the center.
     CGAffineTransform transform = preferred;
     transform = CGAffineTransformConcat(transform, CGAffineTransformMakeScale(scale, scale));
     transform = CGAffineTransformConcat(
@@ -100,7 +94,7 @@ static AVVideoComposition *SPKInstantsStreamerComposition(AVAsset *asset, AVAsse
     return composition;
 }
 
-/// Returns YES when a reader is ready to serve frames.
+/// YES when an image is ready.
 static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSType format) {
     if (sReader && sWidth == width && sHeight == height && sFormat == format)
         return YES;
@@ -115,7 +109,6 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:sVideoURL options:nil];
     AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
     if (!track) {
-        SPKLog(@"Instants", @"[Sparkle] video streamer: no video track");
         return NO;
     }
     AVVideoComposition *composition = SPKInstantsStreamerComposition(asset, track, width, height);
@@ -125,11 +118,10 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     NSError *error = nil;
     AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:&error];
     if (!reader) {
-        SPKLog(@"Instants", @"[Sparkle] video streamer: reader failed (%@)", error.localizedDescription);
+        SPKLog(@"Instants", @"Could not read the video: %@", error.localizedDescription);
         return NO;
     }
-    // The compositor does the scaling, centring and pixel-format conversion, so
-    // no per-frame CPU work lands on the capture callback queue.
+    // iOS resizes the images, so the camera is not slowed down.
     AVAssetReaderVideoCompositionOutput *output =
         [AVAssetReaderVideoCompositionOutput assetReaderVideoCompositionOutputWithVideoTracks:@[ track ]
                                                                                videoSettings:@{
@@ -138,22 +130,17 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     output.videoComposition = composition;
     output.alwaysCopiesSampleData = NO;
     if (![reader canAddOutput:output]) {
-        SPKLog(@"Instants", @"[Sparkle] video streamer: output rejected");
         return NO;
     }
     [reader addOutput:output];
     if (![reader startReading]) {
-        SPKLog(@"Instants", @"[Sparkle] video streamer: startReading failed (%@)",
-               reader.error.localizedDescription);
+        SPKLog(@"Instants", @"Could not start reading the video: %@", reader.error.localizedDescription);
         return NO;
     }
 
     sReader = reader;
     sOutput = output;
     sNext = [output copyNextSampleBuffer];
-    SPKLog(@"Instants", @"[Sparkle] video streamer reader built %dx%d fmt=%c%c%c%c firstFrame=%d", width, height,
-           (char)((format >> 24) & 0xFF), (char)((format >> 16) & 0xFF), (char)((format >> 8) & 0xFF),
-           (char)(format & 0xFF), sNext != NULL);
     return sNext != NULL;
 }
 
@@ -167,7 +154,6 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     sPlaying = NO;
     SPKInstantsStreamerTeardownReader();
     [sLock unlock];
-    SPKLog(@"Instants", @"[Sparkle] video streamer armed: %@", videoURL.lastPathComponent);
 }
 
 + (void)stop {
@@ -188,13 +174,9 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
 + (void)play {
     [sLock lock];
     if (sVideoURL && !sPlaying) {
-        // The paused reader is already sitting on frame 0 (holding it is what the
-        // still preview does), so playback just starts consuming from where it
-        // is. Rebuilding here instead would stall the capture queue ~90ms right
-        // as the take begins, which is exactly the part we must not miss.
+        // Already on the first image: starting over would lose the beginning.
         sEpoch = kCMTimeInvalid;
         sPlaying = YES;
-        SPKLog(@"Instants", @"[Sparkle] video streamer playing");
     }
     [sLock unlock];
 }
@@ -204,7 +186,6 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     if (sVideoURL && sPlaying) {
         SPKInstantsStreamerTeardownReader();
         sPlaying = NO;
-        SPKLog(@"Instants", @"[Sparkle] video streamer holding first frame");
     }
     [sLock unlock];
 }
@@ -226,8 +207,7 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
         return NULL;
     }
     if (!sPlaying) {
-        // Held as a still preview: serve the first frame and never advance, so a
-        // take starts at the video's beginning rather than mid-playback.
+        // Stays on the first image.
         if (!sHeld && sNext) {
             sHeld = sNext;
             sNext = [sOutput copyNextSampleBuffer];
@@ -249,15 +229,13 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     }
 
     CMTime target = CMTimeSubtract(cameraTime, sEpoch);
-    // One line per served second of playback: enough to tell "never started" from
-    // "started but stuck on one frame" without flooding the log at frame rate.
+    // One log line per second at most.
     static int64_t sLoggedSecond = -1;
     int64_t second = (int64_t)CMTimeGetSeconds(target);
     if (second != sLoggedSecond) {
         sLoggedSecond = second;
-        SPKLog(@"Instants", @"[Sparkle] video streamer serving t=%llds", second);
     }
-    // Advance while the peeked frame is due, holding the last one that was.
+    // Goes to the next image when it is time.
     while (sNext && CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(sNext), target) <= 0) {
         if (sHeld) {
             CFRelease(sHeld);
@@ -267,9 +245,7 @@ static BOOL SPKInstantsStreamerEnsureReader(int32_t width, int32_t height, OSTyp
     }
 
     if (!sNext) {
-        // Ran off the end: loop by rebuilding and re-anchoring to now, so the
-        // feed keeps moving the way a camera would rather than freezing. Serve
-        // the new first frame in the same call, so no live frame slips through.
+        // At the end, starts again right away.
         SPKInstantsStreamerTeardownReader();
         if (!SPKInstantsStreamerEnsureReader(width, height, format)) {
             [sLock unlock];

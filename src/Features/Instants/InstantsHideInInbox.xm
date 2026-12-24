@@ -1,6 +1,4 @@
-// Hide Instants in Inbox: keeps the Instants card stack off the Direct inbox, like
-// Instagram's own server-gated setting. Only selectors reached through objc_msgSend are
-// hooked, and each reads the pref at call time.
+// Hides the Instants at the top of the inbox. The option is read each time.
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -16,9 +14,7 @@ static BOOL SPKInstantsHideInInboxEnabled(void) {
     return [SPKUtils getBoolPref:kSPKInstantsHideInInboxPref];
 }
 
-// Inboxes whose peek hooks have fired, so a pref change can reach one that is
-// not laying out right now (e.g. sitting under the Settings sheet). Weak, so a
-// dismissed inbox drops out on its own. Main thread only.
+// The inboxes seen so far, so a change also reaches one behind the settings. Main thread only.
 static NSHashTable<UIViewController *> *SPKInstantsSeenInboxes(void) {
     static NSHashTable *table;
     static dispatch_once_t onceToken;
@@ -33,9 +29,7 @@ static void SPKInstantsRememberInbox(UIViewController *inbox) {
         [SPKInstantsSeenInboxes() addObject:inbox];
 }
 
-// The card is shared with the profile corner stack, so it is only detached when
-// it currently sits inside this inbox. Detaching rather than hiding leaves no
-// state behind for the next host that mounts it.
+// The profile uses the same view, so it is removed only when it is in the inbox.
 static void SPKInstantsDetachInboxCard(UIViewController *inbox) {
     if (!inbox.isViewLoaded || ![inbox respondsToSelector:@selector(userSession)])
         return;
@@ -50,32 +44,7 @@ static void SPKInstantsDetachInboxCard(UIViewController *inbox) {
         [card removeFromSuperview];
 }
 
-%group SPKInstantsHideInInboxObjCHooks
-%hook IGDirectInboxViewController
-- (void)tryShowQuickSnapPeek {
-    SPKInstantsRememberInbox(self);
-    if (SPKInstantsHideInInboxEnabled())
-        return SPKInstantsDetachInboxCard(self);
-    %orig;
-}
-
-- (void)networkingCoordinator_layoutQuickSnapPeekIfNeeded {
-    SPKInstantsRememberInbox(self);
-    if (SPKInstantsHideInInboxEnabled())
-        return SPKInstantsDetachInboxCard(self);
-    %orig;
-}
-
-- (void)cameraMediaLayoutQuickSnapPeekIfNeeded {
-    SPKInstantsRememberInbox(self);
-    if (SPKInstantsHideInInboxEnabled())
-        return SPKInstantsDetachInboxCard(self);
-    %orig;
-}
-%end
-%end
-
-%group SPKInstantsHideInInboxSwiftHooks
+%group SPKInstantsHideInInboxHooks
 %hook IGDirectInboxSwiftViewController
 - (void)tryShowQuickSnapPeek {
     SPKInstantsRememberInbox(self);
@@ -100,8 +69,7 @@ static void SPKInstantsDetachInboxCard(UIViewController *inbox) {
 %end
 %end
 
-// The coordinator has no view of its own; its inbox delegate's layout hooks
-// above take care of a card that is already mounted.
+// This object has no view: the inbox above takes care of it.
 %group SPKInstantsHideInInboxCoordinatorHooks
 %hook IGDirectInboxCameraMediaCoordinator
 - (void)tryShowQuickSnapPeek {
@@ -131,21 +99,16 @@ static BOOL SPKInstantsInboxClassHasPeek(Class cls) {
 extern "C" void SPKInstallInstantsHideInInboxHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Builds without the modern inbox peek (410.1.0 has no Instants) get
-        // nothing, so no hook lands on a missing selector.
-        Class objcInbox = SPKDirectObjCInboxClass();
-        if (SPKInstantsInboxClassHasPeek(objcInbox))
-            %init(SPKInstantsHideInInboxObjCHooks, IGDirectInboxViewController = objcInbox);
+        // Nothing to do without this part of the inbox.
+        Class inbox = SPKDirectInboxClass();
+        if (SPKInstantsInboxClassHasPeek(inbox))
+            %init(SPKInstantsHideInInboxHooks, IGDirectInboxSwiftViewController = inbox);
 
-        Class swiftInbox = SPKDirectSwiftInboxClass();
-        if (SPKInstantsInboxClassHasPeek(swiftInbox))
-            %init(SPKInstantsHideInInboxSwiftHooks, IGDirectInboxSwiftViewController = swiftInbox);
-
-        Class coordinator = SPKResolveIGClass(@"IGDirectInboxViewControllerSwift.IGDirectInboxCameraMediaCoordinator", nil);
+        Class coordinator = SPKResolveIGClass(@"IGDirectInboxViewControllerSwift.IGDirectInboxCameraMediaCoordinator");
         if (coordinator && class_getInstanceMethod(coordinator, @selector(tryShowQuickSnapPeek)))
             %init(SPKInstantsHideInInboxCoordinatorHooks, IGDirectInboxCameraMediaCoordinator = coordinator);
 
-        Class helper = SPKResolveIGClass(@"IGQuickSnapExperimentation.IGQuickSnapExperimentationHelper", nil);
+        Class helper = SPKResolveIGClass(@"IGQuickSnapExperimentation.IGQuickSnapExperimentationHelper");
         if (helper && class_getClassMethod(helper, @selector(isQuicksnapEnabledInInbox:)))
             %init(SPKInstantsHideInInboxGateHooks, IGQuickSnapExperimentationHelper = helper);
 
@@ -159,6 +122,5 @@ extern "C" void SPKInstallInstantsHideInInboxHooksIfEnabled(void) {
                                                               SPKInstantsDetachInboxCard(inbox);
                                                       }];
 
-        SPKLog(@"Instants", @"[Sparkle] Instants hide-in-inbox hooks installed");
     });
 }

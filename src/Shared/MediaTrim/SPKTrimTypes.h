@@ -3,16 +3,13 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The kind of media the trim editor is operating on. Video is the only kind
-/// wired today; Audio is declared up front so the same editor/result pipeline
-/// can later drive voice-message upload trimming without changing call sites.
+/// What is edited.
 typedef NS_ENUM(NSInteger, SPKTrimMediaKind) {
     SPKTrimMediaKindVideo = 0,
     SPKTrimMediaKindAudio = 1,
 };
 
-/// What the editor produced. A frame only result is an *image* file, not a
-/// one-frame video — that is the storage win for "video that's really a photo".
+/// What is made. An image is a real photo, much smaller than a video.
 typedef NS_ENUM(NSInteger, SPKTrimResultMode) {
     SPKTrimResultModeTrimmedVideo = 0,
     SPKTrimResultModeFrameOnly = 1,

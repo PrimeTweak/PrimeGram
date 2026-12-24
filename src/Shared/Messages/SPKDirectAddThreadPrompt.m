@@ -15,7 +15,7 @@ static void SPKDirectAddThreadPresentError(UIViewController *host, NSString *tit
                              actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }
 
-// The lists are keyed by thread, and a user never messaged has no thread to key on.
+// A person without a chat cannot be added.
 static void SPKDirectAddThreadResolveThread(UIViewController *host,
                                             SPKDirectAddThreadPromptCopy *copy,
                                             NSString *pk,

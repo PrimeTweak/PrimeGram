@@ -5,8 +5,6 @@
 %hook IGPendingRequestView
 - (void)_onApproveButtonTapped {
     if ([SPKUtils getBoolPref:@"msgs_confirm_follow_request"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm follow request triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -19,8 +17,6 @@
 }
 - (void)_onIgnoreButtonTapped {
     if ([SPKUtils getBoolPref:@"msgs_confirm_follow_request"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm follow request triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;

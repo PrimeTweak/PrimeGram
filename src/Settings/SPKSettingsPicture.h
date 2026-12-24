@@ -5,9 +5,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// The live picture of an Instagram screen at the top of its settings page, drawn as Instagram
-// shows it. A tap hides an element or brings it back. A sign marks each one: − while it shows,
-// + while it is hidden, ••• when holding it opens more options.
+// The picture of an Instagram screen at the top of its settings page. A tap hides an element or
+// brings it back. − means shown, + hidden, ••• more options when held.
 
 /// A view that turns pale and gray while a switch of `rows` is off.
 @interface SPKPicturePart : UIView
@@ -16,8 +15,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithContent:(UIView *)content rows:(NSArray<SPKSetting *> *)rows;
 @end
 
-/// A touchable element. A first row that is a switch is what a tap flips; the others are its
-/// options. With no switch first, every row is an option and the tap opens them.
+/// A part that can be touched. When its first row is a switch, a tap flips it and the other
+/// rows are its options. Otherwise a tap opens them all.
 @interface SPKPictureElement : UIView
 
 @property (nonatomic, copy, readonly) NSArray<SPKSetting *> *rows;
@@ -42,8 +41,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)pictureDidTapInfo:(SPKSettingsPictureView *)picture;
 @end
 
-/// The picture, the line under it and its ⓘ button. A page subclasses it, fills
-/// `canvas`, then calls `finishBuilding`.
+/// The picture, its instructions and its ⓘ button. A page draws in `canvas`, then calls
+/// `finishBuilding`.
 @interface SPKSettingsPictureView : UIView
 
 @property (nonatomic, weak, nullable) id<SPKSettingsPictureDelegate> delegate;

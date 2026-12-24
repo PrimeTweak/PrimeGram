@@ -2,9 +2,7 @@
 #import "../../Utils.h"
 #import <objc/runtime.h>
 
-// Chips use the system glass button configuration: only it carries the touch response (swell,
-// highlight, stretch) and keeps the label legible as the glass adapts light/dark. It ships in
-// the iOS 26 SDK, so it is looked up by selector at runtime.
+// The glass of iOS 26 comes from the button itself, with its movement.
 
 static SEL SPKGlassConfigSelector(void) {
     return NSSelectorFromString(@"glassButtonConfiguration");
@@ -19,8 +17,7 @@ static UIButtonConfiguration *SPKMakeGlassConfiguration(void) {
     return [config isKindOfClass:configClass] ? config : nil;
 }
 
-// Regular glass, tinted when selected (prominent glass with an achromatic tint renders as a
-// near-solid pill). `interactive` and `tintColor` are set via KVC: UIGlassEffect is not in the SDK.
+// The glass, colored when chosen.
 static UIVisualEffect *SPKMakeGlassEffect(BOOL selected, UIColor *selectedTint) {
     Class glassClass = NSClassFromString(@"UIGlassEffect");
     if (!glassClass)
@@ -53,8 +50,7 @@ static NSDirectionalEdgeInsets SPKDirectionalInsets(UIEdgeInsets insets) {
     return NSDirectionalEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
 }
 
-// The legacy content and title insets, captured on the first call and then zeroed: UIButton
-// would add them on top of the configuration's own and double the padding.
+// The first margins, or they would count twice.
 static const char kSPKChipLegacyContentInsetsKey = 0;
 static const char kSPKChipLegacyTitleInsetsKey = 0;
 
@@ -73,8 +69,7 @@ static void SPKChipTakeLegacyInsets(UIButton *chip, UIEdgeInsets *content, UIEdg
     *title = storedTitle.UIEdgeInsetsValue;
 }
 
-// A legacy state image overrides the configuration's and ignores its foreground color, so the
-// glyph moves into the configuration and is kept for calls where the bar set no new one.
+// The first icon, given to the new look.
 static const char kSPKChipLegacyImageKey = 0;
 
 static UIImage *SPKChipTakeLegacyImage(UIButton *chip) {
@@ -101,7 +96,7 @@ static UIImage *SPKChipFlattenedGlyph(UIImage *source, UIColor *color) {
         UIImage *flat = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *ctx) {
             [glyph drawInRect:(CGRect){CGPointZero, glyph.size}];
         }];
-        // The scale is part of the registration, or the asset treats the bitmap as 1x.
+        // With its real size.
         UITraitCollection *registered = [UITraitCollection traitCollectionWithTraitsFromCollections:@[
             traits, [UITraitCollection traitCollectionWithDisplayScale:flat.scale]
         ]];
@@ -121,8 +116,7 @@ BOOL SPKChipApplyGlass(UIButton *chip, BOOL selected, CGFloat cornerRadius, UICo
         return NO;
     config.background.visualEffect = effect;
 
-    // Title, glyph, font and insets move from the chip's legacy state into the configuration:
-    // the title inset becomes the image padding and the content insets keep the chip's size.
+    // The title, the icon and the margins go to the new look.
     UIFont *font = chip.titleLabel.font;
     config.title = chip.currentTitle;
     config.image = SPKChipTakeLegacyImage(chip);
@@ -131,7 +125,7 @@ BOOL SPKChipApplyGlass(UIButton *chip, BOOL selected, CGFloat cornerRadius, UICo
     BOOL hasImageAndTitle = config.image && chip.currentTitle.length;
     config.imagePadding = hasImageAndTitle ? MAX(title.left, 0.0) : 0.0;
     if (hasImageAndTitle) {
-        // The legacy layout gave each side the mean of the two insets; matching it keeps the size.
+        // The same space on both sides.
         CGFloat side = (content.left + content.right) / 2.0;
         content.left = side;
         content.right = side;
@@ -147,15 +141,14 @@ BOOL SPKChipApplyGlass(UIButton *chip, BOOL selected, CGFloat cornerRadius, UICo
     if (selected) {
         config.baseForegroundColor = [SPKUtils SPKColor_InstagramBackground];
     } else {
-        // Dynamic, so it resolves against the glass's adapted light/dark style.
+        // Follows the glass, light or dark.
         config.baseForegroundColor = [SPKUtils SPKColor_InstagramPrimaryText];
     }
-    // Glass recolors template glyphs to its own foreground, which vanished on the bright selected
-    // capsule; a flattened bitmap per appearance in the label color is drawn as is.
+    // Drawn in its final color, or it would disappear when chosen.
     if (config.image && selected) {
         config.image = SPKChipFlattenedGlyph(config.image, config.baseForegroundColor);
     }
-    // One line, truncating, like the legacy chips (KVC: missing from the build SDK's headers).
+    // On one line.
     @try {
         [config setValue:@(NSLineBreakByTruncatingTail) forKey:@"titleLineBreakMode"];
     } @catch (__unused NSException *e) {
@@ -165,25 +158,22 @@ BOOL SPKChipApplyGlass(UIButton *chip, BOOL selected, CGFloat cornerRadius, UICo
     BOOL shrinks = chip.titleLabel.adjustsFontSizeToFitWidth;
     CGFloat minimumScale = chip.titleLabel.minimumScaleFactor;
     chip.configuration = config;
-    // The button tint follows the label color, so nothing falls back to the window's accent.
+    // Never the accent color.
     chip.tintColor = config.baseForegroundColor;
     chip.backgroundColor = [UIColor clearColor];
     chip.layer.cornerRadius = cornerRadius;
-    // Fill-mode chip bars let a long label shrink; the configuration does not manage these.
+    // A long title becomes smaller.
     chip.titleLabel.adjustsFontSizeToFitWidth = shrinks;
     chip.titleLabel.minimumScaleFactor = minimumScale;
     return YES;
 }
 
-// MARK: - Static glass
+// MARK: - Still glass
 
-// For glass surfaces that are not selection chips (Gallery folder chips, the comment sort
-// button): a glass capsule behind the button, untouchable so taps reach the button.
+// Glass behind a button, which still receives the touches.
 static const char kSPKChipStaticGlassViewKey = 0;
 
-// The glass adapts light/dark to the content behind it, and a zero-size probe in its contentView
-// reports the live style. It is mirrored onto the title and image only: the glass is a
-// descendant of the button and would otherwise be pinned to a fixed style.
+// The glass becomes light or dark with what is behind it: the text follows.
 @interface SPKGlassLegibilityProbe : UIView
 @property (nonatomic, copy) void (^onStyleChange)(UIUserInterfaceStyle style);
 @end
@@ -244,8 +234,7 @@ BOOL SPKChipApplyStaticGlass(UIButton *button, CGFloat cornerRadius) {
     } else {
         glass.effect = effect;
     }
-    // Always re-sunk: a button's title and image views can be created after the glass, which
-    // would leave the material over the content.
+    // Always at the back.
     [button sendSubviewToBack:glass];
     glass.layer.cornerRadius = cornerRadius;
     button.backgroundColor = [UIColor clearColor];

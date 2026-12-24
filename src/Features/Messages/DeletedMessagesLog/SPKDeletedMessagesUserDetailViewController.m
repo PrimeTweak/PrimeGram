@@ -29,7 +29,7 @@
 @property (nonatomic, strong) SPKDeletedMessagesFilter *filter;
 @property (nonatomic, copy) NSArray<SPKDeletedMessage *> *messages;
 @property (nonatomic, copy) NSArray<SPKDeletedMessage *> *visibleMessages;
-@property (nonatomic, copy, nullable) NSString *threadId; // resolved from the group's messages
+@property (nonatomic, copy, nullable) NSString *threadId; // found in the messages
 @property (nonatomic, assign) BOOL shouldScrollToBottomOnReload;
 @property (nonatomic, strong) NSCache<NSString *, UIImage *> *thumbnailCache;
 @property (nonatomic, strong) dispatch_queue_t thumbnailQueue;
@@ -40,7 +40,7 @@
 
 @implementation SPKDeletedMessagesUserDetailViewController
 
-// Chip filter columns — see SPKDeletedMessagesViewController for the rationale.
+// The types that can be filtered.
 static NSArray<NSString *> *SPKDMDetailChipTitles(void) {
     return @[ @"Text", @"Photo", @"Video", @"Voice", @"GIF", @"Sticker", @"Shares", @"Link", @"Reaction" ];
 }
@@ -80,10 +80,9 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
         _group = group;
         _ownerPK = ownerPK.length ? [ownerPK copy] : @"anon";
         _filter = [SPKDeletedMessagesFilter new];
-        // Default to oldest-first so the chat reads top-to-bottom.
+        // The oldest first, like a chat.
         _filter.sort = SPKDMSortOldest;
-        // Resolve the thread this sender's messages belong to so we can show the
-        // full conversation (their unsends + your own) in chat order.
+        // Finds the chat, to show the messages of this account too.
         for (SPKDeletedMessage *m in group.messages) {
             if (m.threadId.length) {
                 _threadId = [m.threadId copy];
@@ -99,24 +98,16 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    // Groups keep the thread title. 1:1 threads use a static title so the
-    // sticky profile header can serve as the primary identity anchor.
+    // A group shows its name; a person has a header instead.
     self.title = self.group.isGroup
                      ? (self.group.displayName.length ? self.group.displayName : @"Group chat")
                      : @"Deleted messages";
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
 
     if (!self.group.isGroup) {
-        // Compact-bar title starts generic and morphs into the sender's identity
-        // once the (non-sticky) profile header scrolls out of view — see
-        // spk_updateTitleMorphForScrollView:. Groups keep a static title since
-        // there's no single identity to morph to.
+        // The title becomes the person's name once the header has scrolled away.
         UILabel *titleLabel = [UILabel new];
-        // Auto Layout (not a fixed frame) so the title view re-fits its intrinsic
-        // width every time the text changes — otherwise the frame stays locked to
-        // the initial "Deleted Messages" width and a longer @username truncates
-        // far too early. It now only truncates at the real space available between
-        // the back button and the trailing items.
+        // Resizes itself with the text.
         titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
         titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
         titleLabel.textColor = [SPKUtils SPKColor_InstagramPrimaryText];
@@ -174,9 +165,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     ]];
 
     if (!self.group.isGroup) {
-        // tableHeaderView scrolls with content (non-sticky) so it doesn't
-        // permanently eat screen space. UITableView sets the width to its own
-        // width; we only need to supply the height.
+        // Scrolls away with the messages.
         UIView *header = [self buildProfileHeaderView];
         header.frame = CGRectMake(0, 0, 0, 56.0);
         self.tableView.tableHeaderView = header;
@@ -246,17 +235,15 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 }
 
 - (void)reloadData {
-    // When the thread is known, show the whole conversation (incoming + your
-    // own unsends) in chat order. Otherwise fall back to this sender only.
+    // The whole chat when it is known, else this person only.
     if (self.threadId.length) {
         self.messages = [SPKDeletedMessagesStorage messagesForThreadId:self.threadId ownerPK:self.ownerPK];
     } else {
         self.messages = [SPKDeletedMessagesStorage messagesForSenderPK:self.group.senderPk ownerPK:self.ownerPK];
     }
-    // A fresh data load should land on the newest message at the bottom.
+    // Opens on the latest message, at the bottom.
     self.shouldScrollToBottomOnReload = YES;
     [self applyFilter];
-    [self rebuildMenus];
 }
 
 - (void)applyFilter {
@@ -270,13 +257,12 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     }
 }
 
-// Jump to the latest (bottom-most) message, chat-style.
+// Goes to the bottom.
 - (void)scrollToBottomAnimated:(BOOL)animated {
     NSInteger count = (NSInteger)self.visibleMessages.count;
     if (count == 0)
         return;
-    // Defer until the table has laid out its rows so the offset is correct with
-    // self-sizing cells.
+    // Once the rows have their height.
     dispatch_async(dispatch_get_main_queue(), ^{
         NSInteger rows = [self.tableView numberOfRowsInSection:0];
         if (rows == 0)
@@ -309,11 +295,10 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     [self spk_updateTitleMorphForScrollView:scrollView];
 }
 
-// Morphs the compact-bar title from "Deleted Messages" to the sender's name/
-// username once the profile header (56pt tableHeaderView) has scrolled past.
+// The title becomes the person's name after the header.
 - (void)spk_updateTitleMorphForScrollView:(UIScrollView *)scrollView {
     if (!self.titleLabel)
-        return; // groups keep a static title
+        return; // a group keeps its name
     static const CGFloat kThreshold = 40.0;
     BOOL shouldShowIdentity = scrollView.contentOffset.y > kThreshold;
     if (shouldShowIdentity == self.titleShowingIdentity)
@@ -353,10 +338,6 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     }
 }
 
-- (void)rebuildMenus {
-    // The more menu is deferred (self-refreshing); nothing to reassign.
-}
-
 - (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
     self.filter.searchText = searchController.searchBar.text;
     [self applyFilter];
@@ -376,9 +357,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 
 #pragma mark - Menus
 
-// The bar button keeps a stable menu whose children are resolved fresh each
-// time it opens, so pin/block titles always reflect current state without
-// needing to reassign the bar button item's menu.
+// Built each time it opens, so its titles are right.
 - (UIMenu *)moreMenu {
     __weak typeof(self) weakSelf = self;
     UIDeferredMenuElement *deferred = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
@@ -433,7 +412,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                                                                                                              }],
                                                                                                ]];
                                                }];
-    /// A native UIMenu's destructive tint is not customizable: UIMenuElement exposes no supported color API.
+    /// iOS chooses this red.
     deleteAction.attributes = UIMenuElementAttributesDestructive;
 
     UIMenu *destructiveSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ deleteAction ]];
@@ -448,7 +427,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 
     if (!isGroup && self.group.senderUsername.length) {
         NSString *username = self.group.senderUsername;
-        // See the header button: passing the pk avoids a lookup round trip.
+        // The number of the account opens the profile faster.
         NSString *senderPK = self.group.senderPk;
         UIAction *openProfileAction = [UIAction actionWithTitle:@"Open profile"
                                                           image:[SPKAssetUtils menuIconNamed:@"user"]
@@ -464,21 +443,18 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 
 #pragma mark - Profile header (1:1 only)
 
-// Scrolling table header for 1:1 threads: profile picture, full name, @username,
-// and an "Open Profile" button. Scrolls away with the content so it never
-// permanently steals space. Groups skip this — identity lives in the navbar title
-// and the per-bubble sender labels.
+// The header of a chat with one person: picture, name and "Open Profile".
 - (UIView *)buildProfileHeaderView {
     UIView *container = [UIView new];
     container.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
 
-    // Avatar (36pt circle).
+    // Picture
     SPKDeletedMessagesAvatarView *avatar = [[SPKDeletedMessagesAvatarView alloc] initWithFrame:CGRectZero];
     avatar.translatesAutoresizingMaskIntoConstraints = NO;
     [avatar configureWithPK:self.group.senderPk urlString:self.group.senderProfilePicURL];
     [container addSubview:avatar];
 
-    // Name label.
+    // Name
     UILabel *nameLabel = [UILabel new];
     nameLabel.translatesAutoresizingMaskIntoConstraints = NO;
     nameLabel.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
@@ -488,7 +464,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                                              : (self.group.senderUsername.length ? self.group.senderUsername : @"Unknown");
     nameLabel.text = displayName;
 
-    // Username label.
+    // Username
     UILabel *usernameLabel = [UILabel new];
     usernameLabel.translatesAutoresizingMaskIntoConstraints = NO;
     usernameLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
@@ -506,11 +482,10 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     textStack.alignment = UIStackViewAlignmentLeading;
     [container addSubview:textStack];
 
-    // "Open Profile" button (only when username is known).
+    // "Open Profile", when the username is known
     if (self.group.senderUsername.length) {
         NSString *username = self.group.senderUsername;
-        // Sender pk when we have one: it skips the username -> pk lookup that
-        // otherwise delays the profile appearing. Empty for group threads.
+        // With the number of the account, the profile opens right away.
         NSString *senderPK = self.group.isGroup ? nil : self.group.senderPk;
         UIButton *openBtn = [UIButton buttonWithType:UIButtonTypeSystem];
         openBtn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -542,7 +517,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
         [textStack.trailingAnchor constraintLessThanOrEqualToAnchor:container.trailingAnchor constant:-16.0].active = YES;
     }
 
-    // Separator line at bottom.
+    // The line at the bottom
     UIView *separator = [UIView new];
     separator.translatesAutoresizingMaskIntoConstraints = NO;
     separator.backgroundColor = [SPKUtils SPKColor_InstagramTertiaryBackground];
@@ -588,7 +563,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     BOOL mediaUnavailable = [self visualMediaIsUnavailable:message];
     [cell configureWithMessage:message thumbnail:cached mediaUnavailable:mediaUnavailable outgoing:outgoing];
 
-    // In a group, show sender avatar + name on the first bubble in each run.
+    // In a group, the name is on the first message of each person.
     NSString *senderName = nil;
     NSString *senderPk = nil;
     NSString *senderAvatarURL = nil;
@@ -664,8 +639,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
         if (messageId.length)
             [strongSelf.thumbnailCache setObject:image forKey:messageId];
         dispatch_async(dispatch_get_main_queue(), ^{
-            // Update the live cell directly (a row reload can be missed during
-            // initial layout before visible rows are registered).
+            // Changes the row on screen; reloading could miss it.
             SPKDeletedMessageBubbleCell *cell = (SPKDeletedMessageBubbleCell *)[strongSelf.tableView cellForRowAtIndexPath:indexPath];
             if ([cell isKindOfClass:[SPKDeletedMessageBubbleCell class]]) {
                 [cell applyLoadedThumbnail:image forMessageId:messageId];
@@ -679,16 +653,14 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 - (void)bubbleCell:(SPKDeletedMessageBubbleCell *)cell didTapMediaForMessage:(SPKDeletedMessage *)message {
     NSString *path = [self localMediaPathForMessage:message];
     if (path.length) {
-        // SPKFullScreenMediaPlayer detects audio/video/image by extension and
-        // presents the right player — voice notes play here too.
+        // Opens photos, videos and voice messages.
         [SPKFullScreenMediaPlayer showFileURL:[NSURL fileURLWithPath:path]];
         return;
     }
-    // Visual CDN URLs are short-lived: an unrecovered photo or video never opens an expired URL;
-    // the compact bubble already says it is unavailable.
+    // The address of a photo expires, so a lost one does not open.
     if ([self visualMediaIsUnavailable:message])
         return;
-    // Deep-link kinds (share/link) have no local blob — open the URL externally.
+    // A shared post or a link opens in Instagram or the browser.
     NSString *urlStr = message.mediaURL.length ? message.mediaURL : message.thumbnailURL;
     NSURL *url = urlStr.length ? [NSURL URLWithString:urlStr] : nil;
     if (url)
@@ -762,7 +734,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                                handler:^(__unused UIAction *a) {
                                                    [SPKDeletedMessagesStorage deleteMessageId:message.messageId forOwnerPK:weakSelf.ownerPK];
                                                }];
-    /// A native UIMenu's destructive tint is not customizable: UIMenuElement exposes no supported color API.
+    /// iOS chooses this red.
     deleteAction.attributes = UIMenuElementAttributesDestructive;
 
     UIMenu *destructiveSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ deleteAction ]];

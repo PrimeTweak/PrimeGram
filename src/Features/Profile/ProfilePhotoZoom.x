@@ -98,13 +98,11 @@ static NSURL *SPKImageURLFromViewHierarchy(UIView *view) {
     return nil;
 }
 
-// Demangled: IGProfileStoryViewerPresenter.IGProfileStoryPresenter
 static Class SPKProfileStoryPresenterClass(void) {
     return objc_getClass("_TtC29IGProfileStoryViewerPresenter23IGProfileStoryPresenter");
 }
 
-// Zoom only applies to the profile page header. Avatars elsewhere (explore,
-// feed, comments) keep IG's own long press, which is usually the story peek.
+// Only in the header of a profile. Elsewhere, Instagram's own long press stays.
 static UIViewController *SPKProfileControllerForView(UIView *view) {
     Class profileControllerClass = NSClassFromString(@"IGProfileViewController");
     if (!profileControllerClass || !view)
@@ -116,8 +114,8 @@ static UIViewController *SPKProfileControllerForView(UIView *view) {
     return nil;
 }
 
-// With story peek unlocked and a story ring on the avatar, IG's peek owns the long press,
-// and the photo zoom moves into the peek's "View profile picture" row (presenter hook below).
+// With story previews and a story to see, the long press opens the preview, and the zoom goes
+// in its menu.
 static BOOL SPKProfileStoryPeekOwnsLongPress(UIView *view) {
     if (![SPKUtils getBoolPref:@"stories_unlock_preview"] || !SPKProfileStoryPresenterClass())
         return NO;
@@ -160,7 +158,6 @@ static BOOL SPKShowProfilePhotoZoomFromView(UIView *view) {
     [SPKFullScreenMediaPlayer showRemoteImageURL:url
                                         metadata:meta
                                   playbackSource:SPKFullScreenPlaybackSourceProfile
-                                      sourceView:view
                                       controller:presentingController
                                    pausePlayback:nil
                                   resumePlayback:nil];
@@ -229,8 +226,7 @@ static void SPKHookedCoinFlipLongPress(id self, SEL _cmd, UILongPressGestureReco
 }
 %end
 
-// When story peek owns the long press but Instagram declines to peek for this account, it
-// falls back to its own expanded picture here (IG 448+); the zoom is shown instead.
+// When Instagram cannot preview the story, it opens its own picture here: the zoom replaces it.
 %hook IGProfileViewController
 - (void)profileAvatarActionsController:(id)controller showExpandedProfilePicFrom:(id)from isLongPress:(BOOL)isLongPress {
     if (isLongPress && [SPKUtils getBoolPref:@"profile_photo_zoom"]) {
@@ -242,8 +238,7 @@ static void SPKHookedCoinFlipLongPress(id self, SEL _cmd, UILongPressGestureReco
 }
 %end
 
-// The profile story peek's "View profile picture" row, and the expanded photo IG
-// falls back to when a peek cannot load, both open the zoom instead.
+// "View profile picture" in the menu of the preview opens the zoom.
 %hook _TtC29IGProfileStoryViewerPresenter23IGProfileStoryPresenter
 - (void)showStoryPeekFromView:(UIView *)view storyViewModel:(id)model showExpandedPicFallbackHandler:(id)fallback onFollowUser:(id)onFollow onViewProfilePicture:(id)onViewProfilePicture {
     UIView *sourceView = [view isKindOfClass:[UIView class]] ? view : nil;

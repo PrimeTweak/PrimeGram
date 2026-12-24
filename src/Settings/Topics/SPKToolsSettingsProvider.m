@@ -78,10 +78,9 @@ static SPKSetting *SPKPerAccountSetting(void) {
     SPKSetting *setting = [SPKSetting switchCellWithTitle:@"Per-account settings"
                                                      icon:SPKSettingsIcon(@"user_circle")
                                               defaultsKey:kSPKPrefPerAccountSettings];
-    // Changes which key namespace every feature reads, and most enabled-state is
-    // captured at hook install, so a restart applies it cleanly.
+    // Every feature reads its settings again, so a restart is needed.
     setting.requiresRestart = YES;
-    // Mirrors the shared keys in SPKPrefIsGlobalKey (Utils.m), page by page; keep the two in step.
+    // The shared settings of SPKPrefIsGlobalKey (Utils.m), by page. Keep both lists the same.
     setting.helpText = @"Each logged-in account gets its own PrimeGram settings. A newly seen "
                        @"account starts from your current settings until you change something.\n\n"
                        @"Shared by all accounts:\n"
@@ -128,11 +127,11 @@ static SPKSetting *SPKPerAccountSetting(void) {
         flexFocus.userInfo = @{@"enabled" : @NO};
         flexOpen.userInfo = @{@"enabled" : @NO};
     }
-    // The TestFlight/Beta popup suppression is always active on release builds.
-    // On dev builds, we keep a toggle to allow disabling it for testing.
+    // Always on in a release. A test build can turn it off.
     NSMutableArray *instagramCells = [NSMutableArray array];
 #if SPK_DEV
     [instagramCells addObject:[SPKSetting switchCellWithTitle:@"[DEV] Hide TestFlight popup"
+                                                         icon:nil
                                                   defaultsKey:@"tools_hide_testflight_popup"
                                               requiresRestart:YES]];
 #endif
@@ -174,7 +173,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
     NSMutableArray<SPKSetting *> *settingsRows = [SPKSettingsLockRows() mutableCopy];
     [settingsRows addObjectsFromArray:@[ SPKPerAccountSetting(), settingsShortcut, shortcutHaptics ]];
 
-    // A way back into settings even when the shortcut or the tab bar fails.
+    // A way to the settings when the shortcut or the tab bar fails.
     SPKSetting *openAtLaunch = [SPKSetting switchCellWithTitle:@"Open settings at launch"
                                                           icon:SPKSettingsIcon(@"play")
                                                    defaultsKey:@"tools_open_settings_on_launch"];
@@ -199,8 +198,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
 
     NSMutableArray<SPKSetting *> *recoveryRows = [@[ openAtLaunch, turnOffSafeMode, turnOffAll ] mutableCopy];
 #if SPK_DEV
-    // Dev builds only: wipe the intro-sheet state so the onboarding and What's
-    // New gating fire from scratch on the next launch.
+    // Test builds only: shows the welcome screen and What's New again.
     [recoveryRows addObject:[SPKSetting buttonCellWithTitle:@"[DEV] Reset intro state"
                                                    subtitle:nil
                                                        icon:SPKSettingsIcon(@"beaker")
@@ -212,7 +210,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
                                                      }]];
 #endif
 
-    // Everyday settings first; recovery, which is rarely needed, closes the page.
+    // The most useful settings first.
     NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
         SPKTopicSection(@"Settings", settingsRows, nil),
         SPKTopicSection(@"Instagram", instagramCells, instagramFooter),

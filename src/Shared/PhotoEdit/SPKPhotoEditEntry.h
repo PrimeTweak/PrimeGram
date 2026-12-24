@@ -5,9 +5,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// "Edit & Save" for a still photo: picks the source by the photo quality preference (asking on
-/// Always Ask), fetches it, presents the shared photo editor with a destination menu (Photos /
-/// Gallery / Share / Copy), then routes the edited image through `SPKTrimSaveCoordinator`.
+/// "Edit & save": gets the photo, opens the editor, then saves it where it was asked.
 @interface SPKPhotoEditEntry : NSObject
 
 + (void)beginEditAndSaveForMediaObject:(nullable id)mediaObject
@@ -15,8 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
                               metadata:(nullable SPKGallerySaveMetadata *)metadata
                              presenter:(UIViewController *)presenter;
 
-/// As above, but `displayedImage` (the bitmap already decoded from `photoURL`) is
-/// used instead of a refetch when the quality choice resolves to that same URL.
+/// Same, with the photo on screen when it is the right quality.
 + (void)beginEditAndSaveForMediaObject:(nullable id)mediaObject
                               photoURL:(nullable NSURL *)photoURL
                         displayedImage:(nullable UIImage *)displayedImage

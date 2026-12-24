@@ -59,8 +59,7 @@ static BOOL SPKDownloadJobHasInFlightItems(SPKDownloadJob *job) {
     return NO;
 }
 
-// /private/var and /var name the same container; compare without the prefix so a
-// path built from NSTemporaryDirectory() matches one built from the documents dir.
+// Both names are the same folder.
 static NSString *SPKComparablePath(NSString *path) {
     NSString *standardized = path.stringByStandardizingPath;
     if ([standardized hasPrefix:@"/private/"])
@@ -78,16 +77,13 @@ static BOOL SPKPathIsInsideDirectory(NSString *path, NSString *directory) {
     return [child hasPrefix:parent];
 }
 
-// Files the scheduler owns and may rename or delete: its download tree and tmp, where callers
-// stage one-off inputs. Any other local source (a Gallery original) is copied, never touched.
+// The temporary files, which can be deleted. A file of the Gallery is only copied.
 static BOOL SPKDownloadPathIsScratch(NSString *path) {
     return SPKPathIsInsideDirectory(path, [SPKDownloadStore v2RootDirectory]) ||
            SPKPathIsInsideDirectory(path, NSTemporaryDirectory());
 }
 
-// Delete a job's on-disk scratch (its staging directory + any staged source
-// input files). Called when a job leaves history: the staged file backs the
-// history entry's tap-to-preview, so it must live exactly as long as the entry.
+// Deletes the temporary files of a download that leaves the history.
 static void SPKDeleteJobScratch(SPKDownloadJob *job) {
     if (!job)
         return;
@@ -97,8 +93,7 @@ static void SPKDeleteJobScratch(SPKDownloadJob *job) {
         [fm removeItemAtPath:staging error:nil];
     for (SPKDownloadItem *item in job.mutableItems) {
         NSString *source = item.request.localSourcePath;
-        // History written by older builds can point a source at a Gallery
-        // original; only ever delete inputs the scheduler owns.
+        // Never deletes a file of the Gallery.
         if (source.length && SPKDownloadPathIsScratch(source))
             [fm removeItemAtPath:source error:nil];
     }
@@ -114,9 +109,7 @@ static NSString *SPKPreferredExtensionForDownloadItem(NSString *stagedPath, NSUR
         extension = [extension substringFromIndex:1];
     extension = extension.lowercaseString;
 
-    // Guard against an audio item inheriting a video/container extension (e.g. an
-    // audio track extracted from an .mp4). The on-disk file is audio, so its name
-    // must reflect that — otherwise it gets misclassified as video everywhere.
+    // A sound taken from a video gets the name of a sound.
     if (item.mediaKind == SPKDownloadMediaKindAudio) {
         static NSSet<NSString *> *audioExts;
         static dispatch_once_t once;
@@ -144,8 +137,7 @@ static NSString *SPKPreferredExtensionForDownloadItem(NSString *stagedPath, NSUR
 }
 
 static NSString *SPKRenameStagedPath(NSString *stagedPath, SPKDownloadItem *item, SPKDownloadJob *job) {
-    // The rename replaces whatever already sits at the destination, so it must
-    // never run beside files the scheduler does not own.
+    // Only for temporary files, since it replaces what is there.
     if (!stagedPath.length || !SPKDownloadPathIsScratch(stagedPath))
         return stagedPath;
     SPKGallerySaveMetadata *metadata = item.request.metadata ?: job.request.metadata;
@@ -202,9 +194,8 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-// Earlier builds renamed a Gallery original in place when it was saved from the preview; history
-// records both names, so each file moves back. When another Gallery row owns the renamed name
-// (its file was overwritten), a copy is restored instead and that file stays.
+// Gives back their name to Gallery files that an older version renamed. When another file has
+// it now, a copy is made.
 - (void)restoreGalleryOriginalsRenamedBySaves {
     NSString *galleryMedia = [SPKGalleryPaths galleryMediaDirectory];
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -252,7 +243,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
             for (SPKDownloadItem *item in candidates) {
                 NSString *original = item.request.localSourcePath;
                 NSString *renamed = item.stagedPath;
-                // Two saves can claim the same renamed file; the first one wins.
+                // The first one keeps the name.
                 if ([fm fileExistsAtPath:original] || ![fm fileExistsAtPath:renamed])
                     continue;
                 BOOL ownedByAnotherRow = [ownedNames containsObject:renamed.lastPathComponent];
@@ -269,15 +260,11 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
         }
         if (restored == 0)
             return;
-        SPKLog(@"Downloads", @"Restored %lu Gallery file(s) renamed by earlier saves", (unsigned long)restored);
-        [strongSelf.store persistJobs:[strongSelf allJobs] immediately:YES];
+        [strongSelf.store persistJobs:[strongSelf allJobs]];
     });
 }
 
-// Reclaim staged scratch that no longer belongs to a history entry — interrupted
-// downloads, crash leftovers, or backlog from builds that didn't clean up on
-// history removal. Loaded jobs are all in history (active items were marked
-// interrupted on load), so anything on disk without a matching job is an orphan.
+// Deletes the temporary files that no download uses any more.
 - (void)sweepOrphanedScratch {
     NSMutableSet<NSString *> *jobIDs = [NSMutableSet set];
     NSMutableSet<NSString *> *sourcePaths = [NSMutableSet set];
@@ -344,8 +331,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
     });
 }
 
-// Every item mutation funnels through notifyJob:, so this is where the keeper learns
-// whether anything still runs; only a job that just went quiet costs a full scan.
+// Every change goes through here, so it tells whether downloads still run.
 - (void)updateBackgroundKeepAliveForJob:(SPKDownloadJob *)snapshot {
     if (snapshot && SPKDownloadJobHasInFlightItems(snapshot)) {
         [SPKDownloadBackgroundKeeper.shared setHasActiveWork:YES];
@@ -399,7 +385,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
         if (hasActive) {
             [self.store debouncedPersistJobs:[self allJobs]];
         } else {
-            [self.store persistJobs:[self allJobs] immediately:YES];
+            [self.store persistJobs:[self allJobs]];
         }
     }
 }
@@ -425,7 +411,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
             [finished removeObjectsInRange:trim];
         }
         self.jobs = [[active arrayByAddingObjectsFromArray:finished] mutableCopy];
-        [self.store persistJobs:[self allJobs] immediately:YES];
+        [self.store persistJobs:[self allJobs]];
     }
 }
 
@@ -440,7 +426,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
     @synchronized(self) {
         [self.jobs insertObject:job atIndex:0];
     }
-    [self.store persistJobs:[self allJobs] immediately:YES];
+    [self.store persistJobs:[self allJobs]];
     __weak typeof(self) weakSelf = self;
     [self.duplicatePolicy runPreflightForRequest:request
                                        presenter:request.presenter
@@ -500,7 +486,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                    jobID:(NSString *)jobID
                     from:(SPKDownloadState)expectedState
                       to:(SPKDownloadState)newState
-                  update:(void (^)(SPKDownloadMutableItemSnapshot *))update {
+                  update:(void (^)(SPKDownloadItem *))update {
     @synchronized(self) {
         SPKDownloadJob *job = nil;
         for (SPKDownloadJob *candidate in self.jobs) {
@@ -522,19 +508,17 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
             return NO;
         item.state = newState;
         if (update)
-            update((SPKDownloadMutableItemSnapshot *)item);
+            update(item);
         job.updatedAt = NSDate.date.timeIntervalSince1970;
         [job recomputeDerivedState];
         [self notifyJob:job itemID:itemID];
         if (SPKDownloadStateIsTerminal(newState)) {
-            // Cancelled and interrupted items are deliberately not tallied: the
-            // finish notification reports work that ran to a conclusion, and a
-            // cancellation is already the user's own doing.
+            // A cancelled download is not counted.
             if (newState == SPKDownloadStateSucceeded || newState == SPKDownloadStateFailed) {
                 [SPKDownloadBackgroundKeeper.shared noteItemFinishedWithSuccess:(newState == SPKDownloadStateSucceeded)
                                                                     destination:job.request.destination];
             }
-            [self.store persistJobs:[self allJobs] immediately:YES];
+            [self.store persistJobs:[self allJobs]];
         } else {
             [self persist];
         }
@@ -585,14 +569,13 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                          jobID:job.jobID
                           from:SPKDownloadStateQueued
                             to:SPKDownloadStateRunning
-                        update:^(SPKDownloadMutableItemSnapshot *snap) {
+                        update:^(SPKDownloadItem *snap) {
                             snap.detail = @"Preparing local file";
                             snap.progress = 0.5;
                         }];
         NSString *source = req.localSourcePath;
         if (!SPKDownloadPathIsScratch(source)) {
-            // Work on a copy (an APFS clone, so near free) so the rename and the
-            // history cleanup below never touch the caller's file.
+            // Works on a copy, so the original is never touched.
             NSFileManager *fm = NSFileManager.defaultManager;
             NSString *staging = [SPKDownloadStore stagingDirectoryForJobID:job.jobID];
             [fm createDirectoryAtPath:staging withIntermediateDirectories:YES attributes:nil error:nil];
@@ -605,7 +588,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                  jobID:job.jobID
                                   from:SPKDownloadStateRunning
                                     to:SPKDownloadStateFailed
-                                update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                update:^(SPKDownloadItem *snap) {
                                     snap.error = SPKDownloadError(SPKDownloadErrorFileMoveFailed, @"Could not store the downloaded file.", nil);
                                     snap.progress = 1.0;
                                 }];
@@ -623,7 +606,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                      jobID:job.jobID
                       from:SPKDownloadStateQueued
                         to:SPKDownloadStateRunning
-                    update:^(SPKDownloadMutableItemSnapshot *snap) {
+                    update:^(SPKDownloadItem *snap) {
                         snap.detail = @"Downloading";
                         snap.progress = 0.05;
                     }];
@@ -660,7 +643,6 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
             [strongSelf.activeTransfers removeObjectForKey:item.itemID];
             if ([error.domain isEqualToString:SPKDownloadErrorDomain] && error.code == SPKDownloadErrorServerUnavailable &&
                 req.dashFallbackURLString.length > 0) {
-                SPKLog(@"Downloads", @"ready-to-play file unavailable, falling back to DASH %ldx%ld", (long)req.dashWidth, (long)req.dashHeight);
                 req.remoteURLString = req.dashFallbackURLString;
                 req.dashFallbackURLString = nil;
                 req.requiresDashMerge = YES;
@@ -673,7 +655,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                        jobID:job.jobID
                                         from:SPKDownloadStateRunning
                                           to:SPKDownloadStateFailed
-                                      update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                      update:^(SPKDownloadItem *snap) {
                                           snap.error = error ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Download failed.", nil);
                                           snap.progress = 1.0;
                                       }];
@@ -698,7 +680,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                          jobID:job.jobID
                           from:fromState
                             to:SPKDownloadStateFailed
-                        update:^(SPKDownloadMutableItemSnapshot *snap) {
+                        update:^(SPKDownloadItem *snap) {
                             snap.error = SPKDownloadError(SPKDownloadErrorInvalidURL, @"Invalid media URL.", nil);
                             snap.progress = 1.0;
                         }];
@@ -709,7 +691,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                      jobID:job.jobID
                       from:fromState
                         to:SPKDownloadStateRunning
-                    update:^(SPKDownloadMutableItemSnapshot *snap) {
+                    update:^(SPKDownloadItem *snap) {
                         snap.progress = 0.05;
                         snap.detail = @"Preparing media";
                         snap.bytesWritten = 0;
@@ -732,7 +714,6 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
         width:req.dashWidth
         height:req.dashHeight
         sourceBitrate:req.dashBandwidth
-        extension:req.preferredFileExtension ?: @"mp4"
         progress:^(float progress, NSString *stageTitle, int64_t bytesWritten, int64_t totalBytesExpected) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [weakSelf reportItemProgressForJobID:jobID
@@ -740,9 +721,8 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                block:^(SPKDownloadItem *snap) {
                                                    snap.progress = progress;
                                                    snap.detail = stageTitle;
-                                                   // Merge stages report (0, 0), so the last byte counts are kept
-                                                   // (the merged size is stamped in finalizeItem); both move
-                                                   // together so a track never pairs with another's total.
+                                                   // No number while the parts are joined, so the
+                                                   // last ones stay.
                                                    if (bytesWritten > 0) {
                                                        snap.bytesWritten = bytesWritten;
                                                        snap.totalBytesExpected = MAX(totalBytesExpected, 0);
@@ -757,7 +737,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                      jobID:jobID
                                       from:SPKDownloadStateRunning
                                         to:SPKDownloadStateFailed
-                                    update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                    update:^(SPKDownloadItem *snap) {
                                         snap.error = SPKDownloadError(SPKDownloadErrorHTTPFailure, message ?: title, nil);
                                         snap.progress = 1.0;
                                         snap.detail = title;
@@ -785,8 +765,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                         [weakSelf pumpQueue];
                         return;
                     }
-                    // A track with no separate audio finishes as the raw download in Caches, outside
-                    // the scheduler's scratch, where no rename runs: this job's own file moves to staging first.
+                    // A video without a separate sound is moved with the other files first.
                     NSString *outputPath = outputURL.path;
                     if (!SPKDownloadPathIsScratch(outputPath)) {
                         NSString *staging = [SPKDownloadStore stagingDirectoryForJobID:liveJob.jobID];
@@ -814,7 +793,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                          jobID:job.jobID
                           from:SPKDownloadStateQueued
                             to:SPKDownloadStateFailed
-                        update:^(SPKDownloadMutableItemSnapshot *snap) {
+                        update:^(SPKDownloadItem *snap) {
                             snap.error = SPKDownloadError(SPKDownloadErrorInvalidURL, @"Invalid audio URL.", nil);
                             snap.progress = 1.0;
                         }];
@@ -825,7 +804,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                      jobID:job.jobID
                       from:SPKDownloadStateQueued
                         to:SPKDownloadStateRunning
-                    update:^(SPKDownloadMutableItemSnapshot *snap) {
+                    update:^(SPKDownloadItem *snap) {
                         snap.progress = 0.05;
                         snap.detail = @"Downloading audio";
                     }];
@@ -851,7 +830,6 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
     session = [NSURLSession sessionWithConfiguration:config];
     task = [session downloadTaskWithURL:url
                       completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
-                          (void)response;
                           __block NSURL *rawURL = nil;
                           if (location && !error) {
                               NSString *ext = url.pathExtension.length > 0 ? url.pathExtension : @"m4a";
@@ -871,7 +849,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                          jobID:jobID
                                                           from:SPKDownloadStateRunning
                                                             to:SPKDownloadStateFailed
-                                                        update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                                        update:^(SPKDownloadItem *snap) {
                                                             snap.error = error ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Audio download failed.", nil);
                                                             snap.progress = 1.0;
                                                         }];
@@ -883,8 +861,8 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                                block:^(SPKDownloadItem *snap) {
                                                                    snap.progress = 0.72;
                                                                    snap.detail = @"Converting audio";
-                                                                   // The raw size stays visible during conversion; the
-                                                                   // converted size is stamped in finalizeItem.
+                                                                   // The first size stays until the end of the
+                                                                   // conversion.
                                                                    int64_t rawSize = SPKFileSizeAtPath(rawURL.path);
                                                                    if (rawSize > 0) {
                                                                        snap.bytesWritten = rawSize;
@@ -909,7 +887,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                                      jobID:jobID
                                                                       from:SPKDownloadStateRunning
                                                                         to:SPKDownloadStateFailed
-                                                                    update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                                                    update:^(SPKDownloadItem *snap) {
                                                                         snap.error = convertError ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Audio conversion failed.", nil);
                                                                         snap.progress = 1.0;
                                                                     }];
@@ -951,15 +929,13 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
 }
 
 - (void)finalizeItem:(SPKDownloadItem *)item job:(SPKDownloadJob *)job stagedPath:(NSString *)stagedPath {
-    // Stamp the on-disk size: merged/transcoded outputs and local-source files
-    // never reported meaningful byte counts, so without this history shows no
-    // size for them. For plain downloads this matches the transferred bytes.
+    // The real size, since joined files never gave one.
     int64_t stagedSize = SPKFileSizeAtPath(stagedPath);
     [self transitionItemID:item.itemID
                      jobID:job.jobID
                       from:item.state
                         to:SPKDownloadStateFinalizing
-                    update:^(SPKDownloadMutableItemSnapshot *snap) {
+                    update:^(SPKDownloadItem *snap) {
                         snap.stagedPath = stagedPath;
                         snap.progress = 0.97;
                         snap.detail = [NSString stringWithFormat:@"Saving to %@", SPKDownloadDestinationDisplayName(job.request.destination)];
@@ -984,13 +960,12 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                                        jobID:job.jobID
                                                                         from:SPKDownloadStateFinalizing
                                                                           to:SPKDownloadStateFailed
-                                                                      update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                                                      update:^(SPKDownloadItem *snap) {
                                                                           snap.error = error;
                                                                           snap.progress = 1.0;
                                                                       }];
                                             } else {
-                                                // Re-stamped from the final path, which can be another file
-                                                // (a Gallery copy); the staged size is the fallback.
+                                                // Read again from the final file.
                                                 int64_t finalSize = SPKFileSizeAtPath(finalPath);
                                                 if (finalSize <= 0)
                                                     finalSize = stagedSize;
@@ -998,7 +973,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                                        jobID:job.jobID
                                                                         from:SPKDownloadStateFinalizing
                                                                           to:SPKDownloadStateSucceeded
-                                                                      update:^(SPKDownloadMutableItemSnapshot *snap) {
+                                                                      update:^(SPKDownloadItem *snap) {
                                                                           snap.finalPath = finalPath;
                                                                           snap.photosAssetIdentifier = photosAssetID;
                                                                           snap.progress = 1.0;
@@ -1031,9 +1006,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
     NSString *staging = [SPKDownloadStore stagingDirectoryForJobID:jobID];
     [fm createDirectoryAtPath:staging withIntermediateDirectories:YES attributes:nil error:nil];
 
-    // Staged copy backs tap-to-preview, mirroring pipeline downloads. Never
-    // point the item's localSourcePath at the gallery/final file:
-    // SPKDeleteJobScratch deletes it when the entry leaves history.
+    // A copy for the preview, never the Gallery file, since it is deleted with the entry.
     NSString *stagedPath = nil;
     if (sourceExists) {
         NSString *ext = fileURL.pathExtension.length > 0 ? fileURL.pathExtension.lowercaseString : nil;
@@ -1073,7 +1046,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
     request.metadata = metadata;
     request.sourceSurface = surface;
     request.presentationMode = SPKDownloadPresentationModeQuiet;
-    request.duplicatePolicy = SPKDownloadDuplicatePolicyAlwaysDownload; // post-hoc record; never preflighted
+    request.duplicatePolicy = SPKDownloadDuplicatePolicyAlwaysDownload; // already saved
 
     SPKDownloadJob *job = [[SPKDownloadJob alloc] initWithRequest:request jobID:jobID];
     @synchronized(self) {
@@ -1090,7 +1063,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
         [job recomputeDerivedState];
         [self.jobs insertObject:job atIndex:0];
     }
-    [self trimHistory]; // also persists
+    [self trimHistory]; // saves too
     SPKDownloadJob *snapshot = [self jobWithID:jobID];
     if (snapshot)
         [self notifyJob:snapshot itemID:nil];
@@ -1142,7 +1115,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                           jobID:job.jobID
                            from:from
                              to:SPKDownloadStateCancelled
-                         update:^(SPKDownloadMutableItemSnapshot *snap) {
+                         update:^(SPKDownloadItem *snap) {
                              snap.error = SPKDownloadError(SPKDownloadErrorCancelled, @"Download cancelled.", nil);
                              snap.progress = 1.0;
                              snap.detail = @"Cancelled";
@@ -1215,14 +1188,13 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
         }
         self.jobs = remaining;
     }
-    [self.store persistJobs:[self allJobs] immediately:YES];
+    [self.store persistJobs:[self allJobs]];
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKDownloadServiceDidChangeNotification object:self];
 }
 
 - (void)removeJobID:(NSString *)jobID {
     @synchronized(self) {
         NSIndexSet *indexes = [self.jobs indexesOfObjectsPassingTest:^BOOL(SPKDownloadJob *obj, NSUInteger idx, BOOL *stop) {
-            (void)idx;
             return [obj.jobID isEqualToString:jobID];
         }];
         if (indexes.count) {
@@ -1231,7 +1203,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
             [self.jobs removeObjectsAtIndexes:indexes];
         }
     }
-    [self.store persistJobs:[self allJobs] immediately:YES];
+    [self.store persistJobs:[self allJobs]];
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKDownloadServiceDidChangeNotification object:self];
 }
 

@@ -5,30 +5,22 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Reads a Regram "export settings & data" *media vault* so it can be fed into the standard Gallery
-/// import queue (editable metadata + the usual save pipeline).
-///
-/// Regram ships its vault as `MediaVault/` — a Core Data `MediaVault.sqlite` (entities `ZRGVFILE` +
-/// `ZRGVUSER`) alongside a `Files/<userPK>/...` media tree — either as a plain folder, a
-/// `MediaVault.zip` (DEFLATE/ZIP64), or nested inside a full `Regram-Data.zip` export. This reader
-/// auto-detects any of those, and maps each row onto `SPKGallerySaveMetadata`.
+/// Reads a backup of Regram, as a folder or a zip, to add its files to the Gallery.
 @interface SPKRegramImporter : NSObject
 
-/// Resolves a picked folder/zip and returns one opaque row dictionary per importable vault item
-/// (keys are consumed via the helpers below), or nil if the picked item isn't a Regram vault.
-/// Heavy (unzip + SQLite) — call off the main thread.
+/// The files of the backup, or nil when it is not one. Slow, so away from the screen.
 + (nullable NSArray<NSDictionary *> *)vaultRowsFromPickedURL:(NSURL *)url;
 
-/// Absolute path to the row's media file (already extracted to a local temp dir).
+/// The file.
 + (nullable NSString *)filePathForRow:(NSDictionary *)row;
 
-/// Save metadata (source, username/PK/full-name, media code/PK, dimensions, duration, dates) for a row.
+/// Its details.
 + (SPKGallerySaveMetadata *)metadataForRow:(NSDictionary *)row;
 
-/// Media type for a row (from Regram's `ZTYPE`, falling back to the file extension).
+/// Photo, video or sound.
 + (SPKGalleryMediaType)mediaTypeForRow:(NSDictionary *)row;
 
-/// Whether the row was favorited in Regram.
+/// YES when it was a favorite.
 + (BOOL)isFavoriteRow:(NSDictionary *)row;
 
 @end

@@ -18,15 +18,10 @@ typedef NS_ENUM(NSInteger, SPKDialogActionStyle) {
                         handler:(nullable dispatch_block_t)handler;
 @end
 
-// Sparkle's own dialog, in the tweak's material rather than Instagram's.
-//
-// The card is laid over the window, so it survives a controller being swapped
-// underneath it, and it cannot be dismissed by tapping outside: a dialog asks a
-// question and one of its buttons has to answer.
+// The tweak's own window for a question. Only its buttons close it.
 @interface SPKDialog : NSObject
 
-// Returns whether the dialog was put on screen: callers that have a fallback
-// path need to know when it was not.
+// NO when it could not be shown.
 + (BOOL)presentFromController:(nullable UIViewController *)controller
                         title:(NSString *)title
                       message:(nullable NSString *)message
@@ -34,8 +29,7 @@ typedef NS_ENUM(NSInteger, SPKDialogActionStyle) {
 
 typedef void (^SPKDialogTextHandler)(NSString *text);
 
-// A dialog carrying a single text field, for the handful of prompts that ask
-// for a name rather than a yes or no.
+// The same, with a text to type.
 + (BOOL)presentTextInputFromController:(nullable UIViewController *)controller
                                  title:(NSString *)title
                                message:(nullable NSString *)message

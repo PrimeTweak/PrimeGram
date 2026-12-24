@@ -3,10 +3,7 @@
 
 @implementation SPKWhatsNewViewController
 
-// Release notes are curated from the conventional-commit log for the release range
-// (see whats-new.sh). Feature rows carry a per-surface IG catalog glyph; fix rows
-// share the `subtract` bullet so they read as one clean list. Icon names are
-// SPKAssetUtils override keys — never SF Symbols. Keep in sync with README/FEATURES.
+// New features have an icon each; fixes share the same one.
 - (NSArray<SPKPagedSheetPage *> *)buildPages {
     return @[
         [SPKPagedSheetPage pageWithTitle:@"New features"

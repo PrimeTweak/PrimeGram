@@ -13,7 +13,7 @@ static BOOL SPKEnhancedMediaResolutionEnabled(void) {
 @interface IGURLRequest : NSMutableURLRequest
 @end
 
-/// Replaces `\d{3,4}x\d{3,4}` and `scale=\d+\.\d+` in Instagram's UA.
+/// Replaces the screen size and scale that Instagram announces.
 static NSString *SPKHighResUserAgentStringFromString(NSString *userAgent) {
     if (userAgent.length == 0) {
         return userAgent;
@@ -52,8 +52,7 @@ static NSString *SPKHighResHeaderValueIfNeeded(NSURLRequest *request, NSString *
         return value;
     }
     
-    // Crucial: Bypass User-Agent spoofing for Direct Messages and Share Sheet.
-    // The iPad Pro UA causes the backend to fallback to 750pt Instants.
+    // Not for messages: Instagram would send smaller Instants.
     if ([request.URL.path containsString:@"direct_v2"] || [request.URL.path containsString:@"banyan"]) {
         return value;
     }

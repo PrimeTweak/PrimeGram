@@ -46,7 +46,7 @@ static CGFloat const kSPKMessagesMutedSide = 44.0;
     for (SPKPicturePerson *person in [SPKPictureContent chatPeople]) {
         UIImageView *camera = SPKPictureSymbol(@"camera", 22.0);
         camera.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
-        // Real chats show who, never what was said.
+        // Real people, but never their words.
         UIStackView *chat = SPKPicturePersonRow(person, person.fullName ?: person.name, person.line ?: person.name, camera, 44.0, 6.0, 16.0, 6.0);
         if (chats.count == 0)
             [self addMutedIconTo:chat before:camera];
@@ -113,7 +113,7 @@ static CGFloat const kSPKMessagesMutedSide = 44.0;
 
 #pragma mark - Chat
 
-// An example from end to end, so no words are put in a real person's mouth.
+// A complete example, so no words are put in anyone's mouth.
 - (void)buildChat:(UIView *)scene {
     SPKPicturePlace([self chatHeader], scene, 9.0, 16.0, SPKPictureFree, 4.0);
     SPKPicturePlace([self bubble:@"See you at 6?"], scene, 71.0, 16.0, SPKPictureFree, SPKPictureFree);

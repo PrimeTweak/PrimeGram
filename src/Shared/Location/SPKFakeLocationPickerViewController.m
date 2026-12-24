@@ -6,9 +6,9 @@
 #import "../../Utils.h"
 #import "../UI/SPKMediaChrome.h"
 
-// Region shown when there is no place to start from and no known real location.
+// Where the map starts without any place.
 static const CLLocationDistance kSPKFakeLocationPickerDefaultSpan = 2000.0;
-// Reverse geocoding is rate limited per app; wait for the map to settle first.
+// The number of searches is limited, so it waits for the map to stop.
 static const NSTimeInterval kSPKFakeLocationPickerGeocodeDelay = 0.35;
 
 static NSString *SPKFakeLocationPlacemarkAddress(CLPlacemark *placemark) {
@@ -89,8 +89,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
 @property (nonatomic, strong) CLGeocoder *geocoder;
 @property (nonatomic, copy, nullable) NSString *resolvedName;
 @property (nonatomic, copy, nullable) NSString *resolvedAddress;
-// A name from a search result or the initial place outranks the reverse-geocoded
-// one, until the user pans the map away from it.
+// A name from the search stays until the map moves.
 @property (nonatomic, assign) BOOL keepsResolvedName;
 @property (nonatomic, assign) BOOL movingProgrammatically;
 @end
@@ -136,7 +135,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[
         SPKMediaChromeTopBarButtonItemWithTint(@"xmark", self, @selector(spk_cancel), nil, @"Cancel"),
     ]);
-    // The only confirm on this screen commits the choice, so it is the prominent one.
+    // The main button.
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[
         SPKMediaChromeTopBarButtonItemWithStyle(@"check", self, @selector(spk_confirm), UIBarButtonItemStyleDone,
                                                 [SPKUtils SPKColor_InstagramBlue], @"Use this location"),
@@ -158,9 +157,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
     map.delegate = self;
     map.showsCompass = YES;
     map.pointOfInterestFilter = [MKPointOfInterestFilter filterIncludingAllCategories];
-    // MapKit runs its own location manager, which the fake location never touches,
-    // so the blue dot is the real position. Only turn it on when access is already
-    // granted: asking for it here would put a system prompt over the picker.
+    // The blue dot is the real position. Shown only if it is already allowed.
     CLAuthorizationStatus status = [CLLocationManager new].authorizationStatus;
     map.showsUserLocation = status == kCLAuthorizationStatusAuthorizedWhenInUse || status == kCLAuthorizationStatusAuthorizedAlways;
     [self.view addSubview:map];
@@ -173,9 +170,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
     self.mapView = map;
 
     if (map.showsUserLocation) {
-        // A round platter in the card's material, placed above the card on the
-        // trailing side in spk_buildCard. The top trailing corner is MapKit's
-        // compass, which appears whenever the map is rotated.
+        // A round button above the card.
         UIVisualEffectView *platter = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
         platter.translatesAutoresizingMaskIntoConstraints = NO;
         platter.layer.cornerRadius = kSPKFakeLocationTrackingPlatterSize / 2.0;
@@ -196,8 +191,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
     }
 }
 
-// A fixed pin over the map centre rather than a draggable annotation: panning the
-// map under it is easier to aim precisely than dragging a pin under a finger.
+// The pin stays still and the map moves, which is more precise.
 - (void)spk_buildPin {
     MKMarkerAnnotationView *pin = [[MKMarkerAnnotationView alloc] initWithAnnotation:nil reuseIdentifier:nil];
     pin.markerTintColor = [SPKUtils SPKColor_InstagramBlue];
@@ -277,16 +271,14 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    // The marker's tip sits at the bottom centre of its frame; put the tip on the
-    // map centre so the coordinate read back is the one under the point.
+    // The tip of the pin is at the center of the map.
     CGPoint centre = CGPointMake(CGRectGetMidX(self.mapView.frame), CGRectGetMidY(self.mapView.frame));
     CGSize size = self.pinView.intrinsicContentSize;
     if (size.width <= 0 || size.height <= 0)
         size = CGSizeMake(40.0, 48.0);
     self.pinView.bounds = CGRectMake(0, 0, size.width, size.height);
     self.pinView.center = CGPointMake(centre.x, centre.y - size.height / 2.0);
-    // Lifts MapKit's legal label and compass clear of the card. The centre the pin
-    // reads is the frame's, which the card never reaches.
+    // Keeps the map's own signs above the card.
     CGFloat cardInset = CGRectGetHeight(self.view.bounds) - CGRectGetMinY(self.cardView.frame);
     self.mapView.layoutMargins = UIEdgeInsetsMake(0, 0, MAX(0, cardInset), 0);
 }
@@ -306,8 +298,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
         [self spk_setCentre:self.initialPlace.coordinate animated:NO];
         return;
     }
-    // Fall back to the real location MapKit already knows, if any; the spoofed one
-    // is deliberately not used, since this manager is not Instagram's.
+    // Otherwise, the real position if it is known.
     CLLocation *known = [CLLocationManager new].location;
     if (known)
         [self spk_setCentre:known.coordinate animated:NO];
@@ -367,8 +358,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
     SPKFakeLocationPlace *place = [self spk_currentPlace];
     BOOL resolved = self.resolvedName.length > 0;
     self.nameLabel.text = resolved ? place.name : @"Finding address";
-    // The coordinate stays visible even once an address is found: two nearby taps
-    // can resolve to the same street, and the numbers are what tell them apart.
+    // The coordinates stay visible, since two places can have the same address.
     SPKFakeLocationPlace *coordinateOnly = [SPKFakeLocationPlace placeWithName:@"" address:nil coordinate:place.coordinate];
     NSString *coordinateText = [coordinateOnly displaySubtitle];
     self.addressLabel.text = place.address.length
@@ -394,7 +384,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
 }
 
 - (void)completer:(MKLocalSearchCompleter *)completer didFailWithError:(NSError *)error {
-    SPKLog(@"FakeLocation", @"[Sparkle] Place search failed: %@", error.localizedDescription);
+    SPKLog(@"FakeLocation", @"Place search failed: %@", error.localizedDescription);
 }
 
 - (void)spk_selectCompletion:(MKLocalSearchCompletion *)completion {
@@ -426,8 +416,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
 - (void)spk_confirm {
     SPKFakeLocationPlace *place = [self spk_currentPlace];
     void (^completion)(SPKFakeLocationPlace *) = self.completion;
-    // The completion runs once the sheet is gone: callers often present a naming
-    // prompt next, and UIKit refuses to present over a controller mid-dismissal.
+    // Once the map has closed, so another window can open.
     [self dismissViewControllerAnimated:YES
                              completion:^{
                                  if (completion)

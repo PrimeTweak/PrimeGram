@@ -63,42 +63,24 @@ static void SPKShowStoryAudioUnavailableToast(id self, SEL selector) {
         SPKOriginalShowStoryAudioUnavailableToast(self, selector);
 }
 
-static BOOL SPKHookAudioUnavailableToastMethod(const char *className,
-                                                SEL selector,
-                                                IMP replacement,
-                                                IMP *original) {
+static void SPKHookAudioUnavailableToastMethod(const char *className, NSString *selectorName, IMP replacement, IMP *original) {
     Class cls = objc_getClass(className);
-    if (!cls || !class_getInstanceMethod(cls, selector))
-        return NO;
-
-    MSHookMessageEx(cls, selector, replacement, original);
-    return YES;
+    SEL selector = NSSelectorFromString(selectorName);
+    if (cls && class_getInstanceMethod(cls, selector))
+        MSHookMessageEx(cls, selector, replacement, original);
 }
 
+// Always installed, since the option is read each time.
 extern "C" void SPKInstallHideAudioUnavailableToastHooksIfEnabled(void) {
-    // Installed regardless of the preference, which is re-read each time a
-    // toast shows.
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        BOOL installedCurrentStory = SPKHookAudioUnavailableToastMethod("_TtC30IGStorySectionAudioCoordinator30IGStorySectionAudioCoordinator",
-                                                                         NSSelectorFromString(@"showAudioUnavailableToast"),
-                                                                         (IMP)SPKShowStoryAudioUnavailableToast,
-                                                                         (IMP *)&SPKOriginalShowStoryAudioUnavailableToast);
-        // Elsewhere it is an actionable toast matched by its identifier; newer
-        // builds move the method to a concrete presenter.
-        SEL showAlertSelector = NSSelectorFromString(@"_showAlertWithViewModel:presentationContext:isAnimated:animationDuration:presentationPriority:origin:toastType:tapActionBlock:tapToastBlock:presentedHandler:dismissedHandler:");
-        BOOL installedActionablePresenter = SPKHookAudioUnavailableToastMethod("IGActionableConfirmationToastPresenter",
-                                                                               showAlertSelector,
-                                                                               (IMP)SPKShowActionableToast,
-                                                                               (IMP *)&SPKOriginalShowActionableToast);
-        if (!installedActionablePresenter)
-            installedActionablePresenter = SPKHookAudioUnavailableToastMethod("IGActionableConfirmationToastConcretePresenter",
-                                                                              showAlertSelector,
-                                                                              (IMP)SPKShowActionableToast,
-                                                                              (IMP *)&SPKOriginalShowActionableToast);
-
-        SPKLog(@"Stories", @"Audio unavailable toast hooks installed currentStory=%@ actionablePresenter=%@",
-               installedCurrentStory ? @"YES" : @"NO",
-               installedActionablePresenter ? @"YES" : @"NO");
+        SPKHookAudioUnavailableToastMethod("_TtC30IGStorySectionAudioCoordinator30IGStorySectionAudioCoordinator",
+                                           @"showAudioUnavailableToast",
+                                           (IMP)SPKShowStoryAudioUnavailableToast,
+                                           (IMP *)&SPKOriginalShowStoryAudioUnavailableToast);
+        SPKHookAudioUnavailableToastMethod("IGActionableConfirmationToastConcretePresenter",
+                                           @"_showAlertWithViewModel:presentationContext:isAnimated:animationDuration:presentationPriority:origin:toastType:tapActionBlock:tapToastBlock:presentedHandler:dismissedHandler:",
+                                           (IMP)SPKShowActionableToast,
+                                           (IMP *)&SPKOriginalShowActionableToast);
     });
 }

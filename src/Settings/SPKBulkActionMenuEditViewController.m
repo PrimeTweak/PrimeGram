@@ -54,8 +54,7 @@
     self.tableView.dragDelegate = self;
     self.tableView.dropDelegate = self;
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    // No hairline between rows: the bands do the separating, like every other
-    // Sparkle screen (SPKSettingsViewController.m:553).
+    // No line between rows: gray bands separate the groups.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
     self.tableView.tintColor = [SPKUtils SPKColor_InstagramBlue];
@@ -85,7 +84,7 @@
     return section == 0 ? self.configuredActions.count : self.availableActions.count;
 }
 
-// The settings pages' template: their headers, each with its ⓘ, and bands between groups.
+// Same look as the settings pages.
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     return section == 0 ? @"Enabled actions" : @"Available actions";
 }
@@ -114,7 +113,7 @@
                                             fromViewController:self];
 }
 
-// The 44 pt pitch of the rest of the tweak.
+// Same row height as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     return 44.0;
 }

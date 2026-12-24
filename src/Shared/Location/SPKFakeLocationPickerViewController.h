@@ -4,17 +4,15 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Map picker for a fake location: pan the map under a fixed pin, or search for a
-/// place. Hands the chosen place back and leaves storing it to the caller, so the
-/// same screen serves "use this location" and "add a saved place".
+/// The map where a place is chosen, by moving it under the pin or with a search. Returns the
+/// place.
 @interface SPKFakeLocationPickerViewController : UIViewController
 
 @property (nonatomic, copy, nullable) void (^completion)(SPKFakeLocationPlace *place);
 
 - (instancetype)initWithInitialPlace:(nullable SPKFakeLocationPlace *)place title:(NSString *)title;
 
-/// Wraps a picker in Sparkle's modal chrome and presents it from the frontmost
-/// controller above `presenter`.
+/// Opens the map.
 + (void)presentFromViewController:(nullable UIViewController *)presenter
                      initialPlace:(nullable SPKFakeLocationPlace *)place
                             title:(NSString *)title

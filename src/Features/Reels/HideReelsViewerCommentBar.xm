@@ -3,9 +3,7 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
-// Both values below are Swift stored properties with no @objc accessor, so
-// valueForKey: raises for every one of them and silently leaves the caller with
-// zero. Reading the ivar storage directly is the only way to see them.
+// These values can only be read directly.
 static BOOL SPKReelsBarFloatIvar(id obj, const char *name, CGFloat *out) {
     if (!obj || !name || !out)
         return NO;
@@ -76,8 +74,7 @@ static BOOL SPKModernReelsViewerBarIsCommentBar(_TtC19IGSundialFeedFooter24IGSun
 
 %end
 
-// Hides only the comment composer UI (the pill container, text field, save button)
-// while preserving any tab bar bottom insets on screens where the tab bar is shown.
+// Hides the comment field only; the space of the tab bar stays.
 %hook _TtC19IGSundialFeedFooter42IGSundialViewerBottomBarCommentContentView
 
 - (void)didMoveToWindow {
@@ -103,39 +100,13 @@ static BOOL SPKModernReelsViewerBarIsCommentBar(_TtC19IGSundialFeedFooter24IGSun
 
 %end
 
-%group SPKLegacyReelsViewerCommentBarHooks
-
-%hook IGSundialViewerBottomBar
-
-- (instancetype)initWithCTAButtonType:(NSInteger)type
-                   fakeComposerEnabled:(BOOL)enabled
-                      commentBarDisabled:(BOOL)disabled {
-    // Only disable the fake comment composer while preserving the commentBarDisabled flag
-    // (modifying commentBarDisabled causes IGSundialFeedViewController to hide the tab bar).
-    return %orig(type, NO, disabled);
-}
-
-%end
-
-%end
-
-
 extern "C" void SPKInstallHideReelsViewerCommentBarHooksIfEnabled(void) {
     if (![SPKUtils getBoolPref:@"reels_hide_viewer_comment_bar"])
         return;
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        BOOL installedModern = NSClassFromString(@"_TtC19IGSundialFeedFooter24IGSundialViewerBottomBar") != Nil;
-        BOOL installedLegacy = NSClassFromString(@"IGSundialViewerBottomBar") != Nil;
-
-        if (installedModern)
+        if (NSClassFromString(@"_TtC19IGSundialFeedFooter24IGSundialViewerBottomBar"))
             %init(SPKModernReelsViewerCommentBarHooks);
-        if (installedLegacy)
-            %init(SPKLegacyReelsViewerCommentBarHooks);
-
-        SPKLog(@"Reels", @"Hide viewer comment bar hooks installed modern=%d legacy=%d",
-               installedModern,
-               installedLegacy);
     });
 }

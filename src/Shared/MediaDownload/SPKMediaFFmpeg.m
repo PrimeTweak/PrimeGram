@@ -19,15 +19,6 @@ static NSInteger SPKFFmpegIntegerPref(NSString *key, NSInteger fallback);
 
 static NSString *const kSPKFFmpegLogsDirectoryName = @"SparkleFFmpegLogs";
 
-static NSString *SPKFFmpegDylibDirectory(void) {
-    Dl_info info;
-    if (dladdr((void *)SPKFFmpegDylibDirectory, &info) && info.dli_fname) {
-        NSString *path = [NSString stringWithUTF8String:info.dli_fname];
-        return path.stringByDeletingLastPathComponent;
-    }
-    return nil;
-}
-
 static NSString *SPKFFmpegShellQuote(NSString *value) {
     if (value.length == 0) {
         return @"''";
@@ -68,8 +59,7 @@ static NSInteger SPKFFmpegAdvancedDefaultBitrateKbps(NSInteger sourceBitrate) {
     return 8000;
 }
 
-// VideoToolbox needs about twice libx264's bitrate for the same picture (~70 vs ~90 VMAF at the
-// source bitrate), so an automatic target is doubled for it; a typed bitrate is used as is.
+// This encoder needs twice the size for the same quality, unless a value was typed.
 static NSInteger SPKFFmpegAdvancedTargetBitrateKbps(NSInteger sourceBitrate, BOOL videoToolbox) {
     NSInteger configured = SPKFFmpegConfiguredVideoBitrateKbpsOrZero();
     if (configured > 0) {
@@ -79,15 +69,13 @@ static NSInteger SPKFFmpegAdvancedTargetBitrateKbps(NSInteger sourceBitrate, BOO
     return videoToolbox ? MIN(automatic * 2, 50000) : automatic;
 }
 
-// libx264 rejects CRF values above 51 and treats 0 as lossless, which the field
-// never means; anything outside 1...51 falls back to bitrate mode.
+// Only from 1 to 51. Otherwise, the size is used.
 static NSString *SPKFFmpegConfiguredCRFOrNil(void) {
     NSInteger crf = SPKFFmpegStringPref(@"downloads_encoding_crf", @"").integerValue;
     return crf > 0 ? [NSString stringWithFormat:@"%ld", (long)MIN(crf, 51)] : nil;
 }
 
-// Max Resolution names the shorter side, as in "720p" (a 1080x1920 reel becomes 720x1280), and
-// only downscales. Sizing both axes to at least N keeps the aspect ratio whatever the orientation.
+// "720p" is the shorter side. Never makes a video larger.
 static NSString *SPKFFmpegMaxResolutionScaleFilter(NSInteger width, NSInteger height) {
     NSString *maxResolution = SPKFFmpegStringPref(@"downloads_encoding_max_resolution", @"original");
     NSInteger target = [maxResolution isEqualToString:@"original"] ? 0 : MAX(maxResolution.integerValue, 0);
@@ -98,8 +86,7 @@ static NSString *SPKFFmpegMaxResolutionScaleFilter(NSInteger width, NSInteger he
                                       (long)target, (long)target];
 }
 
-// Audio bitrate and channel layout only apply with Advanced Encoding on; with
-// it off, re-encoded audio uses the defaults the page shows.
+// Only with the advanced settings.
 static NSInteger SPKFFmpegAudioBitrateKbps(void) {
     if (![SPKUtils getBoolPref:@"downloads_adv_encoding"]) {
         return 128;
@@ -200,11 +187,11 @@ static void SPKFFmpegPersistLoaderFailure(NSArray<NSString *> *details) {
 static NSArray<NSString *> *SPKFFmpegCandidateBinaryPaths(void) {
     NSMutableArray<NSString *> *paths = [NSMutableArray array];
 
-    // Deb install: FFmpegKit is packaged in the Sparkle.bundle.
+    // Installed as a tweak
     [paths addObject:@"/var/jb/Library/Application Support/Sparkle.bundle/FFmpegKit/ffmpegkit.framework/ffmpegkit"];
     [paths addObject:@"/Library/Application Support/Sparkle.bundle/FFmpegKit/ffmpegkit.framework/ffmpegkit"];
 
-    // Sideloaded IPA: FFmpegKit injected alongside Instagram's own Frameworks
+    // Installed inside the app
     NSString *mainBundlePath = [NSBundle mainBundle].bundlePath;
     if (mainBundlePath.length > 0) {
         [paths addObject:[mainBundlePath stringByAppendingPathComponent:@"Frameworks/ffmpegkit.framework/ffmpegkit"]];
@@ -264,7 +251,7 @@ static void SPKFFmpegEnsureLoaded(void) {
         NSArray<NSString *> *siblingErrors = SPKFFmpegPreloadSiblingLibraries(candidate);
         if (siblingErrors.count > 0) {
             [errors addObjectsFromArray:siblingErrors];
-            continue; // Stop trying this candidate if its siblings fail
+            continue; // tries the next place
         }
         void *handle = dlopen(candidate.UTF8String, RTLD_NOW | RTLD_GLOBAL);
         if (!handle) {
@@ -301,14 +288,14 @@ static NSInteger SPKFFmpegIntegerPref(NSString *key, NSInteger fallback) {
     return fallback;
 }
 
-// Maps the user-facing speed setting to an x264 preset name.
+// The speed chosen in the settings.
 static NSString *SPKFFmpegPresetForSpeed(NSString *speed) {
     NSDictionary<NSString *, NSString *> *map = @{
         @"ultrafast" : @"ultrafast",
         @"superfast" : @"superfast",
         @"veryfast" : @"veryfast",
         @"faster" : @"faster",
-        @"fast" : @"faster", // "fast" is a UI alias for "faster"
+        @"fast" : @"faster", // the name shown in the settings
         @"medium" : @"medium",
         @"slow" : @"slow",
         @"slower" : @"slower",
@@ -318,25 +305,12 @@ static NSString *SPKFFmpegPresetForSpeed(NSString *speed) {
     return preset.length > 0 ? preset : @"medium";
 }
 
-// Minimum/maximum ABR target for the default re-encode, in bits/sec. Mirrors the
-// clamp SPKFFmpegAdvancedDefaultBitrateKbps applies in the advanced path (2500 –
-// 50000 kbps).
+// The smallest and largest size of a video, per second.
 static const NSInteger kSPKFFmpegDefaultMinVideoBitrate = 2500000;
 static const NSInteger kSPKFFmpegDefaultMaxVideoBitrate = 50000000;
 
-// Rate-control tokens for the default (non-advanced) encoder. When the source
-// bitrate is known, target it with single-pass ABR (bitrate-capped) so the
-// re-encode lands close to the source's — and therefore the sheet's estimated —
-// size. Without this, libx264's implicit CRF 23 chases the source's detail and
-// balloons an already-compressed rep (e.g. a ~100 kbps AV1 tier) into a
-// multi-megabyte H.264 file.
-//
-// The target is FLOORED at 2.5 Mbps (and capped at 50 Mbps), matching the
-// advanced path. IG serves videos as AV1/HEVC, whose manifest bandwidth
-// can be far below what H.264 needs for equal quality. The floor keeps such reps watchable while leaving the
-// common case (a healthy multi-Mbps manifest) exactly as before. `sourceBitrate`
-// is the manifest bandwidth (bits/sec); 0 falls back to plain CRF. Encoding
-// effort still comes from the "Encoding speed" preset, applied by the caller.
+// Aims for the size of the original, but never below 2.5 Mbps, or the picture would be bad. 0
+// uses the usual quality.
 static NSArray<NSString *> *SPKFFmpegRateControlTokens(NSInteger sourceBitrate) {
     if (sourceBitrate <= 0) {
         return @[ @"-crf", @"23" ];
@@ -351,26 +325,12 @@ static NSArray<NSString *> *SPKFFmpegRateControlTokens(NSInteger sourceBitrate) 
     ];
 }
 
-// Default DASH merge command — software libx264 with preset-driven effort and CRF rate control
-//
-// `-movflags +faststart` is deliberately omitted. Long libx264 encodes (preset
-// slow/slower) on iOS reliably trigger an FFmpeg muxer error during the
-// in-place "second pass" that relocates the moov atom:
-//
-//   [mp4] Starting second pass: moving the moov atom to the beginning of the file
-//   [mp4] Unable to re-open <path> output file for shifting data
-//   [out#0/mp4] Error writing trailer: No such file or directory
-//
-// Faststart is instead handled by a separate stream-copy pass driven by the
-// merge attempts orchestrator (see `SPKFFmpegFaststartArguments`).
+// Joins the picture and the sound. The file is prepared for the web in a second step, since
+// doing it here fails on long videos.
 static NSString *SPKFFmpegDefaultMergeCommand(NSURL *videoFileURL,
                                               NSURL *audioFileURL,
                                               NSURL *outputURL,
-                                              NSInteger width,
-                                              NSInteger height,
                                               NSInteger sourceBitrate) {
-    (void)width;
-    (void)height;
 
     NSString *speed = SPKFFmpegStringPref(@"downloads_encoding_speed", @"medium");
     NSString *preset = SPKFFmpegPresetForSpeed(speed);
@@ -401,15 +361,7 @@ static NSString *SPKFFmpegDefaultMergeCommand(NSURL *videoFileURL,
     [parts addObject:[SPKFFmpegRateControlTokens(sourceBitrate)
                          componentsJoinedByString:@" "]];
     if (audioFileURL) {
-        // Audio is stream-copied. The merge entry point pre-converts xHE-AAC
-        // sources to AAC-LC via AVFoundation before getting here, so a copy is
-        // safe; FFmpeg never decodes the audio.
-        //
-        // No `-shortest`: libx264 has a multi-second lookahead at slow presets
-        // (rc_lookahead=60 + B-frame reorder ≈ 2s). With `-c:a copy` (no
-        // encoder pipeline) the muxer would EOF on audio and discard the
-        // still-in-flight encoded video tail. DASH inputs are always within
-        // ~tens of ms, so output duration stays correct without it.
+        // The sound is copied as it is. "-shortest" would cut the end of the picture.
         [parts addObject:@"-c:a copy"];
     } else {
         [parts addObject:@"-an"];
@@ -420,9 +372,7 @@ static NSString *SPKFFmpegDefaultMergeCommand(NSURL *videoFileURL,
     return [parts componentsJoinedByString:@" "];
 }
 
-// Array form of the default merge command, used by the normalization fallback
-// retries. Mirrors SPKFFmpegDefaultMergeCommand exactly so the behavior stays
-// consistent across the primary attempt and the two normalized retries.
+// The same, as a list.
 static NSArray<NSString *> *SPKFFmpegDefaultMergeArguments(NSURL *videoFileURL,
                                                            NSURL *audioFileURL,
                                                            NSURL *outputURL,
@@ -470,25 +420,22 @@ static NSArray<NSString *> *SPKFFmpegDefaultMergeArguments(NSURL *videoFileURL,
     [args addObjectsFromArray:SPKFFmpegRateControlTokens(sourceBitrate)];
 
     if (audioFileURL) {
-        // See SPKFFmpegDefaultMergeCommand for the audio/no-`-shortest` rationale.
+        // Same as above.
         [args addObjectsFromArray:@[ @"-c:a", @"copy" ]];
     }
 
-    // Faststart is intentionally NOT applied here — it is performed by a
-    // separate stream-copy pass (SPKFFmpegFaststartArguments) to avoid the
-    // in-place moov-relocation reopen failing on long iOS encodes.
+    // Prepared for the web later.
     [args addObject:outputURL.path];
     return args;
 }
 
-// Advanced DASH merge arguments. Audio is always copied for DASH merges.
+// Same, with the advanced settings.
 static NSArray<NSString *> *SPKFFmpegAdvancedMergeArguments(NSURL *videoFileURL,
                                                             NSURL *audioFileURL,
                                                             NSURL *outputURL,
                                                             NSInteger width,
                                                             NSInteger height,
                                                             NSInteger sourceBitrate,
-                                                            BOOL copyAudio,
                                                             NSString *codecOverride,
                                                             NSString *extraVideoFilter) {
     NSMutableArray<NSString *> *args = [NSMutableArray arrayWithArray:@[
@@ -509,7 +456,7 @@ static NSArray<NSString *> *SPKFFmpegAdvancedMergeArguments(NSURL *videoFileURL,
         [args addObjectsFromArray:@[ @"-map", @"0:v:0", @"-an" ]];
     }
 
-    // Optional scale filter
+    // The size
     NSString *scaleFilter = SPKFFmpegMaxResolutionScaleFilter(width, height);
     if (scaleFilter.length > 0) {
         NSString *combined = extraVideoFilter.length > 0 ? [NSString stringWithFormat:@"%@,%@", scaleFilter, extraVideoFilter] : scaleFilter;
@@ -518,7 +465,7 @@ static NSArray<NSString *> *SPKFFmpegAdvancedMergeArguments(NSURL *videoFileURL,
         [args addObjectsFromArray:@[ @"-vf", extraVideoFilter ]];
     }
 
-    // Advanced DASH merge path respects the selected video codec.
+    // The chosen encoder.
     NSString *selectedCodec = codecOverride.length > 0 ? codecOverride : SPKFFmpegStringPref(@"downloads_encoding_vid_codec", @"libx264");
     BOOL isLibx264 = [selectedCodec isEqualToString:@"libx264"];
     NSInteger targetBitrate = SPKFFmpegAdvancedTargetBitrateKbps(sourceBitrate, !isLibx264);
@@ -557,18 +504,14 @@ static NSArray<NSString *> *SPKFFmpegAdvancedMergeArguments(NSURL *videoFileURL,
         ]];
     }
 
-    // Always 8-bit 4:2:0: every H.264 profile offered is 8-bit, so passing a
-    // 10-bit HDR source's format through makes libx264 refuse to start.
+    // Always this format, or an HDR video would fail.
     [args addObjectsFromArray:@[ @"-pix_fmt", @"yuv420p" ]];
 
-    // Faststart is handled by a follow-up stream-copy pass; see
-    // SPKFFmpegFaststartArguments and the merge orchestrator. Doing the moov
-    // relocation in-place can fail on slow encodes inside the iOS sandbox.
+    // Prepared for the web later.
 
-    // Audio
+    // Sound
     if (audioFileURL) {
-        (void)copyAudio;
-        // See SPKFFmpegDefaultMergeCommand for the audio/no-`-shortest` rationale.
+        // Same as above.
         [args addObjectsFromArray:@[ @"-c:a", @"copy" ]];
     }
 
@@ -591,10 +534,7 @@ static NSArray<NSString *> *SPKFFmpegNormalizationArguments(NSURL *videoFileURL,
     ];
 }
 
-// Stream-copy faststart relocate: takes a freshly encoded MP4 and writes a new
-// MP4 with the moov atom shifted to the front. Cheap (just a remux) and avoids
-// FFmpeg's in-place reopen, which is unreliable for long encodes inside the
-// iOS sandbox.
+// Prepares a video for the web, so it starts before it is fully loaded.
 static NSArray<NSString *> *SPKFFmpegFaststartArguments(NSURL *sourceURL, NSURL *outputURL) {
     return @[
         @"-y",
@@ -625,34 +565,27 @@ static NSArray<NSString *> *SPKFFmpegAudioReencodeArguments(NSURL *sourceURL, NS
 }
 
 typedef NS_ENUM(NSInteger, SPKFFmpegTrimAudioMode) {
-    SPKFFmpegTrimAudioAAC = 0,  // re-encode to AAC (normal case)
-    SPKFFmpegTrimAudioCopy = 1, // stream-copy (xHE-AAC / undecodable sources)
-    SPKFFmpegTrimAudioNone = 2, // drop audio (last-resort fallback)
+    SPKFFmpegTrimAudioAAC = 0,  // converts the sound
+    SPKFFmpegTrimAudioCopy = 1, // copies the sound
+    SPKFFmpegTrimAudioNone = 2, // without the sound
 };
 
-// Appends the audio encoder options for a trim attempt, honoring the configured
-// bitrate and channel layout in AAC mode.
+// The options of the sound.
 static void SPKFFmpegAppendTrimAudioOptions(NSMutableArray<NSString *> *args, SPKFFmpegTrimAudioMode audioMode) {
     if (audioMode == SPKFFmpegTrimAudioCopy) {
         [args addObjectsFromArray:@[ @"-c:a", @"copy" ]];
         return;
     }
     if (audioMode != SPKFFmpegTrimAudioAAC) {
-        return; // None: video-only, no audio options.
+        return; // no sound
     }
     [args addObjectsFromArray:@[ @"-c:a", @"aac" ]];
     [args addObjectsFromArray:@[ @"-b:a", [NSString stringWithFormat:@"%ldk", (long)SPKFFmpegAudioBitrateKbps()] ]];
     SPKFFmpegAppendAudioChannelOptions(args);
 }
 
-// Appends the video encoder options honoring the user's encoding settings: the
-// default path mirrors the default merge (libx264 + speed preset); advanced mode
-// mirrors the advanced merge's codec/CRF/bitrate/profile/level/pixel-format/
-// max-resolution options. Shared by the single-input trim and the DASH
-// trim+merge so both respect the same settings.
-// `leadingVideoFilter` runs before everything else in the -vf chain: it is the
-// framing edit (crop / transpose / hflip), which has to happen before any
-// max-resolution scale so the scale applies to the cropped picture.
+// The options of the picture, from the settings. The crop comes first, so the size applies to
+// what is left.
 static void SPKFFmpegAppendVideoEncodeOptions(NSMutableArray<NSString *> *args,
                                               NSInteger width,
                                               NSInteger height,
@@ -688,8 +621,7 @@ static void SPKFFmpegAppendVideoEncodeOptions(NSMutableArray<NSString *> *args,
         return;
     }
 
-    // Collect video filters (max-resolution scale + any caller-supplied filter,
-    // e.g. a setpts re-stamp) into a single -vf chain.
+    // Every change to the picture, in one list.
     NSMutableArray<NSString *> *videoFilters = [NSMutableArray array];
     if (leadingVideoFilter.length > 0) {
         [videoFilters addObject:leadingVideoFilter];
@@ -731,18 +663,11 @@ static void SPKFFmpegAppendVideoEncodeOptions(NSMutableArray<NSString *> *args,
         [args addObjectsFromArray:@[ @"-c:v", @"h264_videotoolbox", @"-b:v", [NSString stringWithFormat:@"%ldk", (long)targetBitrate] ]];
     }
 
-    // See SPKFFmpegAdvancedMergeArguments: always 8-bit 4:2:0.
+    // Same as above.
     [args addObjectsFromArray:@[ @"-pix_fmt", @"yuv420p" ]];
 }
 
-// Frame-accurate trim encode of a single (already-muxed) input. `-ss`/`-t` are
-// placed AFTER `-i` (output seek): FFmpeg decodes from the start and re-times the
-// output cleanly from PTS 0, so the first output frame is a real frame at t=0.
-// (Input seek — `-ss` before `-i` — plus `-avoid_negative_ts make_zero` shifted
-// the whole timeline by the AAC encoder-priming delay, which AVFoundation renders
-// as a blank first frame. Output seek avoids the shift entirely; the priming
-// stays a harmless audio-only edit list. Decoding from 0 is negligibly slower for
-// the short clips this handles.)
+// Cuts a video. The cut is made after reading, or the first image would be empty.
 static NSArray<NSString *> *SPKFFmpegTrimArguments(NSURL *videoFileURL,
                                                    NSURL *outputURL,
                                                    NSTimeInterval startSeconds,
@@ -775,12 +700,7 @@ static NSArray<NSString *> *SPKFFmpegTrimArguments(NSURL *videoFileURL,
     return args;
 }
 
-// Single-pass trim + merge of a separate video and audio stream (both already
-// downloaded to local files — the bundled FFmpeg has no TLS). `-ss`/`-t` go
-// AFTER the inputs (output seek) so the merged output re-times cleanly from PTS
-// 0 with a real first frame, instead of the input-seek + `-avoid_negative_ts
-// make_zero` path that shifted the timeline by the AAC priming delay (blank first
-// frame). Audio is always re-encoded to AAC.
+// Cuts and joins a separate picture and sound, in one step.
 static NSArray<NSString *> *SPKFFmpegTrimMergeArguments(NSString *videoSource,
                                                         NSString *audioSource,
                                                         NSURL *outputURL,
@@ -831,11 +751,7 @@ static NSError *SPKFFmpegError(NSString *description, NSInteger code) {
                            userInfo:@{NSLocalizedDescriptionKey : description ?: @"FFmpeg failed"}];
 }
 
-/// FFmpeg's failure output is the entire session log: banner, build flags, then
-/// the input path, and only somewhere in there the actual reason. Surfacing that
-/// verbatim produces a notification that is all path and no reason, so distil it
-/// to the one line that says what went wrong. The full log is still written to
-/// the FFmpeg logs directory and carried on the error under SPKFFmpegLogKey.
+/// Finds the line that says what failed. The whole text is saved in the logs.
 NSString *const SPKFFmpegLogKey = @"SPKFFmpegLog";
 
 static NSString *SPKFFmpegConciseFailureMessage(NSString *logs) {
@@ -857,8 +773,7 @@ static NSString *SPKFFmpegConciseFailureMessage(NSString *logs) {
         if (line.length == 0)
             continue;
         lastNonEmpty = line;
-        // "Conversion failed!" is FFmpeg's last word on every failure and says
-        // nothing; the useful line is the one before it.
+        // This line says nothing; the one before does.
         if ([line hasPrefix:@"Conversion failed"])
             continue;
         NSString *lowered = line.lowercaseString;
@@ -873,7 +788,7 @@ static NSString *SPKFFmpegConciseFailureMessage(NSString *logs) {
     if (message.length == 0)
         return @"FFmpeg command failed";
 
-    // Lines about a file are prefixed with its full path; the reason follows.
+    // Removes the path of the file.
     if ([message hasPrefix:@"/"]) {
         NSRange separator = [message rangeOfString:@": "];
         if (separator.location != NSNotFound && separator.location + separator.length < message.length) {
@@ -897,8 +812,7 @@ static NSError *SPKFFmpegErrorWithLog(NSString *description, NSInteger code, NSS
     return [NSError errorWithDomain:@"Sparkle.MediaFFmpeg" code:code userInfo:userInfo];
 }
 
-// Container duration of the video file, read without decoding, so AV1 and VP9
-// reps work too. Zero when it can't be read.
+// The duration, without reading the pictures. 0 when unknown.
 static NSTimeInterval SPKFFmpegVideoFileDuration(NSURL *videoURL) {
     if (!videoURL.isFileURL)
         return 0.0;
@@ -912,8 +826,7 @@ static NSTimeInterval SPKFFmpegVideoFileDuration(NSURL *videoURL) {
     return isfinite(seconds) && seconds > 0.0 ? seconds : 0.0;
 }
 
-// Some feed DASH audio holds the clip's sound twice back to back, so it runs twice as long as
-// the video and can never pass the merge's length check: only the first copy is kept.
+// Some sounds are there twice in a row: only the first one is kept.
 static BOOL SPKFFmpegAudioTrackIsDoubled(AVAssetTrack *audioTrack, NSTimeInterval videoDuration) {
     if (!audioTrack || videoDuration < 1.0)
         return NO;
@@ -925,10 +838,7 @@ static BOOL SPKFFmpegAudioTrackIsDoubled(AVAssetTrack *audioTrack, NSTimeInterva
     return ratio >= 1.9 && ratio <= 2.1;
 }
 
-// Pre-convert an arbitrary audio source (including xHE-AAC, which the bundled
-// FFmpegKit cannot decode) to a plain AAC-LC m4a using AVFoundation.
-//  iOS's audio stack natively supports xHE-AAC, so the resulting file is
-// something FFmpeg can `-c:a copy` through without ever decoding the original.
+// Converts the sound with iOS, which reads formats that FFmpeg cannot.
 static void SPKFFmpegConvertAudioToAACLCAsync(NSURL *sourceURL,
                                               NSURL *outputURL,
                                               NSTimeInterval videoDuration,
@@ -953,7 +863,7 @@ static void SPKFFmpegConvertAudioToAACLCAsync(NSURL *sourceURL,
         return;
     }
     if (doubled) {
-        // Keep only the first copy, which lines up with the video.
+        // Only the first one.
         export.timeRange = CMTimeRangeMake(audioTrack.timeRange.start,
                                            CMTimeMakeWithSeconds(videoDuration, 44100));
     }
@@ -987,7 +897,7 @@ static void SPKFFmpegConvertAudioToAACLCAsync(NSURL *sourceURL,
     }];
 }
 
-// Preferred: string-based execution via FFmpegKit.
+// With a text
 static void SPKFFmpegRunAsyncStringCommand(NSString *commandString,
                                            NSString *identifier,
                                            NSString *stage,
@@ -997,7 +907,7 @@ static void SPKFFmpegRunAsyncStringCommand(NSString *commandString,
                                            SPKMediaFFmpegCancelBlockPublisher cancelOut,
                                            NSURL *successURL);
 
-// Fallback: array-based execution.
+// With a list
 static void SPKFFmpegRunAsyncCommand(NSArray<NSString *> *arguments,
                                      NSString *identifier,
                                      NSString *stage,
@@ -1007,7 +917,7 @@ static void SPKFFmpegRunAsyncCommand(NSArray<NSString *> *arguments,
                                      SPKMediaFFmpegCancelBlockPublisher cancelOut,
                                      NSURL *successURL);
 
-// Shared implementation for both entry points.
+// For both
 static void _SPKFFmpegRunAsyncImpl(id commandOrArgs,
                                    BOOL isString,
                                    NSString *identifier,
@@ -1024,18 +934,11 @@ static void _SPKFFmpegRunAsyncImpl(id commandOrArgs,
         return;
     }
 
-    // Prefer executeAsync: (string) when the caller already provides a string.
-    // Fall back to executeWithArgumentsAsync: (array) for advanced-mode callers.
+    // The text or the list, as given.
     SEL executeSelector;
     if (isString) {
         executeSelector = NSSelectorFromString(@"executeAsync:withCompleteCallback:withLogCallback:withStatisticsCallback:");
-        if (![sSPKFFmpegKitClass respondsToSelector:executeSelector]) {
-            // FFmpegKit build lacks string API — split and try array API instead
-            isString = NO;
-            commandOrArgs = [(NSString *)commandOrArgs componentsSeparatedByString:@" "];
-        }
-    }
-    if (!isString) {
+    } else {
         executeSelector = NSSelectorFromString(@"executeWithArgumentsAsync:withCompleteCallback:withLogCallback:withStatisticsCallback:");
     }
     if (![sSPKFFmpegKitClass respondsToSelector:executeSelector]) {
@@ -1051,8 +954,6 @@ static void _SPKFFmpegRunAsyncImpl(id commandOrArgs,
                 SEL cancelSel = NSSelectorFromString(@"cancel:");
                 if ([sSPKFFmpegKitClass respondsToSelector:cancelSel]) {
                     ((void (*)(id, SEL, long))objc_msgSend)(sSPKFFmpegKitClass, cancelSel, sessionId);
-                } else {
-                    [SPKMediaFFmpeg cancelAll];
                 }
             } else {
                 [SPKMediaFFmpeg cancelAll];
@@ -1097,8 +998,7 @@ static void _SPKFFmpegRunAsyncImpl(id commandOrArgs,
         if (completion) {
             NSString *message = cancelled ? @"Cancelled" : SPKFFmpegConciseFailureMessage(logs);
             if (!cancelled) {
-                SPKLog(@"FFmpeg", @"[Sparkle] command failed: %@ (full log in %@)", message,
-                       SPKFFmpegLogsDirectoryPath());
+                SPKLog(@"FFmpeg", @"Command failed: %@ (full log in %@)", message, SPKFFmpegLogsDirectoryPath());
             }
             completion(nil, SPKFFmpegErrorWithLog(message, cancelled ? NSUserCancelledError : 3, logs));
         }
@@ -1229,7 +1129,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
     NSDictionary<NSString *, id> *attempt = attempts[index];
     [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
 
-    // Dispatch to string or array execution depending on what the attempt provides.
+    // Text or list.
     NSString *commandString = attempt[@"command"];
     NSArray<NSString *> *argumentsArray = attempt[@"arguments"];
     NSString *prepareCommand = attempt[@"prepareCommand"];
@@ -1237,10 +1137,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
     NSURL *prepareOutputURL = attempt[@"prepareOutputURL"];
     NSArray<NSString *> *cleanupPaths = attempt[@"cleanupPaths"];
 
-    // The encode step may write to an intermediate file ("mainOutputURL") that
-    // a follow-up post-process step (e.g. +faststart relocate) consumes to
-    // produce the final outputURL. If no mainOutputURL is set, the encode
-    // writes directly to outputURL and there's no post-process step.
+    // The file can need a second step, so it is first written elsewhere.
     NSURL *mainOutputURL = attempt[@"mainOutputURL"] ?: outputURL;
     NSArray<NSString *> *postProcessArguments = attempt[@"postProcessArguments"];
 
@@ -1282,8 +1179,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
 
     void (^completionHandler)(NSURL *, NSError *) = ^(NSURL *_Nullable attemptOutputURL, NSError *_Nullable error) {
         if (attemptOutputURL && !error) {
-            // If a post-process step is configured (e.g. +faststart relocate),
-            // run it now before validating the final output.
+            // The second step, when there is one.
             if (postProcessArguments.count > 0) {
                 NSString *postIdentifier = [NSString stringWithFormat:@"%@-faststart", attempt[@"identifier"] ?: @"merge"];
                 [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
@@ -1557,17 +1453,14 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    (void)tableView;
     return self.files.count > 0 ? 1 : 0;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    (void)tableView;
-    (void)section;
     return self.files.count;
 }
 
-// The settings pages' template: no header above the list, a band below it.
+// Same look as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
     return SPKSettingsSectionHeaderHeight(nil, section, tableView);
 }
@@ -1670,10 +1563,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
     NSString *basename = preferredBasename.length > 0 ? preferredBasename : NSUUID.UUID.UUIDString;
 
     if (audioFileURL) {
-        // Pre-convert audio to AAC-LC m4a via AVFoundation before invoking FFmpeg.
-        // This handles xHE-AAC (mp4a.40.42) — which our FFmpegKit build can't decode —
-        // by letting iOS's native audio stack do the decode/transcode.
-        // Once converted, the merge happily stream-copies the audio.
+        // iOS converts the sound first.
         NSURL *convertedAudioURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-audio-aaclc.m4a", basename]]];
         if (progress)
             progress(0.0, @"Converting audio");
@@ -1692,9 +1582,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
                                        cancelOut:cancelOut];
                 return;
             }
-            // Conversion failed — log it, then fall back to the original
-            // audio. Stream-copy through FFmpeg may still work for AAC-LC
-            // sources that AVFoundation rejects for some other reason.
+            // Otherwise, the original sound is tried.
             SPKFFmpegPersistErrorLog(@"audio-aaclc-prepare",
                                      [NSString stringWithFormat:@"AVAssetExportSession m4a %@ -> %@", audioFileURL.path, convertedAudioURL.path],
                                      convertError.localizedDescription ?: @"unknown");
@@ -1752,27 +1640,17 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
     NSMutableArray<NSDictionary<NSString *, id> *> *attempts = [NSMutableArray array];
 
     BOOL useAdvanced = [SPKUtils getBoolPref:@"downloads_adv_encoding"];
-    // Progress label: "merging" only makes sense when there's an audio track to
-    // fold in; a lone video stream is just re-encoded.
+    // "Merging" only when there is a sound.
     NSString *mergeStage =
         audioFileURL ? @"Merging video and audio" : @"Re-encoding video";
     if (!useAdvanced) {
-        // Default mode starts with the direct libx264+preset path, then retries
-        // with normalized video inputs (and finally a setpts re-stamping pass)
-        // if validation still fails. All retries use the same libx264 settings
-        // so file-size/quality stays consistent across attempts.
-        //
-        // Each attempt encodes to an intermediate "pre-faststart" file, then a
-        // separate stream-copy pass relocates the moov atom to the front. This
-        // avoids FFmpeg's in-place +faststart reopen, which is unreliable on
-        // long iOS encodes inside the sandbox.
+        // Three tries: directly, with a repaired picture, then with new times. Same quality
+        // each time.
         NSURL *defaultEncodeURL = SPKFFmpegPreFaststartURL(basename, @"default-pre-faststart");
         [[NSFileManager defaultManager] removeItemAtURL:defaultEncodeURL error:nil];
         NSString *defaultCommandToEncode = SPKFFmpegDefaultMergeCommand(videoFileURL,
                                                                         audioFileURL,
                                                                         defaultEncodeURL,
-                                                                        width,
-                                                                        height,
                                                                         sourceBitrate);
         [attempts addObject:@{
             @"identifier" : @"merge",
@@ -1834,7 +1712,6 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
                                                                             width,
                                                                             height,
                                                                             sourceBitrate,
-                                                                            YES,
                                                                             selectedCodec,
                                                                             nil);
         NSString *advancedCommand = SPKFFmpegCommandStringFromArguments(advancedArgs);
@@ -1858,7 +1735,6 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
                                                                               width,
                                                                               height,
                                                                               sourceBitrate,
-                                                                              YES,
                                                                               selectedCodec,
                                                                               nil);
         [attempts addObject:@{
@@ -1882,7 +1758,6 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
                                                                                     width,
                                                                                     height,
                                                                                     sourceBitrate,
-                                                                                    YES,
                                                                                     selectedCodec,
                                                                                     @"setpts=PTS-STARTPTS");
         [attempts addObject:@{
@@ -1960,8 +1835,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
     NSURL *outputURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-trimmed.mp4", basename]]];
     [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
 
-    // Don't demand an audio track on silent clips, and capture the source
-    // dimensions so advanced encoding (max-resolution scaling) can use them.
+    // A video can have no sound. Its size is needed too.
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:videoFileURL
                                             options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @NO}];
     BOOL hasAudio = [asset tracksWithMediaType:AVMediaTypeAudio].count > 0;
@@ -1974,8 +1848,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
         width = (NSInteger)lround(fabs(rendered.width));
         height = (NSInteger)lround(fabs(rendered.height));
     }
-    // With a crop in the chain the encoder sees the cropped picture, so the
-    // max-resolution decision has to be made against that size.
+    // The size after the crop.
     if (croppedSize.width > 0.0 && croppedSize.height > 0.0) {
         width = (NSInteger)lround(croppedSize.width);
         height = (NSInteger)lround(croppedSize.height);
@@ -2023,8 +1896,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
     NSURL *outputURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-frame.png", basename]]];
     [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
 
-    // Input seek is frame accurate here: FFmpeg seeks to the preceding keyframe
-    // and decodes forward to the requested time before emitting the frame.
+    // Exact, even from here.
     NSArray<NSString *> *arguments = @[
         @"-y",
         @"-hide_banner",
@@ -2038,7 +1910,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
         outputURL.path
     ];
     SPKFFmpegRunAsyncCommand(arguments, @"frame-extract", @"Extracting frame...", 0.0, nil, ^(NSURL *_Nullable url, NSError *_Nullable error) {
-        // A seek past the last decodable frame exits cleanly with no output.
+        // Nothing is written after the end of the video.
         if (url && ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
             url = nil;
             error = SPKFFmpegError(@"Could not extract the selected frame.", 21);
@@ -2105,10 +1977,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
                                   nil);
     };
 
-    // Pre-convert the DASH audio to AAC-LC via AVFoundation first. IG's DASH
-    // audio is often xHE-AAC, which the bundled FFmpeg can't decode; iOS's audio
-    // stack can, so this makes the merge succeed. Falls back to the original
-    // audio if conversion fails (works for plain AAC-LC sources).
+    // iOS converts the sound first, else the original is tried.
     NSURL *convertedAudioURL = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@-audio-aaclc.m4a", basename]]];
     if (progress)
         progress(0.0, @"Converting audio");

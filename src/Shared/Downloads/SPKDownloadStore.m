@@ -40,7 +40,7 @@
     NSFileManager *fm = NSFileManager.defaultManager;
     unsigned long long freed = 0;
 
-    // staging/<jobID> — a whole directory per download; keep listed/in-flight jobs.
+    // One folder per download
     NSString *staging = [self stagingRootDirectory];
     for (NSString *entry in [fm contentsOfDirectoryAtPath:staging error:nil]) {
         if ([keepJobIDs containsObject:entry])
@@ -50,7 +50,7 @@
         [fm removeItemAtPath:path error:nil];
     }
 
-    // sources/<uuid>.<ext> — staged input files; keep any a live job points at.
+    // Files waiting to be processed
     NSString *sources = [self sourcesRootDirectory];
     for (NSString *entry in [fm contentsOfDirectoryAtPath:sources error:nil]) {
         NSString *path = [sources stringByAppendingPathComponent:entry];
@@ -61,7 +61,7 @@
         [fm removeItemAtPath:path error:nil];
     }
 
-    // previews/ — regenerable scratch, never referenced after use.
+    // Previews, created again when needed
     NSString *previews = [self previewsRootDirectory];
     for (NSString *entry in [fm contentsOfDirectoryAtPath:previews error:nil]) {
         NSString *path = [previews stringByAppendingPathComponent:entry];
@@ -112,12 +112,7 @@
     return jobs;
 }
 
-- (void)replaceJobs:(NSArray<SPKDownloadJob *> *)jobs {
-    [self persistJobs:jobs immediately:YES];
-}
-
-- (void)persistJobs:(NSArray<SPKDownloadJob *> *)jobs immediately:(BOOL)immediately {
-    (void)immediately;
+- (void)persistJobs:(NSArray<SPKDownloadJob *> *)jobs {
     [self ensureDirectories];
     NSMutableArray *serialized = [NSMutableArray array];
     for (SPKDownloadJob *job in jobs) {
@@ -145,11 +140,10 @@
     self.debounceTimer = [NSTimer scheduledTimerWithTimeInterval:0.35
                                                          repeats:NO
                                                            block:^(NSTimer *timer) {
-                                                               (void)timer;
                                                                __strong typeof(weakSelf) strongSelf = weakSelf;
                                                                if (!strongSelf.pendingJobs)
                                                                    return;
-                                                               [strongSelf persistJobs:strongSelf.pendingJobs immediately:YES];
+                                                               [strongSelf persistJobs:strongSelf.pendingJobs];
                                                                strongSelf.pendingJobs = nil;
                                                            }];
 }

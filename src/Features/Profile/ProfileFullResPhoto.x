@@ -3,15 +3,8 @@
 #import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 #import <objc/runtime.h>
 
-// Loads the profile header's avatar at full resolution.
-//
-// Instagram serves a small square for the header and keeps the original behind
-// hdProfilePicUrlInfo. Expand Photo already reaches for that when the picture is
-// opened; this does it for the header itself, where the difference shows on a
-// high-density screen.
-//
-// The swap runs once per view: the image is fetched, cached against the view,
-// and reapplied on later layout passes without another request.
+// Loads the full-size picture in the header of a profile. Instagram uses a small one there.
+// Downloaded once.
 
 static NSString *const kSPKProfileFullResPhotoKey = @"profile_full_res_photo";
 static const void *kSPKFullResURLAssocKey = &kSPKFullResURLAssocKey;
@@ -49,7 +42,7 @@ static void SPKApplyFullResAvatar(UIView *view, id user) {
         return;
     }
     if (cachedURL && [cachedURL.absoluteString isEqualToString:url.absoluteString])
-        return;   // already in flight for this URL
+        return;   // already loading
 
     objc_setAssociatedObject(view, kSPKFullResURLAssocKey, url, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weakView = view;

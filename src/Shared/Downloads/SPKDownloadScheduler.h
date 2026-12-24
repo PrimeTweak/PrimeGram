@@ -19,9 +19,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)submitRequest:(SPKDownloadRequest *)request completion:(void (^_Nullable)(NSString *_Nullable jobID, NSError *_Nullable error))completion;
 
-/// Records an already-saved local file (trim / crop / photo edit) as a succeeded history entry,
-/// with no transfer, pill or duplicate preflight. A preview copy is staged from fileURL, else
-/// finalPath (the Gallery file) backs preview. Returns the jobID, or nil when neither exists.
+/// Adds a file saved by an editor to the history, without downloading. Returns its number, or
+/// nil when there is no file.
 - (nullable NSString *)recordCompletedFileAtURL:(nullable NSURL *)fileURL
                                       mediaKind:(SPKDownloadMediaKind)kind
                                     destination:(SPKDownloadDestination)destination
@@ -33,7 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)retryJobID:(NSString *)jobID;
 - (void)retryItemID:(NSString *)itemID inJobID:(NSString *)jobID;
 - (void)clearFinishedHistory;
-/// Clears finished jobs owned by `accountPK` and ownerless ones; nil clears every account.
+/// Removes the finished downloads of an account, and those without one. nil for all.
 - (void)clearFinishedHistoryForAccountPK:(nullable NSString *)accountPK;
 - (void)refreshConcurrencyLimit;
 - (void)removeJobID:(NSString *)jobID;

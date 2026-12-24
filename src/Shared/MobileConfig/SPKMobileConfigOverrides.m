@@ -8,11 +8,9 @@
 
 #import "../../Utils.h"
 
-// MARK: - Parameter table
+// MARK: - Instagram's table
 
-// One 40-byte row per parameter, ending with the config number (word 9); words 5-6 hold
-// group, index, slot and type. The full ID the getters take is
-// (0x80 | type) << 48 | group << 32 | index << 16 | slot.
+// One line of the table. The number is built from its group, index, slot and type.
 typedef struct {
     unsigned long long param;
     uint16_t type;
@@ -63,8 +61,7 @@ BOOL SPKMobileConfigResolveParams(uint32_t config, const SPKMobileConfigParamSpe
     if (!lookups)
         return NO;
 
-    // The table ships in the shared framework; the main executable is scanned
-    // too in case a build moves it.
+    // Looked for in each file of the app.
     uint32_t imageCount = _dyld_image_count();
     for (uint32_t i = 0; i < imageCount; i++) {
         const char *name = _dyld_get_image_name(i);
@@ -86,27 +83,21 @@ BOOL SPKMobileConfigResolveParams(uint32_t config, const SPKMobileConfigParamSpe
     for (size_t i = 0; i < count; i++) {
         SPKMCParamLookup lookup = lookups[i];
         if (!lookup.matches || lookup.conflict || lookup.type != specs[i].type || lookup.group != lookups[0].group) {
-            SPKLog(@"MobileConfig", @"Config %u param %u not resolved (%lu rows%@, type %u, expected %u)", config,
-                   specs[i].index, (unsigned long)lookup.matches, lookup.conflict ? @", conflicting" : @"",
-                   lookup.type, specs[i].type);
             valid = NO;
         }
     }
     if (valid) {
         for (size_t i = 0; i < count; i++) {
             outParams[i] = lookups[i].param;
-            SPKLog(@"MobileConfig", @"Config %u param %u: 0x%016llx", config, specs[i].index, lookups[i].param);
         }
     }
     free(lookups);
     return valid;
 }
 
-// MARK: - Override registry
+// MARK: - Answers
 
-// A handful of entries in a fixed array: every MobileConfig read Instagram
-// makes passes through the lookup, so it stays a short lock-free scan. Entries
-// are written before the count is published and never change afterwards.
+// A short list, since it is read very often.
 #define SPK_MC_MAX_OVERRIDES 32
 
 typedef struct {
@@ -124,8 +115,7 @@ static const SPKMCOverride *SPKMCActiveOverride(unsigned long long param, BOOL i
     size_t count = atomic_load_explicit(&sSPKMCOverrideCount, memory_order_acquire);
     for (size_t i = 0; i < count; i++) {
         const SPKMCOverride *entry = &sSPKMCOverrides[i];
-        // The parameter is compared first so preferences are read only for the
-        // overridden parameters, never on the hot path of every other read.
+        // The setting is read only for a feature of the list.
         if (entry->param != param || entry->isDouble != isDouble)
             continue;
         if ([SPKUtils getBoolPref:entry->prefKey])
@@ -134,7 +124,7 @@ static const SPKMCOverride *SPKMCActiveOverride(unsigned long long param, BOOL i
     return NULL;
 }
 
-// MARK: - Getter hooks
+// MARK: - Hooks
 
 static BOOL SPKMCClassOwnsMethod(Class cls, SEL selector) {
     BOOL owns = NO;
@@ -151,10 +141,10 @@ static BOOL SPKMCClassOwnsMethod(Class cls, SEL selector) {
 }
 
 typedef NS_ENUM(NSInteger, SPKMCReadShape) {
-    SPKMCReadShapePlain,              // getX:(param)
-    SPKMCReadShapeDefault,            // getX:(param) withDefault:(value)
-    SPKMCReadShapeOptions,            // getX:(param) withOptions:(options)
-    SPKMCReadShapeOptionsAndDefault,  // getX:(param) withOptions:(options) withDefault:(value)
+    SPKMCReadShapePlain,
+    SPKMCReadShapeDefault,
+    SPKMCReadShapeOptions,
+    SPKMCReadShapeOptionsAndDefault,
 };
 
 static id SPKMCBoolBlock(SPKMCReadShape shape, SEL sel, IMP *orig) {
@@ -225,8 +215,7 @@ static id SPKMCDoubleBlock(SPKMCReadShape shape, SEL sel, IMP *orig) {
     return nil;
 }
 
-// Every MobileConfig context class Instagram reads through, and every getter variant each
-// implements itself, so no read path sees the server value while another sees the override.
+// Every way Instagram reads a value, so all give the same answer.
 static void SPKMCInstallReadHooks(void) {
     NSArray<NSString *> *classNames = @[
         @"IGMobileConfigUserSessionContextManager",
@@ -256,7 +245,6 @@ static void SPKMCInstallReadHooks(void) {
         {"getDouble:withOptions:withDefault:", SPKMCReadShapeOptionsAndDefault, YES},
     };
 
-    NSUInteger hooked = 0;
     for (NSString *className in classNames) {
         Class cls = NSClassFromString(className);
         if (!cls)
@@ -265,22 +253,19 @@ static void SPKMCInstallReadHooks(void) {
             SEL sel = sel_registerName(getters[i].selector);
             if (!SPKMCClassOwnsMethod(cls, sel))
                 continue;
-            // Each hook keeps its own original; the slot lives as long as the process.
+            // Each hook keeps Instagram's own code.
             IMP *orig = (IMP *)calloc(1, sizeof(IMP));
             id block = getters[i].isDouble ? SPKMCDoubleBlock(getters[i].shape, sel, orig)
                                            : SPKMCBoolBlock(getters[i].shape, sel, orig);
             MSHookMessageEx(cls, sel, imp_implementationWithBlock(block), orig);
-            hooked++;
         }
     }
-    SPKLog(@"MobileConfig", @"Wrapped %lu MobileConfig getters", (unsigned long)hooked);
 }
 
 static void SPKMCRegister(SPKMCOverride entry) {
     if (!entry.param || !entry.prefKey)
         return;
-    // Registration runs from the startup installers on the main thread; the
-    // lock only guards against a stray background caller.
+    // Protected, in case of a call from elsewhere.
     static NSLock *lock;
     static dispatch_once_t lockOnce;
     dispatch_once(&lockOnce, ^{
@@ -290,10 +275,9 @@ static void SPKMCRegister(SPKMCOverride entry) {
     size_t count = atomic_load_explicit(&sSPKMCOverrideCount, memory_order_relaxed);
     if (count >= SPK_MC_MAX_OVERRIDES) {
         [lock unlock];
-        SPKLog(@"MobileConfig", @"Override table full; 0x%016llx not registered", entry.param);
         return;
     }
-    // The registry holds the key without retaining it; keep it alive for the process.
+    // Kept as long as the app runs.
     entry.prefKey = (__bridge NSString *)CFBridgingRetain([entry.prefKey copy]);
     sSPKMCOverrides[count] = entry;
     atomic_store_explicit(&sSPKMCOverrideCount, count + 1, memory_order_release);

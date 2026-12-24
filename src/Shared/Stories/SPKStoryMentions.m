@@ -28,7 +28,7 @@ static const void *kSPKStoryMentionsCacheKey = &kSPKStoryMentionsCacheKey;
 
 @end
 
-// MARK: - Runtime readers
+// MARK: - Reading
 
 static id SPKStoryMentionsPerformSelector(id target, NSString *selectorName) {
     if (!target || selectorName.length == 0)
@@ -44,8 +44,7 @@ static id SPKStoryMentionsPerformSelector(id target, NSString *selectorName) {
     }
 }
 
-// Pando-backed models keep their GraphQL fields in a dictionary ivar; plain KVC
-// on those keys can hand back NSNull, so read the dictionary directly.
+// Some values are stored apart.
 static id SPKStoryMentionsFieldCacheValue(id object, NSString *key) {
     if (!object || key.length == 0)
         return nil;
@@ -84,7 +83,7 @@ static NSString *SPKStoryMentionsStringValue(id value) {
     return nil;
 }
 
-/// Reads a user field from the field cache first, then the matching accessors.
+/// A value of an account, from either place.
 static NSString *SPKStoryMentionsUserString(id user, NSString *fieldKey, NSArray<NSString *> *selectorNames) {
     NSString *value = SPKStoryMentionsStringValue(SPKStoryMentionsFieldCacheValue(user, fieldKey));
     if (value.length > 0)
@@ -136,8 +135,7 @@ static NSArray *SPKStoryMentionsArrayFromCollection(id collection) {
     return nil;
 }
 
-/// Every tappable-mention collection IG may expose on a story item. Different
-/// versions and story types populate different ones, so union them all.
+/// Instagram puts the mentions in several lists.
 static NSArray *SPKStoryMentionTappables(id media) {
     if (!media)
         return @[];
@@ -173,7 +171,7 @@ static id SPKStoryMentionUserFromTappable(id tappable) {
     return (user == (id)kCFNull) ? nil : user;
 }
 
-// MARK: - Extraction
+// MARK: - List
 
 static NSArray<SPKStoryMention *> *SPKStoryMentionsForMedia(id media) {
     NSArray *tappables = SPKStoryMentionTappables(media);
@@ -193,12 +191,11 @@ static NSArray<SPKStoryMention *> *SPKStoryMentionsForMedia(id media) {
         NSString *pk = SPKStoryMentionsUserPK(user);
         NSString *username = SPKStoryMentionsUserString(user, @"username", @[ @"username" ]);
 
-        // A tappable with neither identifier can't be deduped or acted on.
+        // Nobody to show.
         if (pk.length == 0 && username.length == 0)
             continue;
 
-        // The story's own author is repeated as an attribution tappable on
-        // reshares; they are not a mention of someone else.
+        // The author of a shared story is not a mention.
         if (ownerPK.length > 0 && [pk isEqualToString:ownerPK])
             continue;
 
@@ -222,7 +219,7 @@ static NSArray<SPKStoryMention *> *SPKStoryMentionsForMedia(id media) {
     return [mentions copy];
 }
 
-// MARK: - Public API
+// MARK: - Answers
 
 NSArray<SPKStoryMention *> *SPKStoryMentionsForOverlay(UIView *overlayView) {
     if (!overlayView)
@@ -233,10 +230,7 @@ NSArray<SPKStoryMention *> *SPKStoryMentionsForOverlay(UIView *overlayView) {
     if (!media)
         return @[];
 
-    // Called from the overlay's layout pass, so cache against the media identity
-    // rather than re-walking the model on every tick. Without a stable
-    // identifier we recompute instead of risking a stale list on a recycled
-    // overlay.
+    // Remembered for each story, since this is asked at every layout.
     NSString *mediaIdentifier = SPKStoryMediaIdentifierForContext(context);
     NSArray *cacheEntry = objc_getAssociatedObject(overlayView, kSPKStoryMentionsCacheKey);
     if (mediaIdentifier.length > 0 && cacheEntry.count == 2 && [cacheEntry.firstObject isEqual:mediaIdentifier])

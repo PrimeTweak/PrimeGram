@@ -9,7 +9,6 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSArray<NSString *> *)availableInstagramIconNames;
 + (NSString *)displayNameForIconName:(NSString *)iconName;
 + (NSString *)searchTextForIconName:(NSString *)iconName;
-+ (BOOL)isInstagramBundleIconName:(NSString *)iconName;
 
 @end
 

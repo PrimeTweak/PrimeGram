@@ -3,7 +3,6 @@
 #import "../../Shared/ActionButton/ActionButtonCore.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 static NSInteger const kSPKDirectActionButtonTag = 921344;
 static const void *kSPKDirectActionBottomConstraintAssocKey = &kSPKDirectActionBottomConstraintAssocKey;
@@ -55,7 +54,7 @@ static NSArray *SPKDirectVisualMessageItemsFromController(UIViewController *cont
     if (!dataSource)
         return nil;
 
-    for (NSString *key in @[ @"visualMessages", @"messages", @"items", @"visualMessageItems", @"viewerItems" ]) {
+    for (NSString *key in @[ @"visualMessages", @"messages", @"items" ]) {
         id value = SPKObjectForSelector(dataSource, key) ?: SPKKVCObject(dataSource, key);
         if ([value isKindOfClass:[NSArray class]] || [value isKindOfClass:[NSOrderedSet class]] || [value isKindOfClass:[NSSet class]]) {
             NSArray *arr = SPKArrayFromCollection(value);
@@ -137,7 +136,7 @@ static void SPKInstallDirectActionButton(UIViewController *controller) {
 
     CGFloat bottomOffset = SPKDirectBottomOffset(controller);
 
-    // Layer 1 fix: detect media change to force reconfiguration even when layout is unchanged
+    // Another photo or video needs another menu.
     id currentMedia = SPKDirectResolvedMediaFromController(controller);
     id lastMedia = button ? objc_getAssociatedObject(button, kSPKDirectActionButtonMediaKey) : nil;
     BOOL mediaChanged = (lastMedia != currentMedia);
@@ -148,7 +147,7 @@ static void SPKInstallDirectActionButton(UIViewController *controller) {
     button = SPKActionButtonWithTag(overlay, kSPKDirectActionButtonTag);
     SPKConfigureActionButton(button, SPKMessagesActionContext(controller));
 
-    // Store the resolved media pointer for change detection on next call
+    // Remembers the current one.
     objc_setAssociatedObject(button, kSPKDirectActionButtonMediaKey, currentMedia, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     if (button.hidden)
@@ -184,8 +183,7 @@ static void SPKInstallDirectActionButton(UIViewController *controller) {
     [overlay bringSubviewToFront:button];
 }
 
-// Reinstall now and once more on the next runloop, so the action button picks up
-// the new item after `_currentVisualMessageIndex` has settled.
+// Once more on the next turn, when Instagram has moved to the next one.
 static void SPKDirectReinstallActionButtonSoon(UIViewController *controller) {
     if (!controller)
         return;
@@ -203,13 +201,10 @@ static void SPKDirectReinstallActionButtonSoon(UIViewController *controller) {
 %hook IGDirectVisualMessageViewerController
 - (void)viewDidLayoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"MessagesActionButton.viewDidLayoutSubviews");
     SPKDirectReinstallActionButtonSoon((UIViewController *)self);
 }
 
-// Swiping between visual messages doesn't relayout the controller's view, so the
-// layout hook above won't fire. The controller is the story-player media delegate,
-// so these callbacks fire on every item change — reconfigure for the new item.
+// Called each time another photo or video comes on screen.
 - (void)storyPlayerMediaViewDidLoad:(id)load loadSource:(id)source networkRequestSummary:(id)summary {
     %orig;
     SPKDirectReinstallActionButtonSoon((UIViewController *)self);

@@ -5,37 +5,29 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The "who does auto-save apply to" half of the feature, shared by every surface.
-///
-/// Each surface has the same shape -- a Filter Mode (All / Selected) over a pair of
-/// lists -- but keys its list differently: stories by user pk, DMs by thread id,
-/// Instants by username. Rather than clone the mode/storage/toggle/list machinery per
-/// surface, each one hands over a config describing its keys and wording.
-///
-/// Lists are per-surface and never shared: excluding a user from story auto-save says
-/// nothing about their DMs, and none of this touches the Manually-Mark-Seen lists.
+/// Whose photos and videos are saved automatically: everyone except a list, or only a list.
+/// Stories, messages and Instants each have their own lists. So do activity notifications.
 
 @interface SPKAutoSaveFilterConfig : NSObject
 
-/// Master switch for the surface (e.g. `stories_auto_save`).
+/// The switch of the feature.
 @property (nonatomic, copy) NSString *enabledKey;
-/// Holds `all` or `selected`.
+/// "all" or "selected". Without a key, only the list counts.
 @property (nonatomic, copy) NSString *filterModeKey;
-/// The two lists. Separate keys per mode, so switching Filter Mode back and forth
-/// doesn't destroy the list built for the other mode.
+/// One list for each mode, so both are kept.
 @property (nonatomic, copy) NSString *excludedKey;
 @property (nonatomic, copy) NSString *includedKey;
 
-/// Entry field holding the identity: `pk`, `threadId`, or `username`. Entries are
-/// deduped on it, and it's what `…Applies` is asked about.
+/// What identifies an entry: "pk", "threadId" or "username".
 @property (nonatomic, copy) NSString *identityField;
-/// Entry field the list is sorted on (`username` / `threadName`).
+/// What the list is sorted by.
 @property (nonatomic, copy) NSString *sortField;
-/// Plural subject for generated titles: "Users", "Chats".
+/// "Users", "Chats" or "People".
 @property (nonatomic, copy) NSString *subjectPlural;
-/// Identifier for list-change notifications (add/remove/toggle).
+/// The message shown when the list changes.
 @property (nonatomic, copy) NSString *ruleNotificationIdentifier;
 
+/// One list per account, even when the settings are shared between accounts.
 @property (nonatomic, assign) BOOL alwaysAccountScopedLists;
 @end
 
@@ -43,47 +35,40 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// Lowercased, @-stripped, whitespace-trimmed. Usernames are stored and compared in
-/// this form, so a list entry added as "@Foo " still matches a resolved "foo".
+/// Without "@", spaces or capitals, so a typed name is found.
 NSString *SPKAutoSaveFilterNormalizedUsername(NSString *_Nullable username);
 
 BOOL SPKAutoSaveFilterEnabled(SPKAutoSaveFilterConfig *config);
-/// YES when Filter Mode is "All" (list = exclusions), NO when "Selected"
-/// (list = inclusions).
+/// YES when everyone is saved except the list, NO when only the list is.
 BOOL SPKAutoSaveFilterAllMode(SPKAutoSaveFilterConfig *config);
-/// "Excluded Users" / "Selected Chats" -- the active list for the current mode.
+/// "Excluded Users", "Selected Chats", or "People" without a mode.
 NSString *SPKAutoSaveFilterListTitle(SPKAutoSaveFilterConfig *config);
 
 NSArray<NSDictionary *> *SPKAutoSaveFilterList(SPKAutoSaveFilterConfig *config);
 void SPKAutoSaveFilterSetList(SPKAutoSaveFilterConfig *config, NSArray<NSDictionary *> *entries);
 BOOL SPKAutoSaveFilterListContains(SPKAutoSaveFilterConfig *config, NSString *_Nullable identity);
-/// Resolves mode + list into the actual decision for `identity`.
+/// The final answer for one person or chat.
 BOOL SPKAutoSaveFilterApplies(SPKAutoSaveFilterConfig *config, NSString *_Nullable identity);
 
-/// Adds `entry` when absent, removes it when present. Returns YES when it ended up
-/// listed. `entry` must carry the config's `identityField`.
+/// Adds the entry, or removes it. YES when it is now in the list.
 BOOL SPKAutoSaveFilterToggleEntry(SPKAutoSaveFilterConfig *config, NSDictionary *entry);
 void SPKAutoSaveFilterRemoveIdentity(SPKAutoSaveFilterConfig *config, NSString *_Nullable identity);
 
-/// One-line state for the Downloads > Auto-Save surfaces row: "Off", "All Users",
-/// "All · 2 excluded", "3 Selected".
+/// "Off", "All Users", "All · 2 excluded" or "3 Selected".
 NSString *SPKAutoSaveFilterSummary(SPKAutoSaveFilterConfig *config);
 
-/// YES while any auto-save list screen is on-screen, so list-change notifications
-/// don't offer a redundant "tap to open the list" affordance.
+/// YES while the list is on screen, so no message offers to open it.
 BOOL SPKAutoSaveFilterListUIVisible(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-/// Shared base for the per-surface list screens. Handles on-screen tracking, the
-/// count-aware title, and deletion; subclasses supply `buildItems` and their own
-/// add flow.
+/// The common part of the three list pages.
 @interface SPKAutoSaveFilterListViewController : SPKUserListViewController
 @property (nonatomic, strong, readonly) SPKAutoSaveFilterConfig *config;
 - (instancetype)initWithConfig:(SPKAutoSaveFilterConfig *)config;
-/// Name shown in the "Removed X" toast for `entry` (e.g. "@user", a thread name).
+/// The name shown when an entry is removed.
 - (nullable NSString *)removalDisplayNameForEntry:(NSDictionary *)entry;
 @end
 

@@ -47,11 +47,9 @@ typedef NS_ENUM(NSInteger, SPKMediaOptionKind) {
 @property (nonatomic) NSInteger width;
 @property (nonatomic) NSInteger height;
 @property (nonatomic) NSInteger bandwidth;
-@property (nonatomic) NSInteger audioBandwidth;
 @property (nonatomic) NSInteger fileSizeBytes;
 @property (nonatomic) NSTimeInterval duration;
 @property (nonatomic, copy, nullable) NSString *codec;
-@property (nonatomic, copy, nullable) NSString *audioCodec;
 @property (nonatomic) BOOL selectable;
 @property (nonatomic) BOOL isWeb;
 @end
@@ -71,7 +69,6 @@ typedef NS_ENUM(NSInteger, SPKMediaOptionKind) {
 @property (nonatomic) BOOL isVideo;
 @property (nonatomic) BOOL ffmpegAvailable;
 @property (nonatomic) NSTimeInterval duration;
-@property (nonatomic, strong, nullable) SPKMediaOption *fallbackOption;
 @property (nonatomic, copy) NSArray<SPKMediaOption *> *photoOptions;
 @property (nonatomic, copy) NSArray<SPKMediaOptionSection *> *photoSections;
 @property (nonatomic, copy) NSArray<SPKMediaOption *> *progressiveVideoOptions;
@@ -215,7 +212,7 @@ static NSNumber *SPKMediaExtractCandidateFileSize(id rawValue) {
         if ([last respondsToSelector:@selector(longLongValue)]) {
             long long val = [last longLongValue];
             if (val > 0) {
-                // Progressive JPEG scan size arrays (estimated_scans_sizes) are reported in bits by IG
+                // Instagram gives this size in bits.
                 return @(val / 8);
             }
         }
@@ -234,7 +231,7 @@ static NSNumber *SPKMediaExtractCandidateFileSize(id rawValue) {
     }
 
     if (sizeVal > 0) {
-        // IG photo estimates > 4,000,000 are reported in bits
+        // A size this large is in bits.
         if (sizeVal > 4000000) {
             sizeVal = sizeVal / 8;
         }
@@ -319,20 +316,6 @@ static id SPKMediaFieldCacheValue(id obj, NSString *key) {
     return value;
 }
 
-static NSString *SPKMediaDurationString(NSTimeInterval duration) {
-    if (duration <= 0.0)
-        return nil;
-    NSInteger total = (NSInteger)llround(duration);
-    NSInteger seconds = total % 60;
-    NSInteger minutes = (total / 60) % 60;
-    NSInteger hours = total / 3600;
-    if (hours > 0) {
-        return [NSString stringWithFormat:@"%ld:%02ld:%02ld", (long)hours,
-                                          (long)minutes, (long)seconds];
-    }
-    return [NSString stringWithFormat:@"%ld:%02ld", (long)minutes, (long)seconds];
-}
-
 static NSString *SPKMediaBitrateString(NSInteger bandwidth) {
     if (bandwidth <= 0)
         return nil;
@@ -369,30 +352,7 @@ static NSArray *SPKMediaImageVersionsFromPhoto(id photo) {
     if (!photo)
         return nil;
 
-    NSArray *versions = SPKMediaArrayFromCollection(
-        SPKMediaObjectForSelector(photo, @"imageVersions"));
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKMediaArrayFromCollection(
-        [SPKUtils getIvarForObj:photo
-                           name:"_originalImageVersions"]);
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKMediaArrayFromCollection(
-        SPKMediaObjectForSelector(photo, @"imageVersionDictionaries"));
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKMediaArrayFromCollection([SPKUtils getIvarForObj:photo name:"_imageVersions"]);
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKMediaArrayFromCollection(
-        [SPKUtils getIvarForObj:photo
-                           name:"_imageVersionDictionaries"]);
-    return versions.count > 0 ? versions : nil;
+    return SPKMediaArrayFromCollection([SPKUtils getIvarForObj:photo name:"_originalImageVersions"]);
 }
 
 static NSArray *SPKMediaVideoVersionsFromVideo(id video) {
@@ -404,18 +364,7 @@ static NSArray *SPKMediaVideoVersionsFromVideo(id video) {
     if (versions.count > 0)
         return versions;
 
-    versions = SPKMediaArrayFromCollection(
-        SPKMediaObjectForSelector(video, @"videoVersionDictionaries"));
-    if (versions.count > 0)
-        return versions;
-
     versions = SPKMediaArrayFromCollection([SPKUtils getIvarForObj:video name:"_videoVersions"]);
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKMediaArrayFromCollection(
-        [SPKUtils getIvarForObj:video
-                           name:"_videoVersionDictionaries"]);
     return versions.count > 0 ? versions : nil;
 }
 
@@ -437,13 +386,13 @@ SPKMediaSortedVariantsFromVersions(NSArray *versions) {
             rawURL = dictionary[@"url"] ?: dictionary[@"urlString"];
             widthValue = SPKMediaFirstNumberFromValues(@[
                 dictionary[@"width"] ?: @0, dictionary[@"original_width"] ?: @0,
-                dictionary[@"config_width"] ?: @0, dictionary[@"source_width"] ?: @0,
-                dictionary[@"max_width"] ?: @0, dictionary[@"cropped_width"] ?: @0
+                dictionary[@"source_width"] ?: @0,
+                dictionary[@"max_width"] ?: @0
             ]);
             heightValue = SPKMediaFirstNumberFromValues(@[
                 dictionary[@"height"] ?: @0, dictionary[@"original_height"] ?: @0,
-                dictionary[@"config_height"] ?: @0, dictionary[@"source_height"] ?: @0,
-                dictionary[@"max_height"] ?: @0, dictionary[@"cropped_height"] ?: @0
+                dictionary[@"source_height"] ?: @0,
+                dictionary[@"max_height"] ?: @0
             ]);
             bandwidthValue = dictionary[@"bandwidth"];
             fileSizeValue = SPKMediaExtractCandidateFileSize(dictionary[@"file_size"] ?: dictionary[@"filesize"]            ?
@@ -465,32 +414,25 @@ SPKMediaSortedVariantsFromVersions(NSArray *versions) {
             widthValue = SPKMediaFirstNumberFromValues(@[
                 SPKMediaNumberForSelector(version, @"width") ?: @0,
                 SPKMediaNumberForSelector(version, @"originalWidth") ?: @0,
-                SPKMediaNumberForSelector(version, @"configWidth") ?: @0,
                 SPKMediaNumberForSelector(version, @"sourceWidth") ?: @0,
                 SPKMediaNumberForSelector(version, @"maxWidth") ?: @0,
                 SPKMediaKVCObject(version, @"width") ?: @0,
                 SPKMediaKVCObject(version, @"originalWidth") ?: @0,
-                SPKMediaKVCObject(version, @"configWidth") ?: @0,
                 SPKMediaKVCObject(version, @"sourceWidth") ?: @0,
                 SPKMediaKVCObject(version, @"maxWidth") ?: @0,
-                SPKMediaIvarValue(version, "_width") ?: @0,
-                SPKMediaIvarValue(version, "_originalWidth") ?: @0,
-                SPKMediaIvarValue(version, "_configWidth") ?: @0
+                SPKMediaIvarValue(version, "_width") ?: @0
             ]);
             heightValue = SPKMediaFirstNumberFromValues(@[
                 SPKMediaNumberForSelector(version, @"height") ?: @0,
                 SPKMediaNumberForSelector(version, @"originalHeight") ?: @0,
-                SPKMediaNumberForSelector(version, @"configHeight") ?: @0,
                 SPKMediaNumberForSelector(version, @"sourceHeight") ?: @0,
                 SPKMediaNumberForSelector(version, @"maxHeight") ?: @0,
                 SPKMediaKVCObject(version, @"height") ?: @0,
                 SPKMediaKVCObject(version, @"originalHeight") ?: @0,
-                SPKMediaKVCObject(version, @"configHeight") ?: @0,
                 SPKMediaKVCObject(version, @"sourceHeight") ?: @0,
                 SPKMediaKVCObject(version, @"maxHeight") ?: @0,
                 SPKMediaIvarValue(version, "_height") ?: @0,
-                SPKMediaIvarValue(version, "_originalHeight") ?: @0,
-                SPKMediaIvarValue(version, "_configHeight") ?: @0
+                SPKMediaIvarValue(version, "_originalHeight") ?: @0
             ]);
             bandwidthValue = SPKMediaNumberForSelector(version, @"bandwidth")
                                  ?: SPKMediaKVCObject(version, @"bandwidth")
@@ -499,12 +441,8 @@ SPKMediaSortedVariantsFromVersions(NSArray *versions) {
             fileSizeValue = SPKMediaExtractCandidateFileSize(
                 SPKMediaObjectForSelector(version, @"fileSize")
                     ?: SPKMediaObjectForSelector(version, @"estimatedFileSize")
-                    ?: SPKMediaObjectForSelector(version, @"scansSizes")
-                    ?: SPKMediaObjectForSelector(version, @"estimatedScansSizes")
                     ?: SPKMediaKVCObject(version, @"fileSize")
                     ?: SPKMediaKVCObject(version, @"estimatedFileSize")
-                    ?: SPKMediaKVCObject(version, @"scansSizes")
-                    ?: SPKMediaKVCObject(version, @"estimatedScansSizes")
                     ?: SPKMediaKVCObject(version, @"size")
                     ?: SPKMediaIvarValue(version, "_fileSize")
                     ?: SPKMediaIvarValue(version, "_estimatedFileSize"));
@@ -690,7 +628,7 @@ static NSString *SPKMediaAspectRatioString(NSInteger width, NSInteger height) {
     if (width <= 0 || height <= 0)
         return nil;
     double ratio = (double)width / (double)height;
-    // Snap to the aspect ratios Instagram media actually ships in.
+    // The shapes used by Instagram.
     NSArray<NSArray *> *known = @[
         @[ @"1:1", @1.0 ], @[ @"4:5", @0.8 ], @[ @"5:4", @1.25 ],
         @[ @"3:4", @0.75 ], @[ @"4:3", @(4.0 / 3.0) ], @[ @"2:3", @(2.0 / 3.0) ],
@@ -701,7 +639,7 @@ static NSString *SPKMediaAspectRatioString(NSInteger width, NSInteger height) {
         if (fabs(ratio - value) / value <= 0.03)
             return entry[0];
     }
-    // Fall back to a reduced integer ratio when it stays tidy, else a decimal.
+    // Another shape: a simple ratio, or a number.
     NSInteger a = width, b = height;
     while (b != 0) {
         NSInteger t = b;
@@ -718,22 +656,6 @@ static NSString *SPKMediaAspectRatioString(NSInteger width, NSInteger height) {
 static NSString *SPKMediaPhotoFormatFromURL(NSURL *url) {
     NSString *ext = url.path.pathExtension.lowercaseString;
     return ext.length > 0 ? ext : nil;
-}
-
-/// Relative quality tier for a photo candidate, judged against the largest
-/// candidate's long edge. Titles still carry the exact resolution alongside.
-static NSString *SPKMediaPhotoTierLabel(NSInteger longEdge,
-                                        NSInteger maxLongEdge) {
-    if (longEdge <= 0 || maxLongEdge <= 0)
-        return nil;
-    double fraction = (double)longEdge / (double)maxLongEdge;
-    if (fraction >= 0.98)
-        return @"Max";
-    if (fraction >= 0.6)
-        return @"High";
-    if (fraction >= 0.35)
-        return @"Medium";
-    return @"Low";
 }
 
 static NSString *SPKMediaPhotoSubtitle(NSInteger width, NSInteger height,
@@ -768,15 +690,11 @@ static NSString *SPKMediaQualityInfoForOption(SPKMediaOption *option) {
     return [lines componentsJoinedByString:@"\n"];
 }
 
-static UIImage *SPKMediaIcon(NSString *name, CGFloat pointSize) {
-    // menuIconNamed: avoids the UIGraphicsImageRenderer downscale that iOS 16's
-    // UIMenu renders blank for vector-backed (.svg) glyphs. All callers use the
-    // 22pt menu size; the button callers are image views that render it fine.
-    (void)pointSize;
+static UIImage *SPKMediaIcon(NSString *name) {
+    // Shown smaller by iOS itself, or it would be empty on iOS 16.
     return [SPKAssetUtils menuIconNamed:name];
 }
 
-static CGFloat const kSPKMediaOptionIconPointSize = 22.0;
 static CGFloat const kSPKMediaOptionControlSize = 40.0;
 
 static NSArray<SPKMediaOption *> *
@@ -789,7 +707,7 @@ SPKMediaBuildPhotoOptions(id mediaObject, NSURL *fallbackURL,
     NSArray<NSDictionary *> *variants =
         SPKMediaPhotoVariantDictionaries(mediaObject);
 
-    // Identify max long edge and canonical aspect ratio from the leader
+    // The size and shape of the largest one
     NSInteger maxLongEdge = 0;
     double mainAspect = 0.0;
     for (NSDictionary *variant in variants) {
@@ -804,7 +722,7 @@ SPKMediaBuildPhotoOptions(id mediaObject, NSURL *fallbackURL,
         }
     }
 
-    // Identify max long edge for web variants and mobile variants
+    // The largest of each source
     NSInteger maxWebLongEdge = 0;
     NSInteger maxMobileLongEdge = 0;
     for (NSDictionary *variant in variants) {
@@ -830,7 +748,7 @@ SPKMediaBuildPhotoOptions(id mediaObject, NSURL *fallbackURL,
         NSInteger width = [variant[@"width"] integerValue];
         NSInteger height = [variant[@"height"] integerValue];
 
-        // 1. Aspect Ratio Filter: exclude cropped variants (e.g. 1:1 grid thumbs on non-1:1 photos)
+        // 1. Leaves out another shape, such as a square preview
         if (mainAspect > 0.0 && width > 0 && height > 0) {
             double aspect = (double)width / (double)height;
             double aspectDiff = fabs(aspect - mainAspect) / mainAspect;
@@ -841,7 +759,7 @@ SPKMediaBuildPhotoOptions(id mediaObject, NSURL *fallbackURL,
 
         BOOL isWeb = [variant[@"isWeb"] boolValue];
 
-        // 2. Resolution Deduplication: per source (web vs mobile)
+        // 2. Leaves out the same size twice
         NSString *resKey = (width > 0 && height > 0)
             ? [NSString stringWithFormat:@"%@-%ldx%ld", isWeb ? @"web" : @"mobile", (long)width, (long)height]
             : nil;
@@ -972,7 +890,6 @@ SPKMediaRepresentationsForType(NSArray<SPKDashRepresentation *> *reps,
         [NSPredicate predicateWithBlock:^BOOL(
                          SPKDashRepresentation *evaluatedObject,
                          NSDictionary<NSString *, id> *_Nullable bindings) {
-            (void)bindings;
             return [evaluatedObject.contentType isEqualToString:type];
         }];
     return [reps filteredArrayUsingPredicate:predicate];
@@ -982,8 +899,7 @@ static NSArray<SPKMediaOption *> *
 SPKMediaBuildMergedDashOptions(NSArray<SPKDashRepresentation *> *videoReps,
                                SPKDashRepresentation *bestAudio,
                                NSTimeInterval duration, BOOL ffmpegAvailable) {
-    // A video with no sound of its own (or whose song is a separate music asset)
-    // ships a manifest with no audio rep. Its streams belong in Video Only.
+    // Without a sound, it goes in "Video only".
     if (!bestAudio.url)
         return @[];
     NSMutableArray<SPKMediaOption *> *options = [NSMutableArray array];
@@ -997,10 +913,8 @@ SPKMediaBuildMergedDashOptions(NSArray<SPKDashRepresentation *> *videoReps,
         option.width = videoRep.width;
         option.height = videoRep.height;
         option.bandwidth = videoRep.bandwidth;
-        option.audioBandwidth = bestAudio.bandwidth;
         option.duration = duration;
         option.codec = videoRep.codecs;
-        option.audioCodec = bestAudio.codecs;
         option.title = SPKMediaResolutionLabel(videoRep.width, videoRep.height)
                            ?: @"Merged video";
         option.subtitle =
@@ -1066,8 +980,7 @@ SPKMediaBuildAudioDashOptions(NSArray<SPKDashRepresentation *> *audioReps,
 
 static NSInteger SPKMediaAudioCodecPreferenceScore(NSString *codec) {
     NSString *lower = codec.lowercaseString ?: @"";
-    // Prefer AAC-LC and avoid xHE-AAC (mp4a.40.42), which fails on current FFmpeg
-    // build.
+    // The sound that FFmpeg can read comes first.
     if ([lower containsString:@"mp4a.40.2"])
         return 300;
     if ([lower containsString:@"mp4a.40.5"])
@@ -1096,7 +1009,7 @@ static SPKDashRepresentation *SPKMediaBestMergeAudioRepresentation(
             if (lhsScore < rhsScore)
                 return NSOrderedDescending;
 
-            // Within same codec preference, pick higher bitrate.
+            // Then the best one.
             if (lhs.bandwidth > rhs.bandwidth)
                 return NSOrderedAscending;
             if (lhs.bandwidth < rhs.bandwidth)
@@ -1116,15 +1029,9 @@ SPKMediaSection(NSString *title, NSArray<SPKMediaOption *> *options) {
 
 static SPKMediaAnalysis *SPKMediaAnalyze(id mediaObject, NSURL *photoURL,
                                          NSURL *videoURL,
-                                         SPKDownloadDestination destination,
                                          BOOL includeAudioOptions) {
-    (void)destination;
 
-    // Unwrap Sparkle's resolved-media wrappers (e.g. SPKInstantsResolvedSnap) to the real
-    // IGMedia they carry. The wrapper only exposes single `sparkle*URL` properties, so
-    // analysing it directly finds no imageVersions2/videoVersions candidates and the sheet
-    // degrades to the lone "Fallback source" entry. The gallery origin controller unwraps
-    // the same way.
+    // The media can be inside another object, which has all the sizes.
     id backingMedia = SPKObjectForSelector(mediaObject, @"backingMedia") ?: SPKKVCObject(mediaObject, @"backingMedia");
     if (backingMedia)
         mediaObject = backingMedia;
@@ -1186,9 +1093,6 @@ static SPKMediaAnalysis *SPKMediaAnalyze(id mediaObject, NSURL *photoURL,
     analysis.isVideo =
         (progressiveVideoOptions.count > 0 || mergedOptions.count > 0 ||
          videoOnlyOptions.count > 0 || videoURL != nil);
-    analysis.fallbackOption = analysis.isVideo
-                                  ? progressiveVideoOptions.firstObject
-                                  : photoOptions.firstObject;
 
     NSMutableArray<SPKMediaOptionSection *> *sections = [NSMutableArray array];
     if (progressiveVideoOptions.count > 0)
@@ -1235,10 +1139,7 @@ SPKMediaFFmpegFreeHighOption(SPKMediaAnalysis *analysis) {
                   : SPKMediaFirstSelectableOption(analysis.mergedDashOptions);
 }
 
-// `qualityOverride` forces a tier instead of reading the user's download-quality
-// preference. Callers that cannot surface the picker (trim, auto-save) pass one so
-// this always resolves to a concrete option rather than returning nil to request a
-// sheet. Pass nil for the normal, preference-driven behavior.
+// `qualityOverride` forces a quality, so no question is asked. nil uses the setting.
 static SPKMediaOption *SPKMediaResolveDefaultOption(SPKMediaAnalysis *analysis,
                                                     NSString *qualityOverride) {
     NSString *preferenceKey = analysis.isVideo ? @"downloads_video_quality"
@@ -1269,9 +1170,7 @@ static SPKMediaOption *SPKMediaResolveDefaultOption(SPKMediaAnalysis *analysis,
     }
 
     if (!analysis.ffmpegAvailable) {
-        // Only correct the stored preference when it's what we actually read. An
-        // override belongs to some other setting (auto-save's own quality), so
-        // writing it here would silently rewrite the user's global download choice.
+        // Only the setting itself is corrected.
         if (qualityOverride.length == 0 && ![quality isEqualToString:@"high_ignore_dash"]) {
             [[NSUserDefaults standardUserDefaults] setObject:@"high_ignore_dash" forKey:preferenceKey];
         }
@@ -1288,7 +1187,7 @@ static SPKMediaOption *SPKMediaResolveDefaultOption(SPKMediaAnalysis *analysis,
     }
 
     if ([quality isEqualToString:@"high"]) {
-        // A silent video has no merged rows; its best DASH stream is in Video Only.
+        // Without a sound, the best one is in "Video only".
         return analysis.mergedDashOptions.firstObject ?: analysis.videoDashOnlyOptions.firstObject ?
                                                                                                    : analysis.progressiveVideoOptions.firstObject;
     }
@@ -1305,9 +1204,7 @@ static SPKMediaOption *SPKMediaResolveDefaultOption(SPKMediaAnalysis *analysis,
                   : analysis.videoDashOnlyOptions.firstObject;
 }
 
-// Builds a trim plan from a specific chosen option (used by both the
-// settings-driven resolver and the "always ask" picker). The editor always
-// scrubs a small muxed progressive; the final renders from `chosen`.
+// What the editor needs. It always shows a small file; the result uses the chosen one.
 static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPKMediaAnalysis *analysis, NSURL *videoURL) {
     NSURL *finalVideoURL = chosen.primaryURL ?: videoURL;
     if (!finalVideoURL) {
@@ -1322,11 +1219,7 @@ static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPK
                           : finalVideoURL;
     plan.finalVideoURL = finalVideoURL;
     plan.finalAudioURL = chosen.secondaryURL;
-    plan.needsMerge = (chosen.secondaryURL != nil);
-    // Merged and video-only DASH reps are both separate (often AV1) streams that
-    // must be fetched and rendered from the chosen quality — the editor scrubs
-    // the progressive `editURL` preview instead. Progressive picks render the
-    // edited file directly.
+    // A separate picture is downloaded at the end, since the phone may not read it.
     plan.needsHighQualityFetch = (chosen.kind == SPKMediaOptionKindVideoDashMerged || chosen.kind == SPKMediaOptionKindVideoDashOnly);
     plan.sourceIsSilent = (chosen.kind == SPKMediaOptionKindVideoDashOnly);
     plan.width = chosen.width;
@@ -1390,12 +1283,8 @@ static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPK
                  didWriteData:(int64_t)bytesWritten
             totalBytesWritten:(int64_t)totalBytesWritten
     totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite {
-    (void)session;
-    (void)downloadTask;
 
-    // Still report when the server omits Content-Length: the byte counts feed
-    // download history (which falls back to bytesWritten), and the scheduler
-    // ignores non-positive totals.
+    // The total size can be missing.
     double progress = 0.0;
     if (totalBytesExpectedToWrite > 0) {
         progress = (double)totalBytesWritten / (double)totalBytesExpectedToWrite;
@@ -1408,8 +1297,6 @@ static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPK
 - (void)URLSession:(NSURLSession *)session
                  downloadTask:(NSURLSessionDownloadTask *)downloadTask
     didFinishDownloadingToURL:(NSURL *)location {
-    (void)session;
-    (void)downloadTask;
     NSURL *destination = [self cacheMoveURLForLocation:location];
     if (!destination && self.completionBlock) {
         self.completionBlock(nil, [SPKUtils errorWithDescription:@"Failed to move downloaded media"]);
@@ -1421,8 +1308,6 @@ static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPK
 - (void)URLSession:(NSURLSession *)session
                     task:(NSURLSessionTask *)task
     didCompleteWithError:(NSError *)error {
-    (void)session;
-    (void)task;
     if (!error)
         return;
     if (self.completionBlock) {
@@ -1432,8 +1317,7 @@ static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPK
 
 @end
 
-// Condenses a raw codecs string (e.g. "av01.0.08M.10", "mp4a.40.2") into a
-// short, scannable badge. Returns nil when the codec is unknown/absent.
+// A short name for the format, or nil.
 static NSString *SPKMediaCodecBadge(NSString *codec) {
     NSString *lower = codec.lowercaseString ?: @"";
     if (lower.length == 0)
@@ -1455,7 +1339,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
         return @"Opus";
     if ([lower containsString:@"mp3"])
         return @"MP3";
-    // Photo formats (fed the file extension via SPKMediaOption.codec).
+    // Photos, from the extension.
     if ([lower isEqualToString:@"jpg"] || [lower isEqualToString:@"jpeg"])
         return @"JPEG";
     if ([lower isEqualToString:@"heic"] || [lower isEqualToString:@"heif"])
@@ -1492,14 +1376,14 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     self.contentView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.selectionStyle = UITableViewCellSelectionStyleNone;
 
-    // Highlight overlay
+    // The highlight of a pressed row
     _highlightOverlay = [[UIView alloc] init];
     _highlightOverlay.translatesAutoresizingMaskIntoConstraints = NO;
     _highlightOverlay.backgroundColor = [SPKUtils SPKColor_ListRowPressedOverlay];
     _highlightOverlay.hidden = YES;
     [self.contentView addSubview:_highlightOverlay];
 
-    // Separator line
+    // The line between rows
     _separatorLine = [[UIView alloc] init];
     _separatorLine.translatesAutoresizingMaskIntoConstraints = NO;
     _separatorLine.backgroundColor = [SPKUtils SPKColor_InstagramSeparator];
@@ -1520,7 +1404,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     _menuButton.translatesAutoresizingMaskIntoConstraints = NO;
     _menuButton.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
     _menuButton.showsMenuAsPrimaryAction = YES;
-    [_menuButton setImage:SPKMediaIcon(@"more", kSPKMediaOptionIconPointSize)
+    [_menuButton setImage:SPKMediaIcon(@"more")
                  forState:UIControlStateNormal];
     [self.contentView addSubview:_menuButton];
 
@@ -1549,7 +1433,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     _pillLabel.numberOfLines = 1;
     [_pillBackground addSubview:_pillLabel];
 
-    // Stack view for text info column
+    // The texts
     UIStackView *textStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         _titleLabel, _subtitleLabel, _pillBackground
     ]];
@@ -1638,115 +1522,6 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 
 @end
 
-@interface SPKMediaTextFieldViewController
-    : UIViewController <UITextFieldDelegate>
-@property (nonatomic, copy) NSString *defaultsKey;
-@property (nonatomic, copy) NSString *placeholderText;
-@property (nonatomic, copy) NSString *footerText;
-@property (nonatomic, strong) UITextField *textField;
-@end
-
-@implementation SPKMediaTextFieldViewController
-
-- (instancetype)initWithTitle:(NSString *)title
-                  defaultsKey:(NSString *)defaultsKey
-                  placeholder:(NSString *)placeholder
-                       footer:(NSString *)footer {
-    self = [super init];
-    if (!self)
-        return nil;
-    self.title = title;
-    self.defaultsKey = defaultsKey;
-    self.placeholderText = placeholder ?: @"";
-    self.footerText = footer ?: @"";
-    return self;
-}
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = [SPKUtils SPKColor_InstagramGroupedBackground];
-
-    UILabel *footerLabel = [[UILabel alloc] init];
-    footerLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    footerLabel.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
-    footerLabel.numberOfLines = 0;
-    footerLabel.font = [UIFont systemFontOfSize:13.0];
-    footerLabel.text = self.footerText;
-
-    UIView *card = [[UIView alloc] init];
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
-    card.layer.cornerRadius = 14.0;
-
-    self.textField = [[UITextField alloc] init];
-    self.textField.translatesAutoresizingMaskIntoConstraints = NO;
-    self.textField.borderStyle = UITextBorderStyleRoundedRect;
-    self.textField.clearButtonMode = UITextFieldViewModeWhileEditing;
-    self.textField.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
-    self.textField.autocorrectionType = UITextAutocorrectionTypeNo;
-    self.textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
-    self.textField.returnKeyType = UIReturnKeyDone;
-    self.textField.placeholder = self.placeholderText;
-    self.textField.delegate = self;
-    self.textField.text = [SPKUtils getStringPref:self.defaultsKey];
-
-    [card addSubview:self.textField];
-    [self.view addSubview:card];
-    [self.view addSubview:footerLabel];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [card.topAnchor
-            constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor
-                           constant:24.0],
-        [card.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor
-                                           constant:16.0],
-        [card.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor
-                                            constant:-16.0],
-
-        [self.textField.topAnchor constraintEqualToAnchor:card.topAnchor
-                                                 constant:16.0],
-        [self.textField.leadingAnchor constraintEqualToAnchor:card.leadingAnchor
-                                                     constant:16.0],
-        [self.textField.trailingAnchor constraintEqualToAnchor:card.trailingAnchor
-                                                      constant:-16.0],
-        [self.textField.bottomAnchor constraintEqualToAnchor:card.bottomAnchor
-                                                    constant:-16.0],
-
-        [footerLabel.topAnchor constraintEqualToAnchor:card.bottomAnchor
-                                              constant:16.0],
-        [footerLabel.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
-        [footerLabel.trailingAnchor constraintEqualToAnchor:card.trailingAnchor]
-    ]];
-
-    self.navigationItem.rightBarButtonItem =
-        [[UIBarButtonItem alloc] initWithTitle:@"Save"
-                                         style:UIBarButtonItemStyleDone
-                                        target:self
-                                        action:@selector(saveTapped)];
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    [self.textField becomeFirstResponder];
-}
-
-- (void)saveTapped {
-    NSString *value = [self.textField.text
-        stringByTrimmingCharactersInSet:NSCharacterSet
-                                            .whitespaceAndNewlineCharacterSet];
-    [[NSUserDefaults standardUserDefaults] setObject:value ?: @""
-                                              forKey:self.defaultsKey];
-    [self.navigationController popViewControllerAnimated:YES];
-}
-
-- (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    (void)textField;
-    [self saveTapped];
-    return YES;
-}
-
-@end
-
 @interface SPKMediaEncodingSettingsViewController : SPKSettingsViewController
 - (NSArray *)searchSections;
 - (UIMenu *)speedMenu;
@@ -1762,8 +1537,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 
 - (instancetype)init {
     if ((self = [super initWithTitle:@"Encoding Settings"
-                            sections:[self buildSections]
-                        reduceMargin:NO])) {
+                            sections:[self buildSections]])) {
     }
     return self;
 }
@@ -1798,8 +1572,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     return row;
 }
 
-// The advanced rows as grouped on the page. With `hideUnused`, the libx264-only rows hide while
-// VideoToolbox is selected, since that encoder ignores them; search keeps every row.
+// The advanced settings. `hideUnused` leaves out those the chosen encoder ignores.
 - (NSArray *)advancedSectionsHidingUnusedRows:(BOOL)hideUnused {
     BOOL (^notLibx264)(void) = hideUnused ? ^BOOL {
         return ![[SPKUtils getStringPref:@"downloads_encoding_vid_codec"] isEqualToString:@"libx264"];
@@ -2015,8 +1788,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 @property (nonatomic, strong) SPKMediaAnalysis *analysis;
 @property (nonatomic) SPKDownloadDestination destination;
 @property (nonatomic, copy) void (^selectionHandler)(SPKMediaOption *option);
-/// Called when the sheet is dismissed (close button or swipe) WITHOUT a
-/// selection. Lets callers (e.g. the trim flow) release their state.
+/// Called when it is closed without a choice.
 @property (nonatomic, copy) void (^dismissHandler)(void);
 @property (nonatomic, assign) BOOL spkDidSelect;
 @end
@@ -2083,7 +1855,6 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    (void)tableView;
     return self.sections.count;
 }
 
@@ -2094,13 +1865,11 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 
 - (NSString *)tableView:(UITableView *)tableView
     titleForHeaderInSection:(NSInteger)section {
-    (void)tableView;
     return self.sections[section].title;
 }
 
 - (NSString *)tableView:(UITableView *)tableView
     titleForFooterInSection:(NSInteger)section {
-    (void)tableView;
     SPKMediaOptionSection *infoSection = self.sections[section];
     if ([infoSection.title isEqualToString:@"Video + audio"] &&
         !self.analysis.ffmpegAvailable) {
@@ -2126,9 +1895,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     [cell.previewButton removeTarget:nil
                               action:NULL
                     forControlEvents:UIControlEventTouchUpInside];
-    // Only photo/audio rows offer a preview; video reps render black (raw DASH
-    // streams are often AV1/VP9 that AVPlayer can't decode on older iOS) and the
-    // media is already visible behind the sheet. Keep the glyph as a static icon.
+    // Only a photo or a sound can be opened. The phone may not read a separate picture.
     BOOL previewable = (option.kind == SPKMediaOptionKindPhotoProgressive ||
                         option.kind == SPKMediaOptionKindAudioDash);
     cell.previewButton.userInteractionEnabled = previewable;
@@ -2142,7 +1909,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
         : option.kind == SPKMediaOptionKindAudioDash      ? @"audio"
                                                           : @"video";
     [cell.previewButton
-        setImage:SPKMediaIcon(previewIconName, kSPKMediaOptionIconPointSize)
+        setImage:SPKMediaIcon(previewIconName)
         forState:UIControlStateNormal];
     cell.menuButton.menu = [self menuForOption:option];
     cell.userInteractionEnabled = YES;
@@ -2178,15 +1945,12 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                  startingAtIndex:0
                                         metadata:nil
                                   playbackSource:SPKFullScreenPlaybackSourceUnknown
-                                      sourceView:self.view
                                       controller:self
                                    pausePlayback:nil
                                   resumePlayback:nil];
         return;
     }
 
-    // Video reps aren't previewed — raw DASH streams (often AV1/VP9) render black
-    // on older iOS, and the media is already visible behind the sheet.
 }
 
 - (UIMenu *)menuForOption:(SPKMediaOption *)option {
@@ -2200,8 +1964,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
         [children
             addObject:[UIAction
                           actionWithTitle:title
-                                    image:SPKMediaIcon(@"link",
-                                                       kSPKMediaOptionIconPointSize)
+                                    image:SPKMediaIcon(@"link")
                                identifier:nil
                                   handler:^(__unused UIAction *action) {
                                       [UIPasteboard generalPasteboard].string =
@@ -2213,8 +1976,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
         [children
             addObject:[UIAction
                           actionWithTitle:@"Copy audio URL"
-                                    image:SPKMediaIcon(@"audio",
-                                                       kSPKMediaOptionIconPointSize)
+                                    image:SPKMediaIcon(@"audio")
                                identifier:nil
                                   handler:^(__unused UIAction *action) {
                                       [UIPasteboard generalPasteboard].string =
@@ -2225,8 +1987,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     [children
         addObject:[UIAction
                       actionWithTitle:@"Copy quality info"
-                                image:SPKMediaIcon(@"copy",
-                                                   kSPKMediaOptionIconPointSize)
+                                image:SPKMediaIcon(@"copy")
                            identifier:nil
                               handler:^(__unused UIAction *action) {
                                   [UIPasteboard generalPasteboard].string =
@@ -2237,8 +1998,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
         [children
             addObject:[UIAction
                           actionWithTitle:@"View image"
-                                    image:SPKMediaIcon(@"photo",
-                                                       kSPKMediaOptionIconPointSize)
+                                    image:SPKMediaIcon(@"photo")
                                identifier:nil
                                   handler:^(__unused UIAction *action) {
                                       [SPKFullScreenMediaPlayer
@@ -2248,15 +2008,13 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
         [children
             addObject:[UIAction
                           actionWithTitle:@"Play audio"
-                                    image:SPKMediaIcon(@"play",
-                                                       kSPKMediaOptionIconPointSize)
+                                    image:SPKMediaIcon(@"play")
                                identifier:nil
                                   handler:^(__unused UIAction *action) {
                                       [self previewOption:option];
                                   }]];
     }
-    // Video rows expose copy actions only — no play/thumbnail preview (raw DASH
-    // reps render black on older iOS; see previewOption).
+    // A video can only be copied.
 
     return [UIMenu menuWithChildren:children];
 }
@@ -2289,7 +2047,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 
 - (void)presentationControllerDidDismiss:
     (UIPresentationController *)presentationController {
-    // Interactive swipe-to-dismiss.
+    // Closed with a finger.
     if (!self.spkDidSelect && self.dismissHandler) {
         self.dismissHandler();
     }
@@ -2303,9 +2061,7 @@ SPKMediaPresentOptionsSheet(UIViewController *presenter, UIView *sourceView,
                             SPKDownloadDestination destination,
                             void (^selectionHandler)(SPKMediaOption *option),
                             void (^dismissHandler)(void)) {
-    // Any prep pill (e.g. "Fetching 4K candidates...") has done its job once we stop
-    // to ask the user: nothing downstream will adopt it, so it would otherwise hang
-    // around forever when the sheet is dismissed without a choice.
+    // Closes the message shown before, since nothing else would.
     [[SPKNotificationCenter shared] dismissTransientProgressPill];
     SPKMediaOptionsSheetViewController *controller =
         [[SPKMediaOptionsSheetViewController alloc]
@@ -2323,7 +2079,7 @@ SPKMediaPresentOptionsSheet(UIViewController *presenter, UIView *sourceView,
         sheet.selectedDetentIdentifier =
             UISheetPresentationControllerDetentIdentifierMedium;
     }
-    // Route swipe-to-dismiss through the controller so `dismissHandler` fires.
+    // So a swipe down is noticed too.
     nav.presentationController.delegate = controller;
     if (nav.popoverPresentationController && sourceView) {
         nav.popoverPresentationController.sourceView = sourceView;
@@ -2345,71 +2101,6 @@ static NSString *SPKMediaExtensionForOption(SPKMediaOption *option) {
     }
 }
 
-static NSString *
-SPKMediaCopyLocalFileToPasteboard(NSURL *fileURL, NSError **errorOut,
-                                  BOOL showToast,
-                                  NSString *notificationIdentifier) {
-    NSString *identifier =
-        notificationIdentifier.length > 0 ? notificationIdentifier : nil;
-    if (!fileURL) {
-        if (errorOut) {
-            *errorOut = [SPKUtils errorWithDescription:@"Nothing to copy"];
-        }
-        if (showToast && identifier.length > 0) {
-            SPKNotify(identifier, @"Nothing to copy", nil, @"error_filled",
-                      SPKNotificationToneError);
-        }
-        return nil;
-    }
-
-    NSString *extension = fileURL.pathExtension.lowercaseString;
-    if ([extension isEqualToString:@"m4a"] ||
-        [extension isEqualToString:@"aac"] ||
-        [extension isEqualToString:@"mp3"]) {
-        NSData *data = [NSData dataWithContentsOfURL:fileURL];
-        if (data) {
-            [[UIPasteboard generalPasteboard] setData:data
-                                    forPasteboardType:@"public.audio"];
-            if (showToast && identifier.length > 0) {
-                SPKNotify(identifier, @"Copied audio to clipboard", nil,
-                          @"circle_check_filled", SPKNotificationToneSuccess);
-            }
-            return @"Copied audio to clipboard";
-        }
-    } else if ([SPKDownloadDestinationWriter isVideoFileAtURL:fileURL]) {
-        NSData *data = [NSData dataWithContentsOfURL:fileURL];
-        if (data) {
-            [[UIPasteboard generalPasteboard] setData:data
-                                    forPasteboardType:@"public.mpeg-4"];
-            if (showToast && identifier.length > 0) {
-                SPKNotify(identifier, @"Copied video to clipboard", nil,
-                          @"circle_check_filled", SPKNotificationToneSuccess);
-            }
-            return @"Copied video to clipboard";
-        }
-    } else {
-        NSData *imageData = [NSData dataWithContentsOfURL:fileURL];
-        UIImage *image = imageData ? [UIImage imageWithData:imageData] : nil;
-        if (image) {
-            [[UIPasteboard generalPasteboard] setImage:image];
-            if (showToast && identifier.length > 0) {
-                SPKNotify(identifier, @"Copied photo to clipboard", nil,
-                          @"circle_check_filled", SPKNotificationToneSuccess);
-            }
-            return @"Copied photo to clipboard";
-        }
-    }
-
-    if (errorOut) {
-        *errorOut =
-            [SPKUtils errorWithDescription:@"Unable to read the selected file."];
-    }
-    if (showToast && identifier.length > 0) {
-        SPKNotify(identifier, @"Copy failed", @"Unable to read the selected file.",
-                  @"error_filled", SPKNotificationToneError);
-    }
-    return nil;
-}
 
 static NSString *SPKMediaSuggestedBasename(id mediaObject,
                                            SPKMediaOption *option) {
@@ -2469,8 +2160,7 @@ SPKMediaShouldSkipDuplicateStart(SPKMediaOption *option,
     return shouldSkip;
 }
 
-// DASH pair to merge if the CDN can't serve the ready-to-play file: the merged
-// option closest in height, so the fallback matches what the user picked.
+// The closest quality to join, when the ready-made file fails.
 static SPKMediaOption *SPKMediaDashFallbackForProgressive(SPKMediaOption *option,
                                                           SPKMediaAnalysis *analysis) {
     if (option.kind != SPKMediaOptionKindVideoProgressive || !analysis.ffmpegAvailable)
@@ -2552,9 +2242,9 @@ static void SPKMediaPerformOptionDownload(
                                            videoURL:(NSURL *)videoURL
                                     qualityOverride:
                                         (NSString *)qualityOverride {
-    // Trim never wants a standalone-audio option, so exclude those rows.
+    // Without the sounds alone.
     SPKMediaAnalysis *analysis = SPKMediaAnalyze(
-        mediaObject, photoURL, videoURL, SPKDownloadDestinationGallery, NO);
+        mediaObject, photoURL, videoURL, NO);
     if (!analysis.isVideo) {
         return nil;
     }
@@ -2562,9 +2252,7 @@ static void SPKMediaPerformOptionDownload(
     NSString *quality = qualityOverride.length > 0
                             ? qualityOverride
                             : [SPKUtils getStringPref:@"downloads_video_quality"];
-    // Trim can't surface the full picker mid-flow, so treat an unset/"always_ask"
-    // preference as best quality here (the caller prompts separately when set to
-    // always_ask).
+    // The best quality when the setting asks: the question was asked before.
     if (quality.length == 0 || [quality isEqualToString:@"always_ask"]) {
         quality = @"high";
     }
@@ -2605,7 +2293,7 @@ static void SPKMediaPerformOptionDownload(
                                         (void (^)(SPKTrimSourcePlan *_Nullable))
                                             completion {
     SPKMediaAnalysis *analysis = SPKMediaAnalyze(
-        mediaObject, photoURL, videoURL, SPKDownloadDestinationGallery, NO);
+        mediaObject, photoURL, videoURL, NO);
     if (!analysis.isVideo || !presenter) {
         if (completion)
             completion(nil);
@@ -2619,7 +2307,7 @@ static void SPKMediaPerformOptionDownload(
         },
         ^{
             if (completion)
-                completion(nil); // dismissed without choosing
+                completion(nil); // closed without a choice
         });
 }
 
@@ -2631,13 +2319,11 @@ static void SPKMediaPerformOptionDownload(
                                 width:(NSInteger)width
                                height:(NSInteger)height
                         sourceBitrate:(NSInteger)bandwidth
-                            extension:(NSString *)extension
                              progress:(void (^)(float, NSString *, int64_t,
                                                 int64_t))progress
                               failure:(void (^)(NSString *, NSString *))failure
                               success:(void (^)(NSURL *))success
                             cancelOut:(void (^)(dispatch_block_t))cancelOut {
-    (void)extension;
     NSURL *secondary = secondaryURL;
     __block SPKMediaSingleDownloadJob *videoJob = nil;
     __block SPKMediaSingleDownloadJob *audioJob = nil;
@@ -2757,11 +2443,8 @@ static void SPKMediaPerformOptionDownload(
         return;
     }
 
-    // Video-only DASH reps are frequently AV1/VP9, which older iOS (and Photos)
-    // can't decode — saving the raw stream yields a black, unplayable file. When
-    // FFmpeg is available, transcode the silent stream to H.264 (the same path
-    // the merge flow uses, minus audio) so the result plays everywhere. Without
-    // FFmpeg we save the raw stream as a best-effort fallback.
+    // Converted, since a phone may show a black image otherwise. Without FFmpeg, saved as it
+    // is.
     BOOL transcodeVideoOnly = (optionKind == SPKMediaOptionKindVideoDashOnly &&
                                [SPKMediaFFmpeg isAvailable]);
     double videoDownloadSpan =
@@ -2795,8 +2478,7 @@ static void SPKMediaPerformOptionDownload(
                     height:height
                     sourceBitrate:bandwidth
                     progress:^(double mergeProgress, NSString *stage) {
-                        // Surface the true FFmpeg stage (Re-encoding / Normalizing /
-                        // Finalizing) rather than a generic label.
+                        // Says what is being done.
                         report((float)(0.46 + (mergeProgress * 0.49)),
                                stage.length > 0 ? stage : @"Re-encoding video", 0, 0);
                     }
@@ -2856,7 +2538,7 @@ static void SPKMediaPerformOptionDownload(
                                 destination == SPKDownloadDestinationCacheOnly ||
                                 destination == SPKDownloadDestinationClipboard);
     SPKMediaAnalysis *analysis = SPKMediaAnalyze(
-        mediaObject, photoURL, videoURL, destination, includeAudioOptions);
+        mediaObject, photoURL, videoURL, includeAudioOptions);
     if (analysis.photoOptions.count == 0 &&
         analysis.progressiveVideoOptions.count == 0 &&
         analysis.mergedDashOptions.count == 0 &&
@@ -2867,9 +2549,7 @@ static void SPKMediaPerformOptionDownload(
 
     SPKMediaOption *resolvedOption = SPKMediaResolveDefaultOption(analysis, qualityOverride);
 
-    // Forced-quality callers (auto-save) run with no user present: resolve or bail,
-    // and never fall through to the picker sheet. They also need no presenter --
-    // it only exists to host that sheet.
+    // With a forced quality, never asks.
     if (qualityOverride.length > 0) {
         if (!resolvedOption)
             return NO;
@@ -2915,7 +2595,7 @@ static void SPKMediaPerformOptionDownload(
                           showProgress:(BOOL)showProgress
                          sourceSurface:(NSInteger)sourceSurface {
     SPKMediaAnalysis *analysis = SPKMediaAnalyze(
-        mediaObject, photoURL, videoURL, SPKDownloadDestinationClipboard, YES);
+        mediaObject, photoURL, videoURL, YES);
     if (analysis.photoOptions.count == 0 &&
         analysis.progressiveVideoOptions.count == 0 &&
         analysis.mergedDashOptions.count == 0 &&
@@ -2954,9 +2634,7 @@ static void SPKMediaPerformOptionDownload(
     if (!mediaObject) {
         return NO;
     }
-    // A non-zero video duration is the most reliable signal across surfaces
-    // (IGMedia exposes a non-nil `video` even for photos, so that alone over-
-    // matches). Fall back to resolving an actual video URL.
+    // A photo can look like a video, so the duration is checked first.
     if (SPKMediaDurationForObject(mediaObject) > 0.0) {
         return YES;
     }
@@ -2968,7 +2646,7 @@ static void SPKMediaPerformOptionDownload(
                             videoURL:(NSURL *)videoURL
                      qualityOverride:(NSString *)qualityOverride
                          destination:(SPKDownloadDestination)destination {
-    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, videoURL, destination, NO);
+    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, videoURL, NO);
     SPKMediaOption *option = SPKMediaResolveDefaultOption(analysis, qualityOverride);
     return option.primaryURL ?: photoURL ?: videoURL;
 }
@@ -2991,7 +2669,7 @@ static NSURL *SPKMediaDownloadLinkURL(SPKMediaAnalysis *analysis, NSString *phot
                                 photoURL:(NSURL *)photoURL
                                 videoURL:(NSURL *)videoURL
                     photoQualityOverride:(NSString *)photoQualityOverride {
-    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, videoURL, SPKDownloadDestinationClipboard, NO);
+    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, videoURL, NO);
     return SPKMediaDownloadLinkURL(analysis, photoQualityOverride, photoURL, videoURL);
 }
 
@@ -3003,7 +2681,7 @@ static NSURL *SPKMediaDownloadLinkURL(SPKMediaAnalysis *analysis, NSString *phot
                                completion:(void (^)(NSURL *url))completion {
     if (!completion)
         return;
-    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, videoURL, SPKDownloadDestinationClipboard, NO);
+    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, videoURL, NO);
     NSString *quality = [SPKUtils getStringPref:analysis.isVideo ? @"downloads_video_quality" : @"downloads_photo_quality"];
     NSArray<SPKMediaOption *> *choices = analysis.isVideo ? analysis.progressiveVideoOptions : analysis.photoOptions;
     UIViewController *resolvedPresenter = presenter ?: topMostController();
@@ -3012,7 +2690,7 @@ static NSURL *SPKMediaDownloadLinkURL(SPKMediaAnalysis *analysis, NSString *phot
         return;
     }
 
-    // A link can only point at one file, so the video sheet drops the DASH sections.
+    // A link gives one file, so only the ready-made ones.
     if (analysis.isVideo) {
         analysis.videoSections = @[ SPKMediaSection(@"Ready to play", choices) ];
     }
@@ -3029,7 +2707,7 @@ static NSURL *SPKMediaDownloadLinkURL(SPKMediaAnalysis *analysis, NSString *phot
                                completion:(void (^)(NSURL *url))completion {
     if (!completion)
         return;
-    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, nil, SPKDownloadDestinationGallery, NO);
+    SPKMediaAnalysis *analysis = SPKMediaAnalyze(mediaObject, photoURL, nil, NO);
     NSString *quality = [SPKUtils getStringPref:@"downloads_photo_quality"];
     if (![quality isEqualToString:@"always_ask"] || !presenter || analysis.photoOptions.count < 2) {
         SPKMediaOption *option = SPKMediaResolveDefaultOption(analysis, [quality isEqualToString:@"always_ask"] ? @"max" : nil);
@@ -3041,7 +2719,7 @@ static NSURL *SPKMediaDownloadLinkURL(SPKMediaAnalysis *analysis, NSString *phot
                                     completion(option.primaryURL ?: photoURL);
                                 },
                                 ^{
-                                    completion(nil); // dismissed without choosing
+                                    completion(nil); // closed without a choice
                                 });
 }
 

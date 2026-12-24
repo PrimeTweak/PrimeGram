@@ -4,17 +4,13 @@
 
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
-// ─── Constants & Types ──────────────────────────────────────────────
+// MARK: - Values
 
 static const char kSPKCellSectionControllerAssocKey = 0;
 static const char kSPKOverlayPollViewsAssocKey = 0;
 
-// Register a poll sticker against its enclosing overlay so the overlay's
-// layoutSubviews can re-apply vote badges to just that view, instead of
-// walking the entire overlay subtree on every layout pass (the overwhelmingly
-// common case is a story with no poll at all).
+// Remembers the polls of a story, so only they are updated at each layout.
 static void SPKRegisterPollViewWithOverlay(UIView *pollView) {
     Class overlayClass = NSClassFromString(@"IGStoryFullscreenOverlayView");
     if (!overlayClass)
@@ -33,23 +29,18 @@ static void SPKRegisterPollViewWithOverlay(UIView *pollView) {
     }
 }
 
-// ─── Customization ──────────────────────────────────────────────────
-// Adjust these values to customize the badge position and size.
+// MARK: - Size and place of the badge
 #define kSPKPollBadgePaddingHorizontal 12.0
 #define kSPKPollBadgePaddingVertical 6.0
 #define kSPKPollBadgeMarginRight -6.0
-// Set to 0.0 to center vertically, or a positive/negative value to offset from the center
+// 0 is centered; another value moves it up or down.
 #define kSPKPollBadgeCenterYOffset -18.0
-// Minimum space between the badge's bottom and the top of the percentage digits
+// The space above the percentage
 #define kSPKPollBadgePercentGap 3.0
 
-// ─── Badge View ─────────────────────────────────────────────────────
+// MARK: - Badge
 
-// The vote badge is Sparkle UI, so it honours "Hide UI on Capture" like every
-// other injected overlay: both the pill and its text live inside an
-// SPKChromeCanvas, whose content is excluded from screenshots and recordings.
-// Nothing is drawn on the container itself — that sits outside the secure
-// canvas and would survive the redaction.
+// The number of votes, hidden from screenshots with the rest of the tweak.
 @interface SPKStoryPollVoteBadge : UIView
 @property (nonatomic, strong, readonly) UILabel *label;
 @property (nonatomic, strong, readonly) UIView *pill;
@@ -65,8 +56,7 @@ static void SPKRegisterPollViewWithOverlay(UIView *pollView) {
     if (!self)
         return nil;
 
-    // Frame-positioned from the outside (the poll sticker lays out by frame);
-    // all Auto Layout stays inside the container.
+    // Placed by hand, like the poll.
     self.translatesAutoresizingMaskIntoConstraints = YES;
     self.userInteractionEnabled = NO;
     self.clipsToBounds = NO;
@@ -75,10 +65,7 @@ static void SPKRegisterPollViewWithOverlay(UIView *pollView) {
     _canvas.userInteractionEnabled = NO;
     [self addSubview:_canvas];
 
-    // Content goes into the canvas now (before it materialises its secure
-    // canvas) but is constrained to `_canvas` itself — its identity is stable,
-    // whereas `contentContainer` swaps to the stolen CanvasView once attached,
-    // migrating these subviews along with it.
+    // Attached to this view, since the inner one is replaced later.
     UIView *host = _canvas.contentContainer;
 
     _pill = [[UIView alloc] init];
@@ -113,7 +100,7 @@ static void SPKRegisterPollViewWithOverlay(UIView *pollView) {
 
 @end
 
-// ─── Utilities ──────────────────────────────────────────────────────
+// MARK: - Tools
 
 static id SPKCallMaybe(id object, NSString *selectorName) {
     if (!object || selectorName.length == 0)
@@ -159,11 +146,23 @@ static NSArray *SPKArrayIvar(id object, const char *name) {
     return [value isKindOfClass:[NSArray class]] ? value : nil;
 }
 
-// ─── Percentage Geometry ────────────────────────────────────────────
+// The first polls of Instagram only have two sides.
+static BOOL SPKStoryPollHasTwoSides(UIView *pollView) {
+    return [pollView isKindOfClass:%c(IGPollStickerVoteView)];
+}
 
-// Top of the percentage digits in `targetView` space, or NAN without percentage labels.
-// Derived from the option's centre and the label fonts only: the live labels are hidden
-// before voting and fade in later, which would move the badge once the digits appear.
+static NSArray<UIView *> *SPKStoryPollOptionViews(UIView *pollView) {
+    if (!SPKStoryPollHasTwoSides(pollView))
+        return SPKArrayIvar(pollView, "_optionViews");
+    UIView *left = SPKObjectIvar(pollView, "_leftBackgroundView");
+    UIView *right = SPKObjectIvar(pollView, "_rightBackgroundView");
+    return left && right ? @[ left, right ] : nil;
+}
+
+// MARK: - Place of the percentage
+
+// Where the percentage starts, or NAN without one. Calculated, since it appears only after a
+// vote.
 static CGFloat SPKStoryPollPercentGlyphTop(UIView *optionView, CGRect optionFrame, UIView *targetView) {
     CGFloat top = NAN;
     for (const char *contentIvar : {"_contentView", "_filledContentView"}) {
@@ -175,9 +174,9 @@ static CGFloat SPKStoryPollPercentGlyphTop(UIView *optionView, CGRect optionFram
             if (![label isKindOfClass:[UILabel class]] || !label.font)
                 continue;
             UIFont *font = label.font;
-            // The percentage line is centred on the option; the digits' top sits this far above.
+            // The percentage is centered in the option.
             CGFloat offset = font.ascender - font.capHeight - font.lineHeight / 2.0;
-            // The sticker is displayed with a transform, so the label's scale is applied.
+            // The poll can be enlarged.
             CGPoint origin = [label convertPoint:CGPointZero toView:targetView];
             CGPoint unit = [label convertPoint:CGPointMake(0.0, 1.0) toView:targetView];
             CGFloat scale = hypot(unit.x - origin.x, unit.y - origin.y);
@@ -192,7 +191,7 @@ static CGFloat SPKStoryPollPercentGlyphTop(UIView *optionView, CGRect optionFram
     return top;
 }
 
-// ─── Label & String Handling ────────────────────────────────────────
+// MARK: - Text
 
 static BOOL SPKStoryPollStickerIsEditing(UIView *view) {
     for (UIResponder *responder = view; responder; responder = responder.nextResponder) {
@@ -206,12 +205,12 @@ static BOOL SPKStoryPollStickerIsEditing(UIView *view) {
     return NO;
 }
 
-// ─── Data Extraction ────────────────────────────────────────────────
+// MARK: - Data
 
 static NSInteger SPKStoryPollTallyCount(id tally) {
     if ([tally respondsToSelector:@selector(integerValue)])
         return [tally integerValue];
-    for (NSString *selectorName in @[ @"totalCount", @"count", @"countValue", @"voteCount", @"pollVotersCount" ]) {
+    for (NSString *selectorName in @[ @"totalCount", @"count", @"voteCount", @"pollVotersCount" ]) {
         id value = SPKCallMaybe(tally, selectorName) ?: SPKKVCMaybe(tally, selectorName);
         if ([value respondsToSelector:@selector(integerValue)]) {
             return [value integerValue];
@@ -220,7 +219,7 @@ static NSInteger SPKStoryPollTallyCount(id tally) {
     return 0;
 }
 
-// Returns the IGAPIStoryPollTappableObject -> IGAPIPollSticker -> tallies
+// The number of votes of each option.
 static id SPKStoryPollAuthoritativeSticker(id media, id viewModel) {
     NSArray *storyPolls = SPKCallMaybe(media, @"_private_storyPolls") ?: SPKKVCMaybe(media, @"_private_storyPolls");
     if (![storyPolls isKindOfClass:[NSArray class]] || storyPolls.count == 0) {
@@ -249,7 +248,7 @@ static id SPKStoryPollAuthoritativeSticker(id media, id viewModel) {
 }
 
 static id SPKFindMediaForPollView(UIView *pollView) {
-    // Check if any parent cell has an associated section controller.
+    // From the story that holds the poll
     UICollectionViewCell *parentCell = nil;
     UIView *current = pollView;
     while (current != nil) {
@@ -269,9 +268,9 @@ static id SPKFindMediaForPollView(UIView *pollView) {
         }
     }
 
-    // 2. Fallback: traverse responder chain
+    // Else from the screens around it
     for (UIResponder *responder = pollView; responder; responder = responder.nextResponder) {
-        for (NSString *selectorName in @[ @"media", @"igMedia", @"storyMedia", @"storyItem", @"item", @"feedItem" ]) {
+        for (NSString *selectorName in @[ @"media", @"igMedia", @"storyItem", @"item", @"feedItem" ]) {
             id media = SPKCallMaybe(responder, selectorName) ?: SPKKVCMaybe(responder, selectorName);
             if (media && media != responder)
                 return media;
@@ -296,8 +295,9 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
     if (!media)
         return;
 
-    id viewModel = SPKCallMaybe(pollView, @"pollSticker") ?: SPKCallMaybe(pollView, @"igapiStickerModel") ?
-                                                                                                          : SPKCallMaybe(pollView, @"exportModel");
+    id viewModel = nil;
+    for (NSString *name in @[ @"pollSticker", @"igapiStickerModel", @"exportModel", @"model" ])
+        viewModel = viewModel ?: SPKCallMaybe(pollView, name);
     id model = SPKStoryPollAuthoritativeSticker(media, viewModel) ?: viewModel;
 
     NSArray *tallies = SPKCallMaybe(model, @"tallies") ?: SPKKVCMaybe(model, @"tallies");
@@ -319,15 +319,13 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
         NSInteger votes = SPKStoryPollTallyCount(tallies[index]);
         NSString *formattedVotes = [formatter stringFromNumber:@(votes)] ?: [NSString stringWithFormat:@"%td", votes];
 
-        // Use a unique tag for each option view's badge
+        // One badge per option
         NSInteger badgeTag = 998800 + index;
         UIView *existing = [pollView viewWithTag:badgeTag];
         SPKStoryPollVoteBadge *badge = [existing isKindOfClass:[SPKStoryPollVoteBadge class]] ? (SPKStoryPollVoteBadge *)existing : nil;
         if (!badge) {
             [existing removeFromSuperview];
-            // Poll stickers always render on a light card, so pin the badge to the
-            // dark-mode variant (dark pill + light text) regardless of the user's
-            // system appearance — otherwise it's low-contrast in dark mode.
+            // A poll is always light, so the badge is always dark.
             UITraitCollection *darkTraits = [UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleDark];
             badge = [[SPKStoryPollVoteBadge alloc]
                 initWithFont:[UIFont boldSystemFontOfSize:12]
@@ -344,30 +342,32 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
         badgeSize.width = ceil(badgeSize.width) + kSPKPollBadgePaddingHorizontal;
         badgeSize.height = ceil(badgeSize.height) + kSPKPollBadgePaddingVertical;
 
-        // Enforce perfect circle if the width is smaller than the height (e.g. for single digits)
+        // A circle for a single digit
         badgeSize.width = MAX(badgeSize.width, badgeSize.height);
 
-        // Convert optionView bounds to pollView coordinate space so we aren't clipped by the optionView
+        // In the poll, or the option would cut it.
         CGRect optionFrame = [optionView convertRect:optionView.bounds toView:pollView];
 
         CGFloat badgeX = CGRectGetMaxX(optionFrame) - badgeSize.width - kSPKPollBadgeMarginRight;
         CGFloat badgeY = CGRectGetMidY(optionFrame) - (badgeSize.height / 2.0) + kSPKPollBadgeCenterYOffset;
 
-        // Rounder, shorter options put the digits near the top edge: the badge is lifted
-        // until it clears the percentage; taller options keep the original position.
+        // Moved up when it would cover the percentage.
         CGFloat percentTop = SPKStoryPollPercentGlyphTop(optionView, optionFrame, pollView);
         if (!isnan(percentTop))
             badgeY = MIN(badgeY, percentTop - kSPKPollBadgePercentGap - badgeSize.height);
 
+        // With two sides, the text fills the poll: the badge sits on its top edge.
+        if (SPKStoryPollHasTwoSides(pollView)) {
+            badgeX = CGRectGetMidX(optionFrame) - badgeSize.width / 2.0;
+            badgeY = CGRectGetMinY(optionFrame) - badgeSize.height / 2.0;
+        }
+
         badge.frame = CGRectMake(badgeX, badgeY, badgeSize.width, badgeSize.height);
-        // Rounding goes on the pill INSIDE the secure canvas, never on the
-        // container — anything drawn there would outlive "Hide UI on Capture".
+        // On the inner view, so nothing stays in a screenshot.
         badge.pill.layer.cornerRadius = badgeSize.height / 2.0;
 
-        // Poll stickers are displayed with an upscaling transform, so a label
-        // rasterized at the screen scale gets magnified by the parent and looks
-        // blurry. Re-rasterize the text at the badge's true on-screen scale
-        // (measured through the live transform chain) so it stays crisp.
+        // The poll can be enlarged, so the text is drawn at its final size, or it would be
+        // blurred.
         UIWindow *window = pollView.window;
         CGFloat onScreenScale = 1.0;
         if (window) {
@@ -384,7 +384,7 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
         [pollView bringSubviewToFront:badge];
     }
 
-    // Hide any phantom badges that were created from previous logic or if options count shrank
+    // Hides the badges of a poll that had more options.
     for (UIView *subview in pollView.subviews) {
         if (subview.tag >= 998800 + count && subview.tag < 998900) {
             subview.hidden = YES;
@@ -392,11 +392,11 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
     }
 }
 
-// ─── Hooks ──────────────────────────────────────────────────────────
+// MARK: - Hooks
 
 %group SPKStoryPollVoteCountsHooks
 
-// Bind section controller to cell so child views can easily access the current story item.
+// Remembers which story each cell shows.
 %hook IGStoryFullscreenSectionController
 - (id)cellForItemAtIndex:(NSInteger)index {
     UICollectionViewCell *cell = %orig;
@@ -415,12 +415,10 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
 }
 %end
 
-// Modern poll sticker
 %hook IGPollStickerV2View
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoryPollVoteCounts.layoutSubviews");
-    NSArray *options = SPKArrayIvar(self, "_optionViews");
+    NSArray *options = SPKStoryPollOptionViews((UIView *)self);
     if (options.count > 0) {
         SPKApplyStoryPollVoteCounts((UIView *)self, options);
         SPKRegisterPollViewWithOverlay((UIView *)self);
@@ -428,13 +426,10 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
 }
 %end
 
-// Legacy poll sticker
-%hook IGPollStickerView
+%hook IGPollStickerVoteView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoryPollVoteCounts.layoutSubviews2");
-    NSArray *options = SPKArrayIvar(self, "_optionViews") ?: SPKArrayIvar(self, "_voteOptionViews") ?
-                                                                                                    : SPKArrayIvar(self, "_options");
+    NSArray *options = SPKStoryPollOptionViews((UIView *)self);
     if (options.count > 0) {
         SPKApplyStoryPollVoteCounts((UIView *)self, options);
         SPKRegisterPollViewWithOverlay((UIView *)self);
@@ -442,15 +437,10 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
 }
 %end
 
-// Overlay view constantly lays out (e.g. progress bar), so re-applying here
-// guarantees our text isn't overwritten by Instagram's asynchronous poll result
-// fetches. We only touch poll stickers the sticker hooks above have registered,
-// so a story with no poll (the common case) costs a single associated-object
-// lookup rather than a full subtree walk on every layout pass.
+// Instagram writes the results later, so the badges are updated at each layout.
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoryPollVoteCounts.layoutSubviews3");
     NSHashTable *pollViews = objc_getAssociatedObject(self, &kSPKOverlayPollViewsAssocKey);
     if (pollViews.count == 0)
         return;
@@ -458,15 +448,14 @@ static void SPKApplyStoryPollVoteCounts(UIView *pollView, NSArray<UIView *> *opt
     for (UIView *pollView in pollViews.allObjects) {
         if (!pollView.superview)
             continue;
-        NSArray *options = SPKArrayIvar(pollView, "_optionViews") ?: SPKArrayIvar(pollView, "_voteOptionViews") ?
-                                                                                                                : SPKArrayIvar(pollView, "_options");
+        NSArray *options = SPKStoryPollOptionViews(pollView);
         if (options.count > 0)
             SPKApplyStoryPollVoteCounts(pollView, options);
     }
 }
 %end
 
-%end // group SPKStoryPollVoteCountsHooks
+%end
 
 #pragma mark - Entry Point
 

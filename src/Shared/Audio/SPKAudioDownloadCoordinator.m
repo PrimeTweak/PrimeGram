@@ -223,8 +223,7 @@ static NSURL *SPKAudioURLFromDashManifest(NSString *manifest) {
 
 static NSURL *SPKAudioDashAudioURLFromObject(id object) {
     for (NSString *name in @[
-             @"dashManifestData", @"videoDashManifest", @"dashManifest",
-             @"audioDashManifest"
+             @"dashManifestData", @"videoDashManifest", @"dashManifest"
          ]) {
         NSString *manifest =
             SPKAudioManifestString(SPKAudioObjectForSelector(object, name));
@@ -236,7 +235,7 @@ static NSURL *SPKAudioDashAudioURLFromObject(id object) {
     }
 
     for (NSString *key in
-         @[ @"dash_manifest", @"video_dash_manifest", @"audio_dash_manifest" ]) {
+         @[ @"dash_manifest", @"video_dash_manifest" ]) {
         NSURL *url = SPKAudioURLFromDashManifest(
             SPKAudioManifestString(SPKAudioFieldCacheValue(object, key)));
         if (url)
@@ -346,8 +345,7 @@ static BOOL SPKAudioMediaHasAudio(id object, NSMutableSet<NSValue *> *visited,
         NSDictionary *dict = object;
         for (NSString *key in @[
                  @"has_audio", @"hasAudio", @"audio_enabled", @"contains_audio",
-                 @"audio_detected", @"is_audio_detected", @"audio_available",
-                 @"is_audio_available", @"has_original_audio"
+                 @"audio_detected", @"audio_available", @"is_audio_available"
              ]) {
             if (SPKAudioBoolValue(dict[key]))
                 return YES;
@@ -369,7 +367,7 @@ static BOOL SPKAudioMediaHasAudio(id object, NSMutableSet<NSValue *> *visited,
 
     for (NSString *name in @[
              @"hasAudio", @"audioEnabled", @"containsAudio", @"isAudioDetected",
-             @"audioDetected", @"isAudioAvailable", @"audioAvailable",
+             @"audioDetected", @"isAudioAvailable",
              @"hasOriginalAudio"
          ]) {
         id value = SPKAudioObjectForSelector(object, name)
@@ -380,19 +378,17 @@ static BOOL SPKAudioMediaHasAudio(id object, NSMutableSet<NSValue *> *visited,
 
     for (NSString *key in @[
              @"has_audio", @"audio_enabled", @"contains_audio", @"audio_detected",
-             @"is_audio_detected", @"audio_available", @"is_audio_available",
-             @"has_original_audio"
+             @"audio_available", @"is_audio_available"
          ]) {
         if (SPKAudioBoolValue(SPKAudioFieldCacheValue(object, key)))
             return YES;
     }
 
     for (NSString *name in @[
-             @"media", @"item", @"video", @"rawVideo", @"clipsMedia", @"clipsItem",
-             @"post", @"clipsMetadata", @"musicInfo", @"musicMetadata",
-             @"originalAudio", @"originalAudioInfo", @"originalSoundInfo",
-             @"audioTrack"
-         ]) {
+        @"media", @"item", @"video", @"rawVideo", @"clipsMedia", @"post", @"clipsMetadata",
+        @"musicInfo", @"musicMetadata", @"originalAudio", @"originalAudioInfo",
+        @"originalSoundInfo", @"audioTrack"
+    ]) {
         id nested = SPKAudioObjectForSelector(object, name)
                         ?: SPKAudioKVCObject(object, name);
         if (nested && nested != object &&
@@ -454,8 +450,7 @@ static NSURL *SPKAudioVideoURLFromObject(id object,
         return mediaVideoURL;
 
     NSURL *direct = SPKAudioURLForNames(object, @[
-        @"videoURL", @"videoUrl", @"playableURL", @"playableUrl",
-        @"progressiveDownloadURL"
+        @"videoURL", @"videoUrl", @"playableURL", @"playableUrl"
     ]);
     if (direct)
         return direct;
@@ -465,10 +460,7 @@ static NSURL *SPKAudioVideoURLFromObject(id object,
     if (fieldCacheURL)
         return fieldCacheURL;
 
-    for (NSString *name in @[
-             @"media", @"item", @"video", @"rawVideo", @"clipsMedia", @"clipsItem",
-             @"post", @"clipsMetadata"
-         ]) {
+    for (NSString *name in @[ @"media", @"item", @"video", @"rawVideo", @"clipsMedia", @"post", @"clipsMetadata" ]) {
         id nested = SPKAudioObjectForSelector(object, name)
                         ?: SPKAudioKVCObject(object, name);
         if (nested && nested != object) {
@@ -530,18 +522,13 @@ static NSURL *SPKAudioBestURLFromObject(id mediaObject,
     [visited addObject:identity];
 
     NSURL *direct = SPKAudioURLForNames(mediaObject, @[
-        @"audioFileUrl", @"audioFileURL", @"playableAudioURL", @"audioURL",
-        @"audioUrl", @"progressiveDownloadURL", @"progressiveDownloadUrl",
-        @"progressiveAudioURL", @"progressiveAudioUrl", @"_progressiveAudioUrl",
-        @"audioSrc"
+        @"audioFileUrl", @"audioFileURL", @"playableAudioURL", @"audioURL", @"audioUrl",
+        @"progressiveDownloadUrl", @"audioSrc"
     ]);
     if (direct)
         return direct;
 
-    NSURL *collectionURL = SPKAudioCollectionURLForNames(mediaObject, @[
-        @"_audioUrls", @"audioUrls", @"audioURLs", @"allAudioURLs",
-        @"_allDashAudioURLs", @"allDashAudioURLs", @"sortedAudioURLsBySize"
-    ]);
+    NSURL *collectionURL = SPKAudioCollectionURLForNames(mediaObject, @[ @"_audioUrls", @"_allDashAudioURLs" ]);
     if (collectionURL)
         return collectionURL;
 
@@ -559,14 +546,8 @@ static NSURL *SPKAudioBestURLFromObject(id mediaObject,
 
     if ([mediaObject isKindOfClass:NSDictionary.class]) {
         NSDictionary *dict = (NSDictionary *)mediaObject;
-        NSURL *direct = SPKAudioURLFromValue(dict[@"audioFileUrl"] ?: dict[@"audioFileURL"]         ?
-                                                                  : dict[@"playableAudioURL"]       ?
-                                                                  : dict[@"audioURL"]               ?
-                                                                  : dict[@"audioUrl"]               ?
-                                                                  : dict[@"progressiveAudioURL"]    ?
-                                                                  : dict[@"progressiveAudioUrl"]    ?
-                                                                  : dict[@"progressiveDownloadURL"] ?
-                                                                                                    : dict[@"progressiveDownloadUrl"]);
+        NSURL *direct = SPKAudioURLFromValue(dict[@"audioFileUrl"] ?: dict[@"audioFileURL"] ?: dict[@"playableAudioURL"]
+                                                ?: dict[@"audioURL"] ?: dict[@"audioUrl"] ?: dict[@"progressiveDownloadUrl"]);
         if (direct)
             return direct;
         if (!SPKAudioDictionaryLooksAudioLike(dict))
@@ -586,31 +567,13 @@ static NSURL *SPKAudioBestURLFromObject(id mediaObject,
     }
 
     for (NSString *name in @[
-             @"audio",
-             @"audioAsset",
-             @"music",
-             @"originalAudio",
-             @"originalAudioInfo",
-             @"clipsAudio",
-             @"sound",
-             @"musicInfo",
-             @"musicMetadata",
-             @"originalSoundInfo",
-             @"audioTrack",
-             @"sundialMusicAsset",
-             @"sundialOriginalAudioAsset",
-             @"videoURLProvider",
-             @"asMusicInfoFragment",
-             @"musicAssetInfo",
-             @"musicConsumptionInfo",
-             @"media",
-             @"item",
-             @"viewModel",
-             @"message",
-             @"messageCellViewModel",
-             @"audioMessageViewModel",
-             @"messageMetadata"
-         ]) {
+        @"audio", @"audioAsset", @"music", @"originalAudio", @"originalAudioInfo", @"sound",
+        @"musicInfo", @"musicMetadata", @"originalSoundInfo", @"audioTrack",
+        @"sundialMusicAsset", @"sundialOriginalAudioAsset", @"videoURLProvider",
+        @"asMusicInfoFragment", @"musicAssetInfo", @"musicConsumptionInfo", @"media", @"item",
+        @"viewModel", @"message", @"messageCellViewModel", @"audioMessageViewModel",
+        @"messageMetadata"
+    ]) {
         id nested = SPKAudioObjectForSelector(mediaObject, name)
                         ?: SPKAudioKVCObject(mediaObject, name);
         if (nested && nested != mediaObject) {
@@ -627,7 +590,7 @@ static NSURL *SPKAudioBestURLFromObject(id mediaObject,
 
     for (NSString *key in @[
              @"audio", @"audio_asset", @"music", @"music_info", @"music_metadata",
-             @"music_asset_info", @"audio_asset_info", @"clips_audio",
+             @"music_asset_info",
              @"clips_metadata", @"original_audio", @"original_audio_info",
              @"original_sound_info", @"audio_track"
          ]) {
@@ -681,10 +644,7 @@ static NSURL *SPKAudioBestURLFromObject(id mediaObject,
 }
 
 static NSTimeInterval SPKAudioDurationForObject(id object) {
-    for (NSString *name in @[
-             @"duration", @"durationSeconds", @"audioDuration",
-             @"audioDurationSeconds", @"videoDuration"
-         ]) {
+    for (NSString *name in @[ @"duration", @"durationSeconds", @"audioDuration", @"videoDuration" ]) {
         id value = SPKAudioObjectForSelector(object, name)
                        ?: SPKAudioKVCObject(object, name);
         if ([value respondsToSelector:@selector(doubleValue)] &&
@@ -700,8 +660,7 @@ SPKAudioMetadataFromItem(SPKAudioItem *item, SPKGallerySaveMetadata *metadata) {
     SPKGallerySaveMetadata *resolved =
         metadata ?: [[SPKGallerySaveMetadata alloc] init];
     resolved.source = (int16_t)[item gallerySource];
-    // The "audio" placeholder only names files that have nothing better; an
-    // artist display name in importFileNameStem already names this one.
+    // "audio" is only for a file without a better name.
     if (!resolved.sourceUsername.length && (item.artist.length > 0 || !resolved.importFileNameStem.length)) {
         resolved.sourceUsername = item.artist.length > 0 ? item.artist : @"audio";
     }
@@ -710,7 +669,7 @@ SPKAudioMetadataFromItem(SPKAudioItem *item, SPKGallerySaveMetadata *metadata) {
     }
     if (!resolved.sourceMediaURLString.length) {
         NSString *rawURL = item.sourceURLString ?: item.url.absoluteString;
-        // Normalize by stripping query/fragment for stable duplicate detection (CDN params change)
+        // The end of the address changes each time, so it is ignored to find duplicates.
         if (rawURL.length > 0) {
             NSURLComponents *components = [NSURLComponents componentsWithString:rawURL];
             if (components) {
@@ -869,8 +828,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
                                            UIView *sourceView,
                                            NSString *identifier) {
     BOOL showProgress = SPKNotificationIsEnabled(identifier);
-    // Cancelling stops the download; a conversion already running finishes on
-    // its own, but nothing is presented once the pill was cancelled.
+    // A conversion cannot be stopped, but its result is not shown.
     __block BOOL cancelled = NO;
     __block NSURLSessionDownloadTask *task = nil;
     __block SPKNotificationPillView *pill =
@@ -916,7 +874,6 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
             SPKAudioConvertToM4A(
                 sourceURL, SPKAudioBasename(item),
                 ^(float progress, NSString *title) {
-                    (void)title;
                     if (pill)
                         [pill setProgress:0.75f + progress * 0.2f animated:YES];
                 },
@@ -945,7 +902,6 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
         downloadTaskWithURL:item.url
           completionHandler:^(NSURL *location, NSURLResponse *response,
                               NSError *error) {
-              (void)response;
               NSURL *movedTempURL = nil;
               NSError *moveError = nil;
               if (location && !error) {
@@ -1004,11 +960,6 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
 
     return SPKAudioURLFromDashManifest(
         [SPKDashParser dashManifestForMedia:mediaObject]);
-}
-
-+ (NSURL *)bestAudioDownloadURLFromMediaObject:(id)mediaObject {
-    return [self bestAudioURLFromMediaObject:mediaObject]
-               ?: SPKAudioFallbackVideoURLFromMediaObject(mediaObject);
 }
 
 + (SPKAudioItem *)audioItemFromMediaObject:(id)mediaObject
@@ -1094,7 +1045,6 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
                                  startingAtIndex:0
                                         metadata:previewItem.galleryMetadata
                                   playbackSource:playbackSource
-                                      sourceView:sourceView
                                       controller:presenter
                                    pausePlayback:pausePlayback
                                   resumePlayback:resumePlayback];

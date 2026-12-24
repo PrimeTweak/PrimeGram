@@ -1,6 +1,5 @@
-// Drops the Meta AI tools from the story camera's side menu before the menu lays
-// them out, so the remaining tools close the gap. Driven by the Creation tools
-// option of Hide Meta AI; tools are matched by their language-independent identifier.
+// Removes the Meta AI tools from the story camera's side menu, before it is laid out. Follows
+// the "Creation tools" option.
 
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"

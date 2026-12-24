@@ -10,7 +10,6 @@ static const void *kSPKTappableTextLinksStyledURLsKey = &kSPKTappableTextLinksSt
 static const void *kSPKTappableTextLinksURLsKey = &kSPKTappableTextLinksURLsKey;
 static const void *kSPKTappableTextLinksProxyKey = &kSPKTappableTextLinksProxyKey;
 static const void *kSPKTappableTextLinksManagedCaptionViewKey = &kSPKTappableTextLinksManagedCaptionViewKey;
-static const void *kSPKUnifiedCaptionDiagnosticKey = &kSPKUnifiedCaptionDiagnosticKey;
 
 static NSString *SPKTextLinkTrimmedURLString(NSString *candidate) {
     if (candidate.length == 0)
@@ -38,8 +37,6 @@ static NSArray<NSDictionary *> *SPKTextLinkRanges(NSString *text) {
     NSMutableArray<NSDictionary *> *results = [NSMutableArray array];
     [detector enumerateMatchesInString:text options:0 range:NSMakeRange(0, text.length)
                              usingBlock:^(NSTextCheckingResult *match, NSMatchingFlags flags, BOOL *stop) {
-        (void)flags;
-        (void)stop;
         NSString *raw = [text substringWithRange:match.range];
         NSString *trimmed = SPKTextLinkTrimmedURLString(raw);
         if (trimmed.length == 0)
@@ -62,9 +59,7 @@ static IGCoreTextView *SPKFeedHeaderCoreTextView(id view) {
     }
 }
 
-// The nearest ancestor controller may already be presenting something (a
-// caption or comments sheet over the host viewer), and presenting on it would
-// silently fail. Descend to the controller that actually owns the screen.
+// The screen on top, since the one that holds the text can be behind it.
 static UIViewController *SPKTappableTextLinkPresenter(UIView *sourceView) {
     UIViewController *presenter = [SPKUtils viewControllerForAncestralView:sourceView] ?: topMostController();
     for (NSUInteger depth = 0; depth < 8; depth++) {
@@ -81,7 +76,6 @@ static void SPKOpenTappableTextURL(NSURL *url, UIView *sourceView) {
         return;
 
     NSString *mode = SPKTappableLinkOpeningMode();
-    SPKLog(@"TappableLinks", @"Opening tapped web link host=%@ mode=%@", url.host ?: @"(none)", mode ?: @"(unset)");
     SPKOpenWebLink(url, mode, SPKTappableTextLinkPresenter(sourceView), nil);
 }
 
@@ -95,9 +89,7 @@ static void SPKOpenTappableTextURL(NSURL *url, UIView *sourceView) {
 
 @implementation SPKTappableTextLinkHandlerProxy
 
-// One tap can arrive through both the plain and the atPoint: callback, and the
-// proxy implements both, so a repeat of the same URL within a tap is dropped
-// rather than pushing a hashtag or mention screen twice.
+// One tap can arrive twice, so the second one is ignored.
 - (BOOL)spk_shouldSuppressRepeatDeliveryOfURL:(NSURL *)url {
     NSString *absolute = url.absoluteString ?: @"";
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
@@ -117,13 +109,11 @@ static void SPKOpenTappableTextURL(NSURL *url, UIView *sourceView) {
         return;
 
     if ([self.sparkleURLs containsObject:url.absoluteString]) {
-        SPKLog(@"TappableLinks", @"Sparkle URL callback received host=%@", url.host ?: @"(none)");
         SPKOpenTappableTextURL(url, view);
         return;
     }
 
-    // Forwards through the callback the real handler implements, matching the
-    // incoming variant when it supports both.
+    // Passes the tap on to Instagram.
     id original = self.originalHandler;
     SEL plainSelector = @selector(coreTextView:didTapOnString:URL:);
     SEL pointSelector = @selector(coreTextView:didTapOnString:URL:atPoint:);
@@ -134,8 +124,6 @@ static void SPKOpenTappableTextURL(NSURL *url, UIView *sourceView) {
         ((void (*)(id, SEL, id, id, id, CGPoint))objc_msgSend)(original, pointSelector, view, string, url, point);
     } else if (originalTakesPlain) {
         [original coreTextView:view didTapOnString:string URL:url];
-    } else {
-        SPKLog(@"TappableLinks", @"Non-Sparkle URL callback had no compatible original handler");
     }
 }
 
@@ -148,8 +136,7 @@ static void SPKOpenTappableTextURL(NSURL *url, UIView *sourceView) {
 }
 
 - (BOOL)respondsToSelector:(SEL)selector {
-    // Advertise the optional atPoint: callback only when the real handler does,
-    // so Instagram dispatches taps the same way it would without the proxy.
+    // Says it can handle a tap only when Instagram's own object can.
     if (selector == @selector(coreTextView:didTapOnString:URL:atPoint:))
         return [self.originalHandler respondsToSelector:selector];
     return [super respondsToSelector:selector] || [self.originalHandler respondsToSelector:selector];
@@ -180,8 +167,7 @@ static NSSet<NSString *> *SPKDecorateTappableTextLinks(IGStyledString *styledStr
             if (existingURL)
                 continue;
             [styledString setURL:url range:range];
-            // Instagram's accent is a violet-leaning blue, not the iOS system
-            // blue, so decorated links match the mentions and hashtags beside them.
+            // Same color as mentions and hashtags.
             [styledString setColor:[SPKUtils SPKColor_InstagramBlue] range:range];
             [newURLs addObject:url.absoluteString];
             if (didDecorate)
@@ -189,9 +175,6 @@ static NSSet<NSString *> *SPKDecorateTappableTextLinks(IGStyledString *styledStr
         }
         urls = [newURLs copy];
         objc_setAssociatedObject(styledString, kSPKTappableTextLinksStyledURLsKey, urls, OBJC_ASSOCIATION_COPY_NONATOMIC);
-        if (urls.count > 0)
-            SPKLog(@"TappableLinks", @"Added %lu tappable URL range(s) textLength=%lu",
-                   (unsigned long)urls.count, (unsigned long)text.length);
     }
     return urls ?: [NSSet set];
 }
@@ -229,13 +212,8 @@ static void SPKProcessTappableTextLinks(IGCoreTextView *view, IGStyledString *st
     BOOL decorated = NO;
     NSSet<NSString *> *urls = SPKDecorateTappableTextLinks(styledString, &decorated);
 
-    // A string decorated after Instagram laid it out needs reassigning to rebuild
-    // the CoreText link map, at the cost of a second layout. The hooks decorate in
-    // place, so this stays rare; the log names any caller that still reaches it.
+    // Set again so the new links can be tapped.
     if (decorated && view.styledString == styledString) {
-        SPKLog(@"TappableLinks", @"Forcing relayout to refresh link map handler=%@ length=%lu",
-               NSStringFromClass([view.linkHandler class]) ?: @"(none)",
-               (unsigned long)styledString.attributedString.length);
         view.styledString = styledString;
     }
 
@@ -270,8 +248,7 @@ static void SPKMarkManagedCaptionTextView(IGCoreTextView *view) {
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// A text view whose current styled string has already been decorated needs no
-// further work, and the styled string carries that flag itself.
+// YES when this text already has its links.
 static BOOL SPKUnifiedCaptionTextViewIsProcessed(IGCoreTextView *view) {
     if (!view)
         return YES;
@@ -282,25 +259,15 @@ static BOOL SPKUnifiedCaptionTextViewIsProcessed(IGCoreTextView *view) {
 }
 
 static void SPKProcessUnifiedVideoCaption(id captionView) {
-    IGCoreTextView *collapsed = SPKUnifiedCaptionTextView(captionView, "_collapsedTextView");
-    IGCoreTextView *expanded = SPKUnifiedCaptionTextView(captionView, "_expandedTextView");
+    IGCoreTextView *collapsed = SPKUnifiedCaptionTextView(captionView, "collapsedTextView");
+    IGCoreTextView *expanded = SPKUnifiedCaptionTextView(captionView, "expandedTextView");
     SPKMarkManagedCaptionTextView(collapsed);
     SPKMarkManagedCaptionTextView(expanded);
 
-    // This runs from -sizeThatFits:, so it is hit on every sizing pass while
-    // scrolling and throughout the expansion animation. Bail out before the
-    // decoration work once the current text has been handled.
+    // Called many times while scrolling, so it stops early when there is nothing to do.
     if (SPKUnifiedCaptionTextViewIsProcessed(collapsed) && SPKUnifiedCaptionTextViewIsProcessed(expanded))
         return;
 
-    if (!objc_getAssociatedObject(captionView, kSPKUnifiedCaptionDiagnosticKey)
-        && (collapsed.styledString || expanded.styledString)) {
-        objc_setAssociatedObject(captionView, kSPKUnifiedCaptionDiagnosticKey, @YES,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SPKLog(@"TappableLinks", @"Reels caption text ready collapsedLength=%lu expandedLength=%lu",
-               (unsigned long)collapsed.styledString.attributedString.length,
-               (unsigned long)expanded.styledString.attributedString.length);
-    }
     SPKProcessTappableTextLinks(collapsed, collapsed.styledString);
     if (expanded != collapsed)
         SPKProcessTappableTextLinks(expanded, expanded.styledString);
@@ -324,20 +291,14 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
     if (!handler)
         return NO;
 
-    // The rich caption section controller is a Swift class, so it is registered
-    // under its mangled symbol rather than the "Module.Class" spelling that
-    // objc_getClass would need. Resolve it through the shared helper instead.
     static Class unifiedCaptionClass;
     static Class richCaptionControllerClass;
     static Class feedTextCellClass;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         unifiedCaptionClass = objc_getClass("IGUnifiedVideoCaptionView");
-        richCaptionControllerClass = SPKResolveIGClass(@"IGCommentRichCaptionView.IGCommentRichCaptionSectionController", nil);
+        richCaptionControllerClass = SPKResolveIGClass(@"IGCommentRichCaptionView.IGCommentRichCaptionSectionController");
         feedTextCellClass = objc_getClass("IGFeedItemTextCell");
-        SPKLog(@"TappableLinks", @"Caption handler classes resolved unified=%@ richCaption=%@ feedTextCell=%@",
-               unifiedCaptionClass ? @"YES" : @"NO", richCaptionControllerClass ? @"YES" : @"NO",
-               feedTextCellClass ? @"YES" : @"NO");
     });
     return (unifiedCaptionClass && [handler isKindOfClass:unifiedCaptionClass])
         || (richCaptionControllerClass && [handler isKindOfClass:richCaptionControllerClass])
@@ -366,9 +327,8 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
 
 - (void)setLinkHandler:(id)handler {
     if (!handler) {
-        // Instagram clears the handler when it recycles the view. Tear the proxy
-        // down with it, otherwise it stays installed with no original handler and
-        // silently swallows taps on Instagram's own mentions and hashtags.
+        // When Instagram empties the view, this object leaves too, or it would keep the taps
+        // for itself.
         SPKTappableTextLinkHandlerProxy *staleProxy = objc_getAssociatedObject(self, kSPKTappableTextLinksProxyKey);
         if (staleProxy) {
             staleProxy.originalHandler = nil;
@@ -403,9 +363,7 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
 %end
 
 %hook IGFeedItemTextCell
-// Each expand or reconfigure installs a fresh styled string on the core text view.
-// Marking the view first lets the IGCoreTextView hook decorate in place, avoiding
-// a second layout pass that stutters on "more" when the caption holds a link.
+// Marked first, so the links are added before the text is laid out.
 - (void)configureWithStyledStringProvider:(id)styledStringProvider
          textCellModelMediaAccessProvider:(id)mediaAccessProvider
                           backgroundColor:(id)backgroundColor
@@ -431,7 +389,6 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
 - (void)coreTextView:(IGCoreTextView *)view didTapOnString:(NSString *)string URL:(NSURL *)url {
     NSSet<NSString *> *urls = objc_getAssociatedObject(view, kSPKTappableTextLinksURLsKey);
     if ([SPKUtils getBoolPref:@"general_tappable_text_links"] && [urls containsObject:url.absoluteString]) {
-        SPKLog(@"TappableLinks", @"Feed URL callback received host=%@", url.host ?: @"(none)");
         SPKOpenTappableTextURL(url, view);
         return;
     }
@@ -483,7 +440,6 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
 - (void)coreTextView:(IGCoreTextView *)view didTapOnString:(NSString *)string URL:(NSURL *)url {
     NSSet<NSString *> *urls = objc_getAssociatedObject(view, kSPKTappableTextLinksURLsKey);
     if ([SPKUtils getBoolPref:@"general_tappable_text_links"] && [urls containsObject:url.absoluteString]) {
-        SPKLog(@"TappableLinks", @"Reels URL callback received host=%@", url.host ?: @"(none)");
         SPKOpenTappableTextURL(url, view);
         return;
     }
@@ -509,14 +465,12 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
 
 extern "C" void SPKInstallTappableTextLinksHooksIfEnabled(void) {
     BOOL enabled = [SPKUtils getBoolPref:@"general_tappable_text_links"];
-    SPKLog(@"TappableLinks", @"Installer reached enabled=%@", enabled ? @"YES" : @"NO");
     if (!enabled)
         return;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKTappableTextLinksHooks,
-              IGCommentCell = SPKResolveIGClass(@"IGCommentCells.IGCommentCell", @"IGCommentCell"),
-              IGCommentRichCaptionView = SPKResolveIGClass(@"IGCommentRichCaptionView.IGCommentRichCaptionView", nil));
-        SPKLog(@"TappableLinks", @"Caption and comment hooks installed");
+              IGCommentCell = SPKResolveIGClass(@"IGCommentCells.IGCommentCell"),
+              IGCommentRichCaptionView = SPKResolveIGClass(@"IGCommentRichCaptionView.IGCommentRichCaptionView"));
     });
 }

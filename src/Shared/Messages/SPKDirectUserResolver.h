@@ -1,7 +1,4 @@
-// Shared PK → IGUser resolver. The active IGDirectCacheUpdatesApplicator is
-// captured by KeepDeletedMessages's `_applyThreadUpdates:` hook (always
-// installed regardless of the keep-deleted pref), so lookups work for any
-// feature that lands a senderId.
+// Finds an account from its number, in what Instagram has in memory.
 
 #import <Foundation/Foundation.h>
 
@@ -15,7 +12,7 @@ id _Nullable spkDirectUserResolverUserForPK(NSString *_Nullable pk);
 NSString *_Nullable spkDirectUserResolverUsernameForPK(NSString *_Nullable pk);
 NSString *_Nullable spkDirectUserResolverProfilePicURLStringForPK(NSString *_Nullable pk);
 
-// IGUser field extraction — KVC-based, exception-safe.
+// Reads a value of an account.
 NSString *_Nullable spkDirectUserResolverPKFromUser(id _Nullable user);
 NSString *_Nullable spkDirectUserResolverUsernameFromUser(id _Nullable user);
 NSString *_Nullable spkDirectUserResolverProfilePicURLStringFromUser(id _Nullable user);

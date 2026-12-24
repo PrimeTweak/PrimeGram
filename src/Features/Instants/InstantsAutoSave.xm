@@ -8,32 +8,18 @@
 #import "../../Utils.h"
 #import "InstantsResolver.h"
 
-// Instants auto-save is driven by events, not by layout: the viewer shows the topmost
-// snap when it opens, and each tap advances to the next one. Those are the only two
-// moments the displayed snap changes, so those are the only two moments worth looking.
-//
-// Resolution starts from the live service-removal tracker and uses the view as the
-// initial/fallback identity source. The snap store alone is not usable here: IG pops the
-// displayed snap off it, so the store holds what's still queued and never what's on screen.
+// An Instant is saved when it comes on screen: the first one when the viewer opens, then after
+// each tap. Nothing else changes the one on screen.
 
-// Three things make the answer arrive late: the swap animation has to land before the new
-// snap is frontmost, its image has to finish loading before it resolves, and the store
-// match that upgrades it to full resolution needs that loaded image's URL. So a resolve
-// that comes up empty, still shows the previous snap, or carries no backing media is
-// retried rather than dropped. ~3s total covers a slow transition plus a slow fetch;
-// retries stop the moment a new snap resolves with its media, so the common case costs
-// one pass.
+// The next Instant takes a moment to arrive and load, so it is looked for again for about three
+// seconds, until it is found in full quality.
 static const NSTimeInterval kSPKInstantsAutoSaveRetryDelay = 0.25;
 static const NSUInteger kSPKInstantsAutoSaveMaxAttempts = 12;
 
-// Bumped whenever a new snap is displayed (tap) or the viewer closes, so retries still
-// chasing the previous snap bow out instead of saving something the user swiped past.
+// Changes with each new Instant and when the viewer closes, so an older search stops.
 static NSUInteger sSPKInstantsAutoSaveGeneration = 0;
 
-// Taps live on IGQuickSnapImmersiveViewerAnimatingSnapStackViewTapController -- a
-// separate object owning the stack view's press recognizer -- NOT on the stack view
-// itself, which exposes no tap method at all (verified against the 438 headers; device
-// log confirmed the stack view has neither `handleTap` nor `didPressWithGestureRecognizer:`).
+// The object that receives the taps of the viewer.
 static NSString *const kSPKInstantsTapControllerClass =
     @"_TtC39IGQuickSnapImmersiveViewerSnapStackView61IGQuickSnapImmersiveViewerAnimatingSnapStackViewTapController";
 
@@ -53,13 +39,8 @@ static NSString *SPKInstantsAutoSaveSHA256OfData(NSData *data) {
     return output;
 }
 
-/// Stable identity for a displayed snap, used to dedupe taps and retries.
-///
-/// A view-resolved snap frequently has no media pk -- there's no backing model behind
-/// the topmost view -- so this falls back to the media URL. When even that is absent,
-/// the resolver renders the displayed image to a **UUID-named temp file**, whose URL is
-/// different on every resolve and therefore useless as identity; hashing the bytes is
-/// what makes the same snap look the same twice.
+/// Tells one Instant from another: its number, else its address, else its content, since an
+/// image saved from the screen gets a new name each time.
 static NSString *SPKInstantsAutoSaveSnapKey(SPKInstantsResolvedSnap *snap) {
     if (snap.sourceMediaPK.length > 0)
         return snap.sourceMediaPK;
@@ -74,21 +55,11 @@ static NSString *SPKInstantsAutoSaveSnapKey(SPKInstantsResolvedSnap *snap) {
     return data.length > 0 ? SPKInstantsAutoSaveSHA256OfData(data) : nil;
 }
 
-// The snap that was on screen last time this resolved. A tap means the displayed snap
-// *must* change, so this is what "has the swap landed yet?" is measured against.
+// The Instant found last time. After a tap, another one is expected.
 static NSString *sSPKInstantsAutoSaveLastKey = nil;
 
-/// Short, greppable stand-in for a key that is usually a 700-character CDN URL.
-static NSString *SPKInstantsAutoSaveLoggableKey(NSString *key) {
-    if (key.length <= 24)
-        return key ?: @"(none)";
-    return [NSString stringWithFormat:@"…%@", [key substringFromIndex:key.length - 24]];
-}
-
-/// @param previousKey When non-nil, the snap known to be on screen *before* the event
-/// that triggered this. Resolving that same key means the swap animation hasn't landed
-/// yet, so it's a reason to retry rather than an answer -- the tap's whole point is
-/// that a different snap is coming.
+/// `previousKey` is the Instant that was on screen before a tap. Finding it again means that
+/// the next one has not arrived yet.
 static void SPKInstantsAutoSaveConsiderDisplayedSnap(UIView *viewInHierarchy, NSUInteger attempt, NSUInteger generation, NSString *previousKey) {
     if (generation != sSPKInstantsAutoSaveGeneration)
         return;
@@ -102,32 +73,18 @@ static void SPKInstantsAutoSaveConsiderDisplayedSnap(UIView *viewInHierarchy, NS
     BOOL resolved = (snap && snapKey.length > 0);
     BOOL stale = (resolved && previousKey.length > 0 && [snapKey isEqualToString:previousKey]);
     BOOL lastAttempt = (attempt + 1 >= kSPKInstantsAutoSaveMaxAttempts);
-    // No backing media means the snap resolved off the view alone, so the pipeline has no
-    // candidate list to pick a quality from and saves the on-screen render (~750x750)
-    // instead of the full-resolution candidate (~1440x1440) the action button gets. That
-    // is a race, not a dead end: the store/registry match needs the displayed image (and
-    // its specifier) to have loaded, which on viewer open it usually has not. So a
-    // fallback-quality resolve is a reason to look again, and only accepted once the
-    // budget is spent -- saving something is still better than dropping the snap.
+    // An Instant read from the screen is smaller than the original, so it is looked for again.
+    // It is accepted only when time runs out.
     BOOL degraded = (resolved && snap.backingMedia == nil);
 
     if (resolved && !stale && (!degraded || lastAttempt)) {
-        if (degraded) {
-            SPKLog(@"Instants", @"[Sparkle AutoSave] Accepting fallback-quality snap after %lu attempts key=%@ path=%@",
-                   (unsigned long)(attempt + 1), SPKInstantsAutoSaveLoggableKey(snapKey), snap.resolverPath ?: @"(none)");
-        }
         sSPKInstantsAutoSaveLastKey = snapKey;
-        // The snap object goes to the pipeline as-is: it's duck-typed via its
-        // `sparkle*URL` properties, exactly as the action button's path does.
+        // Saved the same way as with the action button.
         SPKInstantsAutoSaveConsiderSnap(snap, snap.sourceUsername, snapKey);
         return;
     }
 
     if (lastAttempt) {
-        SPKLog(@"Instants", @"[Sparkle AutoSave] Gave up after %lu attempts (%@) key=%@",
-               (unsigned long)kSPKInstantsAutoSaveMaxAttempts,
-               stale ? @"displayed snap never changed" : @"nothing resolved",
-               SPKInstantsAutoSaveLoggableKey(snapKey));
         return;
     }
     __weak UIView *weakView = viewInHierarchy;
@@ -139,8 +96,7 @@ static void SPKInstantsAutoSaveConsiderDisplayedSnap(UIView *viewInHierarchy, NS
                    });
 }
 
-/// @param expectsChange YES for a tap (a different snap is on its way), NO when the
-/// viewer just opened and whatever is on screen is the answer.
+/// `expectsChange` is YES after a tap, and NO when the viewer has just opened.
 static void SPKInstantsAutoSaveScheduleConsider(UIView *viewInHierarchy, BOOL expectsChange) {
     if (![SPKUtils getBoolPref:@"instants_auto_save"])
         return;
@@ -148,8 +104,7 @@ static void SPKInstantsAutoSaveScheduleConsider(UIView *viewInHierarchy, BOOL ex
     NSUInteger generation = sSPKInstantsAutoSaveGeneration;
     NSString *previousKey = expectsChange ? sSPKInstantsAutoSaveLastKey : nil;
     __weak UIView *weakView = viewInHierarchy;
-    // Next runloop turn: on a tap, the new snap only becomes topmost after IG's own
-    // handler has advanced the stack.
+    // On the next turn, once Instagram has moved to the next Instant.
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *strongView = weakView;
         if (strongView)
@@ -157,18 +112,15 @@ static void SPKInstantsAutoSaveScheduleConsider(UIView *viewInHierarchy, BOOL ex
     });
 }
 
-// Re-considers the instant already on screen, for callers outside this file that just
-// changed the rule for its author (the action menu's auto-save toggle). `expectsChange`
-// is NO: no tap happened, so the displayed snap is meant to stay the same one.
+// Looks at the current Instant again, after a change of the auto-save list. The same Instant is
+// expected.
 void SPKInstantsAutoSaveConsiderCurrentSnapInView(UIView *viewInHierarchy) {
     if (!viewInHierarchy)
         return;
     SPKInstantsAutoSaveScheduleConsider(viewInHierarchy, NO);
 }
 
-/// The tap controller's own "this press was a hold, not a tap" flag -- a Swift Bool
-/// ivar, so it has to be read at its offset rather than via KVC. Defaults to NO when
-/// absent, which just means a hold costs a few wasted resolves.
+/// YES when the press was a hold. Read directly, since Instagram gives no other access to it.
 static BOOL SPKInstantsAutoSaveDidTriggerLongPress(id tapController) {
     Ivar ivar = class_getInstanceVariable([tapController class], "didTriggerLongPress");
     if (!ivar)
@@ -180,35 +132,30 @@ static void replaced_instantsAutoSaveDidPress(id self, SEL _cmd, id recognizer) 
     if (orig_instantsAutoSaveDidPress)
         orig_instantsAutoSaveDidPress(self, _cmd, recognizer);
 
-    // It's a long-press recognizer driving both "hold to pause" and "tap to advance",
-    // so it fires through began/changed/ended for one press. Only the lift can have
-    // advanced the snap; acting on began would just re-resolve the current one.
+    // The same press can pause or go to the next Instant, which only happens when the finger
+    // lifts.
     if ([recognizer isKindOfClass:UIGestureRecognizer.class] &&
         ((UIGestureRecognizer *)recognizer).state != UIGestureRecognizerStateEnded)
         return;
 
-    // A hold pauses rather than advances, so waiting for a snap that isn't coming would
-    // just burn the whole retry budget.
+    // A hold only pauses.
     if (SPKInstantsAutoSaveDidTriggerLongPress(self))
         return;
 
-    // `view` is the stack view the recognizer is attached to; the tap controller holds
-    // it weakly under the same name as a fallback.
+    // The view that was pressed, or the one the object remembers.
     UIView *view = [recognizer isKindOfClass:UIGestureRecognizer.class] ? ((UIGestureRecognizer *)recognizer).view : nil;
     if (!view)
         view = [SPKUtils getIvarForObj:self name:"view"];
     if (![view isKindOfClass:UIView.class])
         return;
 
-    SPKLog(@"Instants", @"[Sparkle AutoSave] Tap: waiting for the next snap (previous=%@)",
-           SPKInstantsAutoSaveLoggableKey(sSPKInstantsAutoSaveLastKey));
     SPKInstantsAutoSaveScheduleConsider(view, YES);
 }
 
 static void replaced_instantsAutoSaveVCDidAppear(id self, SEL _cmd, BOOL animated) {
     if (orig_instantsAutoSaveVCDidAppear)
         orig_instantsAutoSaveVCDidAppear(self, _cmd, animated);
-    // The topmost snap: shown on open without any tap, so nothing else would catch it.
+    // The first Instant is on screen without any tap.
     sSPKInstantsAutoSaveLastKey = nil;
     if ([self isKindOfClass:UIViewController.class])
         SPKInstantsAutoSaveScheduleConsider(((UIViewController *)self).view, NO);
@@ -217,16 +164,14 @@ static void replaced_instantsAutoSaveVCDidAppear(id self, SEL _cmd, BOOL animate
 static void replaced_instantsAutoSaveVCDidDisappear(id self, SEL _cmd, BOOL animated) {
     if (orig_instantsAutoSaveVCDidDisappear)
         orig_instantsAutoSaveVCDidDisappear(self, _cmd, animated);
-    // Ends the session and strands any in-flight retry. The summary may land later,
-    // since downloads outlive the viewer.
+    // Stops the search. Downloads continue, so the summary can come later.
     sSPKInstantsAutoSaveGeneration++;
     sSPKInstantsAutoSaveLastKey = nil;
     SPKAutoSaveSessionDidEnd();
     SPKInstantsAutoSaveViewerSessionDidEnd();
 }
 
-// The QuickSnap classes are Swift and register late, so this mirrors the action
-// button's retry loop rather than assuming they exist at install time.
+// These classes can be ready later, so the installation is tried again.
 static BOOL sSPKInstantsAutoSaveInstalled = NO;
 static BOOL sSPKInstantsAutoSaveRetryScheduled = NO;
 
@@ -234,7 +179,6 @@ static void SPKInstantsAutoSaveHookInstanceMethod(const char *className, SEL sel
     Class cls = objc_getClass(className);
     Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
     if (!cls || !method) {
-        SPKLog(@"Instants", @"[Sparkle AutoSave] Missing hook target %s %@", className, NSStringFromSelector(selector));
         return;
     }
     MSHookMessageEx(cls, selector, replacement, original);
@@ -247,7 +191,6 @@ static void SPKInstallInstantsAutoSaveHooksAttempt(NSUInteger attempt) {
     Class tapControllerClass = objc_getClass(kSPKInstantsTapControllerClass.UTF8String);
     if (!tapControllerClass) {
         if (attempt >= 60) {
-            SPKLog(@"Instants", @"[Sparkle AutoSave] QuickSnap tap controller class missing after retries; Instants auto-save inactive");
             return;
         }
         if (!sSPKInstantsAutoSaveRetryScheduled) {
@@ -275,11 +218,9 @@ static void SPKInstallInstantsAutoSaveHooksAttempt(NSUInteger attempt) {
     SPKAutoSaveRegisterNotificationIdentifier(kSPKNotificationInstantsAutoSave);
     SPKAutoSaveStartWatching();
     sSPKInstantsAutoSaveInstalled = YES;
-    SPKLog(@"Instants", @"[Sparkle AutoSave] Instants auto-save hooks installed");
 }
 
-// Installed unconditionally: the consider path re-reads the pref on every call, so
-// gating install on it would mean toggling the feature on requires a restart.
+// Always installed, since the option is read each time.
 extern "C" void SPKInstallInstantsAutoSaveHooksIfEnabled(void) {
     SPKInstallInstantsAutoSaveHooksAttempt(0);
 }

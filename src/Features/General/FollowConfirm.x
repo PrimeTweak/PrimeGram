@@ -4,11 +4,9 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-////////////////////////////////////////////////////////
-
 #define CONFIRMFOLLOW(orig)                                                     \
     if ([SPKUtils getBoolPref:@"profile_confirm_follow"]) {                     \
-        SPKLog(@"General", @"[Sparkle] Confirm follow triggered");              \
+              \
                                                                                 \
         [SPKUtils                                                               \
             showConfirmation:^(void) {                                          \
@@ -20,26 +18,17 @@
         return orig;                                                            \
     }
 
-////////////////////////////////////////////////////////
-
-// IG 442 rebuilt the follow controller in Swift: only a `_user` ivar survives, read
-// directly since KVC on a Swift instance throws. Returns -1 when unreadable, which
-// suppresses both prompts rather than wording the wrong one.
+// Whether the account is followed. -1 when unknown, and then nothing is asked.
 static NSInteger SPKFollowControllerStatus(id controller) {
     id user = [SPKUtils getIvarForObj:controller name:"_user"];
     if (![user respondsToSelector:@selector(followStatus)]) {
-        SPKLog(@"General", @"[Sparkle] Follow confirm: no readable user on %@<%p>",
-               NSStringFromClass([controller class]),
-               controller);
         return -1;
     }
 
     return ((IGUser *)user).followStatus;
 }
 
-// A confirmed unfollow can cross several hooked layers before the network call, so
-// the answer is carried down the stack to keep one prompt per action. Every hop is
-// synchronous on the main thread.
+// One unfollow goes through several methods: once confirmed, the next ones pass.
 static BOOL spk_unfollowConfirmed = NO;
 
 static void SPKConfirmUnfollowElseRestore(void (^perform)(void), void (^restore)(void)) {
@@ -63,8 +52,7 @@ static void SPKConfirmUnfollow(void (^perform)(void)) {
     SPKConfirmUnfollowElseRestore(perform, nil);
 }
 
-// Follow buttons toggle, so the prompt is worded from the account's current state
-// rather than from the button that was tapped.
+// The question depends on whether the account is followed now.
 static void SPKConfirmFollowToggle(BOOL isFollowing, void (^perform)(void)) {
     if (isFollowing) {
         SPKConfirmUnfollow(perform);
@@ -76,14 +64,12 @@ static void SPKConfirmFollowToggle(BOOL isFollowing, void (^perform)(void)) {
         return;
     }
 
-    SPKLog(@"General", @"[Sparkle] Confirm follow triggered");
     [SPKUtils showConfirmation:perform
                          title:@"Follow account"
                        message:@"You start following this account."];
 }
 
-// Status 2 is the only state in which a tap begins a follow. An account that cannot
-// be read keeps the follow wording.
+// Only status 2 means not followed.
 static BOOL SPKUserIsFollowed(id user) {
     if (![user respondsToSelector:@selector(followStatus)])
         return NO;
@@ -91,7 +77,7 @@ static BOOL SPKUserIsFollowed(id user) {
     return ((IGUser *)user).followStatus != 2;
 }
 
-// Some buttons carry their own follow state instead of the account.
+// Some buttons know their own state.
 static BOOL SPKButtonReportsFollowing(id button) {
     if (![button respondsToSelector:@selector(isFollowing)])
         return NO;
@@ -106,19 +92,15 @@ static id SPKObjectForKnownSelector(id target, SEL selector) {
     return ((id (*)(id, SEL))objc_msgSend)(target, selector);
 }
 
-// Suggested account rows keep the account behind a featured user wrapper.
+// In suggestions, the account is inside another object.
 static id SPKFeaturedUserFromOwner(id owner) {
     return SPKObjectForKnownSelector(SPKObjectForKnownSelector(owner, @selector(userInfo)),
                                      @selector(user));
 }
 
-// While following, a tap can open the relationship sheet, whose Unfollow row is
-// confirmed where it is selected. IG 448 keeps this flag as a Swift stored Bool,
-// read from the ivar when the getter is gone.
+// YES when tapping Following opens the sheet of choices. Its Unfollow row asks for
+// confirmation itself.
 static BOOL SPKFollowControllerOpensRelationshipSheet(id controller) {
-    if ([controller respondsToSelector:@selector(canShowRelationshipSheetWhenFollowing)])
-        return ((id<SPKFollowControlling>)controller).canShowRelationshipSheetWhenFollowing;
-
     Ivar flag = controller ? class_getInstanceVariable(object_getClass(controller), "canShowRelationshipSheetWhenFollowing") : NULL;
     if (!flag)
         return NO;
@@ -126,9 +108,7 @@ static BOOL SPKFollowControllerOpensRelationshipSheet(id controller) {
     return ((const uint8_t *)(__bridge const void *)controller)[ivar_getOffset(flag)] & 1;
 }
 
-// Some surfaces turn the control into a Message button once followed, so a tap opens
-// a thread. Read from the controller flag, or from the reply presenter that only
-// those surfaces wire up.
+// YES when the button has become a Message button.
 static BOOL SPKFollowControllerTapOpensMessage(id controller) {
     if ([controller respondsToSelector:@selector(showMessageButtonWhenFollowing)])
         return ((id<SPKFollowControlling>)controller).showMessageButtonWhenFollowing;
@@ -137,8 +117,7 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
            [SPKUtils getIvarForObj:controller name:"directReplyToAuthorPresenter"] != nil;
 }
 
-// The Swift controller reaches performUnfollow through Swift dispatch, invisible to a
-// swizzle, so both prompts are raised from the tap handlers.
+// Asked at the tap, because Instagram's own unfollow method cannot be watched.
 #define CONFIRMFOLLOWTAP(orig)                                                              \
     {                                                                                       \
         NSInteger status = SPKFollowControllerStatus(self);                                 \
@@ -155,53 +134,9 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
         }                                                                                   \
     }
 
-////////////////////////////////////////////////////////
-
-// Follow button on profile page
+// In suggested accounts
 %group SPKFollowConfirmHooks
 
-%hook IGFollowController
-- (void)_didPressFollowButton {
-    // Get user follow status (check if already following user)
-    NSInteger UserFollowStatus = self.user.followStatus;
-
-    // Only show confirm dialog if user is not following
-    if (UserFollowStatus == 2) {
-        CONFIRMFOLLOW(%orig);
-    } else {
-        return %orig;
-    }
-}
-
-// Unfollow from profile action sheet
-- (void)_performUnfollow {
-    SPKConfirmUnfollow(^(void) {
-        %orig;
-    });
-}
-%end
-
-// Follow button on discover people page
-%hook IGDiscoverPeopleButtonGroupView
-- (void)_onFollowButtonTapped:(id)arg1 {
-    CONFIRMFOLLOW(%orig);
-}
-// The Following state of the same button, which ends the follow.
-- (void)_onFollowingButtonTapped:(id)arg1 {
-    SPKConfirmUnfollow(^(void) {
-        %orig;
-    });
-}
-%end
-
-// Suggested for you (home feed & profile) follow button
-%hook IGHScrollAYMFCell
-- (void)_didTapAYMFActionButton {
-    SPKConfirmFollowToggle(SPKUserIsFollowed(SPKFeaturedUserFromOwner(self)), ^(void) {
-        %orig;
-    });
-}
-%end
 %hook IGHScrollAYMFActionButton
 - (void)_didTapTextActionButton {
     SPKConfirmFollowToggle(SPKUserIsFollowed(SPKFeaturedUserFromOwner(self)), ^(void) {
@@ -210,7 +145,7 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
 }
 %end
 
-// Follow button on reels, which follows and unfollows in place
+// On a reel
 %hook IGUnifiedVideoFollowButton
 - (void)_hackilyHandleOurOwnButtonTaps:(id)arg1 event:(id)arg2 {
     SPKConfirmFollowToggle(SPKButtonReportsFollowing(self), ^(void) {
@@ -219,8 +154,7 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
 }
 %end
 
-// Follow text on profile (when collapsed into top bar). While following it opens the
-// relationship sheet, which confirms its own Unfollow row.
+// At the top of a scrolled profile. Tapping Following opens the sheet, which asks by itself.
 %hook IGProfileViewController
 - (void)navigationItemsControllerDidTapHeaderFollowButton:(id)arg1 {
     if (SPKUserIsFollowed(SPKObjectForKnownSelector(self, @selector(user)))) {
@@ -231,14 +165,14 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
 }
 %end
 
-// Follow button on suggested friends (in story section)
+// On suggested accounts among stories
 %hook IGStorySectionController
 - (void)followButtonTapped:(id)arg1 cell:(id)arg2 {
     CONFIRMFOLLOW(%orig);
 }
 %end
 
-// Follow all button in group chats (3+ members) people view
+// "Follow all" in the members of a group
 static void (*orig_listSectionController)(id, SEL, id, id);
 
 static void hooked_listSectionController(id self, SEL _cmd, id arg1, id arg2) {
@@ -259,24 +193,22 @@ static void hooked_listSectionController(id self, SEL _cmd, id arg1, id arg2) {
 
 %end
 
-// The Swift class that replaced the follow controller (IGFollowing.IGFollowController).
-// Builds without it bind nothing here.
+// On a profile and most other places.
 %group SPKFollowConfirmSwiftHooks
 
 %hook _TtC11IGFollowing18IGFollowController
 
-// Follow button tapped through a gesture recognizer
+// Tapped as a gesture
 - (void)didPressFollowButtonWith:(id)arg1 {
     CONFIRMFOLLOWTAP(%orig);
 }
 
-// Follow button tapped as a plain control event
+// Tapped as a button
 - (void)didPressFollowButtonFromControlEvent {
     CONFIRMFOLLOWTAP(%orig);
 }
 
-// For surfaces that still reach this from Objective-C; elsewhere the sheet
-// selection hook below catches the unfollow.
+// Some places still use this one; the sheet below covers the others.
 - (void)performUnfollow {
     SPKConfirmUnfollow(^(void) {
         %orig;
@@ -287,22 +219,16 @@ static void hooked_listSectionController(id self, SEL _cmd, id arg1, id arg2) {
 
 %end
 
-////////////////////////////////////////////////////////
-
-// Relationship sheet row identifiers, unchanged from IG 410 through 442:
-// 0 close friends, 1 mute, 2 unfollow, 3 restrict, 5 favorites.
+// The rows of the sheet: 0 close friends, 1 mute, 2 unfollow, 3 restrict, 5 favorites.
 static const NSInteger kSPKFollowSheetUnfollowRow = 2;
 
-// The sheet keeps its rows as boxed identifiers, the only description of a row that
-// is not a localized title. Swift builds renamed the store, so both spellings are tried.
+// The rows only have numbers, stored under one of two names.
 static BOOL SPKFollowSheetRowIsUnfollow(id sectionController, NSInteger index) {
     id rows = [SPKUtils getIvarForObj:sectionController name:"rowValues"];
     if (![rows isKindOfClass:[NSArray class]])
         rows = [SPKUtils getIvarForObj:sectionController name:"_rowValues"];
 
     if (![rows isKindOfClass:[NSArray class]] || index < 0 || (NSUInteger)index >= [rows count]) {
-        SPKLog(@"General", @"[Sparkle] Follow confirm: unreadable relationship sheet rows on %@",
-               NSStringFromClass([sectionController class]));
         return NO;
     }
 
@@ -311,7 +237,7 @@ static BOOL SPKFollowSheetRowIsUnfollow(id sectionController, NSInteger index) {
            [value integerValue] == kSPKFollowSheetUnfollowRow;
 }
 
-// Clears the row through the list adapter's context, the way Instagram does.
+// Removes the highlight of the row.
 static void SPKDeselectSectionControllerRow(id sectionController, NSInteger index) {
     id context = SPKObjectForKnownSelector(sectionController, @selector(collectionContext));
     SEL deselect = @selector(deselectItemAtIndex:sectionController:animated:);
@@ -321,11 +247,9 @@ static void SPKDeselectSectionControllerRow(id sectionController, NSInteger inde
     ((void (*)(id, SEL, NSInteger, id, BOOL))objc_msgSend)(context, deselect, index, sectionController, NO);
 }
 
-// The sheet's Unfollow row runs through Swift internals out of reach, so the
-// selection itself is confirmed; the Objective-C list adapter still dispatches here.
+// The Unfollow row itself cannot be watched, so its selection is.
 %group SPKFollowConfirmSheetHooks
 
-// IGProfileFollowing.IGProfileFollowActionsSectionController
 %hook _TtC18IGProfileFollowing39IGProfileFollowActionsSectionController
 
 - (void)didSelectItemAtIndex:(NSInteger)index {
@@ -338,7 +262,7 @@ static void SPKDeselectSectionControllerRow(id sectionController, NSInteger inde
             %orig;
         },
         ^(void) {
-            // Declining has to clear the selection Instagram's handler would have cleared.
+            // After a refusal, the highlight is removed here.
             SPKDeselectSectionControllerRow(self, index);
         });
 }

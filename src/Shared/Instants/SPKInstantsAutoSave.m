@@ -57,8 +57,7 @@ NSString *SPKInstantsAutoSaveSettingsSummary(void) {
 
 static NSMutableSet<NSString *> *SPKInstantsAutoSaveSessionKeys(void);
 
-/// Fills in the pk, full name and avatar of an entry added with only a username, so a rule
-/// added from the viewer looks like one added in Settings. A failed lookup only costs looks.
+/// Finds the full name and picture of a username added from the viewer.
 static void SPKInstantsAutoSaveEnrichEntryForUsername(NSString *username) {
     NSString *normalized = SPKAutoSaveFilterNormalizedUsername(username);
     if (normalized.length == 0)
@@ -67,7 +66,7 @@ static void SPKInstantsAutoSaveEnrichEntryForUsername(NSString *username) {
     SPKAutoSaveFilterConfig *config = SPKInstantsAutoSaveFilterConfig();
     for (NSDictionary *entry in SPKAutoSaveFilterList(config)) {
         if ([SPKAutoSaveFilterNormalizedUsername(entry[@"username"]) isEqualToString:normalized]) {
-            // Already enriched (added from Settings, or a repeat toggle).
+            // Already known.
             if (SPKStringFromValue(entry[@"pk"]).length > 0)
                 return;
             break;
@@ -85,9 +84,8 @@ static void SPKInstantsAutoSaveEnrichEntryForUsername(NSString *username) {
                                          return;
 
                                      dispatch_async(dispatch_get_main_queue(), ^{
-                                         // Re-read rather than capture: the user may have
-                                         // toggled the rule off, or switched Filter Mode to
-                                         // the other list, while the lookup was in flight.
+                                         // Read again, since the list can have changed
+                                         // meanwhile.
                                          NSArray<NSDictionary *> *current = SPKAutoSaveFilterList(config);
                                          NSMutableArray<NSDictionary *> *updated = [NSMutableArray arrayWithCapacity:current.count];
                                          BOOL changed = NO;
@@ -112,8 +110,7 @@ static void SPKInstantsAutoSaveEnrichEntryForUsername(NSString *username) {
                                  }];
 }
 
-// The action toggles whether auto-save applies to this user: removed from the exclusion
-// list in All Users mode, added to the inclusion list in Selected Users mode.
+// With everyone saved, the list leaves people out; otherwise it names them.
 NSString *SPKInstantsAutoSaveActionTitleForUsername(NSString *username) {
     NSString *normalized = SPKAutoSaveFilterNormalizedUsername(username);
     if (normalized.length == 0)
@@ -142,14 +139,12 @@ BOOL SPKInstantsToggleAutoSaveForUsername(NSString *username,
         return NO;
 
     BOOL appliedBefore = SPKInstantsAutoSaveAppliesToUsername(normalized);
-    // Only the username is known here; the list keys on it, so the rule is complete, and
-    // the pk, full name and avatar are filled in afterwards without blocking the toggle.
+    // The username is enough; the rest comes later.
     BOOL listed = SPKAutoSaveFilterToggleEntry(SPKInstantsAutoSaveFilterConfig(), @{@"username" : normalized});
     if (listed)
         SPKInstantsAutoSaveEnrichEntryForUsername(normalized);
 
-    // A newly covered user's instant on screen is re-considered by the caller; dropping the
-    // "already seen" memos keeps that pass from being short-circuited.
+    // The Instant on screen must be checked again.
     if (!appliedBefore)
         [SPKInstantsAutoSaveSessionKeys() removeAllObjects];
 
@@ -165,8 +160,7 @@ BOOL SPKInstantsToggleAutoSaveForUsername(NSString *username,
 
 #pragma mark - Auto-saver
 
-// Snap keys already handled this viewer session -- both saved snaps and snaps rejected
-// by the filter, so a rejected snap costs one list lookup rather than one per pass.
+// The Instants already checked, saved or not.
 static NSMutableSet<NSString *> *SPKInstantsAutoSaveSessionKeys(void) {
     static NSMutableSet<NSString *> *keys = nil;
     static dispatch_once_t onceToken;
@@ -178,14 +172,6 @@ static NSMutableSet<NSString *> *SPKInstantsAutoSaveSessionKeys(void) {
 
 void SPKInstantsAutoSaveViewerSessionDidEnd(void) {
     [SPKInstantsAutoSaveSessionKeys() removeAllObjects];
-}
-
-// Keys are usually 700-character CDN URLs; logs get the tail, which is enough to tell
-// two snaps apart.
-static NSString *SPKInstantsAutoSaveLoggableKey(NSString *key) {
-    if (key.length <= 24)
-        return key ?: @"(none)";
-    return [NSString stringWithFormat:@"…%@", [key substringFromIndex:key.length - 24]];
 }
 
 void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snapKey) {
@@ -210,8 +196,7 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
         return;
     }
 
-    // Claim the snap before any async work so a later pass over the same snap can't
-    // queue a second download for it.
+    // Noted first, so it is saved once.
     [sessionKeys addObject:snapKey];
 
     NSURL *photoURL = nil;
@@ -219,26 +204,21 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
     SPKGallerySaveMetadata *metadata = nil;
     if (!SPKResolveGalleryDownloadForMedia(snap, SPKActionButtonSourceInstants, normalized,
                                            &photoURL, &videoURL, &metadata)) {
-        SPKLog(@"Instants", @"[Sparkle AutoSave] No downloadable media for snap=%@ user=@%@", SPKInstantsAutoSaveLoggableKey(snapKey), normalized);
         return;
     }
 
-    // Durable guard: the session set only covers this viewer session.
+    // For the previous sessions.
     SPKGalleryMediaType mediaType = videoURL ? SPKGalleryMediaTypeVideo : SPKGalleryMediaTypeImage;
     SPKDownloadDestination destination = SPKAutoSaveDestination();
     if ([SPKDownloadDuplicatePolicy destinationContainsMediaForMetadata:metadata
                                                               mediaType:mediaType
                                                             destination:destination]) {
-        SPKLog(@"Instants", @"[Sparkle AutoSave] Already in %@, skipping snap=%@ user=@%@",
-               SPKDownloadDestinationDisplayName(destination), SPKInstantsAutoSaveLoggableKey(snapKey), normalized);
         return;
     }
 
-    SPKLog(@"Instants", @"[Sparkle AutoSave] Saving instant snap=%@ user=@%@ video=%d", SPKInstantsAutoSaveLoggableKey(snapKey), normalized, videoURL != nil);
     if (!SPKAutoSaveSubmitMedia(snap, SPKActionButtonSourceInstants, normalized, kSPKNotificationInstantsAutoSave)) {
-        // Nothing was queued, so let the snap be retried while it's still displayed.
+        // Not saved, so it can be tried again.
         [sessionKeys removeObject:snapKey];
-        SPKLog(@"Instants", @"[Sparkle AutoSave] Failed to submit snap=%@ user=@%@", SPKInstantsAutoSaveLoggableKey(snapKey), normalized);
     }
 }
 
@@ -318,8 +298,7 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
                                                      cancelBlock:nil];
 }
 
-// The list keys on username, so the lookup is only for the avatar, full name, and to
-// catch typos -- a failed lookup still leaves a usable entry.
+// Only for the picture and to find a wrong name. The entry works without it.
 - (void)lookupUsername:(NSString *)rawUsername {
     NSString *username = [SPKUtils usernameFromUserInput:rawUsername];
     if (username.length == 0) {

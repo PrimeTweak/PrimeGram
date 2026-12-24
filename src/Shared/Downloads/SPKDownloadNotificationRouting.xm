@@ -6,9 +6,8 @@
 #import "SPKDownloadBackgroundKeeper.h"
 #import "SPKDownloadService.h"
 
-// A tap on the "Downloads finished" notification opens Sparkle's download history.
-// Instagram's notification delegate changes class between versions, so it is
-// reached through the setter that installs it; other responses pass through.
+// A tap on "Downloads finished" opens the history. Other notifications go to Instagram as
+// usual.
 
 extern "C" NSString *const kSPKDownloadFinishedNotificationMarker;
 
@@ -24,8 +23,7 @@ static BOOL SPKResponseIsDownloadFinished(UNNotificationResponse *response) {
 }
 
 static void SPKOpenDownloadsForNotification(void) {
-    // The tap can arrive before Instagram has a window to present from, so this
-    // waits for the app to become active instead of presenting into nothing.
+    // Waits for the app to be on screen.
     if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
         [SPKDownloadService presentDownloadsHistorySheet];
         return;
@@ -34,7 +32,6 @@ static void SPKOpenDownloadsForNotification(void) {
                                                                           object:nil
                                                                            queue:NSOperationQueue.mainQueue
                                                                       usingBlock:^(NSNotification *note) {
-                                                                          (void)note;
                                                                           [NSNotificationCenter.defaultCenter removeObserver:observer];
                                                                           observer = nil;
                                                                           [SPKDownloadService presentDownloadsHistorySheet];
@@ -56,8 +53,7 @@ static void spk_didReceiveNotificationResponse(id self,
         ((void (*)(id, SEL, UNUserNotificationCenter *, UNNotificationResponse *, void (^)(void)))spk_originalDidReceiveResponse)(self, _cmd, center, response, completionHandler);
         return;
     }
-    // Instagram's delegate did not implement the callback, so nothing else is
-    // waiting on it; the contract still has to be satisfied.
+    // Instagram has nothing to do here.
     if (completionHandler)
         completionHandler();
 }
@@ -86,7 +82,6 @@ static void SPKInstallResponseHookOnDelegate(id delegate) {
     } else {
         class_addMethod(cls, selector, (IMP)spk_didReceiveNotificationResponse, "v@:@@@?");
     }
-    SPKLog(@"Downloads", @"notification response routing installed on %@", NSStringFromClass(cls));
 }
 
 %hook UNUserNotificationCenter
@@ -102,7 +97,7 @@ extern "C" void SPKInstallDownloadNotificationRoutingHooks(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         %init;
-        // The delegate is usually installed during launch, before this runs.
+        // Instagram is often ready before this.
         SPKInstallResponseHookOnDelegate(UNUserNotificationCenter.currentNotificationCenter.delegate);
     });
 }

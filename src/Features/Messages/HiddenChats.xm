@@ -12,23 +12,16 @@
 #import "../../Shared/Messages/SPKDirectSeenContext.h"
 #import "../../Utils.h"
 
-// Hidden chats leave the inbox list until the inbox title is long-pressed. Preferences
-// are read at call time, and typed searches still find a hidden chat, so it is never
-// unreachable.
+// Hidden chats leave the inbox until its title is held. The search still finds them.
 
-static const void *kSPKHiddenChatsGestureKey = &kSPKHiddenChatsGestureKey;
 
-// The inbox currently on screen, so a change to the hidden set can re-diff the list
-// the user is looking at without walking the view controller tree. Weak: the inbox
-// is owned by its navigation stack and is torn down on account switches.
+// The inbox on screen, updated when a chat is hidden or shown.
 static __weak UIViewController *SPKHiddenChatsVisibleInbox;
 
-// Unread threads filtered out on the last inbox pass, which the badge subtracts.
-// Before the inbox is first built it is zero and the badge stays as computed.
+// The unread chats among the hidden ones, taken off the badge.
 static NSUInteger SPKHiddenChatsUnreadCount = 0;
 
-// Bumped on every change to the hidden set or reveal state. An inbox behind it, as after
-// unhiding from the settings list, reloads itself on its way back on screen.
+// Changes with each update, so an inbox behind another screen refreshes when it comes back.
 static NSUInteger SPKHiddenChatsGeneration = 0;
 static NSUInteger SPKHiddenChatsRenderedGeneration = 0;
 
@@ -37,9 +30,7 @@ static NSUInteger SPKHiddenChatsRenderedGeneration = 0;
 static BOOL SPKHiddenChatsViewModelIsThreadCell(id viewModel) {
     if (!viewModel)
         return NO;
-    // Matched on the selector rather than the class: the thread cell view model is
-    // one of the types Instagram has been migrating between ObjC and Swift, and its
-    // class name is not stable across versions the way `threadId` is.
+    // A chat is recognized by having a number.
     return [viewModel respondsToSelector:@selector(threadId)];
 }
 
@@ -52,8 +43,7 @@ static BOOL SPKHiddenChatsViewModelIsUnread(id viewModel) {
     return NO;
 }
 
-/// Membership test on the inbox hot path: the thread id first, as a set lookup, and
-/// the costlier participant walk only when the id missed.
+/// The number first, then the people, which takes longer.
 static BOOL SPKHiddenChatsViewModelIsHidden(id viewModel) {
     NSString *threadId = nil;
     @try {
@@ -70,9 +60,7 @@ static BOOL SPKHiddenChatsViewModelIsHidden(id viewModel) {
     return SPKDirectHiddenChatListContainsContext(context);
 }
 
-// Newest message timestamp on each side of the filter, and a counter so a waiting
-// haptic can tell whether a fresh pass has run at all. Timestamps rather than unread
-// counts: a second message into an already-unread chat leaves the count alone.
+// The latest message among hidden and visible chats, to know which one has just arrived.
 static NSTimeInterval SPKHiddenChatsNewestHiddenActivity;
 static NSTimeInterval SPKHiddenChatsNewestVisibleActivity;
 static NSUInteger SPKHiddenChatsFilterPassCount;
@@ -88,8 +76,7 @@ static NSArray *SPKHiddenChatsFilterInboxObjects(NSArray *objects) {
     if (![objects isKindOfClass:[NSArray class]] || objects.count == 0)
         return objects;
     if (!SPKDirectHiddenChatsShouldFilterInbox()) {
-        // Revealed (or nothing hidden): the badge must not keep subtracting a count
-        // captured while the list was filtered.
+        // The chats are visible, so the badge counts them.
         SPKHiddenChatsUnreadCount = 0;
         SPKHiddenChatsRenderedGeneration = SPKHiddenChatsGeneration;
         return objects;
@@ -119,12 +106,6 @@ static NSArray *SPKHiddenChatsFilterInboxObjects(NSArray *objects) {
     SPKHiddenChatsNewestHiddenActivity = newestHidden;
     SPKHiddenChatsNewestVisibleActivity = newestVisible;
     SPKHiddenChatsFilterPassCount++;
-    if (filtered.count != objects.count) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Filtered inbox objects total=%lu shown=%lu unreadHidden=%lu",
-               (unsigned long)objects.count,
-               (unsigned long)filtered.count,
-               (unsigned long)unread);
-    }
     return filtered.copy;
 }
 
@@ -144,7 +125,7 @@ static NSArray *SPKHiddenChatsFilterInboxObjects(NSArray *objects) {
 
 static void SPKHiddenChatsToggleReveal(void);
 static void SPKHiddenChatsToggleShareReveal(UIView *source);
-static void SPKHiddenChatsEndShareReveal(NSString *reason);
+static void SPKHiddenChatsEndShareReveal(void);
 static BOOL SPKHiddenChatsShareRevealCoversController(UIViewController *controller);
 static void SPKHiddenChatsScheduleShareRevealCheck(void);
 static UIViewController *SPKHiddenChatsRecipientListForView(UIView *view);
@@ -164,8 +145,7 @@ static BOOL SPKHiddenChatsShareRevealAvailable(void);
     return shared;
 }
 
-/// Re-diffs a list Instagram owns, the inbox or a share sheet recipient list, so a
-/// change to the hidden set shows at once instead of on the next natural update.
+/// Refreshes a list right away.
 + (void)spk_reloadListForViewController:(UIViewController *)controller {
     if (!controller)
         return;
@@ -178,18 +158,9 @@ static BOOL SPKHiddenChatsShareRevealAvailable(void);
         adapter = [SPKUtils getIvarForObj:controller name:"listAdapter"];
     SEL performUpdates = @selector(performUpdatesAnimated:completion:);
     if (![adapter respondsToSelector:performUpdates]) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] List reload skipped: adapter=%@<%p> cannot perform updates",
-               NSStringFromClass([adapter class]),
-               adapter);
         return;
     }
     ((void (*)(id, SEL, BOOL, id))objc_msgSend)(adapter, performUpdates, YES, nil);
-}
-
-- (void)spk_handleTitleLongPress:(UILongPressGestureRecognizer *)recognizer {
-    if (recognizer.state != UIGestureRecognizerStateBegan)
-        return;
-    SPKHiddenChatsToggleReveal();
 }
 
 - (void)spk_handleShareRevealLongPress:(UILongPressGestureRecognizer *)recognizer {
@@ -198,23 +169,19 @@ static BOOL SPKHiddenChatsShareRevealAvailable(void);
     SPKHiddenChatsToggleShareReveal(recognizer.view);
 }
 
-/// Share sheet recogniser only: it begins, cancelling the button's tap, just when the
-/// press has something to reveal in a recipient list. Elsewhere the button keeps its
-/// own behaviour.
+/// Starts only when there is something to show. Otherwise the button works as usual.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     return SPKHiddenChatsShareRevealAvailable() && SPKHiddenChatsRecipientListForView(recognizer.view) != nil;
 }
 
 @end
 
-/// Flips the reveal and reports what happened. The list itself is re-diffed by the
-/// change observer, which also covers a reveal ending on its own.
+/// Shows or hides them, and says so.
 static void SPKHiddenChatsToggleReveal(void) {
     if (!SPKDirectHiddenChatsEnabled())
         return;
     if (SPKDirectHiddenChatCount() == 0 && !SPKDirectHiddenChatsRevealed()) {
-        // Nothing to reveal. Saying so beats a gesture that silently does nothing,
-        // since the user cannot see the list they are asking for either way.
+        // A message rather than nothing, since no chat is hidden.
         SPKNotify(kSPKNotificationDirectHiddenChat,
                   @"No hidden chats",
                   @"Long-press a chat to hide it",
@@ -233,8 +200,7 @@ static void SPKHiddenChatsToggleReveal(void) {
         return;
     }
 
-    // Authentication guards the reveal only, never the concealing above: locking the
-    // list back up must always be possible, including when biometrics just failed.
+    // The lock is asked to show the chats, never to hide them.
     SPKDirectHiddenChatsAuthenticate(SPKHiddenChatsVisibleInbox, ^(BOOL granted) {
         if (!granted)
             return;
@@ -249,8 +215,7 @@ static void SPKHiddenChatsToggleReveal(void) {
 
 #pragma mark - Reveal gesture: Instagram's own title long press
 
-// The reveal rides on the header's own title long press rather than a competing second
-// recogniser. The callback is underscore prefixed on older builds.
+// Holding the title of the inbox.
 static void (*SPKHiddenChatsOrigTitleLongPress)(id, SEL, id);
 
 static void SPKHiddenChatsTitleLongPress(id self, SEL _cmd, id recognizer) {
@@ -261,101 +226,22 @@ static void SPKHiddenChatsTitleLongPress(id self, SEL _cmd, id recognizer) {
     SPKHiddenChatsToggleReveal();
 }
 
-static BOOL SPKHiddenChatsInstallTitleLongPressHook(void) {
-    Class headerClass = SPKResolveIGClass(@"IGDirectInboxNavigationHeaderView.IGDirectInboxNavigationHeaderView",
-                                          @"IGDirectInboxNavigationHeaderView");
-    if (!headerClass)
-        return NO;
-
-    for (NSString *name in @[ @"titleLabelLongPressed:", @"_titleLabelLongPressed:" ]) {
-        SEL selector = NSSelectorFromString(name);
-        if (!class_getInstanceMethod(headerClass, selector))
-            continue;
+static void SPKHiddenChatsInstallTitleLongPressHook(void) {
+    Class headerClass = SPKResolveIGClass(@"IGDirectInboxNavigationHeaderView.IGDirectInboxNavigationHeaderView");
+    SEL selector = NSSelectorFromString(@"titleLabelLongPressed:");
+    if (headerClass && class_getInstanceMethod(headerClass, selector))
         MSHookMessageEx(headerClass, selector, (IMP)SPKHiddenChatsTitleLongPress, (IMP *)&SPKHiddenChatsOrigTitleLongPress);
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Reveal riding on the header title long press class=%@ selector=%@",
-               NSStringFromClass(headerClass),
-               name);
-        return YES;
-    }
-    return NO;
-}
-
-#pragma mark - Reveal gesture: fallback recogniser
-
-/// The title label the fallback gesture attaches to, a plain label or one inside a
-/// navigation header, under either ivar spelling.
-static UIView *SPKHiddenChatsTitleView(UIViewController *inbox) {
-    for (NSString *name in @[ @"_titleLabelView", @"titleLabelView" ]) {
-        UIView *label = [SPKUtils getIvarForObj:inbox name:name.UTF8String];
-        if ([label isKindOfClass:[UILabel class]])
-            return label;
-    }
-
-    for (NSString *name in @[ @"_navigationHeaderView", @"navigationHeaderView" ]) {
-        UIView *header = [SPKUtils getIvarForObj:inbox name:name.UTF8String];
-        if (![header isKindOfClass:[UIView class]])
-            continue;
-        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:header];
-        // Breadth-first and shallow on purpose: the title sits near the top of the
-        // header, and a deep walk on every appearance is exactly the kind of tree
-        // traversal that shows up as navigation lag.
-        for (NSUInteger depth = 0; depth < 3 && queue.count > 0; depth++) {
-            NSMutableArray<UIView *> *next = [NSMutableArray array];
-            for (UIView *view in queue) {
-                if ([view isKindOfClass:[UILabel class]] && ((UILabel *)view).text.length > 0)
-                    return view;
-                [next addObjectsFromArray:view.subviews];
-            }
-            queue = next;
-        }
-    }
-
-    UIView *titleView = inbox.navigationItem.titleView;
-    return [titleView isKindOfClass:[UIView class]] ? titleView : nil;
-}
-
-static void SPKHiddenChatsInstallRevealGesture(UIViewController *inbox) {
-    if (!SPKDirectHiddenChatsEnabled())
-        return;
-    if (objc_getAssociatedObject(inbox, kSPKHiddenChatsGestureKey))
-        return;
-
-    UIView *titleView = SPKHiddenChatsTitleView(inbox);
-    if (!titleView) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Reveal gesture not installed: no inbox title view");
-        return;
-    }
-
-    titleView.userInteractionEnabled = YES;
-    UILongPressGestureRecognizer *recognizer =
-        [[UILongPressGestureRecognizer alloc] initWithTarget:[SPKHiddenChatsRevealGestureTarget shared]
-                                                      action:@selector(spk_handleTitleLongPress:)];
-    // Instagram puts its own gestures on the header (the account switcher among
-    // them); ours must not cancel them when it does nothing.
-    recognizer.cancelsTouchesInView = NO;
-    [titleView addGestureRecognizer:recognizer];
-    objc_setAssociatedObject(inbox, kSPKHiddenChatsGestureKey, recognizer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Installed fallback reveal gesture on %@<%p>",
-           NSStringFromClass([titleView class]),
-           titleView);
 }
 
 #pragma mark - Inbox lifecycle
 
-// NO while the reveal rides on Instagram's own title long press, which is the normal
-// case; the fallback recogniser is only added when that callback is missing.
-static BOOL SPKHiddenChatsNeedsFallbackGesture = NO;
-
 static void SPKHiddenChatsNoteInboxAppeared(UIViewController *inbox) {
     SPKHiddenChatsVisibleInbox = inbox;
-    if (SPKHiddenChatsNeedsFallbackGesture)
-        SPKHiddenChatsInstallRevealGesture(inbox);
     if (SPKDirectHiddenChatsEnabled() && SPKHiddenChatsRenderedGeneration != SPKHiddenChatsGeneration)
         [SPKHiddenChatsRevealGestureTarget spk_reloadListForViewController:inbox];
 }
 
-/// Opening a chat keeps the reveal: a pushed thread leaves the inbox on its stack under
-/// it, while switching tabs or popping the inbox counts as leaving.
+/// Opening a chat keeps them visible; leaving the inbox hides them again.
 static void SPKHiddenChatsNoteInboxDisappeared(UIViewController *inbox) {
     if (SPKHiddenChatsVisibleInbox == inbox)
         SPKHiddenChatsVisibleInbox = nil;
@@ -366,27 +252,6 @@ static void SPKHiddenChatsNoteInboxDisappeared(UIViewController *inbox) {
 }
 
 %group SPKHiddenChatsRevealHooks
-
-%hook IGDirectInboxViewController
-
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    SPKHiddenChatsNoteInboxAppeared(self);
-}
-
-- (void)viewDidDisappear:(BOOL)animated {
-    %orig;
-    SPKHiddenChatsNoteInboxDisappeared(self);
-}
-
-%end
-
-%end
-
-// The Swift inbox view controller that replaced the ObjC one on newer builds is a
-// separate class, not a subclass, so it needs the same two hooks. Which one backs
-// the inbox is a server decision, so both are installed and whichever runs wins.
-%group SPKHiddenChatsRevealSwiftHooks
 
 %hook IGDirectInboxSwiftViewController
 
@@ -406,8 +271,7 @@ static void SPKHiddenChatsNoteInboxDisappeared(UIViewController *inbox) {
 
 #pragma mark - Notification suppression
 
-/// YES when a notification payload names a hidden thread anywhere: the payload shape
-/// varies by version and transport, and thread ids are long enough to match unambiguously.
+/// YES when a notification is about a hidden chat.
 static BOOL SPKHiddenChatsPayloadNamesHiddenThread(id value, NSUInteger depth) {
     if (depth > 3 || !value)
         return NO;
@@ -452,16 +316,13 @@ static BOOL SPKHiddenChatsShouldSuppressNotification(UNNotificationRequest *requ
 %hook UNUserNotificationCenter
 
 - (void)addNotificationRequest:(UNNotificationRequest *)request withCompletionHandler:(void (^)(NSError *error))completionHandler {
-    // Installed from the surface registry, which already honours the master kill
-    // switch, but this also runs off the main thread on a push, so the pref read is
-    // kept as the only work done before falling through.
+    // The option is checked first, since this can run off the main thread.
     if (!SPKHiddenChatsShouldSuppressNotification(request)) {
         %orig;
         return;
     }
 
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Suppressed notification for hidden chat identifier=%@", request.identifier ?: @"(none)");
-    // Drop it, but satisfy the API contract by completing without an error.
+    // Dropped, without an error.
     if (completionHandler)
         completionHandler(nil);
 }
@@ -502,24 +363,21 @@ static unsigned long long SPKHiddenChatsAdjustedCount(unsigned long long count) 
 
 #pragma mark - Share sheet recipients
 
-// Suggested share recipients are filtered like the inbox, only while no query is typed.
-// A reveal here is its own short-lived state, dropped with the sheet, so sharing to a
-// hidden chat never leaves the inbox unhidden.
+// In the share sheet, hidden people are left out of the suggestions. Showing them there lasts
+// as long as the sheet.
 static BOOL SPKHiddenChatsShareRevealed = NO;
 
-/// Re-arms the lock when a share sheet reveal ends, unless the inbox reveal is still up
-/// and will re-arm it itself.
+/// Locks again when the share sheet closes, unless the inbox still shows them.
 static void SPKHiddenChatsRearmLock(void) {
     if (SPKDirectHiddenChatsRevealed())
         return;
     [[SPKDirectHiddenChatsLockManager sharedManager] lockContent];
 }
 
-// The recipient list on screen, so the long press can re-diff the list it belongs to
-// without walking the view controller tree.
+// The list of people on screen.
 static __weak UIViewController *SPKHiddenChatsVisibleRecipientList;
 
-// Every recipient list currently on screen, weakly held.
+// All of them.
 static NSHashTable<UIViewController *> *SPKHiddenChatsVisibleRecipientLists(void) {
     static NSHashTable *lists;
     static dispatch_once_t onceToken;
@@ -529,8 +387,7 @@ static NSHashTable<UIViewController *> *SPKHiddenChatsVisibleRecipientLists(void
     return lists;
 }
 
-// Recipient lists taking part in the current reveal, weakly held. Their lifetime, not
-// appearance callbacks that lag when search takes over, tells whether the sheet is up.
+// The lists where hidden people are shown, to know when the sheet has closed.
 static NSHashTable<UIViewController *> *SPKHiddenChatsRevealParticipants(void) {
     static NSHashTable *participants;
     static dispatch_once_t onceToken;
@@ -540,8 +397,7 @@ static NSHashTable<UIViewController *> *SPKHiddenChatsRevealParticipants(void) {
     return participants;
 }
 
-/// Re-read at call time like every other Sparkle preference, so the toggle takes
-/// effect on the next sheet without a restart.
+/// The option is read each time.
 static BOOL SPKHiddenChatsShareSheetFilterEnabled(void) {
     return SPKDirectHiddenChatsEnabled() && [SPKUtils getBoolPref:@"msgs_hidden_chats_hide_in_share_sheet"];
 }
@@ -559,8 +415,7 @@ static BOOL SPKHiddenChatsIsRecipientListController(UIViewController *controller
     return NO;
 }
 
-/// The recipient list a view belongs to. The search bar can be owned by a child view
-/// controller, so the nearest one is only the starting point.
+/// The list a view belongs to.
 static UIViewController *SPKHiddenChatsRecipientListForView(UIView *view) {
     UIViewController *controller = [SPKUtils nearestViewControllerForView:view];
     for (NSUInteger depth = 0; controller && depth < 4; depth++, controller = controller.parentViewController) {
@@ -577,9 +432,7 @@ static BOOL SPKHiddenChatsRecipientIsHidden(id recipient) {
     if ([threadId isKindOfClass:[NSString class]] && SPKDirectHiddenChatListContainsThreadId(threadId))
         return YES;
 
-    // Participant fallback, for the same reason the inbox has one: a suggested
-    // recipient can carry no thread id at all, and an existing thread's id changes
-    // when a request is accepted or a group is re-created.
+    // Some suggestions have no chat number, so the people are compared.
     if (![recipient respondsToSelector:@selector(users)])
         return NO;
     NSArray *users = ((NSArray *(*)(id, SEL))objc_msgSend)(recipient, @selector(users));
@@ -598,14 +451,10 @@ static BOOL SPKHiddenChatsRecipientIsHidden(id recipient) {
     return SPKDirectHiddenChatListContainsParticipants(pks, isGroup);
 }
 
-/// The picker's own search field. Read from the ivar rather than tracked through the
-/// delegate callbacks, so a list rebuilt for any other reason still sees the query
-/// that is on screen.
+/// The text in the search field.
 static const void *kSPKHiddenChatsSearchQueryKey = &kSPKHiddenChatsSearchQueryKey;
 
-/// Instagram's own search delegate callback is the only reliable query source here:
-/// the full screen search list draws its field from a container, so the controller's
-/// own search bar reads empty while results are narrowing on every keystroke.
+/// Given by Instagram, since the field on screen can look empty.
 static void SPKHiddenChatsNoteSearchQuery(id controller, id text) {
     NSString *query = [text isKindOfClass:[NSString class]] ? text : nil;
     objc_setAssociatedObject(controller, kSPKHiddenChatsSearchQueryKey, query.length > 0 ? query : nil,
@@ -622,8 +471,7 @@ static NSString *SPKHiddenChatsRecipientSearchText(id controller) {
         if ([text isKindOfClass:[NSString class]])
             return text;
     }
-    // The new message composer types into a token field rather than a search bar and
-    // keeps the live query here.
+    // A new message keeps its text elsewhere.
     id query = [SPKUtils getIvarForObj:controller name:"_currSearchQuery"];
     return [query isKindOfClass:[NSString class]] ? query : nil;
 }
@@ -634,15 +482,13 @@ static NSArray *SPKHiddenChatsFilterRecipientObjects(id controller, NSArray *obj
     if (SPKHiddenChatsShareRevealed) {
         if (![controller isKindOfClass:[UIViewController class]] ||
             SPKHiddenChatsShareRevealCoversController(controller)) {
-            // Whichever list is drawing the revealed chats keeps the reveal alive, so a
-            // hand off into search carries it even though the first list is off screen.
+            // The search keeps the hidden people visible.
             if ([controller isKindOfClass:[UIViewController class]])
                 [SPKHiddenChatsRevealParticipants() addObject:controller];
             return objects;
         }
-        // A different sheet is asking, so this reveal was for a share that is over.
-        // Ended here rather than on the timer, so the new sheet is never drawn revealed.
-        SPKHiddenChatsEndShareReveal(@"another sheet opened");
+        // Another sheet has opened: they are hidden again.
+        SPKHiddenChatsEndShareReveal();
     }
     if (!SPKHiddenChatsShareSheetFilterEnabled() || !SPKDirectHiddenChatsShouldFilterInbox())
         return objects;
@@ -658,22 +504,14 @@ static NSArray *SPKHiddenChatsFilterRecipientObjects(id controller, NSArray *obj
             continue;
         [filtered addObject:object];
     }
-    if (filtered.count != objects.count) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Filtered recipients on %@ total=%lu shown=%lu query=%lu",
-               NSStringFromClass([controller class]),
-               (unsigned long)objects.count,
-               (unsigned long)filtered.count,
-               (unsigned long)SPKHiddenChatsRecipientSearchText(controller).length);
-    }
     return filtered.copy;
 }
 
-// The modal the reveal belongs to. Recipient lists outlive a dismissed sheet, but its
-// presentation does not, and a later sheet is a different presentation.
+// The sheet where they were shown.
 static __weak UIViewController *SPKHiddenChatsShareRevealPresentation;
 static BOOL SPKHiddenChatsShareRevealScoped = NO;
 
-/// The presented modal a controller sits inside, or nil when it is not in one.
+/// The sheet that holds a screen, or nil.
 static UIViewController *SPKHiddenChatsPresentationForController(UIViewController *controller) {
     UIViewController *outermost = controller;
     for (NSUInteger depth = 0; depth < 8 && outermost.parentViewController; depth++)
@@ -681,9 +519,7 @@ static UIViewController *SPKHiddenChatsPresentationForController(UIViewControlle
     return outermost.presentingViewController ? outermost : nil;
 }
 
-/// YES while `controller` is inside the modal the reveal was granted in, or inside
-/// something presented on top of it. Entering search puts a full screen list above the
-/// sheet, which is still the same share; a second sheet is not.
+/// YES for a screen in that sheet, or opened from it, such as its search.
 static BOOL SPKHiddenChatsShareRevealCoversController(UIViewController *controller) {
     if (!SPKHiddenChatsShareRevealScoped)
         return YES;
@@ -691,8 +527,7 @@ static BOOL SPKHiddenChatsShareRevealCoversController(UIViewController *controll
     if (!presentation || !presentation.presentingViewController)
         return NO;
     UIViewController *node = SPKHiddenChatsPresentationForController(controller);
-    // Walked upwards through presenters only. Descending through presentedViewController
-    // instead would revisit the same branches and is a known way to hang the app.
+    // Goes up only: going down could loop for a long time.
     for (NSUInteger depth = 0; depth < 8 && node; depth++) {
         if (node == presentation)
             return YES;
@@ -701,8 +536,7 @@ static BOOL SPKHiddenChatsShareRevealCoversController(UIViewController *controll
     return NO;
 }
 
-/// Whether a share sheet long press has anything to do. Also the gate on cancelling
-/// the button's tap, so a sheet with nothing hidden behaves exactly like stock.
+/// YES when a long press in the share sheet has something to show.
 static BOOL SPKHiddenChatsShareRevealAvailable(void) {
     if (!SPKHiddenChatsShareSheetFilterEnabled())
         return NO;
@@ -712,9 +546,7 @@ static BOOL SPKHiddenChatsShareRevealAvailable(void) {
 static void SPKHiddenChatsToggleShareReveal(UIView *source) {
     UIViewController *host = SPKHiddenChatsRecipientListForView(source) ?: SPKHiddenChatsVisibleRecipientList;
     if (!host) {
-        // The same button also sits in the inbox search bar, where the reveal belongs
-        // to the title long press. Doing nothing there is intentional.
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Share reveal long press outside a recipient list, ignored");
+        // In the inbox, holding the title does it.
         return;
     }
     if (!SPKHiddenChatsShareSheetFilterEnabled())
@@ -729,7 +561,7 @@ static void SPKHiddenChatsToggleShareReveal(UIView *source) {
     }
 
     if (SPKHiddenChatsShareRevealed) {
-        SPKHiddenChatsEndShareReveal(@"toggled off");
+        SPKHiddenChatsEndShareReveal();
         [SPKHiddenChatsRevealGestureTarget spk_reloadListForViewController:host];
         SPKNotify(kSPKNotificationDirectHiddenChat,
                   @"Chats hidden again",
@@ -747,9 +579,6 @@ static void SPKHiddenChatsToggleShareReveal(UIView *source) {
         SPKHiddenChatsShareRevealScoped = SPKHiddenChatsShareRevealPresentation != nil;
         [SPKHiddenChatsRevealParticipants() addObject:host];
         SPKHiddenChatsScheduleShareRevealCheck();
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Share sheet reveal scoped to %@",
-               SPKHiddenChatsShareRevealScoped ? NSStringFromClass([SPKHiddenChatsShareRevealPresentation class])
-                                               : @"(no modal, list lifetime)");
         [SPKHiddenChatsRevealGestureTarget spk_reloadListForViewController:host];
         SPKNotify(kSPKNotificationDirectHiddenChat,
                   @"Showing hidden chats",
@@ -766,8 +595,8 @@ static void SPKHiddenChatsNoteRecipientListAppeared(UIViewController *controller
     [SPKHiddenChatsVisibleRecipientLists() addObject:controller];
 }
 
-/// Ends a share sheet reveal, so the next share starts hidden again.
-static void SPKHiddenChatsEndShareReveal(NSString *reason) {
+/// Hides them again for the next share.
+static void SPKHiddenChatsEndShareReveal(void) {
     if (!SPKHiddenChatsShareRevealed)
         return;
     SPKHiddenChatsShareRevealed = NO;
@@ -775,11 +604,9 @@ static void SPKHiddenChatsEndShareReveal(NSString *reason) {
     SPKHiddenChatsShareRevealScoped = NO;
     [SPKHiddenChatsRevealParticipants() removeAllObjects];
     SPKHiddenChatsRearmLock();
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Share sheet reveal ended (%@)", reason);
 }
 
-/// Polls for the sheet having gone. Runs only while a reveal is up, which is rare and
-/// short, and stops itself the moment the reveal ends.
+/// Checks whether the sheet has closed, only while they are visible.
 static void SPKHiddenChatsScheduleShareRevealCheck(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKHiddenChatsShareRevealGrace * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
@@ -791,14 +618,14 @@ static void SPKHiddenChatsScheduleShareRevealCheck(void) {
                 SPKHiddenChatsScheduleShareRevealCheck();
                 return;
             }
-            SPKHiddenChatsEndShareReveal(@"sheet dismissed");
+            SPKHiddenChatsEndShareReveal();
             return;
         }
         if (SPKHiddenChatsRevealParticipants().count > 0) {
             SPKHiddenChatsScheduleShareRevealCheck();
             return;
         }
-        SPKHiddenChatsEndShareReveal(@"sheet closed");
+        SPKHiddenChatsEndShareReveal();
     });
 }
 
@@ -810,23 +637,18 @@ static void SPKHiddenChatsNoteRecipientListDisappeared(UIViewController *control
 
 static const void *kSPKHiddenChatsShareGestureKey = &kSPKHiddenChatsShareGestureKey;
 
-/// The facepile button in the recipient search bar is the one control that is always
-/// there, never scrolls away and carries no long press of its own, so the reveal can
-/// ride on it without competing for a touch.
+/// The long press is on the group button of the search field, which is always there.
 static void SPKHiddenChatsInstallShareRevealGesture(UIView *button) {
     if (!button || !SPKDirectHiddenChatsEnabled())
         return;
-    // The recogniser is attached whatever the share sheet preference says and asks
-    // again in its delegate, so turning the preference on mid-session does not leave
-    // the buttons already on screen without a gesture.
+    // Always added, since the option is read when pressed.
     if (objc_getAssociatedObject(button, kSPKHiddenChatsShareGestureKey))
         return;
 
     UILongPressGestureRecognizer *recognizer =
         [[UILongPressGestureRecognizer alloc] initWithTarget:[SPKHiddenChatsRevealGestureTarget shared]
                                                       action:@selector(spk_handleShareRevealLongPress:)];
-    // Cancels the button's tap once the press is recognised, so the group composer does
-    // not open over the reveal; the delegate keeps it unrecognised everywhere else.
+    // The press must not also open a new group.
     recognizer.cancelsTouchesInView = YES;
     recognizer.delegate = [SPKHiddenChatsRevealGestureTarget shared];
     [button addGestureRecognizer:recognizer];
@@ -846,8 +668,7 @@ static void SPKHiddenChatsInstallShareRevealGesture(UIView *button) {
 
 %end
 
-/// Direct search's recents list, shown before anything is typed, is filtered like the
-/// share sheet; results for a typed query are left whole.
+/// The recent chats of the inbox search. Search results stay complete.
 static NSArray *SPKHiddenChatsFilterInboxSearchObjects(id dataSource, NSArray *objects) {
     if (![objects isKindOfClass:[NSArray class]] || objects.count == 0)
         return objects;
@@ -867,11 +688,6 @@ static NSArray *SPKHiddenChatsFilterInboxSearchObjects(id dataSource, NSArray *o
         if (recipient && SPKHiddenChatsRecipientIsHidden(recipient))
             continue;
         [filtered addObject:object];
-    }
-    if (filtered.count != objects.count) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Filtered inbox search recents total=%lu shown=%lu",
-               (unsigned long)objects.count,
-               (unsigned long)filtered.count);
     }
     return filtered.copy;
 }
@@ -976,9 +792,8 @@ static NSArray *SPKHiddenChatsFilterInboxSearchObjects(id dataSource, NSArray *o
 
 #pragma mark - Inbox haptic
 
-// The inbox haptic is local, so an account mute does not stop it. It fires just before
-// the list diff that says which thread moved, so it is held briefly and dropped only
-// when the newest activity is in a hidden chat; anything ambiguous still plays.
+// The vibration of a new message is held for a moment, then dropped when the message is in a
+// hidden chat. In doubt, it plays.
 static const NSTimeInterval kSPKHiddenChatsHapticDecisionDelay = 0.15;
 static void (*SPKHiddenChatsOrigGenerateHaptic)(id, SEL, unsigned long long);
 
@@ -1003,31 +818,21 @@ static void SPKHiddenChatsGenerateHaptic(id self, SEL _cmd, unsigned long long s
                        BOOL diffed = SPKHiddenChatsFilterPassCount != passBefore;
                        BOOL hiddenAdvanced = SPKHiddenChatsNewestHiddenActivity > hiddenBefore;
                        BOOL visibleAdvanced = SPKHiddenChatsNewestVisibleActivity > visibleBefore;
-                       // Both sides moving means two messages landed together and one of
-                       // them is a chat the user can see, so it keeps its haptic.
+                       // Two messages arrived and one is in a visible chat: it plays.
                        if (diffed && hiddenAdvanced && !visibleAdvanced) {
-                           SPKLog(@"Messages", @"[Sparkle HiddenChats] Suppressed inbox haptic for a hidden chat style=%llu", style);
                            return;
                        }
-                       // Logged too: only the suppression being visible makes a wrongly
-                       // swallowed haptic indistinguishable from one that never fired.
-                       SPKLog(@"Messages", @"[Sparkle HiddenChats] Played inbox haptic style=%llu diffed=%d hidden=%d visible=%d",
-                              style, diffed, hiddenAdvanced, visibleAdvanced);
                        SPKHiddenChatsOrigGenerateHaptic(helper, _cmd, style);
                    });
 }
 
 static void SPKHiddenChatsInstallHapticHook(void) {
-    Class helper = SPKResolveIGClass(@"IGDirectInAppNotificationService.IGDirectInboxHapticFeedbackHelper",
-                                     @"IGDirectInboxHapticFeedbackHelper");
+    Class helper = SPKResolveIGClass(@"IGDirectInAppNotificationService.IGDirectInboxHapticFeedbackHelper");
     SEL selector = NSSelectorFromString(@"generate:");
     if (!helper || !class_getInstanceMethod(helper, selector)) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Inbox haptic helper unavailable class=%@",
-               helper ? NSStringFromClass(helper) : @"(none)");
         return;
     }
     MSHookMessageEx(helper, selector, (IMP)SPKHiddenChatsGenerateHaptic, (IMP *)&SPKHiddenChatsOrigGenerateHaptic);
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Inbox haptic hook installed on %@", NSStringFromClass(helper));
 }
 
 #pragma mark - Installation
@@ -1036,7 +841,6 @@ extern "C" void SPKInstallHiddenChatsHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         SPKDirectInboxMenuRegisterProvider(@"hidden_chats", 0, ^NSArray<UIMenuElement *> *(SPKDirectThreadContext *context, id viewModel) {
-            (void)viewModel;
             if (!SPKDirectHiddenChatsEnabled())
                 return nil;
             NSString *title = SPKDirectHiddenChatsMenuActionTitle(context);
@@ -1044,31 +848,25 @@ extern "C" void SPKInstallHiddenChatsHooksIfEnabled(void) {
                 return nil;
 
             BOOL hidden = SPKDirectHiddenChatListContainsContext(context);
-            // Not the eye pair: the seen toggle directly below in the same section
-            // owns that, and two eyes in one menu read as two views of one setting.
+            // Another icon than the eye, already used by the row below.
             UIAction *action = [UIAction actionWithTitle:title
                                                    image:[SPKAssetUtils menuIconNamed:hidden ? @"messages" : @"messages_off"
                                                                             pointSize:kSPKInstagramMenuIconPointSize]
                                               identifier:nil
                                                  handler:^(__unused UIAction *menuAction) {
-                                                     SPKDirectHiddenChatsToggleThread(context, nil);
+                                                     SPKDirectHiddenChatsToggleThread(context);
                                                  }];
             return @[ action ];
         });
         SPKDirectInboxMenuInstallHooksIfNeeded();
         SPKHiddenChatsInstallHapticHook();
-        SPKHiddenChatsNeedsFallbackGesture = !SPKHiddenChatsInstallTitleLongPressHook();
-        if (SPKHiddenChatsNeedsFallbackGesture)
-            SPKLog(@"Messages", @"[Sparkle HiddenChats] Inbox header title long press unavailable, falling back to an added recogniser");
+        SPKHiddenChatsInstallTitleLongPressHook();
 
         %init(SPKHiddenChatsInboxHooks,
-              IGDirectInboxListAdapterDataSource = SPKResolveIGClass(@"IGDirectInboxListAdapterDataSource.IGDirectInboxListAdapterDataSource", @"IGDirectInboxListAdapterDataSource"));
-        Class objcInbox = SPKDirectObjCInboxClass();
-        if (objcInbox)
-            %init(SPKHiddenChatsRevealHooks, IGDirectInboxViewController = objcInbox);
-        Class swiftInbox = SPKDirectSwiftInboxClass();
-        if (swiftInbox)
-            %init(SPKHiddenChatsRevealSwiftHooks, IGDirectInboxSwiftViewController = swiftInbox);
+              IGDirectInboxListAdapterDataSource = SPKResolveIGClass(@"IGDirectInboxListAdapterDataSource.IGDirectInboxListAdapterDataSource"));
+        Class inbox = SPKDirectInboxClass();
+        if (inbox)
+            %init(SPKHiddenChatsRevealHooks, IGDirectInboxSwiftViewController = inbox);
         if (NSClassFromString(@"IGSearchBarNewGroupFacepileButton"))
             %init(SPKHiddenChatsShareRevealGestureHooks);
         if (NSClassFromString(@"IGDirectInboxSearchListAdapterDataSource"))
@@ -1087,9 +885,7 @@ extern "C" void SPKInstallHiddenChatsHooksIfEnabled(void) {
                                                            queue:[NSOperationQueue mainQueue]
                                                       usingBlock:^(__unused NSNotification *notification) {
                                                           SPKHiddenChatsGeneration++;
-                                                          // Hiding a chat happens from the inbox the user is
-                                                          // looking at, so the list has to re-diff now rather
-                                                          // than on its next appearance.
+                                                          // The list updates right away.
                                                           [SPKHiddenChatsRevealGestureTarget spk_reloadListForViewController:SPKHiddenChatsVisibleInbox];
                                                       }];
 
@@ -1098,9 +894,8 @@ extern "C" void SPKInstallHiddenChatsHooksIfEnabled(void) {
                                                            queue:[NSOperationQueue mainQueue]
                                                       usingBlock:^(__unused NSNotification *notification) {
                                                           SPKDirectHiddenChatsNoteBackgrounded();
-                                                          // A share sheet reveal never survives leaving the app,
-                                                          // whatever the sheet's own lifecycle reported.
-                                                          SPKHiddenChatsEndShareReveal(@"app backgrounded");
+                                                          // Hidden again when the app closes.
+                                                          SPKHiddenChatsEndShareReveal();
                                                       }];
     });
 }

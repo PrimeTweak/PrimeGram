@@ -172,7 +172,6 @@ static SPKGallerySaveMetadata *SPKDownloadMetadataFromDict(NSDictionary *d) {
     request.destination = destination;
     request.presentationMode = SPKDownloadPresentationModeQueuePill;
     request.duplicatePolicy = SPKDownloadDuplicatePolicyAsk;
-    request.qualityPolicy = SPKDownloadQualityPolicyDefault;
     return request;
 }
 
@@ -187,7 +186,6 @@ static SPKGallerySaveMetadata *SPKDownloadMetadataFromDict(NSDictionary *d) {
     c.metadata = [_metadata copy];
     c.notificationIdentifier = [_notificationIdentifier copy];
     c.duplicatePolicy = _duplicatePolicy;
-    c.qualityPolicy = _qualityPolicy;
     c.titleOverride = [_titleOverride copy];
     c.finalizeAsBatchShare = _finalizeAsBatchShare;
     c.finalizeAsBatchClipboard = _finalizeAsBatchClipboard;
@@ -212,7 +210,6 @@ static SPKGallerySaveMetadata *SPKDownloadMetadataFromDict(NSDictionary *d) {
     if (self.notificationIdentifier)
         d[@"notificationIdentifier"] = self.notificationIdentifier;
     d[@"duplicatePolicy"] = @(self.duplicatePolicy);
-    d[@"qualityPolicy"] = @(self.qualityPolicy);
     if (self.titleOverride)
         d[@"titleOverride"] = self.titleOverride;
     d[@"finalizeAsBatchShare"] = @(self.finalizeAsBatchShare);
@@ -232,7 +229,6 @@ static SPKGallerySaveMetadata *SPKDownloadMetadataFromDict(NSDictionary *d) {
     request.metadata = SPKDownloadMetadataFromDict(dict[@"metadata"]);
     request.notificationIdentifier = dict[@"notificationIdentifier"];
     request.duplicatePolicy = [dict[@"duplicatePolicy"] integerValue];
-    request.qualityPolicy = [dict[@"qualityPolicy"] integerValue];
     request.titleOverride = dict[@"titleOverride"];
     request.finalizeAsBatchShare = [dict[@"finalizeAsBatchShare"] boolValue];
     request.finalizeAsBatchClipboard = [dict[@"finalizeAsBatchClipboard"] boolValue];

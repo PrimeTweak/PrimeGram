@@ -22,7 +22,7 @@
             }
         },
         {
-            "label": "Build Sparkle and deploy with IPA",
+            "label": "Build an IPA",
             "type": "shell",
             "command": "./build-dev.sh true",
             "group": {
@@ -38,7 +38,7 @@
             }
         },
         {
-            "label": "Launch pymobiledevice3 device tunnel (for quick dev builds)",
+            "label": "Open the device tunnel (pymobiledevice3)",
             "type": "shell",
             "command": "sudo pymobiledevice3 remote tunneld",
             "group": {

@@ -3,17 +3,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The users you have saved Instants from, listed from the Gallery itself (no separate
-/// bookkeeping): every gallery file whose source is Instants, grouped by author. Selecting
-/// a user opens the Gallery filtered to that user's Instants.
+/// The people whose Instants are in the Gallery. A tap shows theirs.
 @interface SPKInstantsSavedUsersViewController : SPKUserListViewController
 
-/// Presents the list as a sheet from `presenter` (topmost controller when nil).
+/// Opens the list.
 + (void)presentFromViewController:(nullable UIViewController *)presenter;
-
-/// Whether any Instant has been saved to the Gallery. Used to decide whether the entry
-/// point is worth showing at all.
-+ (BOOL)hasSavedInstants;
 
 @end
 

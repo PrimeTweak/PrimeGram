@@ -13,7 +13,7 @@
 @implementation SPKStorageUsageViewController
 
 - (instancetype)init {
-    return [super initWithTitle:@"Storage usage" sections:@[] reduceMargin:NO];
+    return [super initWithTitle:@"Storage usage" sections:@[]];
 }
 
 - (void)viewDidLoad {
@@ -31,8 +31,7 @@
     [self rebuildSections];
 }
 
-// A dash reads as "nothing"; "Zero KB" reads as a measurement that happens to
-// be zero.
+// A dash instead of "Zero KB".
 - (unsigned long long)bytesForKey:(NSString *)key {
     return [self.breakdown[key] unsignedLongLongValue];
 }
@@ -47,8 +46,7 @@
 - (void)rebuildSections {
     NSMutableArray *sections = [NSMutableArray array];
 
-    // The total is read, not set: a proportional bar in place of a section, the
-    // same component the Gallery page uses.
+    // The total, as a bar.
     [sections addObject:SPKTopicSection(@"", @[
                   [SPKSetting storageBarCellWithFractions:@[ @([self bytesForKey:@"gallery"]),
                                                             @([self bytesForKey:@"avatars"]),
@@ -92,8 +90,7 @@
     clearAvatars.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     clearAvatars.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
 
-    // A header, because the ⓘ lives in one: without a title it floats over an
-    // empty band.
+    // The ⓘ button needs a section title.
     clearAvatars.helpText = @"Profile pictures are a shared cache reused across PrimeGram. Clearing them frees space; they re-download as needed.";
     [sections addObject:SPKTopicSection(@"Cache", @[ clearAvatars ], nil)];
 

@@ -1,13 +1,10 @@
 #import "../../Utils.h"
 #import <objc/runtime.h>
-#import "../../App/SPKPerfMeter.h"
 
 static const void *kSPKProfileHeaderSavedHiddenKey = &kSPKProfileHeaderSavedHiddenKey;
 static const void *kSPKProfileHeaderSavedAlphaKey = &kSPKProfileHeaderSavedAlphaKey;
 
-// Tracks whether we've ever hidden anything, so the disabled/default case can
-// skip the subtree walk entirely (and only pays it once to restore after a
-// toggle-off).
+// YES once something was hidden: until then, there is nothing to show again.
 static BOOL sSPKProfileControlsEverApplied = NO;
 
 static BOOL SPKProfileViewIsThreadsButton(UIView *view) {
@@ -62,7 +59,7 @@ static void SPKApplyProfileHeaderControlsInTree(UIView *view, BOOL hideThreads, 
     }
 }
 
-// Applied only when a profile is on screen — never on the per-view, app-wide layout path
+// Only for a profile on screen.
 static void SPKApplyProfileHeaderControls(UIViewController *vc) {
     BOOL hideThreads = [SPKUtils getBoolPref:@"profile_hide_threads_btn"];
     BOOL hideNotes = [SPKUtils getBoolPref:@"profile_hide_notes_bubble"];
@@ -82,7 +79,6 @@ static void SPKApplyProfileHeaderControls(UIViewController *vc) {
 %hook IGProfileViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"ProfileHeaderControls.viewDidLayoutSubviews");
     SPKApplyProfileHeaderControls((UIViewController *)self);
 }
 

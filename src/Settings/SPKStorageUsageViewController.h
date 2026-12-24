@@ -2,8 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Read-only total-storage overview of all on-disk Sparkle data, with a
-// per-feature breakdown and a control to clear the shared profile-picture cache.
+// The space used by the tweak, by feature. The saved profile pictures can be cleared here.
 @interface SPKStorageUsageViewController : SPKSettingsViewController
 @end
 

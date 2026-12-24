@@ -28,11 +28,7 @@
 static NSMutableArray<SPKDirectInboxMenuEntry *> *SPKDirectInboxMenuEntries;
 static NSMutableArray<SPKDirectInboxMenuTransformerEntry *> *SPKDirectInboxMenuTransformerEntries;
 
-// The server decides which inbox controller backs the inbox, so both are hooked,
-// each keeping its own original implementation.
 static id (*SPKDirectOrigInboxContextMenu)(id, SEL, id);
-static id (*SPKDirectOrigInboxSwiftContextMenu)(id, SEL, id);
-static id (*SPKDirectOrigInboxLegacyContextMenu)(id, SEL, id);
 
 void SPKDirectInboxMenuRegisterProvider(NSString *identifier, NSInteger order, SPKDirectInboxMenuProvider provider) {
     if (identifier.length == 0 || !provider)
@@ -41,7 +37,6 @@ void SPKDirectInboxMenuRegisterProvider(NSString *identifier, NSInteger order, S
         SPKDirectInboxMenuEntries = [NSMutableArray array];
 
     [SPKDirectInboxMenuEntries filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKDirectInboxMenuEntry *entry, NSDictionary *bindings) {
-                                    (void)bindings;
                                     return ![entry.identifier isEqualToString:identifier];
                                 }]];
 
@@ -64,7 +59,6 @@ void SPKDirectInboxMenuRegisterTransformer(NSString *identifier, NSInteger order
         SPKDirectInboxMenuTransformerEntries = [NSMutableArray array];
 
     [SPKDirectInboxMenuTransformerEntries filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKDirectInboxMenuTransformerEntry *entry, NSDictionary *bindings) {
-                                               (void)bindings;
                                                return ![entry.identifier isEqualToString:identifier];
                                            }]];
 
@@ -80,8 +74,7 @@ void SPKDirectInboxMenuRegisterTransformer(NSString *identifier, NSInteger order
     }];
 }
 
-// Walks from the tapped index path to the thread view model behind it. The Swift
-// controller stores its adapter under an unprefixed ivar, so all spellings are tried.
+// The chat of the pressed row.
 static id SPKDirectInboxMenuViewModelForIndexPath(id controller, id indexPath) {
     id adapter = SPKKVCObject(controller, @"listAdapter");
     if (!adapter)
@@ -89,17 +82,11 @@ static id SPKDirectInboxMenuViewModelForIndexPath(id controller, id indexPath) {
     if (!adapter)
         adapter = [SPKUtils getIvarForObj:controller name:"listAdapter"];
     if (!adapter || ![indexPath respondsToSelector:@selector(section)]) {
-        SPKLog(@"Messages", @"[Sparkle InboxMenu] Skipped: missing adapter/indexPath controller=%@<%p>",
-               NSStringFromClass([controller class]),
-               controller);
         return nil;
     }
 
     SEL sectionControllerSelector = NSSelectorFromString(@"sectionControllerForSection:");
     if (![adapter respondsToSelector:sectionControllerSelector]) {
-        SPKLog(@"Messages", @"[Sparkle InboxMenu] Skipped: adapter lacks sectionControllerForSection adapter=%@<%p>",
-               NSStringFromClass([adapter class]),
-               adapter);
         return nil;
     }
 
@@ -113,12 +100,6 @@ static id SPKDirectInboxMenuViewModelForIndexPath(id controller, id indexPath) {
     if (!viewModel)
         viewModel = [SPKUtils getIvarForObj:sectionController name:"_item"];
 
-    if (!viewModel) {
-        SPKLog(@"Messages", @"[Sparkle InboxMenu] Skipped: missing viewModel section=%ld sectionController=%@<%p>",
-               (long)section,
-               NSStringFromClass([sectionController class]),
-               sectionController);
-    }
     return viewModel;
 }
 
@@ -132,9 +113,6 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
 
     SPKDirectThreadContext *context = SPKDirectThreadContextFromInboxViewModel(viewModel);
     if (context.threadId.length == 0) {
-        SPKLog(@"Messages", @"[Sparkle InboxMenu] Skipped: no thread context viewModel=%@<%p>",
-               NSStringFromClass([viewModel class]),
-               viewModel);
         return configuration;
     }
 
@@ -150,16 +128,10 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
         @try {
             baseMenu = originalProvider ? originalProvider(suggestedActions) : [UIMenu menuWithChildren:suggestedActions ?: @[]];
         } @catch (NSException *exception) {
-            SPKLog(@"Messages", @"[Sparkle InboxMenu] Original provider failed threadId=%@ exception=%@ reason=%@",
-                   context.threadId ?: @"(unknown)",
-                   exception.name,
-                   exception.reason);
+            SPKLog(@"Messages", @"Instagram's chat menu failed: %@", exception);
             return [UIMenu menuWithChildren:suggestedActions ?: @[]];
         }
         if (![baseMenu isKindOfClass:[UIMenu class]]) {
-            SPKLog(@"Messages", @"[Sparkle InboxMenu] Original provider returned invalid menu threadId=%@ menu=%@",
-                   context.threadId ?: @"(unknown)",
-                   baseMenu);
             return [UIMenu menuWithChildren:suggestedActions ?: @[]];
         }
 
@@ -168,10 +140,7 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
             @try {
                 transformedMenu = entry.transformer(context, viewModel, baseMenu);
             } @catch (NSException *exception) {
-                SPKLog(@"Messages", @"[Sparkle InboxMenu] Transformer %@ threw exception=%@ reason=%@",
-                       entry.identifier,
-                       exception.name,
-                       exception.reason);
+                SPKLog(@"Messages", @"Chat menu change %@ failed: %@", entry.identifier, exception);
                 continue;
             }
             if ([transformedMenu isKindOfClass:[UIMenu class]])
@@ -184,10 +153,7 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
             @try {
                 elements = entry.provider(context, viewModel);
             } @catch (NSException *exception) {
-                SPKLog(@"Messages", @"[Sparkle InboxMenu] Provider %@ threw exception=%@ reason=%@",
-                       entry.identifier,
-                       exception.name,
-                       exception.reason);
+                SPKLog(@"Messages", @"Chat menu rows %@ failed: %@", entry.identifier, exception);
                 continue;
             }
             for (UIMenuElement *element in elements ?: @[]) {
@@ -198,7 +164,7 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
         if (sparkleElements.count == 0)
             return baseMenu;
 
-        // Sparkle's rows go after Instagram's own actions, where they have always been.
+        // After Instagram's own rows.
         NSMutableArray<UIMenuElement *> *children = [baseMenu.children mutableCopy] ?: [NSMutableArray array];
         [children addObjectsFromArray:sparkleElements];
         return [baseMenu menuByReplacingChildren:children];
@@ -209,7 +175,6 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
                                                    actionProvider:wrappedProvider];
 }
 
-// Newer builds pass an index path, older ones the view model itself; both end in the same wrap.
 static id SPKDirectInboxMenuWrapConfiguration(id controller, id indexPath, id configuration) {
     if (![configuration isKindOfClass:[UIContextMenuConfiguration class]])
         return configuration;
@@ -221,47 +186,12 @@ static id SPKDirectInboxContextMenu(id self, SEL _cmd, id indexPath) {
     return SPKDirectInboxMenuWrapConfiguration(self, indexPath, SPKDirectOrigInboxContextMenu(self, _cmd, indexPath));
 }
 
-static id SPKDirectInboxSwiftContextMenu(id self, SEL _cmd, id indexPath) {
-    return SPKDirectInboxMenuWrapConfiguration(self, indexPath, SPKDirectOrigInboxSwiftContextMenu(self, _cmd, indexPath));
-}
-
-static id SPKDirectInboxLegacyContextMenu(id self, SEL _cmd, id viewModel) {
-    return SPKDirectInboxMenuWrapConfigurationForViewModel(viewModel, SPKDirectOrigInboxLegacyContextMenu(self, _cmd, viewModel));
-}
-
-static BOOL SPKDirectInboxMenuHookClass(Class inboxClass, SEL selector, IMP replacement, IMP *orig) {
-    if (!inboxClass || !class_getInstanceMethod(inboxClass, selector))
-        return NO;
-
-    MSHookMessageEx(inboxClass, selector, replacement, orig);
-    SPKLog(@"Messages", @"[Sparkle InboxMenu] Installed inbox context menu hook class=%@", NSStringFromClass(inboxClass));
-    return YES;
-}
-
 void SPKDirectInboxMenuInstallHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        Class inbox = SPKDirectInboxClass();
         SEL selector = NSSelectorFromString(@"networkingCoordinator_contextMenuConfigurationForThreadCellAtIndexPath:");
-        // One class per hierarchy only: hooking a subclass as well would wrap the menu twice.
-        Class swiftInbox = SPKDirectSwiftInboxClass();
-        Class implInbox = NSClassFromString(@"IGDirectInboxViewControllerImpl");
-        if (swiftInbox && [implInbox isSubclassOfClass:swiftInbox])
-            implInbox = Nil;
-        BOOL installed = SPKDirectInboxMenuHookClass(SPKDirectObjCInboxClass(), selector, (IMP)SPKDirectInboxContextMenu, (IMP *)&SPKDirectOrigInboxContextMenu) ||
-                         SPKDirectInboxMenuHookClass(implInbox, selector, (IMP)SPKDirectInboxContextMenu, (IMP *)&SPKDirectOrigInboxContextMenu);
-        // The Swift inbox, renamed on IG 452 where it replaced the ObjC class outright.
-        installed |= SPKDirectInboxMenuHookClass(swiftInbox,
-                                                 selector,
-                                                 (IMP)SPKDirectInboxSwiftContextMenu,
-                                                 (IMP *)&SPKDirectOrigInboxSwiftContextMenu);
-        if (!installed) {
-            // Builds without the networking-coordinator callback build it from the view model.
-            installed = SPKDirectInboxMenuHookClass(SPKDirectObjCInboxClass(),
-                                                    NSSelectorFromString(@"_contextMenuConfigurationForThreadCellWithViewModel:"),
-                                                    (IMP)SPKDirectInboxLegacyContextMenu,
-                                                    (IMP *)&SPKDirectOrigInboxLegacyContextMenu);
-        }
-        if (!installed)
-            SPKLog(@"Messages", @"[Sparkle InboxMenu] No inbox context menu hook installed: no inbox class implements a known menu callback");
+        if (inbox && class_getInstanceMethod(inbox, selector))
+            MSHookMessageEx(inbox, selector, (IMP)SPKDirectInboxContextMenu, (IMP *)&SPKDirectOrigInboxContextMenu);
     });
 }

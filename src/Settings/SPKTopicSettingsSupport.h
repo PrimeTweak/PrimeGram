@@ -6,61 +6,24 @@
 
 @class SPKSettingsPictureView;
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  ROW ORDER CONVENTION (v2.2)
-//
-//  A row is placed by the distance its gesture travels:
-//
-//     1. switch ............ nothing opens, the effect is immediate
-//     2. gate .............. a pack of switches answering ONE question;
-//                            the menu opens on the row itself
-//     3. value picker ...... menu or stepper, a single answer
-//     4. sub-page .......... leaves the screen and comes back
-//     5. action ............ something happens now; destructive goes last
-//
-//  R1 (overrides all) A dependent row sits directly under the row that
-//                     controls it, whatever its type.
-//  R2                 At equal footing, the scale above.
-//  R3 (exception)     A row that IS the subject of its section opens it
-//                     (Open FLEX Now, Default Feed). Limited to that case.
-//  R4 (invariant)     The closing block — Action Button, then Confirmations,
-//                     untitled — never moves: repetition teaches it.
-//  R5                 What does not apply does not appear: a dependent row
-//                     carries a `hiddenProvider` that removes it while its
-//                     master is off, and the master carries
-//                     `reloadsTableOnSwitchChange` so the reveal happens in
-//                     place. A master that reveals rows announces them in its
-//                     help text.
-//  R6                 Section order: the page's signature section opens,
-//                     destructive sections close, a single-row navigation
-//                     section joins the closing block.
-//  R7 (under R6)      At equal standing, a section holding a master switch
-//                     follows a section whose rows are always shown: the part
-//                     of the page whose height varies sits last.
-//
-//  A gate exists only when its question can be named ("confirm what?",
-//  "hide where?"). Otherwise the rows form a section, not a menu.
-//  Gate rows read "Off" at zero enabled items; the counter starts at 1.
-//  A section header must cover at least two rows in every state; a header
-//  repeating the page title is dropped and the section goes untitled.
-// ─────────────────────────────────────────────────────────────────────────────
+// Order of the rows: switches, menus of switches, choices, pages, then actions. A row that
+// depends on another sits under it and is hidden while that one is off.
 
 NS_ASSUME_NONNULL_BEGIN
 
 NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *_Nullable footer);
-/// Rows shown by a picture at the top of the page instead of in the list. They stay in
-/// the section, so search, counts and backups read them like any other row. `sharedRows`
-/// belong to another page: the picture also shows them, so this page counts them too.
+/// The rows drawn by the picture. The search and backups still see them. `sharedRows` belong to
+/// another page.
 NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSettingsPictureView * (^makePicture)(void));
-/// The block and the shared rows of a picture section.
+/// The rows of a picture section.
 FOUNDATION_EXPORT NSString *const SPKTopicSectionPictureKey;
 FOUNDATION_EXPORT NSString *const SPKTopicSectionSharedRowsKey;
-/// In the `userInfo` of a page row: the preference its On or Off reads.
+/// The setting that a page row shows as On or Off.
 FOUNDATION_EXPORT NSString *const SPKSettingMasterSwitchKey;
-/// A switch named after what it shows, over a preference that hides it. The old wording
-/// goes in `keywords`, so a search for "hide" still finds it.
+/// A switch named after what it shows, over a setting that hides it. `keywords` keep the word
+/// "hide" for the search.
 SPKSetting *SPKVisibleSwitchSetting(NSString *title, NSString *iconName, NSString *hidingKey, NSString *_Nullable keywords);
-/// The action button as a picture shows it: a second way to the switch of its page.
+/// The action button on a picture: a second way to its switch.
 SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey);
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
@@ -68,14 +31,11 @@ UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolW
 SPKSetting *SPKSettingApplyIconTint(SPKSetting *setting, UIColor *_Nullable tintColor);
 SPKSetting *SPKSettingApplySelectedMenuIcon(SPKSetting *setting, UIImage *_Nullable fallbackIcon);
 SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFloat iconSize, NSArray *sections);
-/// Wraps a screen's Action Button controls into one navigation row that carries
-/// the state in its accessory ("On" / "Off"). Six screens shipped the same
-/// three-row section at the top; this puts it behind one row at the bottom.
-/// `rows` is whatever that screen had — nothing about the controls changes.
+/// One row that opens the action button's settings and shows On or Off.
 SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *> *rows);
 
 SPKSetting *SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSource source);
-SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle, NSArray<NSString *> *supportedActions, NSArray<SPKActionMenuSection *> *defaultSections);
+SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle);
 UIMenu *SPKReelsTapControlMenu(void);
 UIMenu *SPKReelsAutoScrollDefaultMenu(void);
 UIMenu *SPKMainFeedModeMenu(void);
@@ -98,17 +58,13 @@ UIMenu *SPKAutoSaveDestinationMenu(void);
 UIMenu *SPKAutoSaveVideoQualityMenu(void);
 UIMenu *SPKAutoSavePhotoQualityMenu(void);
 UIMenu *SPKAutoSaveFilterModeMenu(NSString *filterModeKey, NSString *subjectPlural);
-UIMenu *SPKStoryAutoSaveFilterModeMenu(void);
 UIMenu *SPKGalleryShortcutTargetMenu(void);
 UIMenu *SPKCommentSortModeMenu(void);
 
-/// The view controller a settings row should present from: the topmost presented
-/// controller, which is normally the navigation controller wrapping the page.
+/// The screen on top, where a dialog can open.
 UIViewController *SPKSettingsTopPresenter(void);
 
-/// Reloads whichever settings page is on screen behind `presenter`, so rows whose
-/// enabled state depends on something outside NSUserDefaults (a keychain-backed lock,
-/// for one) redraw after the flow that changed it finishes.
+/// Reloads the settings page on screen, after a change that is not a setting, such as a lock.
 void SPKSettingsReloadPresenter(UIViewController *presenter);
 
 NS_ASSUME_NONNULL_END

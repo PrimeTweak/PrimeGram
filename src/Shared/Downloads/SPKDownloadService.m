@@ -12,8 +12,7 @@
 @interface SPKDownloadService ()
 @property (nonatomic, strong) SPKDownloadScheduler *scheduler;
 @property (nonatomic, strong) SPKDownloadPresenter *presenter;
-// YES while the cancel confirmation is on screen: taps on the pill arrive faster than a
-// dialog appears, and each would otherwise stack another one.
+// YES while the question is on screen, so it is asked once.
 @property (nonatomic) BOOL cancelConfirmationShown;
 @end
 
@@ -42,7 +41,6 @@
         [weakSelf confirmCancelForJobID:jobID];
     };
     _presenter.openHistoryForJobID = ^(NSString *jobID) {
-        (void)jobID;
         [SPKDownloadService presentDownloadsHistorySheet];
     };
     return self;
@@ -123,7 +121,6 @@
 - (NSArray<SPKDownloadJob *> *)jobsMatchingFilter:(SPKDownloadHistoryFilter)filter {
     NSArray<SPKDownloadJob *> *jobs = [self.scheduler allJobs];
     NSArray *filtered = [jobs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKDownloadJob *job, NSDictionary *bindings) {
-                                  (void)bindings;
                                   switch (filter) {
                                   case SPKDownloadHistoryFilterActive:
                                       return job.state == SPKDownloadStateRunning || job.state == SPKDownloadStateFinalizing;
@@ -154,8 +151,7 @@
 - (void)cancelItemID:(NSString *)itemID inJobID:(NSString *)jobID {
     [self.scheduler cancelItemID:itemID inJobID:jobID];
 }
-// A retry keeps its job ID, so the presenter treats it as a new run: otherwise the outcome
-// it showed for the first attempt hides this one's.
+// A second try starts with a new message.
 - (void)retryJobID:(NSString *)jobID {
     [self.presenter prepareForNewJobSubmission];
     [self.scheduler retryJobID:jobID];
@@ -198,8 +194,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.cancelConfirmationShown)
             return;
-        // The pill can outlive its job (it ended while the tap was on its way): nothing is left
-        // to cancel, so the tap just clears the pill.
+        // The download may be over: the tap only closes the message.
         SPKDownloadJob *target = nil;
         for (SPKDownloadJob *job in [self.scheduler allJobs]) {
             if ([job.jobID isEqualToString:jobID])
@@ -222,7 +217,7 @@
 
         NSMutableArray<SPKDialogAction *> *actions = [NSMutableArray array];
 
-        // Keep at the top, blue bold font
+        // In bold and blue, at the top
         [actions addObject:[SPKDialogAction actionWithTitle:@"Keep"
                                                        style:SPKDialogActionStyleCancel
                                                      handler:^{

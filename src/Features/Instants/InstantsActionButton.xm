@@ -1,6 +1,5 @@
 #import "../../Shared/ActionButton/ActionButtonCore.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
-#import "../../App/SPKPerfMeter.h"
 #import "../../Utils.h"
 #import "../../AssetUtils.h"
 #import "InstantsManualSeen.h"
@@ -69,18 +68,14 @@ static BOOL SPKInstantsHeaderIsVisible(UIView *header) {
     return CGRectIntersectsRect([header convertRect:header.bounds toView:header.window], header.window.bounds);
 }
 
-/// YES when a snap is actually being consumed (viewed). The action button belongs only
-/// on the consumption header, not on the creation/camera header (which hosts the gallery
-/// upload button at the same anchor).
+/// YES when an Instant is being watched, not taken.
 static BOOL SPKInstantsHeaderIsConsumption(UIView *header) {
     UIWindow *window = header.window;
-    // Creation wins the slot: when the camera page is up, the gallery-upload button owns
-    // this position, so the action button must stand down even if a snap view lingers.
+    // The camera has its own button in the same place.
     return SPKInstantsWindowShowsSnapView(window) && !SPKInstantsWindowShowsCreationView(window);
 }
 
-// Configured once per button lifecycle. With the Sparkle menu the button keeps no UIMenu, so
-// the action context stored by a successful configure marks it as configured.
+// YES once the button has its menu.
 static BOOL SPKInstantsActionButtonIsConfigured(UIButton *button) {
     return button.menu != nil || SPKActionButtonContextFromButton(button) != nil;
 }
@@ -108,7 +103,7 @@ static SPKActionButtonContext *SPKInstantsActionContext(UIView *header, UIButton
     };
     SPKInstantsResolverResult * (^resolve)(NSString *) = ^SPKInstantsResolverResult *(NSString *reason) {
         if (!resolvedResult) {
-            resolvedResult = SPKInstantsResolveForHeader(weakHeader, reason);
+            resolvedResult = SPKInstantsResolveForHeader(weakHeader);
             scheduleClear();
         }
         return resolvedResult;
@@ -117,7 +112,7 @@ static SPKActionButtonContext *SPKInstantsActionContext(UIView *header, UIButton
         SPKInstantsResolverResult *r = resolve(@"media");
         if (!r)
             return nil;
-        // Prefer the directly-resolved active snap (always the on-screen item).
+        // The Instant on screen comes first.
         if (r.activeSnap)
             return r.activeSnap;
         if (r.snaps.count == 0)
@@ -137,9 +132,8 @@ static SPKActionButtonContext *SPKInstantsActionContext(UIView *header, UIButton
 
 // MARK: - Button Placement
 
-/// Frame match used only for deciding whether to reposition. Does NOT consider
-/// hidden/alpha — during the iOS 26 menu morph UIKit hides the real button and animates
-/// a snapshot, and we must not treat that transient state as "needs replacing".
+/// Compares places only. While its menu opens, iOS hides the button for a moment, which is
+/// normal.
 static BOOL SPKInstantsActionFrameMatches(UIButton *button, CGRect frame) {
     if (![button isKindOfClass:[UIButton class]] || !button.superview)
         return NO;
@@ -161,17 +155,13 @@ static CGRect SPKInstantsButtonFrame(UIView *header, UIButton *button) {
 }
 
 static void SPKInstantsPlaceButton(UIView *header) {
-    SPK_PERF_SCOPE(@"InstantsActionButton.placeButton");
     if (!header)
         return;
 
     UIButton *existing = (UIButton *)[header viewWithTag:kSPKInstantsActionButtonTag];
 
-    // Eligibility is checked BEFORE the menu-morph early-return below. These decide whether
-    // the button belongs on this header at all, and an already-placed button used to take
-    // the early-return forever — so when the header switched from consumption to the
-    // creation ("New instant") page, it was never removed and sat on top of the
-    // gallery-upload button, which owns that slot during creation.
+    // Checked first, so the button is removed when the header changes from watching to taking
+    // an Instant.
     if (![SPKUtils getBoolPref:@"instants_action_btn"]) {
         [existing removeFromSuperview];
         return;
@@ -181,29 +171,18 @@ static void SPKInstantsPlaceButton(UIView *header) {
         return;
     }
 
-    // The action button should appear whenever we're in the consumption viewer.
-    // Even if the service cache is empty (all snaps "seen"), the view fallback in
-    // the resolver will extract media from the live stack view.
-    // Only skip if we're not actually consuming (e.g. creation/camera header).
+    // Shown even when every Instant has been seen, since the one on screen can still be read.
     if (!SPKInstantsHeaderIsConsumption(header)) {
         [existing removeFromSuperview];
         return;
     }
 
-    // CRITICAL (iOS 26 menu morph): if the button already exists, has a menu, is in the
-    // header, and is correctly positioned, return immediately and touch NOTHING. During the
-    // menu open/close animation UIKit temporarily hides the real button and animates a
-    // snapshot; any frame/hidden/alpha write here fights that animation and makes the button
-    // flash or disappear. Every other action button (Feed/Profile/Stories/Reels/Audio) uses
-    // this same early-return. We must NOT gate this on button.hidden/alpha — those belong to
-    // the animation, not us.
-    //
-    // Safe to run after the eligibility checks above: a menu morph only happens while the
-    // snap viewer is up, where those checks all pass anyway.
+    // Already in place: nothing is touched. Any change while the menu opens or closes would
+    // break its animation.
     if (existing && SPKInstantsActionButtonIsConfigured(existing) && existing.superview == header) {
         CGRect expectedFrame = SPKInstantsButtonFrame(header, existing);
         if (SPKInstantsActionFrameMatches(existing, expectedFrame)) {
-            return; // Placed and configured — leave it entirely alone.
+            return;
         }
     }
 
@@ -216,13 +195,11 @@ static void SPKInstantsPlaceButton(UIView *header) {
         SPKApplyButtonStyle(button, SPKActionButtonSourceInstants);
     }
 
-    // Configure the menu only once per button lifecycle (when created or when the menu is
-    // still nil from a prior failed resolve). Do NOT reconfigure on count changes.
+    // Its menu is created once.
     if (!SPKInstantsActionButtonIsConfigured(button)) {
         SPKConfigureActionButton(button, SPKInstantsActionContext(header, button));
 
-        // If configure resulted in no menu (resolver returned nil because the stack view
-        // isn't populated yet), schedule a single retry after a short delay.
+        // Tries once more a moment later when the Instant was not ready.
         if (!SPKInstantsActionButtonIsConfigured(button)) {
             __weak UIView *weakHeader = header;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -249,8 +226,8 @@ static void SPKInstantsPlaceButton(UIView *header) {
 
 // MARK: - Mark as Seen Button
 
-/// One slot left of the action button, behind the same eligibility checks. A button rather
-/// than a menu row: the menu is built once per button and could not follow the snap on screen.
+/// To the left of the action button. A button, because the action menu cannot follow the
+/// Instant on screen.
 @interface SPKInstantsMarkSeenButtonTarget : NSObject
 @end
 
@@ -277,11 +254,10 @@ static void SPKInstantsPlaceButton(UIView *header) {
 
 static CGRect SPKInstantsMarkSeenButtonFrame(UIView *header, UIView *button) {
     CGFloat side = 44.0;
-    // Placed from the action button's live frame so the two stay adjacent; the fallback
-    // anchor search would otherwise pick the action button and push this one a slot left.
+    // Placed from the action button, so both stay side by side.
     UIButton *actionButton = (UIButton *)[header viewWithTag:kSPKInstantsActionButtonTag];
     if (![actionButton isKindOfClass:UIButton.class] || actionButton.superview != header) {
-        // No action button on this header, so take its slot rather than leaving a gap.
+        // Takes its place when there is no action button.
         return SPKInstantsButtonFrame(header, (UIButton *)button);
     }
     CGRect actionFrame = actionButton.frame;
@@ -333,7 +309,6 @@ typedef void (*SPKInstantsHeaderLayoutIMP)(id, SEL);
 static SPKInstantsHeaderLayoutIMP orig_instantsHeaderLayoutSubviews = NULL;
 
 static void replaced_instantsHeaderLayoutSubviews(id self, SEL _cmd) {
-    SPK_PERF_SCOPE(@"InstantsActionButton.headerLayout");
     if (orig_instantsHeaderLayoutSubviews)
         orig_instantsHeaderLayoutSubviews(self, _cmd);
     SPKInstantsPlaceButton((UIView *)self);
@@ -344,7 +319,6 @@ static void SPKHookInstanceMethod(const char *className, SEL selector, IMP repla
     Class cls = objc_getClass(className);
     Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
     if (!cls || !method) {
-        SPKLog(@"Instants", @"[Sparkle] Missing hook target %s %@", className, NSStringFromSelector(selector));
         return;
     }
     MSHookMessageEx(cls, selector, replacement, original);
@@ -361,11 +335,7 @@ static void SPKInstallInstantsActionButtonHooksAttempt(NSUInteger attempt) {
 
     Class headerClass = objc_getClass("_TtC45IGQuickSnapNavigationV3HeaderButtonController39IGQuickSnapNavigationV3HeaderButtonView");
     if (!headerClass) {
-        if (attempt == 0 || attempt == 5 || attempt == 15 || attempt == 30) {
-            SPKLog(@"Instants", @"QuickSnap header class missing; retry attempt=%lu", (unsigned long)attempt);
-        }
         if (attempt >= 60) {
-            SPKLog(@"Instants", @"QuickSnap header class still missing after retries; Instants action button inactive");
             return;
         }
         if (!sSPKInstantsActionButtonRetryScheduled) {
@@ -385,7 +355,6 @@ static void SPKInstallInstantsActionButtonHooksAttempt(NSUInteger attempt) {
     SPKInstallInstantsModeViewHooks();
     SPKInstallInstantsResolverHooks();
     sSPKInstantsActionButtonHooksInstalled = YES;
-    SPKLog(@"Instants", @"[Sparkle] Instants action button hooks installed");
 }
 
 extern "C" void SPKInstallInstantsActionButtonHooksIfEnabled(void) {

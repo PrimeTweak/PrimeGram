@@ -12,16 +12,10 @@
 		]
 	},
 
-	"SPKUtils: Log": {
+	"Log a failure": {
 		"prefix": "spklog",
 		"body": [
-            "SPKLog($0);"
-		]
-	},
-	"SPKUtils: Log Id": {
-		"prefix": "spklogid",
-		"body": [
-            "SPKLogId(@\"${1:prefix}\", $0);"
+            "SPKLog(@\"${1:Category}\", @\"${2:message}\");"
 		]
 	}
 }

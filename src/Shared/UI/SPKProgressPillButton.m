@@ -35,10 +35,7 @@
     return self;
 }
 
-// "Light in dark mode and vice versa": the pill fill tracks the primary-text color (white-ish in
-// dark, black-ish in light); the title is the inverse. The progress fill is the same hue at full
-// opacity over a dimmed track, so the pill visually "fills up" while busy without a
-// contrast-breaking accent color.
+// Light in dark mode, dark in light mode.
 - (void)applyColors {
     UIColor *base = [SPKUtils SPKColor_InstagramPrimaryText];
     UIColor *text = [SPKUtils SPKColor_InstagramBackground];
@@ -56,9 +53,9 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.layer.cornerRadius = self.bounds.size.height / 2.0; // pill
+    self.layer.cornerRadius = self.bounds.size.height / 2.0; // round
     [self updateFillFrameAnimated:NO];
-    [self applyColors]; // re-resolve CGColor for the current trait collection
+    [self applyColors]; // light or dark
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

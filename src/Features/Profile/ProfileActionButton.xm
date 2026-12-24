@@ -13,16 +13,13 @@
 #import "../../Shared/Gallery/SPKGallerySaveMetadata.h"
 #import "../../Shared/MediaPreview/SPKFullScreenMediaPlayer.h"
 #import "../../Shared/UI/SPKChromeGlassMirror.h"
-#import "../../App/SPKPerfMeter.h"
 
 static CGFloat const kSPKProfileActionButtonWidth = 44.0;
 static CGFloat const kSPKProfileActionButtonHeight = 44.0;
-static CGFloat const kSPKProfileActionIconPointSize = 24.0;
 static const void *kSPKProfileHeaderActionButtonAssocKey = &kSPKProfileHeaderActionButtonAssocKey;
 static const void *kSPKProfileHeaderTitleViewKey = &kSPKProfileHeaderTitleViewKey;
 static const void *kSPKProfileLastExpectedFrameKey = &kSPKProfileLastExpectedFrameKey;
 static const void *kSPKProfileTitleIsCenteredKey = &kSPKProfileTitleIsCenteredKey;
-static NSInteger const kSPKProfileActionButtonMaxInstallAttempts = 6;
 
 static id SPKProfileSafeValue(id target, NSString *key) {
     if (!target || key.length == 0)
@@ -43,16 +40,6 @@ static NSString *SPKProfileStringValue(id value) {
         NSString *stringValue = [value stringValue];
         return stringValue.length > 0 ? stringValue : nil;
     }
-    return nil;
-}
-
-static NSNumber *SPKProfileNumberValue(id value) {
-    if (!value)
-        return nil;
-    if ([value isKindOfClass:[NSNumber class]])
-        return value;
-    if ([value respondsToSelector:@selector(integerValue)])
-        return @([value integerValue]);
     return nil;
 }
 
@@ -98,10 +85,6 @@ static id SPKProfileResolvedUserFromObject(id object, NSInteger depth) {
     return nil;
 }
 
-static NSString *SPKProfileUsername(id user) {
-    return SPKProfileStringValue(SPKProfileSafeValue(user, @"username"));
-}
-
 static NSString *SPKProfileUserPK(id user) {
     NSString *pk = SPKProfileStringValue(SPKProfileSafeValue(user, @"pk"));
     if (pk.length == 0)
@@ -109,32 +92,6 @@ static NSString *SPKProfileUserPK(id user) {
     if (pk.length == 0)
         pk = [SPKUtils pkFromIGUser:user];
     return pk;
-}
-
-static NSString *SPKProfileFullName(id user) {
-    NSString *name = SPKProfileStringValue(SPKProfileSafeValue(user, @"fullName"));
-    if (name.length == 0)
-        name = SPKProfileStringValue(SPKProfileSafeValue(user, @"full_name"));
-    if (name.length == 0)
-        name = SPKProfileStringValue(SPKProfileSafeValue(user, @"name"));
-    return name;
-}
-
-static NSString *SPKProfileBiography(id user) {
-    NSString *bio = SPKProfileStringValue(SPKProfileSafeValue(user, @"biography"));
-    if (bio.length == 0)
-        bio = SPKProfileStringValue(SPKProfileSafeValue(user, @"bio"));
-    return bio;
-}
-
-static NSURL *SPKProfileURL(id user) {
-    NSString *username = SPKProfileUsername(user);
-    if (username.length == 0)
-        return nil;
-    NSString *encoded = [username stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
-    if (encoded.length == 0)
-        return nil;
-    return [NSURL URLWithString:[NSString stringWithFormat:@"https://www.instagram.com/%@/", encoded]];
 }
 
 static UIViewController *SPKProfileSourceController(id sourceObject, UIView *sourceView) {
@@ -172,7 +129,6 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
 @implementation SPKProfileHeaderActionButton
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    (void)size;
     return CGSizeMake(kSPKProfileActionButtonWidth, kSPKProfileActionButtonHeight);
 }
 
@@ -193,7 +149,6 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
 }
 
 - (void)didMoveToWindow {
-    SPK_PERF_SCOPE(@"ProfileActionButton.didMoveToWindow");
     [super didMoveToWindow];
     if (self.window && !self.spkDidConfigure) {
         self.spkDidConfigure = YES;
@@ -201,9 +156,7 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
             SPKConfigureProfileActionButton(self);
         });
     }
-    // The bubble stays in sync without polling: SPKChromeGlassMirror hooks setAlpha:
-    // on IG's own bubbles, so the header is marked for layout whenever IG fades one
-    // (the scroll-collapse doesn't otherwise re-run its layoutSubviews).
+    // The glass follows Instagram's, which tells when it fades.
 }
 
 - (void)setSourceObject:(id)sourceObject {
@@ -272,9 +225,7 @@ static void SPKConfigureProfileActionButton(SPKProfileHeaderActionButton *button
 }
 
 static SPKProfileHeaderActionButton *SPKProfileBuildHeaderActionButton(id sourceObject) {
-    SPKProfileHeaderActionButton *button = [[SPKProfileHeaderActionButton alloc] initWithSymbol:@""
-                                                                                      pointSize:kSPKProfileActionIconPointSize
-                                                                                       diameter:kSPKProfileActionButtonWidth];
+    SPKProfileHeaderActionButton *button = [[SPKProfileHeaderActionButton alloc] initWithDiameter:kSPKProfileActionButtonWidth];
     button.accessibilityIdentifier = @"sparkle-profile-action-button";
     button.translatesAutoresizingMaskIntoConstraints = YES;
     button.frame = CGRectMake(0.0, 0.0, kSPKProfileActionButtonWidth, kSPKProfileActionButtonHeight);
@@ -316,9 +267,7 @@ static void SPKProfileCollectTrailingControls(UIView *view, UIView *headerView, 
         return;
     }
 
-    // We anchor only to real controls (the More / Follow / bell buttons). Bare
-    // labels (the username) and image views (the verified badge) are intentionally
-    // ignored so they can never become the anchor.
+    // Only buttons count. The name and the verified badge do not.
     BOOL isControl = ([view isKindOfClass:[UIControl class]] ||
                       [view isKindOfClass:[UIButton class]]) &&
                      ![view isKindOfClass:[UILabel class]];
@@ -326,23 +275,18 @@ static void SPKProfileCollectTrailingControls(UIView *view, UIView *headerView, 
     if (isControl && view != headerView) {
         CGFloat w = CGRectGetWidth(headerView.bounds);
 
-        // Prefer the control's tight wrapper (its superview) as the slot. On iOS 26
-        // the More and Follow buttons live as alpha-crossfaded siblings inside an
-        // IGNavigationBarButtonView wrapper, and IG animates THAT wrapper's frame to
-        // match whichever button is active. The buttons' own alpha is unreliable
-        // mid-crossfade, so anchoring to the wrapper avoids the dead-zone where no
-        // button reads as visible and the action button freezes / overlaps Follow.
+        // Two buttons can share a place while one replaces the other, so the place itself is
+        // used.
         UIView *slot = view;
         UIView *superview = view.superview;
         if (superview && superview != headerView) {
             CGRect superRect = [superview convertRect:superview.bounds toView:headerView];
             if (superRect.size.width > 2.0 && superRect.size.width < w * 0.40) {
-                slot = superview; // tight per-button wrapper
+                slot = superview; // the place of the button
             }
         }
 
-        // If we couldn't fall back to a stable wrapper, ignore a control that is
-        // currently invisible (the inactive crossfade button in an un-wrapped layout).
+        // Without such a place, a hidden button is ignored.
         if (slot == view && view.alpha <= 0.01) {
             return;
         }
@@ -353,7 +297,7 @@ static void SPKProfileCollectTrailingControls(UIView *view, UIView *headerView, 
             rect.origin.x >= (w * 0.5 + 10.0)) {
             [out addObject:[NSValue valueWithCGRect:rect]];
         }
-        return; // don't descend into a control's internals
+        return; // nothing to find inside a button
     }
 
     for (UIView *subview in view.subviews) {
@@ -361,11 +305,7 @@ static void SPKProfileCollectTrailingControls(UIView *view, UIView *headerView, 
     }
 }
 
-// Resolve the anchor we place the action button to the left of: the leftmost
-// control belonging to the far-right nav cluster. Controls far to the left of
-// the rightmost edge (the verified badge sitting next to the username, a
-// re-centered title, etc.) are rejected so the button always tracks the real
-// "..." / bell trailing buttons.
+// The first button of the group on the right. The verified badge, further left, does not count.
 static CGRect SPKProfileGetTrailingAnchorFrame(UIView *headerView) {
     if (!headerView)
         return CGRectZero;
@@ -380,7 +320,7 @@ static CGRect SPKProfileGetTrailingAnchorFrame(UIView *headerView) {
         trailingEdge = MAX(trailingEdge, CGRectGetMaxX(value.CGRectValue));
     }
 
-    CGFloat const clusterWidth = 140.0; // room for ~3 icon buttons next to "..."
+    CGFloat const clusterWidth = 140.0; // room for about three buttons
     CGRect anchor = CGRectZero;
     for (NSValue *value in frames) {
         CGRect rect = value.CGRectValue;
@@ -439,10 +379,9 @@ static BOOL SPKProfileIsOwnProfile(id headerView) {
     return NO;
 }
 
-// MARK: - Liquid glass background (iOS 26)
+// MARK: - Glass, since iOS 26
 
-// The bubble itself, and the mirroring of IG's neighbouring one, are shared with
-// the feed / inbox header buttons — see SPKChromeGlassMirror.
+// The glass is shared with the inbox button.
 
 static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *headerView) {
     if (!button || button.spkGlassUnavailable)
@@ -452,7 +391,7 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
     if (!glassView) {
         glassView = SPKChromeGlassMirrorMakeBubble(@"sparkle-profile-action-glass");
         if (!glassView) {
-            button.spkGlassUnavailable = YES; // iOS < 26: don't retry every layout
+            button.spkGlassUnavailable = YES; // before iOS 26: not tried again
             return;
         }
         button.spkGlassView = glassView;
@@ -460,11 +399,11 @@ static void SPKProfileUpdateGlass(SPKProfileHeaderActionButton *button, UIView *
 
     SPKChromeGlassMirrorAttach(glassView, button);
 
-    // Adopt the bell / more bubble's own effect + ring, and fade with it.
+    // Same glass as the buttons beside it.
     SPKChromeGlassMirrorSync(glassView, headerView);
 }
 
-// MARK: - Long-username overlap
+// MARK: - Long names
 
 static UIView *SPKProfileFindTitleView(UIView *view) {
     if ([view.accessibilityIdentifier isEqualToString:@"sparkle-profile-action-button"])
@@ -492,15 +431,12 @@ static UILabel *SPKProfileFindUsernameLabel(UIView *view) {
     return nil;
 }
 
-// Because our button is an overlay (not in IG's rightButtons array), IG sizes the
-// username with no knowledge of it, so a long name runs under the button. We clamp
-// the title view (and its label) so it ends before us and truncates with "...",
-// mirroring IG's native behaviour when a trailing button is present. Runs after
-// IG's own layout each pass, so short names are left untouched / auto-reset.
+// Instagram does not know about this button, so a long name would go under it. The name ends
+// before the button.
 static void SPKProfileClampTitleToButton(UIView *headerView, CGFloat buttonMinX) {
     if (!headerView || buttonMinX <= 1.0)
-        return;                            // no button / not positioned yet
-    CGFloat limitX = buttonMinX - 8.0;     // clean gap before our button
+        return;                            // not placed yet
+    CGFloat limitX = buttonMinX - 8.0;     // a space before the button
 
     UIView *titleView = SPKProfileFindTitleView(headerView);
     if (!titleView)
@@ -541,7 +477,7 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
 
     BOOL ownProfile = titleIsCentered || SPKProfileIsOwnProfile(headerView);
 
-    // Completely remove the action button from the own profile
+    // Never on the account's own profile.
     if (ownProfile) {
         SPKProfileHeaderActionButton *button = objc_getAssociatedObject(headerView, kSPKProfileHeaderActionButtonAssocKey);
         if (button) {
@@ -552,13 +488,11 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
         return;
     }
 
-    // For other profiles: manual positioning on the right side
+    // On other profiles, on the right
     SPKProfileHeaderActionButton *button = SPKProfileGetOrCreateActionButton(headerView);
     button.fallbackToCurrentUser = NO;
 
-    // Rebuilding the menu/context is expensive; only do it when explicitly asked
-    // (initial configure / source change) or before the button has ever been set
-    // up. High-frequency triggers (layout, scroll-collapse) just reposition.
+    // The menu takes time to build, so only when asked or the first time.
     if (reconfigure || !button.spkDidConfigure) {
         SPKConfigureProfileActionButton(button);
     }
@@ -573,9 +507,7 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
         [headerView addSubview:button];
     }
 
-    // Keep the Liquid Glass bubble in sync with IG's buttons every layout pass.
-    // Done before any early-return below so the bubble still fades while our
-    // position is stable (the glass alpha changes with scroll, our frame may not).
+    // The glass can change even when the button does not move.
     SPKProfileUpdateGlass(button, headerView);
 
     CGFloat w = CGRectGetWidth(headerView.bounds);
@@ -589,22 +521,17 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
     CGFloat x;
     CGFloat centerY;
 
-    // Other profiles: place on RIGHT side relative to existing buttons
+    // Left of the existing buttons
     CGRect anchorFrame = SPKProfileGetTrailingAnchorFrame(headerView);
     BOOL placedFromAnchor = NO;
 
     if (!CGRectIsEmpty(anchorFrame)) {
-        // Sit a clean 10pt gap to the left of the anchor's visual left edge. This
-        // gives the same edge-to-edge spacing IG uses between its own 44pt nav
-        // buttons, for both icon anchors (More/bell) and wide text anchors (Follow).
+        // The same space as between Instagram's buttons.
         CGFloat spacing = 10.0;
         x = anchorFrame.origin.x - spacing - btnW;
         centerY = CGRectGetMidY(anchorFrame);
 
-        // Guard: a non-own profile's action button always belongs on the right side.
-        // If the resolved anchor would drag the button into the left/center half
-        // (e.g. the username re-centered in the nav bar during a scroll), reject it
-        // and fall back to a clean right-edge placement instead of jumping to center.
+        // Always in the right half: a position further left comes from a title that is moving.
         placedFromAnchor = (x >= w * 0.5);
     }
 
@@ -612,15 +539,10 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
     CGRect lastFrame = lastVal ? [lastVal CGRectValue] : CGRectZero;
 
     if (!placedFromAnchor) {
-        // No trailing control resolved on the right this pass. This happens during
-        // the scroll/collapse animation where the "..." button momentarily leaves
-        // the header's bounds. If we've already placed the button against a real
-        // anchor, keep that good frame — otherwise a transient miss would snap it
-        // to the top-right fallback and stick there once layout stops firing.
+        // No button was found, which happens while the header collapses. The last good place is
+        // kept.
         if (lastVal) {
-            // Keep the good frame, but still re-clamp the title against it: IG
-            // re-expands the username every layout pass, so without this the name
-            // would run back under the button once we stop repositioning.
+            // The name still has to end before the button.
             SPKProfileClampTitleToButton(headerView, CGRectGetMinX(lastFrame));
             return;
         }
@@ -636,15 +558,11 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
     CGFloat y = centerY - btnH * 0.5;
     CGRect expectedFrame = CGRectMake(floor(x), floor(y), btnW, btnH);
 
-    // Stop long usernames from running under the button (IG can't reserve space
-    // for an overlay). Clamp against the button's freshly-computed target frame —
-    // not its stale live frame — so truncation tracks the button in the SAME pass
-    // it moves (e.g. when More morphs into the wider Follow button and back). Runs
-    // before the early-return since IG re-expands the title every layout pass.
+    // The name ends before the new place of the button.
     SPKProfileClampTitleToButton(headerView, CGRectGetMinX(expectedFrame));
 
     if (button.superview == headerView && CGRectEqualToRect(expectedFrame, lastFrame)) {
-        return; // Avoid layout churn and layout resetting mid-animation
+        return; // already in place
     }
 
     button.frame = expectedFrame;
@@ -655,17 +573,17 @@ static void SPKProfilePlaceActionButton(UIView *headerView, BOOL titleIsCentered
 static void (*orig_profileHeaderConfigure)(id, SEL, id, id, id, BOOL);
 
 static void hooked_configureProfileHeaderView(id self, SEL _cmd, id titleView, id leftButtons, id rightButtons, BOOL titleIsCentered) {
-    // For own profile, inject our button into leftButtons array
+    // On the account's own profile, in the group on the left
     BOOL ownProfile = titleIsCentered || SPKProfileIsOwnProfile(self);
 
     if (ownProfile && [SPKUtils getBoolPref:@"profile_action_btn"]) {
-        // Create our button as a proper UIBarButtonItem or view for injection
+        // As a button of the bar
         SPKProfileHeaderActionButton *button = SPKProfileGetOrCreateActionButton((UIView *)self);
         button.fallbackToCurrentUser = YES;
         SPKConfigureProfileActionButton(button);
 
         if (!button.hidden) {
-            // Inject into leftButtons array (after the + button)
+            // After the + button
             if ([leftButtons isKindOfClass:[NSArray class]]) {
                 NSMutableArray *modifiedLeftButtons = [leftButtons mutableCopy];
                 [modifiedLeftButtons addObject:button];
@@ -678,10 +596,10 @@ static void hooked_configureProfileHeaderView(id self, SEL _cmd, id titleView, i
 
     orig_profileHeaderConfigure(self, _cmd, titleView, leftButtons, rightButtons, titleIsCentered);
 
-    // Save titleView so our layout scanner can ignore it and its subviews
+    // Remembers the title, which is not a button
     objc_setAssociatedObject(self, kSPKProfileHeaderTitleViewKey, titleView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    // Save titleIsCentered state for use in layoutSubviews
+    // Remembers whether the title is centered.
     objc_setAssociatedObject(self, kSPKProfileTitleIsCenteredKey, @(titleIsCentered), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *header = (UIView *)self;
@@ -693,7 +611,7 @@ static void hooked_configureProfileHeaderView(id self, SEL _cmd, id titleView, i
 static void SPKProfileReplaceActionButtonFromHeader(id headerSelf) {
     if (![headerSelf isKindOfClass:[UIView class]])
         return;
-    // Use saved titleIsCentered state from configure hook
+    // As noted above.
     NSNumber *savedTitleIsCentered = objc_getAssociatedObject(headerSelf, kSPKProfileTitleIsCenteredKey);
     BOOL titleIsCentered = savedTitleIsCentered ? savedTitleIsCentered.boolValue : NO;
     SPKProfilePlaceActionButton((UIView *)headerSelf, titleIsCentered, NO);
@@ -707,9 +625,6 @@ static void hooked_profileHeaderLayoutSubviews(id self, SEL _cmd) {
     SPKProfileReplaceActionButtonFromHeader(self);
 }
 
-static BOOL hooksInstalled = NO;
-static BOOL retryScheduled = NO;
-static NSInteger installAttempts = 0;
 
 extern "C" void SPKInstallProfileActionButtonHooksIfEnabled(void) {
     if (![SPKUtils getBoolPref:@"profile_action_btn"])
@@ -717,49 +632,15 @@ extern "C" void SPKInstallProfileActionButtonHooksIfEnabled(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        if (hooksInstalled)
-            return;
-
-        installAttempts += 1;
-        Class headerClass = objc_getClass("IGProfileNavigationSwift.IGProfileNavigationHeaderView");
-        if (!headerClass)
-            headerClass = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
-        if (!headerClass)
-            headerClass = objc_getClass("IGProfileNavigationHeaderView");
-        if (!headerClass) {
-            SPKLog(@"ProfileBtn", @"Install target unavailable attempt=%ld", (long)installAttempts);
-            if (!retryScheduled && installAttempts < kSPKProfileActionButtonMaxInstallAttempts) {
-                retryScheduled = YES;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{
-                                   @synchronized([SPKProfileHeaderActionButton class]) {
-                                       retryScheduled = NO;
-                                   }
-                                   SPKInstallProfileActionButtonHooksIfEnabled();
-                               });
-            }
-            return;
-        }
-
-        BOOL configureHooked = NO;
-        BOOL layoutHooked = NO;
+        Class headerClass = SPKResolveIGClass(@"IGProfileNavigationSwift.IGProfileNavigationHeaderView");
         SEL configureSelector = @selector(configureWithTitleView:leftButtons:rightButtons:titleIsCentered:);
         if ([headerClass instancesRespondToSelector:configureSelector]) {
             MSHookMessageEx(headerClass, configureSelector, (IMP)hooked_configureProfileHeaderView, (IMP *)&orig_profileHeaderConfigure);
-            configureHooked = YES;
         }
 
         SEL layoutSelector = @selector(layoutSubviews);
         if ([headerClass instancesRespondToSelector:layoutSelector]) {
             MSHookMessageEx(headerClass, layoutSelector, (IMP)hooked_profileHeaderLayoutSubviews, (IMP *)&orig_profileHeaderLayoutSubviews);
-            layoutHooked = YES;
         }
-
-        hooksInstalled = configureHooked || layoutHooked;
-        SPKLog(@"ProfileBtn", @"Install class=%@ configure=%@ layout=%@ installed=%@",
-               NSStringFromClass(headerClass),
-               configureHooked ? @"YES" : @"NO",
-               layoutHooked ? @"YES" : @"NO",
-               hooksInstalled ? @"YES" : @"NO");
     });
 }

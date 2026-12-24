@@ -95,10 +95,6 @@
     [self refreshSelection];
 }
 
-- (NSSet<NSNumber *> *)selectedIndices {
-    return [self.selection copy];
-}
-
 - (void)clearSelection {
     if (self.selection.count == 0)
         return;
@@ -110,7 +106,7 @@
     for (NSInteger i = 0; i < (NSInteger)self.chips.count; i++) {
         UIButton *chip = self.chips[i];
         BOOL selected = [self.selection containsObject:@(i)];
-        // Swap to the filled glyph when selected (when a selected variant exists).
+        // A filled icon when it is on.
         NSString *baseSym = (i < (NSInteger)self.symbols.count) ? self.symbols[i] : nil;
         NSString *selSym = (selected && i < (NSInteger)self.selectedSymbols.count) ? self.selectedSymbols[i] : nil;
         NSString *sym = selSym.length ? selSym : baseSym;
@@ -118,7 +114,7 @@
             UIImage *image = [SPKAssetUtils instagramIconNamed:sym pointSize:14.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
             [chip setImage:image forState:UIControlStateNormal];
         }
-        // After the glyph swap: the glass reads the chip's current image.
+        // After the icon, which the glass uses.
         if (!SPKChipApplyGlass(chip, selected, chip.layer.cornerRadius, [SPKUtils SPKColor_InstagramPrimaryText])) {
             chip.backgroundColor = selected ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramSecondaryBackground];
             chip.tintColor = selected ? [SPKUtils SPKColor_InstagramBackground] : [SPKUtils SPKColor_InstagramPrimaryText];
@@ -130,9 +126,9 @@
 - (void)chipTapped:(UIButton *)c {
     NSNumber *key = @(c.tag);
     if ([self.selection containsObject:key]) {
-        [self.selection removeObject:key]; // retap deselects
+        [self.selection removeObject:key]; // off
     } else {
-        [self.selection addObject:key]; // multi-select
+        [self.selection addObject:key]; // on
     }
     [self refreshSelection];
     if ([self.delegate respondsToSelector:@selector(chipBar:didChangeSelection:)]) {

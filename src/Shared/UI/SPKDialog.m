@@ -3,23 +3,9 @@
 #import "../../Settings/SPKPreferences.h"
 #import "SPKIGAlertPresenter.h"
 
-// Sparkle's own dialog.
-//
-// Instagram's alert is used everywhere else in this tweak and looks like
-// Instagram: a light card with blue words. Nothing about it belongs to Sparkle,
-// and on a screen already dressed in glass and black it reads as a visitor.
-//
-// This is the same material the rest of the tweak is made of — glass, ink, a
-// single hairline — and the same entrance the action menu uses, so a dialog and
-// a menu feel like two parts of one thing.
-//
-// Layout is by frame rather than constraints: the card sizes itself to its text
-// and the whole view lives for a few seconds, so a layout pass buys nothing.
+// The same look as the tweak's menus: glass, and a line between the buttons.
 
-// Measured against the action menu and the toggle menu, which agree on every
-// one of these: same width, same corner, same row height, same margin, same
-// shadow. A dialog that differed on seven of eight read as a stranger among
-// them.
+// The same sizes as the menus.
 static CGFloat const kSPKDialogWidth = 240.0;
 static CGFloat const kSPKDialogCornerRadius = 13.0;
 static CGFloat const kSPKDialogPadding = 14.0;
@@ -45,7 +31,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
 
 #pragma mark - Button
 
-// A flat button that darkens while held, the way the tweak's rows do.
+// It darkens while pressed.
 @interface SPKDialogButton : UIControl
 @property (nonatomic, strong) UILabel *label;
 @property (nonatomic, strong) SPKDialogAction *action;
@@ -103,8 +89,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
 
 @implementation SPKDialogOverlay
 
-// Taps outside the card do nothing. A dialog asks a question, and dismissing it
-// by accident answers neither of its buttons.
+// A tap outside does nothing: the question needs an answer.
 - (void)dismissWithHandler:(dispatch_block_t)handler {
     [UIView animateWithDuration:0.18
         delay:0.0
@@ -131,16 +116,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
 
 @implementation SPKDialog
 
-// Presents over whatever window the caller's screen lives in.
-//
-// Every migrated call site held a controller, not a window, so this saves each
-// of them from looking one up.
-// The text prompts keep Instagram's alert whichever way the switch is set.
-//
-// A field inside the card would have to carry the keyboard, its own return key
-// and the disabled state of an empty confirm button — none of which this dialog
-// knows how to draw yet. Routing them here keeps one code path for callers and
-// leaves the shape honest.
+// A text to type always uses Instagram's own window.
 + (BOOL)presentTextInputFromController:(UIViewController *)controller
                                  title:(NSString *)title
                                message:(NSString *)message
@@ -175,9 +151,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
                         title:(NSString *)title
                       message:(NSString *)message
                       actions:(NSArray<SPKDialogAction *> *)actions {
-    // The same switch that decides whether a button opens Sparkle's menu or the
-    // system one decides this too, so the tweak wears one style or the other and
-    // never both at once.
+    // Without the tweak's look, Instagram's own window is used.
     if (![SPKUtils getBoolPref:kSPKPrefSparkleAppearance]) {
         NSMutableArray<SPKIGAlertAction *> *native = [NSMutableArray array];
         for (SPKDialogAction *action in actions) {
@@ -197,8 +171,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
                                                            actions:native];
     }
 
-    // A nil controller is allowed, as it was on the presenter this replaced: the
-    // startup guard raises its alert before any screen exists.
+    // At launch, there is no screen yet.
     UIWindow *window = controller.view.window ?: UIApplication.sharedApplication.keyWindow;
     return [self presentInWindow:window title:title message:message actions:actions];
 }
@@ -220,7 +193,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
     [overlay addSubview:scrim];
     overlay.scrim = scrim;
 
-    // ---- card ----------------------------------------------------------
+    // MARK: Card
     UIView *card = [UIView new];
     card.layer.cornerRadius = kSPKDialogCornerRadius;
     card.layer.cornerCurve = kCACornerCurveContinuous;
@@ -268,8 +241,7 @@ static CGFloat const kSPKDialogMessageGap = 16.0;
         textBlock += kSPKDialogTitleGap + messageSize.height;
     textBlock += kSPKDialogMessageGap;
 
-    // Side by side while two short words fit; stacked otherwise, so a long
-    // label is never squeezed into half a card.
+    // Side by side when both texts fit, else one above the other.
     BOOL horizontal = actions.count == 2;
     for (SPKDialogAction *action in actions) {
         CGFloat needed = [action.title sizeWithAttributes:@{

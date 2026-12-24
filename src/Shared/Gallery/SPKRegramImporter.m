@@ -9,7 +9,7 @@
 
 #pragma mark - Enum mapping
 
-// Regram `ZRGVFILE.ZTYPE` → Sparkle media type. Falls back to extension sniffing.
+// Regram's number for the type, else from the extension.
 static SPKGalleryMediaType SPKRegramMediaType(int rgType, NSString *path) {
     switch (rgType) {
         case 1:
@@ -23,57 +23,44 @@ static SPKGalleryMediaType SPKRegramMediaType(int rgType, NSString *path) {
     }
 }
 
-// Regram `ZRGVFILE.ZSOURCE` → Sparkle source. Regram's enum is its own, non-contiguous set. The
-// COMPLETE value set (0–13) and its semantics were reverse-engineered from Regram.dylib's
-// `+[RGMediaVaultManager sourceGroups]`, which buckets every source into a UI group (observed slug
-// in parentheses). Regram's grouping is coarser than Sparkle's, so where Sparkle has a finer source
-// (Profile / Thumbnail / AudioPage) we prefer it over Regram's catch-all "Other" bucket. Values with
-// no Sparkle equivalent fall through to Other; the filename-slug heuristic in the import pipeline
-// then recovers the real source anyway, since Regram basenames share Sparkle's
-// `epoch_user_slug_date` layout.
-//
-// Regram sourceGroups (authoritative): Feed{1,11} Stories{2} Reels{5,6} DMs{3,4} Notes{7}
-// Instants{12} Comments{13} Other{0,8,9,10}. Per-value slugs (RE'd from the slug string pool +
-// DB correlation): 1 feed, 2 story, 3 dm, 4 dm-story, 5 tv, 6 reel, 7 dm-note, 8 profile-photo,
-// 9 highlight-cover, 10 cover, 11 post-audio, 12 instant, 13 comment; 0 = default/unspecified.
+// Regram's number for the source, from 0 to 13. An unknown one is "Other"; the name of the file
+// can still tell it.
 static SPKGallerySource SPKRegramSource(int rgSource) {
     switch (rgSource) {
         case 1:
-            return SPKGallerySourceFeed;  // _feed  (Feed group)
+            return SPKGallerySourceFeed;  // feed
         case 2:
-            return SPKGallerySourceStories;  // _story  (Stories group)
+            return SPKGallerySourceStories;  // story
         case 3:
-            return SPKGallerySourceDMs;  // _dm  (DMs group)
+            return SPKGallerySourceDMs;  // chat
         case 4:
-            return SPKGallerySourceDMs;  // _dm-story  (DMs group)
+            return SPKGallerySourceDMs;  // story in a chat
         case 7:
-            // Notes group in Regram. Sparkle has no Notes source; notes live on the messages tab, so
-            // they're filed under DMs (no separate filter entry) rather than Other.
+            // A note belongs to the messages.
             return SPKGallerySourceDMs;
         case 5:
-            return SPKGallerySourceReels;  // _tv  (IGTV; Reels group)
+            return SPKGallerySourceReels;  // IGTV
         case 6:
-            return SPKGallerySourceReels;  // _reel  (Reels group)
+            return SPKGallerySourceReels;  // reel
         case 8:
-            return SPKGallerySourceProfile;  // _profile-photo  (Regram: Other; refined to Profile)
+            return SPKGallerySourceProfile;  // profile picture
         case 9:
-            return SPKGallerySourceThumbnail;  // _highlight-cover  (Regram: Other; a cover image)
+            return SPKGallerySourceThumbnail;  // cover of a highlight
         case 10:
-            return SPKGallerySourceThumbnail;  // _cover  (Regram: Other; refined to Thumbnail)
+            return SPKGallerySourceThumbnail;  // cover
         case 11:
-            return SPKGallerySourceAudioPage;  // _post-audio  (Regram: Feed; refined to AudioPage)
+            return SPKGallerySourceAudioPage;  // sound of a post
         case 12:
-            return SPKGallerySourceInstants;  // _instant  (Instants group)
+            return SPKGallerySourceInstants;  // Instant
         case 13:
-            return SPKGallerySourceComments;  // _comment  (Comments group)
-        // 0 = default/unspecified (no slug) → Other. (7 = Notes/_dm-note handled above → DMs.)
+            return SPKGallerySourceComments;  // comment
+        // 0 is not said.
         default:
             return SPKGallerySourceOther;
     }
 }
 
-// Regram `ZMEDIAID` is either a bare numeric media pk, "<mediaPK>_<userPK>", or a synthetic id
-// (e.g. "instant_url_..."). Return the leading digits when they look like a real pk, else nil.
+// The number of the post, or nil when it is another kind of name.
 static NSString *SPKRegramMediaPK(NSString *mediaId) {
     if (mediaId.length == 0) {
         return nil;
@@ -91,8 +78,7 @@ static NSString *SPKRegramMediaPK(NSString *mediaId) {
 
 #pragma mark - Filesystem helpers
 
-// Depth-first search for the first entry whose last path component matches (case-insensitively)
-// any of `names`. The Regram vault is small, so an unbounded walk is fine.
+// The first file with one of these names.
 static NSString *SPKRegramFindNamed(NSString *root, NSArray<NSString *> *names) {
     if (root.length == 0) {
         return nil;
@@ -110,12 +96,12 @@ static NSString *SPKRegramFindNamed(NSString *root, NSArray<NSString *> *names) 
     return nil;
 }
 
-// Resolves a picked folder/zip URL to a local working directory root.
+// The folder to read.
 static NSString *SPKRegramWorkingRoot(NSURL *url) {
     NSNumber *isDir = nil;
     [url getResourceValue:&isDir forKey:NSURLIsDirectoryKey error:nil];
     if (isDir.boolValue) {
-        return url.path;  // asCopy:YES already handed us an owned copy of the folder
+        return url.path;  // already a copy
     }
     NSString *ext = url.pathExtension.lowercaseString;
     if ([ext isEqualToString:@"zip"]) {
@@ -127,8 +113,7 @@ static NSString *SPKRegramWorkingRoot(NSURL *url) {
     return nil;
 }
 
-// Locates the MediaVault.sqlite for a resolved working root, expanding an inner MediaVault.zip if the
-// user picked a full export folder/zip. Returns the sqlite path (with `Files/` alongside), or nil.
+// Finds the list of files, inside a second zip if needed.
 static NSString *SPKRegramLocateSQLite(NSString *root) {
     NSString *sqlitePath = SPKRegramFindNamed(root, @[ @"MediaVault.sqlite" ]);
     if (sqlitePath) {
@@ -146,7 +131,7 @@ static NSString *SPKRegramLocateSQLite(NSString *root) {
 
 static NSArray<NSDictionary *> *SPKRegramReadRows(NSString *sqlitePath, NSString *filesRoot) {
     sqlite3 *db = NULL;
-    // Read-write so SQLite can merge a WAL sidecar if the export wasn't checkpointed.
+    // Opened this way to include its latest changes.
     if (sqlite3_open(sqlitePath.fileSystemRepresentation, &db) != SQLITE_OK) {
         if (db) {
             sqlite3_close(db);
@@ -184,7 +169,7 @@ static NSArray<NSDictionary *> *SPKRegramReadRows(NSString *sqlitePath, NSString
         }
         NSString *mediaPath = [filesRoot stringByAppendingPathComponent:relativePath];
         if (![fm fileExistsAtPath:mediaPath]) {
-            continue;  // orphaned DB row with no backing file
+            continue;  // the file is missing
         }
 
         NSMutableDictionary *row = [NSMutableDictionary dictionary];
@@ -239,10 +224,9 @@ static NSArray<NSDictionary *> *SPKRegramReadRows(NSString *sqlitePath, NSString
     NSString *root = SPKRegramWorkingRoot(url);
     NSString *sqlitePath = SPKRegramLocateSQLite(root);
     if (!sqlitePath) {
-        return nil;  // not a Regram vault
+        return nil;  // not a Regram backup
     }
     NSString *filesRoot = [sqlitePath.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Files"];
-    SPKLog(@"Regram", @"Vault sqlite=%@ filesRoot exists=%d", sqlitePath, [[NSFileManager defaultManager] fileExistsAtPath:filesRoot]);
     NSArray<NSDictionary *> *rows = SPKRegramReadRows(sqlitePath, filesRoot);
     return rows.count > 0 ? rows : nil;
 }
@@ -277,8 +261,7 @@ static NSArray<NSDictionary *> *SPKRegramReadRows(NSString *sqlitePath, NSString
         meta.durationSeconds = [row[@"duration"] doubleValue];
     }
     meta.importCapturedDate = row[@"date"];
-    // Fill gaps (posted date, and source/user when the DB was sparse) from the Regram basename,
-    // which shares Sparkle's own `epoch_user_slug_date` filename layout.
+    // The name of the file gives what is missing.
     SPKGalleryApplyImportHeuristicsFromFilename(row[@"basename"], meta);
     return meta;
 }

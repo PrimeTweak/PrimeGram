@@ -109,8 +109,7 @@ static CGFloat const kChipHorizontalInset = 14.0;
     [chip setTitleColor:[SPKUtils SPKColor_InstagramPrimaryText] forState:UIControlStateNormal];
     chip.layer.cornerRadius = kChipHeight / 2.0;
     chip.layer.cornerCurve = kCACornerCurveContinuous;
-    // Folder chips aren't a selection — clear glass capsules on iOS 26, solid
-    // fill otherwise.
+    // Glass since iOS 26, a plain color before.
     if (!SPKChipApplyStaticGlass(chip, kChipHeight / 2.0)) {
         chip.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
     }
@@ -118,7 +117,7 @@ static CGFloat const kChipHorizontalInset = 14.0;
     [chip.heightAnchor constraintEqualToConstant:kChipHeight].active = YES;
     [chip addTarget:self action:@selector(chipTapped:) forControlEvents:UIControlEventTouchUpInside];
 
-    // Context menu (rename/delete/etc.) when a provider is supplied.
+    // The menu of the folder
     if (self.menuProvider) {
         UIContextMenuInteraction *interaction = [[UIContextMenuInteraction alloc] initWithDelegate:(id<UIContextMenuInteractionDelegate>)self];
         [chip addInteraction:interaction];

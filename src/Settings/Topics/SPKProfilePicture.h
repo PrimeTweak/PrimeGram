@@ -2,8 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The settings the Profile picture shows.
-/// `exactFollowers` and `squareGrid` stay in the list below: the picture only shows what they do.
+/// The settings the Profile picture shows. `exactFollowers` and `squareGrid` stay in the list
+/// below.
 @interface SPKProfilePictureRows : NSObject
 @property (nonatomic, strong) SPKSetting *notesBubble;
 @property (nonatomic, strong) SPKSetting *followsBadge;

@@ -2,10 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Circular avatar view backed by SPKAvatarCache. Shows the cached profile
-// picture when available, otherwise a neutral glyph on a tinted background
-// (a user-circle for 1:1 entries, a group glyph when `isGroup`). Handles its
-// own async load, reuse safety, and tap-to-retry while the placeholder shows.
+// The round picture of a person or a group, or an icon until it is loaded. A tap on the icon
+// tries again.
 @interface SPKAvatarView : UIView
 
 - (void)configureWithPK:(nullable NSString *)pk

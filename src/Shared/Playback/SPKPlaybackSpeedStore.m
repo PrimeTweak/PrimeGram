@@ -4,13 +4,12 @@
 
 NSNotificationName const SPKPlaybackSpeedDidChangeNotification = @"SPKPlaybackSpeedDidChangeNotification";
 
-// Instagram's players don't go below half speed (its own speed options stop at 0.5x).
+// Instagram cannot play slower.
 double const SPKPlaybackSpeedMinimum = 0.5;
 double const SPKPlaybackSpeedMaximum = 2.0;
 double const SPKPlaybackSpeedStep = 0.25;
 
-// In-memory state per surface. Session speed lives until the viewer closes; the
-// video speed is bound to one model object and never outlives it.
+// The speed of the viewer and the one of a video.
 typedef struct {
     double sessionSpeed;
     double videoSpeed;
@@ -135,8 +134,7 @@ void SPKPlaybackSpeedSetForItem(SPKPlaybackSurface surface, double speed, id ite
 }
 
 void SPKPlaybackSpeedSetScope(SPKPlaybackSurface surface, SPKPlaybackSpeedScope scope, id currentItem) {
-    // Carry the speed the viewer is hearing right now into the new scope, so
-    // switching the picker never changes playback on its own.
+    // Keeps the current speed.
     double current = SPKPlaybackSpeedEffective(surface, currentItem);
     NSInteger index = SPKPlaybackSurfaceIndex(surface);
 

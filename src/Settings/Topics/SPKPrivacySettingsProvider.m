@@ -8,17 +8,16 @@
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 
-// What others learn from you: seen receipts, typing and screenshot alerts.
+// What others can learn: seen receipts, typing and screenshots.
 static NSArray *SPKPrivacySettingsSections(void);
 
-// Rebuilt on every appearance so the list counts stay current, and when a
-// manual-seen control changes which list its row opens.
+// Rebuilt each time it appears, so the numbers stay right.
 @interface SPKPrivacySettingsViewController : SPKSettingsViewController
 @end
 
 @implementation SPKPrivacySettingsViewController
 - (instancetype)init {
-    return [super initWithTitle:@"Privacy" sections:SPKPrivacySettingsSections() reduceMargin:NO];
+    return [super initWithTitle:@"Privacy" sections:SPKPrivacySettingsSections()];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -74,7 +73,7 @@ static NSDictionary *SPKPrivacyStoriesSection(void) {
     SPKToggleMenuItem *eyeButton = [SPKToggleMenuItem itemWithTitle:@"Eye button"
                                                            iconName:@"eye"
                                                         defaultsKey:@"stories_advance_on_manual_seen"];
-    // A seen receipts toggle has no single story to advance past.
+    // This switch concerns no particular story.
     eyeButton.hiddenProvider = ^BOOL {
         return SPKStoryEyeButtonTogglesSeenReceipts();
     };
@@ -89,7 +88,7 @@ static NSDictionary *SPKPrivacyStoriesSection(void) {
     ]);
     nextStoryGate.helpText = @"Moves to the next story once the eye button, a like or a reply marks the story seen.";
     nextStoryGate.searchKeywords = @"advance auto next story eye button like reply";
-    // A like or a reply only moves on once it has marked the story seen.
+    // A like or a reply moves on only when it marks the story as seen.
     nextStoryGate.hiddenProvider = ^BOOL {
         return !SPKStoryManualSeenEnabled();
     };
@@ -116,7 +115,7 @@ static NSDictionary *SPKPrivacyStoriesSection(void) {
     locallySeen.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKStoryLocalSeenUserCount()];
     };
-    // Kept while records remain, so stories seen locally can still be reset.
+    // Stays while there are stories to reset.
     locallySeen.hiddenProvider = ^BOOL {
         return !SPKStoryLocalSeenEnabled() && SPKStoryLocalSeenUserCount() == 0;
     };
@@ -170,7 +169,7 @@ static NSDictionary *SPKPrivacyMessagesSection(void) {
     markSeenGate.requirementText = @"Turn on Manually mark chats seen";
     markSeenGate.searchKeywords = @"mark seen send reply reaction typing auto";
 
-    // Up and down arrows mirror the placement on both the menu items and the cell.
+    // The arrow shows where the button is.
     SPKSetting *seenButtonPosition = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Seen button position"
                                                                                               icon:SPKSettingsIcon(@"pin")
                                                                                               menu:SPKSeenButtonPositionMenu()],
@@ -214,8 +213,7 @@ static NSDictionary *SPKPrivacyMessagesSection(void) {
     hideTyping.helpText = @"The other person no longer sees you typing.";
     hideTyping.searchKeywords = @"typing status indicator disable";
 
-    // One switch for both surfaces: view-once media and vanish mode keep their
-    // own keys, written together so they never diverge.
+    // One switch for view-once media and vanish mode.
     SPKSetting *screenshotDetection = [SPKSetting switchCellWithTitle:@"Disable screenshot detection"
                                                                  icon:SPKSettingsIcon(@"warning")
                                                           defaultsKey:@""];

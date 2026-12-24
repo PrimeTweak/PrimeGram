@@ -12,8 +12,7 @@ NSString *const kSPKFakeLocationPlaceKey = @"msgs_fake_location_place";
 NSString *const kSPKFakeLocationSavedPlacesKey = @"msgs_fake_location_saved_places";
 NSString *const kSPKFakeLocationMapButtonKey = @"msgs_fake_location_map_button";
 
-// Instagram waits this long after its first forced upload before the map settles;
-// a second pass catches the case where the first one raced its own session setup.
+// A second update, in case the first one came too early.
 static const NSTimeInterval kSPKFakeLocationSecondPushDelay = 1.0;
 
 #pragma mark - Place
@@ -66,7 +65,7 @@ static const NSTimeInterval kSPKFakeLocationSecondPushDelay = 1.0;
 - (NSString *)displaySubtitle {
     if (self.address.length)
         return self.address;
-    // A point decimal separator keeps the comma between the two numbers unambiguous.
+    // With a point, so the comma only separates both numbers.
     return [NSString stringWithFormat:@"%.5f, %.5f", self.coordinate.latitude, self.coordinate.longitude];
 }
 
@@ -74,7 +73,7 @@ static const NSTimeInterval kSPKFakeLocationSecondPushDelay = 1.0;
 
 #pragma mark - Cache
 
-// Written on the main thread, read from IG's location thread.
+// Read and written at the same time.
 static os_unfair_lock sSPKFakeLocationLock = OS_UNFAIR_LOCK_INIT;
 static BOOL sSPKFakeLocationCachedActive = NO;
 static CLLocationCoordinate2D sSPKFakeLocationCachedCoordinate;
@@ -82,9 +81,7 @@ static CLLocationCoordinate2D sSPKFakeLocationCachedCoordinate;
 @implementation SPKFakeLocation
 
 + (void)load {
-    // Account switches change which per-account place applies. The observer is
-    // registered here rather than at hook install so the cache is right even when
-    // the settings page is the first thing to touch it.
+    // Each account has its own place.
     dispatch_async(dispatch_get_main_queue(), ^{
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKAccountDidChangeNotification
                                                           object:nil
@@ -125,8 +122,7 @@ static CLLocationCoordinate2D sSPKFakeLocationCachedCoordinate;
     os_unfair_lock_unlock(&sSPKFakeLocationLock);
     if (!active)
         return nil;
-    // A fresh timestamp on every read: IG discards fixes it considers stale, and a
-    // tight accuracy keeps it from waiting on a better one.
+    // With the current time, or Instagram would refuse it.
     return [[CLLocation alloc] initWithCoordinate:coordinate
                                          altitude:0.0
                                horizontalAccuracy:5.0
@@ -148,8 +144,7 @@ static CLLocationCoordinate2D sSPKFakeLocationCachedCoordinate;
     if (enabled == [self isEnabled])
         return YES;
     SPKPreferenceSetObject(@(enabled), kSPKFakeLocationEnabledKey);
-    // Switching off pushes too, so friends see the real location again right away
-    // instead of the fake one lingering until IG's next scheduled upload.
+    // Also when turned off, so the real place comes back right away.
     [self spk_commitChangePushing:YES];
     return YES;
 }
@@ -232,8 +227,7 @@ static CLLocationCoordinate2D sSPKFakeLocationCachedCoordinate;
         return NO;
     if ([current.identifier isEqualToString:place.identifier])
         return YES;
-    // Coordinates are compared at roughly a metre so a place re-applied from the
-    // picker still reads as the saved one it came from.
+    // The same place within about a meter.
     return fabs(current.coordinate.latitude - place.coordinate.latitude) < 1e-5 &&
            fabs(current.coordinate.longitude - place.coordinate.longitude) < 1e-5;
 }
@@ -248,8 +242,7 @@ static id SPKFakeLocationFriendsMapService(void) {
     return ((id (*)(id, SEL))objc_msgSend)(session, selector);
 }
 
-// The service's completions are Swift closures on some builds; hand it empty
-// blocks rather than nil so a callee that invokes them unconditionally is safe.
+// Instagram expects an answer here.
 static void SPKFakeLocationRequestUpload(id service) {
     if (!service)
         return;
@@ -274,10 +267,9 @@ static void SPKFakeLocationCollectStackViews(UIView *view, Class stackClass, NSM
         SPKFakeLocationCollectStackViews(subview, stackClass, found);
 }
 
-// Recentres an open Friends Map on the (now fake) self location through IG's own
-// locate button, so the map shows the position friends will see.
+// Centers an open map on the new place.
 static void SPKFakeLocationRecentreOpenMaps(void) {
-    Class stackClass = SPKResolveIGClass(@"IGFriendsMapSecondaryButtonsStackController.IGFriendsMapSecondaryButtonsStackView", nil);
+    Class stackClass = SPKResolveIGClass(@"IGFriendsMapSecondaryButtonsStackController.IGFriendsMapSecondaryButtonsStackView");
     SEL locate = NSSelectorFromString(@"didTapLocateButton");
     if (!stackClass || ![stackClass instancesRespondToSelector:locate])
         return;
@@ -305,10 +297,8 @@ static void SPKFakeLocationRecentreOpenMaps(void) {
     }
     id service = SPKFakeLocationFriendsMapService();
     if (!service) {
-        SPKLog(@"FakeLocation", @"[Sparkle] No Friends Map service on this session; upload waits for Instagram");
         return;
     }
-    SPKLog(@"FakeLocation", @"[Sparkle] Requesting Friends Map upload (active=%@)", [self isActive] ? @"YES" : @"NO");
     SPKFakeLocationRequestUpload(service);
     __weak id weakService = service;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKFakeLocationSecondPushDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

@@ -20,9 +20,7 @@ static NSArray<NSString *> *SPKFilteredUniqueActionArray(NSArray *values, NSArra
 NSString *const kSPKActionMenuTopLevelSectionIdentifier = @"menu";
 NSString *const kSPKActionMenuBulkSectionIdentifier = @"bulk";
 
-// Bumped when the stored shape changes so an existing config is migrated once.
-// Version 2 is the Configure Menu model: a "menu" section at index 0 holding the
-// first level, submenus after it, bulk last.
+// The version of the saved menu, so an older one is converted once.
 static NSString *const kSPKActionConfigModelVersionKey = @"model_version";
 static const NSInteger kSPKActionConfigModelVersion = 2;
 
@@ -189,8 +187,7 @@ NSArray<NSString *> *SPKActionButtonBulkCopySupportedActionsForSource(SPKActionB
     }
 }
 
-// Maps a single-item action identifier to its bulk "all" counterpart, or nil
-// when the action has no bulk equivalent.
+// The same action for several photos, or nil.
 static NSString *SPKBulkAllIdentifierForBaseAction(NSString *identifier) {
     if ([identifier isEqualToString:kSPKActionDownloadLibrary])
         return kSPKActionDownloadAllLibrary;
@@ -205,10 +202,7 @@ static NSString *SPKBulkAllIdentifierForBaseAction(NSString *identifier) {
     return nil;
 }
 
-// Bulk destinations are derived from the user's single-item action config:
-// every enabled single-item download/copy action contributes its bulk-all
-// counterpart, in the same order. This keeps the "Bulk" menu in lockstep with
-// the rest of the action button (no separate bulk store / editor).
+// For each action on one photo, the one for several, in the same order.
 static NSArray<NSString *> *SPKDerivedBulkActionsForSource(SPKActionButtonSource source, NSArray<NSString *> *supportedBulk) {
     if (supportedBulk.count == 0)
         return @[];
@@ -258,7 +252,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
                                                   kSPKActionCopyAudioURL
                                               ]
                                             : @[];
-    // Zoom: expand + view thumbnail (profile has no thumbnail).
+    // Zoom: open and view the cover. A profile has no cover.
     NSArray<NSString *> *zoomActions = (source == SPKActionButtonSourceProfile)
                                            ? @[ kSPKActionExpand ]
                                            : @[ kSPKActionExpand, kSPKActionViewThumbnail ];
@@ -284,8 +278,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         moreActions = @[ kSPKActionOpenTopicSettings ];
     }
 
-    // Download, Copy, More: what people reach for, in that order. Audio and Zoom
-    // follow when the surface has them.
+    // The most used first: Download, Copy, More, then Audio and Zoom.
     [sections addObject:[SPKActionMenuSection sectionWithIdentifier:@"download"
                                                               title:@"Download"
                                                            iconName:@"download"
@@ -358,11 +351,8 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         }
     }
 
-    // Ensure a reorderable "Bulk" section exists on sources that support bulk
-    // downloads. Its contents are derived from the single-item actions, so it has
-    // no stored actions of its own; users reorder/rename it like any section.
-    // Injected here (not only in the defaults) so existing persisted configs pick
-    // it up too. Profile has no bulk support, so it is skipped there.
+    // Adds "Bulk" where several photos can be downloaded, to a saved menu too. Not on a
+    // profile.
     if (SPKActionButtonBulkDownloadSupportedActionsForSource(source).count > 0 ||
         SPKActionButtonBulkCopySupportedActionsForSource(source).count > 0) {
         BOOL hasBulkSection = NO;
@@ -378,7 +368,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
                                                                                    iconName:@"carousel"
                                                                                 collapsible:YES
                                                                                     actions:@[]];
-            // Appended last so the Bulk section is the bottom-most when available.
+            // Always last.
             [configuration.sections addObject:bulkSection];
         }
     }
@@ -392,9 +382,8 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     return configuration;
 }
 
-// Runs once per surface, on the first load of the Configure Menu model.
-// Nothing is dropped: every action either stays where it was, rises to the first
-// level, or lands in "Not in the Menu".
+// Converts an older menu once. Every action stays: in its place, at the first level, or in "Not
+// in the menu".
 - (void)migrateToConfigureMenuModel {
     NSMutableArray<NSString *> *risingActions = [NSMutableArray array];
     NSMutableArray<SPKActionMenuSection *> *submenus = [NSMutableArray array];
@@ -409,7 +398,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         else if (section.collapsible)
             [submenus addObject:section];
         else
-            [risingActions addObjectsFromArray:section.actions];   // an unfolded group is the first level
+            [risingActions addObjectsFromArray:section.actions];   // this group becomes the first level
     }
 
     SPKActionMenuSection *top = existingTop;
@@ -432,8 +421,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         [ordered addObject:bulk];
     self.sections = ordered;
 
-    // "Disabled" is no longer a state of its own: those actions are the rows of
-    // "Not in the Menu", so they leave their section for that list.
+    // An action turned off goes to "Not in the menu".
     for (NSString *identifier in [self.disabledActions copy]) {
         for (SPKActionMenuSection *section in self.sections)
             [section.actions removeObject:identifier];
@@ -467,18 +455,6 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
 }
 
-- (NSArray<NSString *> *)assignedActions {
-    NSMutableOrderedSet<NSString *> *assigned = [NSMutableOrderedSet orderedSet];
-    for (SPKActionMenuSection *section in self.sections) {
-        for (NSString *identifier in section.actions) {
-            if ([self.supportedActions containsObject:identifier]) {
-                [assigned addObject:identifier];
-            }
-        }
-    }
-    return assigned.array;
-}
-
 - (void)normalize {
     NSArray<NSString *> *supported = self.supportedActions ?: @[];
     NSMutableOrderedSet<NSString *> *seen = [NSMutableOrderedSet orderedSet];
@@ -494,9 +470,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         if (section.iconName.length == 0)
             section.iconName = @"more";
 
-        // Bulk holds bulk identifiers, which are not in supportedActions — it is
-        // filtered against its own supported list, and its entries never join
-        // the `seen` set that de-duplicates the single-item zones.
+        // "Bulk" has its own actions.
         if ([section.identifier isEqualToString:kSPKActionMenuBulkSectionIdentifier]) {
             NSMutableArray<NSString *> *supportedBulk = [NSMutableArray array];
             [supportedBulk addObjectsFromArray:SPKActionButtonBulkDownloadSupportedActionsForSource(self.source)];
@@ -526,9 +500,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     self.sections = normalizedSections;
     self.disabledActions = [SPKFilteredActionArray(self.disabledActions, supported) mutableCopy];
 
-    // "Not in the Menu" is an explicit list now, not the complement: an action
-    // that is in no section and not on this list is catalogue stock, reachable
-    // from the "+". Anything filed in a section leaves the list.
+    // "Not in the menu" has its own list. An action in none of them is offered by the "+".
     NSMutableOrderedSet<NSString *> *unassigned = [NSMutableOrderedSet orderedSetWithArray:SPKFilteredActionArray(self.unassignedActions, supported)];
     for (NSString *identifier in seen.array) {
         [unassigned removeObject:identifier];
@@ -536,7 +508,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     self.unassignedActions = unassigned.array.mutableCopy;
 }
 
-// ── The four zones ───────────────────────────────────────────────────────────
+// MARK: - Parts of the menu
 
 - (SPKActionMenuSection *)topLevelSection {
     SPKActionMenuSection *top = [self sectionWithIdentifier:kSPKActionMenuTopLevelSectionIdentifier];
@@ -567,8 +539,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     return [self sectionWithIdentifier:kSPKActionMenuBulkSectionIdentifier];
 }
 
-// Supported by the surface, in no section, and not on the "Not in the Menu"
-// list: this is what the "+" offers.
+// What the "+" offers.
 - (NSArray<NSString *> *)catalogActions {
     NSMutableArray<NSString *> *catalog = [NSMutableArray array];
     for (NSString *identifier in self.supportedActions) {
@@ -597,21 +568,13 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
            [SPKActionButtonBulkCopySupportedActionsForSource(self.source) containsObject:identifier];
 }
 
-// Bulk is now an ordered list the user owns, exactly like the other zones: what
-// is in it, in the order it is in, is what the menu shows. Seeded once from the
-// old derived order so nothing changes under him on the first launch.
+// The actions of "Bulk", in the chosen order. Filled once from the others.
 - (NSArray<NSString *> *)bulkActionsInOrder {
     SPKActionMenuSection *bulk = [self bulkSection];
     return bulk ? [bulk.actions copy] : @[];
 }
 
-// Derived from THIS configuration and nothing else.
-//
-// The first version called SPKDerivedBulkActionsForSource, which builds a fresh
-// configuration, which seeds again, which derives again: configurationForSource
-// -> seedBulkSectionIfNeeded -> SPKDerivedBulkActionsForSource -> back to the
-// top. Unbounded recursion, stack guard hit, Instagram down. Nothing in this
-// method may load a configuration.
+// Uses this menu only. Loading another one here would start again without end.
 - (void)seedBulkSectionIfNeeded {
     SPKActionMenuSection *bulk = [self bulkSection];
     if (!bulk || bulk.actions.count > 0)
@@ -620,7 +583,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     NSArray<NSString *> *supportedDownload = SPKActionButtonBulkDownloadSupportedActionsForSource(self.source);
     NSArray<NSString *> *supportedCopy = SPKActionButtonBulkCopySupportedActionsForSource(self.source);
 
-    // Walk the zones already parsed into self, in their own order.
+    // In the order of the menu.
     NSMutableOrderedSet<NSString *> *derived = [NSMutableOrderedSet orderedSet];
     for (SPKActionMenuSection *section in self.sections) {
         if ([section.identifier isEqualToString:kSPKActionMenuBulkSectionIdentifier])
@@ -633,14 +596,13 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
             if (bulkIdentifier.length == 0)
                 continue;
             if ([self.excludedBulkActions containsObject:bulkIdentifier])
-                continue;   // taken out before this model existed: it stays out
+                continue;   // removed before: stays out
             if ([supportedDownload containsObject:bulkIdentifier] || [supportedCopy containsObject:bulkIdentifier])
                 [derived addObject:bulkIdentifier];
         }
     }
 
-    // Same shape as the list he sees today: the download family first, then the
-    // copy family, each in menu order.
+    // Downloads first, then copies.
     NSMutableArray<NSString *> *seed = [NSMutableArray array];
     for (NSString *identifier in derived.array) {
         if ([supportedDownload containsObject:identifier])
@@ -687,8 +649,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     return submenu;
 }
 
-// Submenu order is expressed in the zone, not in the whole sections array: the
-// first level opens the menu and bulk closes it, whatever happens in between.
+// The first level stays first and "Bulk" last.
 - (void)moveSubmenuFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex {
     NSArray<SPKActionMenuSection *> *submenus = [self submenuSections];
     if (sourceIndex < 0 || destinationIndex < 0 ||
@@ -766,14 +727,6 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         }
     }
     [self normalize];
-}
-
-- (void)moveSectionFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex {
-    if (sourceIndex < 0 || destinationIndex < 0 || sourceIndex >= self.sections.count || destinationIndex >= self.sections.count)
-        return;
-    SPKActionMenuSection *section = self.sections[sourceIndex];
-    [self.sections removeObjectAtIndex:sourceIndex];
-    [self.sections insertObject:section atIndex:destinationIndex];
 }
 
 - (void)moveActionInSectionIdentifier:(NSString *)sectionIdentifier fromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex {

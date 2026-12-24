@@ -1,4 +1,3 @@
-#import "../../App/SPKPerfMeter.h"
 #import <AVFoundation/AVFoundation.h>
 #import <Accelerate/Accelerate.h>
 #import <CoreMedia/CoreMedia.h>
@@ -25,10 +24,8 @@
 #import "../../Utils.h"
 #import "InstantsModeViews.h"
 
-// One Sparkle button for the whole Instants camera screen: uploading a photo from
-// Photos/Gallery/Files, browsing what you have already saved, and the settings page all
-// hang off its menu. It replaces the two separate injected buttons this file and
-// InstantsBrowseSaved used to place, which competed for the same header slot.
+// The PrimeGram button of the Instants camera. Its menu sends a photo or a video from Photos,
+// the Gallery or Files, shows what was saved, and opens the settings.
 static NSString *const kSPKInstantsCameraButtonPref = @"instants_camera_btn";
 
 static BOOL SPKInstantsCameraButtonEnabled(void) {
@@ -178,8 +175,7 @@ static BOOL SPKInstantsCreationViewIsPostCapture(UIView *creationView) {
         if (!SPKInstantsViewIsVisible(view))
             return;
 
-        // Instagram's visible text follows Instagram's language, which may differ
-        // from Sparkle's override. Use stable action and icon signals only.
+        // The action and the icon, since the text changes with the language.
         if ([view isKindOfClass:UIControl.class] &&
             [SPKUtils control:(UIControl *)view
                 hasTapActionContaining:@"undo"]) {
@@ -204,12 +200,8 @@ static void SPKInstantsPresentVideoForPositioning(NSURL *videoURL);
 
 static NSString *const kSPKInstantsImportPrefix = @"SPKInstantImport-";
 
-/// UIImagePickerController hands back a URL inside the Photos picker extension's
-/// own container. AVFoundation reads it through the sandbox extension granted
-/// with the pick, but FFmpeg's plain open() cannot ("Operation not permitted"),
-/// so the render failed only after the user had finished trimming. Copy the file
-/// into our own container while the grant is still live. Only one import is kept
-/// around: the previous one is purged on each pick.
+/// Copies the picked video, because the video tool cannot read it where Photos leaves it. The
+/// previous copy is deleted.
 static NSURL *SPKInstantsImportPickedVideo(NSURL *sourceURL) {
     if (!sourceURL)
         return nil;
@@ -233,14 +225,14 @@ static NSURL *SPKInstantsImportPickedVideo(NSURL *sourceURL) {
         [sourceURL stopAccessingSecurityScopedResource];
     }
     if (!ok) {
-        SPKLog(@"Instants", @"[Sparkle] could not import picked video: %@", error.localizedDescription);
+        SPKLog(@"Instants", @"Could not import the picked video: %@", error.localizedDescription);
         return nil;
     }
     return destination;
 }
 
-/// Copies the picked original (large for a long 4K clip) off the main thread behind a
-/// progress pill. Cancelling lets the copy finish, then deletes it and skips `completion`.
+/// Copies off the main thread, with a progress banner. After a cancel, the copy is deleted and
+/// `completion` is not called.
 static void SPKInstantsImportPickedVideoAsync(NSURL *sourceURL, void (^completion)(NSURL *_Nullable)) {
     __block BOOL cancelled = NO;
     __block SPKNotificationPillView *pill = SPKNotifyProgress(kSPKNotificationInstantsUpload, @"Importing video", ^{
@@ -268,8 +260,7 @@ static void SPKInstantsImportPickedVideoAsync(NSURL *sourceURL, void (^completio
     });
 }
 
-static void SPKInstantsClearPendingImageForCreationView(UIView *creationView) {
-    (void)creationView;
+static void SPKInstantsClearPendingImage(void) {
     sSPKInstantsPendingImage = nil;
     SPKInstantsClearFrameCache();
     SPKInstantsClearPendingVideo();
@@ -409,9 +400,7 @@ static CVPixelBufferRef SPKInstantsRenderImageToPixelBuffer(UIImage *image,
     return pixelBuffer;
 }
 
-// Wrap an existing pixel buffer (a snapshotted live frame) into a fresh sample
-// buffer that carries the template's timing/format, so it can be replayed
-// downstream as if it were the current camera frame.
+// Puts an image in the format of a camera frame.
 static CMSampleBufferRef SPKInstantsSampleBufferForPixelBuffer(CVPixelBufferRef pixelBuffer,
                                                                CMSampleBufferRef templateBuffer) CF_RETURNS_RETAINED;
 static CMSampleBufferRef SPKInstantsSampleBufferForPixelBuffer(CVPixelBufferRef pixelBuffer,
@@ -514,9 +503,7 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
     if (!realDelegate)
         return;
 
-    // A pending video outranks everything for the same reason a pending image does:
-    // it is the content the user chose to send. Frames come pre-rendered to the
-    // camera's exact geometry and pixel format, so they drop straight in.
+    // The chosen video replaces the camera image. Its frames already have the right size.
     if (SPKInstantsCameraButtonEnabled() && [SPKInstantsVideoStreamer isArmed]) {
         CMFormatDescriptionRef templateFormat = CMSampleBufferGetFormatDescription(sampleBuffer);
         if (templateFormat) {
@@ -540,8 +527,7 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
         }
     }
 
-    // Gallery/files upload: when the user has positioned and cropped an image to
-    // send, this pending image is the user's intended content.
+    // The chosen photo replaces the camera image.
     UIImage *pendingImage = SPKInstantsCameraButtonEnabled() ? sSPKInstantsPendingImage : nil;
     if (pendingImage) {
         CMSampleBufferRef replacement = SPKInstantsSampleBufferForImage(pendingImage, sampleBuffer);
@@ -614,8 +600,7 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
     NSURL *url = urls.firstObject;
     if (!url)
         return;
-    // `asCopy:YES` already vends a local copy, so a video can be handed to the
-    // trim editor by URL; only an image needs reading into memory here.
+    // A video is opened from its file; a photo is read here.
     BOOL scoped = [url startAccessingSecurityScopedResource];
     UIImage *image = nil;
     BOOL isVideo = NO;
@@ -649,10 +634,7 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
 - (void)buttonTapped:(UIButton *)sender;
 @end
 
-/// Plain UIButton plus the menu-open haptic every other Sparkle menu button has
-/// (SPKChromeButton gets it from `menuWillDisplayHandler`; the action button
-/// from its own interaction delegate). UIButton is the delegate of its built-in
-/// context-menu interaction, so this fires for the primary-action tap too.
+/// A plain button, with the same vibration as the other menus.
 @interface SPKInstantsGalleryButton : UIButton
 @end
 
@@ -672,9 +654,7 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
 }
 @end
 
-/// Longest clip we let the user select. IG caps a recorded Instant at 6 seconds
-/// (observed; the cap is not readable statically because `videoCaptureMaxDuration`
-/// is a Swift lazy).
+/// Instagram records six seconds at most.
 static NSTimeInterval const kSPKInstantsMaxVideoSeconds = 6.0;
 
 static NSURL *SPKInstantsPendingVideoURL(void) {
@@ -686,10 +666,7 @@ static void SPKInstantsClearPendingVideo(void) {
     [[NSFileManager defaultManager] removeItemAtURL:SPKInstantsPendingVideoURL() error:nil];
 }
 
-/// Trim + crop the chosen video to the Instants square, then arm the streamer so
-/// the camera feed becomes those frames. Rendering first (rather than cropping
-/// live per frame) keeps the capture callback free of per-frame work and reuses
-/// the same single-pass trim+crop render as everything else.
+/// The video is cut and cropped to a square first, then shown in place of the camera.
 static void SPKInstantsPresentVideoForPositioning(NSURL *videoURL) {
     if (!videoURL)
         return;
@@ -714,14 +691,13 @@ static void SPKInstantsPresentVideoForPositioning(NSURL *videoURL) {
                                                                   NSFileManager *manager = [NSFileManager defaultManager];
                                                                   [manager removeItemAtURL:destination error:nil];
                                                                   NSError *error = nil;
-                                                                  // The coordinator cleans up its temp file after this
-                                                                  // block, so keep our own copy for the streamer.
+                                                                  // The editor deletes its file afterwards, so a
+                                                                  // copy is kept.
                                                                   BOOL ok = [manager copyItemAtURL:renderedURL toURL:destination error:&error];
                                                                   if (ok) {
                                                                       [SPKInstantsVideoStreamer startWithVideoURL:destination];
                                                                   } else {
-                                                                      SPKLog(@"Instants", @"[Sparkle] instant video copy failed: %@",
-                                                                             error.localizedDescription);
+                                                                      SPKLog(@"Instants", @"Could not copy the video: %@", error.localizedDescription);
                                                                   }
                                                                   done(ok, ok ? @"Press and hold to record" : @"Could not prepare video");
                                                               }
@@ -734,8 +710,7 @@ static void SPKInstantsPickFromPhotos(void) {
     UIImagePickerController *picker = [[UIImagePickerController alloc] init];
     picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
     picker.mediaTypes = @[ @"public.image", @"public.movie" ];
-    // Hand us the untouched file: the trim editor does its own trimming, and
-    // UIImagePickerController would otherwise transcode to its own preset.
+    // The original file, since the editor does the cutting.
     picker.videoExportPreset = AVAssetExportPresetPassthrough;
     picker.delegate = [SPKInstantsImagePickerDelegate shared];
     picker.modalPresentationStyle = UIModalPresentationFullScreen;
@@ -773,8 +748,7 @@ static void SPKInstantsPickFromFiles(void) {
     [SPKInstantsTopPresenter() presentViewController:picker animated:YES completion:nil];
 }
 
-/// The camera button's menu content: upload sources, then browsing what is already saved,
-/// then settings -- each its own inline group, so the three concerns read as separate.
+/// Three groups: send, saved Instants, settings.
 static NSArray<UIMenuElement *> *SPKInstantsCameraButtonMenuGroups(void) {
     NSMutableArray<UIAction *> *sourceActions = [NSMutableArray array];
     [sourceActions addObject:[UIAction actionWithTitle:@"Select from Photos"
@@ -819,9 +793,7 @@ static NSArray<UIMenuElement *> *SPKInstantsCameraButtonMenuGroups(void) {
     ];
 }
 
-/// Built through an uncached deferred element so the contents are rebuilt on every open:
-/// "Select from Gallery" only belongs there while the Gallery holds a photo, and that
-/// changes underneath a menu assembled once at button creation.
+/// Built each time it opens, since "Select from Gallery" depends on what the Gallery has.
 static UIMenu *SPKInstantsCameraButtonMenu(void) {
     UIDeferredMenuElement *deferred =
         [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
@@ -841,8 +813,7 @@ static UIMenu *SPKInstantsCameraButtonMenu(void) {
 }
 
 - (void)buttonTapped:(UIButton *)sender {
-    // Only reached on systems where the menu didn't take (it is the primary action
-    // otherwise); rebuilding it here keeps the button from being a dead tap.
+    // For iOS versions where the tap does not open the menu.
     sender.menu = SPKInstantsCameraButtonMenu();
 }
 @end
@@ -907,7 +878,6 @@ static void SPKRemoveInstantsGalleryButton(UIView *header) {
 }
 
 static void SPKInstantsInstallGalleryButton(UIView *header) {
-    SPK_PERF_SCOPE(@"InstantsGalleryUpload.placeButton");
     if (!header)
         return;
     UIView *host = [header viewWithTag:kSPKInstantsGalleryButtonTag];
@@ -936,7 +906,7 @@ static void SPKInstantsInstallGalleryButton(UIView *header) {
 
         button = [SPKInstantsGalleryButton buttonWithType:UIButtonTypeSystem];
         button.translatesAutoresizingMaskIntoConstraints = NO;
-        // The whole point of the merged button is its menu, so the menu *is* the tap.
+        // A tap opens the menu.
         button.showsMenuAsPrimaryAction = YES;
         button.menu = SPKInstantsCameraButtonMenu();
         button.adjustsImageWhenHighlighted = YES;
@@ -951,9 +921,7 @@ static void SPKInstantsInstallGalleryButton(UIView *header) {
         [header addSubview:host];
     }
 
-    // The glyph follows the global "Open Menu Icon" choice, like every other Sparkle
-    // button whose tap opens a menu. Re-applied whenever that choice changes, so the
-    // setting takes effect without recreating the button (or restarting).
+    // The icon chosen under "Menu icon". A change applies right away.
     NSString *iconName = SPKActionButtonOpenMenuIconName();
     NSString *appliedIconName = objc_getAssociatedObject(button, kSPKInstantsGalleryIconKey);
     if (![appliedIconName isEqualToString:iconName]) {
@@ -999,7 +967,7 @@ static void replaced_creationViewLayoutSubviews(id self, SEL _cmd) {
     if (SPKInstantsViewIsVisible(creationView)) {
         sSPKInstantsVisibleCreationView = creationView;
         if (sSPKInstantsPendingImage && SPKInstantsCreationViewIsPostCapture(creationView)) {
-            SPKInstantsClearPendingImageForCreationView(creationView);
+            SPKInstantsClearPendingImage();
             return;
         }
         UIView *header = SPKInstantsVisibleHeaderInWindow(SPKInstantsWindowForView(creationView));
@@ -1010,7 +978,7 @@ static void replaced_creationViewLayoutSubviews(id self, SEL _cmd) {
 
 static void replaced_creationViewWillMoveToWindow(id self, SEL _cmd, id window) {
     if (!window && (sSPKInstantsPendingImage || [SPKInstantsVideoStreamer isArmed])) {
-        SPKInstantsClearPendingImageForCreationView((UIView *)self);
+        SPKInstantsClearPendingImage();
     }
     if (!window && sSPKInstantsVisibleCreationView == (UIView *)self) {
         sSPKInstantsVisibleCreationView = nil;
@@ -1038,26 +1006,17 @@ static void replaced_setSampleBufferDelegate(id self, SEL _cmd, id delegate, dis
         orig_setSampleBufferDelegate(self, _cmd, delegate, queue);
 }
 
-// An injected video is held on its first frame until IG actually starts
-// recording, because IG records from the instant the shutter is pressed: a
-// preview that was already playing would start the take mid-clip.
-//
-// Two independent signals are hooked because it is not obvious which one the
-// QuickSnap path drives. FBCaptureCoordinator is Optic's own recorder (the
-// processor controller owns one), while didStart/StopRecording is the delegate
-// notification. `play`/`pause` are idempotent, so whichever fires first wins and
-// the other is a no-op rather than a rewind mid-take.
-static void SPKInstantsHandleRecordingStart(const char *signal) {
+// The chosen video waits on its first image until the recording starts, or its beginning would
+// be lost. Several signals tell when it starts; the first one counts.
+static void SPKInstantsHandleRecordingStart(void) {
     BOOL armed = [SPKInstantsVideoStreamer isArmed];
-    SPKLog(@"Instants", @"[Sparkle] record start via %s (armed=%d)", signal, armed);
     if (SPKInstantsCameraButtonEnabled() && armed) {
         [SPKInstantsVideoStreamer play];
     }
 }
 
-static void SPKInstantsHandleRecordingEnd(const char *signal) {
+static void SPKInstantsHandleRecordingEnd(void) {
     BOOL armed = [SPKInstantsVideoStreamer isArmed];
-    SPKLog(@"Instants", @"[Sparkle] record end via %s (armed=%d)", signal, armed);
     if (SPKInstantsCameraButtonEnabled() && armed) {
         [SPKInstantsVideoStreamer pause];
     }
@@ -1065,43 +1024,40 @@ static void SPKInstantsHandleRecordingEnd(const char *signal) {
 
 static void (*orig_didStartRecording)(id, SEL) = NULL;
 static void replaced_didStartRecording(id self, SEL _cmd) {
-    SPKInstantsHandleRecordingStart("IGCameraOptic.didStartRecording");
+    SPKInstantsHandleRecordingStart();
     if (orig_didStartRecording)
         orig_didStartRecording(self, _cmd);
 }
 
 static void (*orig_didStopRecording)(id, SEL) = NULL;
 static void replaced_didStopRecording(id self, SEL _cmd) {
-    SPKInstantsHandleRecordingEnd("IGCameraOptic.didStopRecording");
+    SPKInstantsHandleRecordingEnd();
     if (orig_didStopRecording)
         orig_didStopRecording(self, _cmd);
 }
 
 static void (*orig_startRecordingWithCompletion)(id, SEL, id, BOOL) = NULL;
 static void replaced_startRecordingWithCompletion(id self, SEL _cmd, id completion, BOOL echoCancellation) {
-    SPKInstantsHandleRecordingStart("FBCaptureCoordinator.startRecording");
+    SPKInstantsHandleRecordingStart();
     if (orig_startRecordingWithCompletion)
         orig_startRecordingWithCompletion(self, _cmd, completion, echoCancellation);
 }
 
 static void (*orig_stopRecordingWithCompletion)(id, SEL, id, id) = NULL;
 static void replaced_stopRecordingWithCompletion(id self, SEL _cmd, id completion, id queue) {
-    SPKInstantsHandleRecordingEnd("FBCaptureCoordinator.stopRecording");
+    SPKInstantsHandleRecordingEnd();
     if (orig_stopRecordingWithCompletion)
         orig_stopRecordingWithCompletion(self, _cmd, completion, queue);
 }
 
 static void (*orig_cancelRecordingIfAny)(id, SEL) = NULL;
 static void replaced_cancelRecordingIfAny(id self, SEL _cmd) {
-    SPKInstantsHandleRecordingEnd("FBCaptureCoordinator.cancelRecording");
+    SPKInstantsHandleRecordingEnd();
     if (orig_cancelRecordingIfAny)
         orig_cancelRecordingIfAny(self, _cmd);
 }
 
-// The shutter's own long-press handler. IGQuickSnapCameraManager drives
-// recording from Swift (its `recordingState` is a Swift stored property with no
-// ObjC entry point), so the button is the closest hookable point to the actual
-// start of a take -- and being a gesture handler it is necessarily @objc.
+// Holding the shutter button, the closest signal to the start of a recording.
 static void (*orig_captureButtonLongPress)(id, SEL, id) = NULL;
 static void replaced_captureButtonLongPress(id self, SEL _cmd, id gesture) {
     if ([self isKindOfClass:UIView.class] && [gesture isKindOfClass:UIGestureRecognizer.class]) {
@@ -1109,53 +1065,50 @@ static void replaced_captureButtonLongPress(id self, SEL _cmd, id gesture) {
     }
     UIGestureRecognizerState state = [(UIGestureRecognizer *)gesture state];
     if (state == UIGestureRecognizerStateBegan) {
-        SPKInstantsHandleRecordingStart("IGCameraCaptureButton.longPress");
+        SPKInstantsHandleRecordingStart();
     } else if (state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateCancelled ||
                state == UIGestureRecognizerStateFailed) {
-        SPKInstantsHandleRecordingEnd("IGCameraCaptureButton.longPress");
+        SPKInstantsHandleRecordingEnd();
     }
     if (orig_captureButtonLongPress)
         orig_captureButtonLongPress(self, _cmd, gesture);
 }
 
-// Since IG 453 some accounts get a Swift shutter (IGQuickSnapCaptureButton). Its press begins
-// on touch-down, before recording starts, so only its end is used: it marks the end of a take.
+// Some accounts have another shutter button. Its press starts before the recording, so only its
+// end is used.
 static void (*orig_nativeShutterPress)(id, SEL, id) = NULL;
 static void replaced_nativeShutterPress(id self, SEL _cmd, id gesture) {
     if ([gesture isKindOfClass:UIGestureRecognizer.class]) {
         UIGestureRecognizerState state = [(UIGestureRecognizer *)gesture state];
         if (state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateCancelled ||
             state == UIGestureRecognizerStateFailed) {
-            SPKInstantsHandleRecordingEnd("IGQuickSnapCaptureButton.press");
+            SPKInstantsHandleRecordingEnd();
         }
     }
     if (orig_nativeShutterPress)
         orig_nativeShutterPress(self, _cmd, gesture);
 }
 
-// The writer opens its session on a take's first frame, whichever shutter is on screen: the
-// record-start signal. It does nothing unless an injected video is armed (Instants camera).
+// The first image of a recording, with either button. Does nothing without a chosen video.
 static void (*orig_assetWriterStartSession)(id, SEL, CMTime) = NULL;
 static void replaced_assetWriterStartSession(id self, SEL _cmd, CMTime startTime) {
     if ([SPKInstantsVideoStreamer isArmed])
-        SPKInstantsHandleRecordingStart("AVAssetWriter.startSession");
+        SPKInstantsHandleRecordingStart();
     if (orig_assetWriterStartSession)
         orig_assetWriterStartSession(self, _cmd, startTime);
 }
 
-// AVCaptureMovieFileOutput provides a stable recording signal even though Optic
-// owns the surrounding pipeline. Hooking AVFoundation avoids Instagram class
-// churn while the handler remains gated by an armed injected video.
+// iOS's own start and end of a recording. Does nothing without a chosen video.
 static void (*orig_startRecordingToOutputFileURL)(id, SEL, id, id) = NULL;
 static void replaced_startRecordingToOutputFileURL(id self, SEL _cmd, id fileURL, id delegate) {
-    SPKInstantsHandleRecordingStart("AVCaptureMovieFileOutput.startRecording");
+    SPKInstantsHandleRecordingStart();
     if (orig_startRecordingToOutputFileURL)
         orig_startRecordingToOutputFileURL(self, _cmd, fileURL, delegate);
 }
 
 static void (*orig_movieOutputStopRecording)(id, SEL) = NULL;
 static void replaced_movieOutputStopRecording(id self, SEL _cmd) {
-    SPKInstantsHandleRecordingEnd("AVCaptureMovieFileOutput.stopRecording");
+    SPKInstantsHandleRecordingEnd();
     if (orig_movieOutputStopRecording)
         orig_movieOutputStopRecording(self, _cmd);
 }
@@ -1164,7 +1117,6 @@ static void SPKHookInstanceMethod(const char *className, SEL selector, IMP repla
     Class cls = objc_getClass(className);
     Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
     if (!cls || !method) {
-        SPKLog(@"Instants", @"[Sparkle] Missing hook target %s %@", className, NSStringFromSelector(selector));
         return;
     }
     MSHookMessageEx(cls, selector, replacement, original);
@@ -1235,10 +1187,8 @@ extern "C" void SPKInstallInstantsGalleryUploadHooksIfEnabled(void) {
                                                            queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *note) {
                                                           if ([SPKInstantsVideoStreamer isArmed]) {
-                                                              SPKInstantsClearPendingImageForCreationView(
-                                                                  sSPKInstantsVisibleCreationView);
+                                                              SPKInstantsClearPendingImage();
                                                           }
                                                       }];
-        SPKLog(@"Instants", @"[Sparkle] Instants gallery upload hooks installed");
     });
 }

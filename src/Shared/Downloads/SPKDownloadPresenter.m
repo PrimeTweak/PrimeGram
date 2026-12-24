@@ -130,7 +130,6 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
     percent = MAX(0, MIN(100, percent));
     NSString *percentString = [NSString stringWithFormat:@"%ld%%", (long)percent];
 
-    // Check style
     NSString *style = [SPKUtils getStringPref:kSPKNotificationProgressSubtitleStyleKey];
     if (style.length == 0)
         style = @"both";
@@ -164,7 +163,7 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
             [parts addObject:bytesString];
         else
             [parts addObject:percentString];
-    } else { // @"both" or default
+    } else { // both
         [parts addObject:percentString];
         if (bytesString)
             [parts addObject:bytesString];
@@ -197,7 +196,7 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
             self.lastProgressUpdate = now;
 
         if (!self.activePill && !self.pillDismissedByUser) {
-            // A fresh pill has shown no outcome yet, whatever an earlier pill for the job did.
+            // A new message has not shown any result yet.
             self.terminalShownForActiveJob = NO;
             __weak typeof(self) weakSelf = self;
             NSString *identifier = focusedJob.request.notificationIdentifier ?: kSPKNotificationDownloadLibrary;
@@ -254,8 +253,7 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
             }
         }
     } else {
-        // A job that fails within moments of starting can deliver its running snapshot after it
-        // ended; only the terminal snapshot that follows carries the outcome, so wait for it.
+        // The end of a very short download can arrive before its start.
         if (!SPKDownloadStateIsTerminal(job.state) && job.state != SPKDownloadStatePartial)
             return;
         if ([job.jobID isEqualToString:self.activeJobID] && self.activePill && !self.terminalShownForActiveJob) {
@@ -313,8 +311,7 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
         [self copyBatchToClipboardForJob:job];
     }
 
-    // Anything but a real success or a cancellation is a failure, so a job that ends without
-    // a saved file never claims to have saved one.
+    // Everything else is a failure, so a missing file is never said to be saved.
     if (job.state != SPKDownloadStateSucceeded && job.state != SPKDownloadStateCancelled) {
         NSString *message = job.items.firstObject.error.localizedDescription ?: @"Download failed";
         [self.activePill showErrorWithTitle:job.state == SPKDownloadStatePartial ? @"Some downloads failed" : @"Download failed"
@@ -329,7 +326,7 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
         return;
     }
 
-    // Determine terminal title/subtitle/action based on destination
+    // The final text depends on the destination.
     switch (job.request.destination) {
     case SPKDownloadDestinationPhotos:
         title = @"Saved to Photos";

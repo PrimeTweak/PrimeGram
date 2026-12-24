@@ -3,27 +3,16 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-// A floating way back to Instagram's settings once the profile tab is hidden.
-//
-// That screen is reached from your own profile, and the sparkle button that
-// opens Sparkle lives inside it — so hiding the profile tab closes both doors
-// at once. From that toggle on, this button rides every tab and reopens them.
-//
-// Nothing to switch on and nothing to find: it appears exactly when the other
-// route disappears, and goes away again when the tab comes back.
-//
-// The drag behaviour mirrors the seen bubble in Messages — move it out of the
-// way, it stays where you put it, and it returns to its corner on its own.
+// Hiding the profile tab also removes the way to Instagram's settings. This button then appears
+// on every tab and opens them. It can be dragged aside, and comes back by itself.
 
 static const void *kSPKFloatingButtonAssocKey = &kSPKFloatingButtonAssocKey;
-// Set while the reader has the button somewhere of their own choosing, so
-// layout leaves it alone until it returns home by itself.
+// YES while it is somewhere else.
 static const void *kSPKFloatingButtonMovedAssocKey = &kSPKFloatingButtonMovedAssocKey;
 
 static const CGFloat kSPKFloatingButtonDiameter = 44.0;
 static const CGFloat kSPKFloatingButtonMargin = 16.0;
-// Long enough to use the screen underneath, short enough that the button is
-// back in its corner before you look for it again.
+// The time before it comes back.
 static const NSTimeInterval kSPKFloatingButtonReturnDelay = 4.0;
 
 #pragma mark - Condition
@@ -45,10 +34,7 @@ static UIWindow *SPKFloatingButtonHostWindow(void) {
     return best;
 }
 
-// True while a settings screen — Instagram's or Sparkle's — is on top.
-//
-// Matched the way NativeSettingsEntry matches it: the Swift class name is a
-// generic specialisation, so it varies, and the title is the steadier signal.
+// YES while settings are open. Recognized by the class or the title.
 static BOOL SPKFloatingButtonSettingsAreOpen(void) {
     UIWindow *window = SPKFloatingButtonHostWindow();
     UIViewController *top = window.rootViewController;
@@ -73,10 +59,7 @@ static BOOL SPKFloatingButtonSettingsAreOpen(void) {
     return NO;
 }
 
-// One preference decides whether the button belongs on screen at all: with the
-// profile tab hidden there is no route left to Settings and activity. It then
-// steps aside while those settings are actually open, and comes back when they
-// close — the layout pass that follows the dismissal puts it back.
+// Shown when the profile tab is hidden and no settings are open.
 static BOOL SPKFloatingButtonShouldShow(void) {
     if (![SPKUtils getBoolPref:@"interface_hide_profile_tab"])
         return NO;
@@ -86,20 +69,10 @@ static BOOL SPKFloatingButtonShouldShow(void) {
 #pragma mark - Placement
 
 
-// Where the bottom chrome starts, in screen coordinates.
-//
-// Only the profile tab is hidden here, so the tab bar is still on screen and
-// the safe area alone drops the button straight onto it — measured at 33 pt of
-// overlap on a real screen.
-//
-// The bar is found by shape rather than by name: a wide, shallow view sitting
-// against the bottom of the screen. Names change between Instagram versions and
-// a name-based search already missed it once; a floating tab bar always has
-// these proportions. Every window is searched, since the bar need not live in
-// the same one as the button.
+// Where the tab bar starts. It is found by its shape, wide and low at the bottom, since its
+// name changes.
 static CGFloat SPKFloatingButtonBottomChromeTop(UIView *view, CGFloat screenWidth, CGFloat screenBottom, NSInteger depth) {
-    // Instagram's hierarchy is deep; a shallow walk stopped short of the bar and
-    // reported nothing, which is how the button ended up sitting on it.
+    // The tab bar can be very deep.
     if (!view || depth > 16)
         return CGFLOAT_MAX;
 
@@ -120,8 +93,7 @@ static CGFloat SPKFloatingButtonBottomChromeTop(UIView *view, CGFloat screenWidt
     return top;
 }
 
-// The same search, run against every window: the floating bar of iOS 26 need
-// not live in the same window as the button.
+// The tab bar can be in another window.
 static CGFloat SPKFloatingButtonBottomChromeTopInAllWindows(CGFloat screenWidth, CGFloat screenBottom) {
     CGFloat top = CGFLOAT_MAX;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -136,12 +108,8 @@ static CGFloat SPKFloatingButtonBottomChromeTopInAllWindows(CGFloat screenWidth,
     return top;
 }
 
-// What the visible screen reserves at the bottom.
-//
-// A tab bar controller adds its bar's height to the safe area of the controller
-// it is showing, so the child's inset carries the bar even when the search above
-// finds nothing. Two independent readings, and the higher floor of the two wins:
-// missing the bar has been the recurring failure here, never clearing too much.
+// The space the screen keeps at the bottom. The higher of both answers is used, so the button
+// never covers the tab bar.
 static CGFloat SPKFloatingButtonReservedBottomInset(UIWindow *window) {
     UIViewController *controller = window.rootViewController;
     CGFloat inset = 0.0;
@@ -163,11 +131,7 @@ static CGFloat SPKFloatingButtonReservedBottomInset(UIWindow *window) {
     return inset;
 }
 
-// Bottom trailing corner, clear of whatever chrome is down there.
-//
-// The reel action rail runs down the trailing side, so this corner is not free
-// on every surface — but it is the one a thumb reaches, and the button can be
-// dragged out of the way when it gets in one.
+// At the bottom right, above the tab bar.
 static CGPoint SPKFloatingButtonHomeCenter(UIView *host) {
     UIEdgeInsets safe = host.safeAreaInsets;
     CGFloat half = kSPKFloatingButtonDiameter / 2.0;
@@ -226,15 +190,7 @@ static void SPKFloatingButtonSendHome(UIView *button, BOOL animated) {
     return target;
 }
 
-// Instagram's own "Settings and activity" screen, which is what the hidden
-// profile tab took away. Its controller cannot be built from here — the tweak
-// only ever recognises it by class name at runtime — so the app is asked to
-// route to it the way it routes any internal link, which is the same engine
-// SPKUtils already uses to open a profile.
-//
-// instagram://settings is a link the app itself carries; it is read out of the
-// binary, not invented. If the route is refused, Sparkle's own settings open
-// instead, so the button always leads somewhere.
+// Opens Instagram's settings with its own link, or the tweak's settings if that fails.
 static BOOL SPKFloatingButtonOpenInstagramSettings(void) {
     Class urlHandlerClass = objc_getClass("IGURLHandler");
     NSURL *settingsURL = [NSURL URLWithString:@"instagram://settings"];
@@ -309,7 +265,7 @@ static BOOL SPKFloatingButtonOpenInstagramSettings(void) {
         center.x += translation.x;
         center.y += translation.y;
 
-        // Never off-screen and never under a notch or a home indicator.
+        // Never outside the screen.
         UIEdgeInsets safe = host.safeAreaInsets;
         CGFloat half = CGRectGetWidth(button.bounds) / 2.0;
         center.x = MAX(safe.left + half, MIN(CGRectGetWidth(host.bounds) - safe.right - half, center.x));
@@ -324,7 +280,7 @@ static BOOL SPKFloatingButtonOpenInstagramSettings(void) {
     case UIGestureRecognizerStateEnded:
     case UIGestureRecognizerStateCancelled:
     case UIGestureRecognizerStateFailed: {
-        // Returns on its own, so a button dragged aside is never lost.
+        // Comes back by itself.
         __weak UIView *weakButton = button;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKFloatingButtonReturnDelay * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -362,10 +318,7 @@ static void SPKFloatingButtonInstallInWindow(UIWindow *window) {
 
     SPKChromeButton *button = objc_getAssociatedObject(window, kSPKFloatingButtonAssocKey);
     if (button.superview == window) {
-        // The corner has to be recomputed, not just re-fronted. The first layout
-        // pass often runs before Instagram's tab bar exists, so the button lands
-        // on the safe area and — until this was here — stayed there for good,
-        // sitting on the bar once it appeared.
+        // Placed again, since the tab bar can appear later.
         [window bringSubviewToFront:button];
         if (!objc_getAssociatedObject(button, kSPKFloatingButtonMovedAssocKey)) {
             CGPoint home = SPKFloatingButtonHomeCenter(window);
@@ -375,27 +328,17 @@ static void SPKFloatingButtonInstallInWindow(UIWindow *window) {
         return;
     }
 
-    button = [[SPKChromeButton alloc] initWithSymbol:@""
-                                           pointSize:24.0
-                                            diameter:kSPKFloatingButtonDiameter];
-    // The same glyph the profile tab carries top right — the one that opens
-    // Settings and activity, and the one hiding that tab took away. Sparkle's
-    // own star stays on the entry inside that screen, where it belongs.
-    //
-    // Sized against the tab bar's glyphs, measured at 22 pt: 24 pt puts this one
-    // a shade above them rather than under.
+    button = [[SPKChromeButton alloc] initWithDiameter:kSPKFloatingButtonDiameter];
+    // The icon of the hidden tab's own button, a little larger than those of the tab bar.
     [button setIconResource:@"settings_menu" pointSize:24.0];
     button.iconTint = UIColor.labelColor;
-    // The same material the tab bar underneath is made of, so the button reads
-    // as part of the chrome rather than pasted over it. Glass on iOS 26, system
-    // material before — the fallback SPKActionMenu already uses.
+    // Glass like the tab bar, or a blur before iOS 26.
     button.bubbleColor = UIColor.clearColor;
     Class glassEffectClass = NSClassFromString(@"UIGlassEffect");
     UIVisualEffect *material = glassEffectClass
         ? [[glassEffectClass alloc] init]
         : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial];
-    // Interactive glass deforms under a finger instead of sitting flat. Set by
-    // key so it is a no-op, not a crash, where the property does not exist.
+    // The glass moves under the finger, where iOS allows it.
     if ([material respondsToSelector:NSSelectorFromString(@"setInteractive:")])
         [material setValue:@YES forKey:@"interactive"];
     button.bubbleEffect = material;
@@ -409,9 +352,7 @@ static void SPKFloatingButtonInstallInWindow(UIWindow *window) {
     [button addTarget:[SPKFloatingSettingsButtonTarget sharedTarget]
                action:@selector(tapped:)
      forControlEvents:UIControlEventTouchUpInside];
-    // Nothing acknowledged a press before: the glass sat flat and the settings
-    // took a moment to arrive, so a tap felt ignored. Same press scale the
-    // action menu uses on its own container.
+    // A press shows right away, since the settings take a moment to open.
     [button addTarget:[SPKFloatingSettingsButtonTarget sharedTarget]
                action:@selector(pressedDown:)
      forControlEvents:UIControlEventTouchDown];
@@ -420,8 +361,7 @@ static void SPKFloatingButtonInstallInWindow(UIWindow *window) {
      forControlEvents:(UIControlEventTouchUpInside | UIControlEventTouchUpOutside |
                        UIControlEventTouchCancel | UIControlEventTouchDragExit)];
 
-    // A quick tap still opens the settings: the pan only takes over once the
-    // finger actually travels.
+    // A tap opens the settings; a drag moves the button.
     UIPanGestureRecognizer *pan =
         [[UIPanGestureRecognizer alloc] initWithTarget:[SPKFloatingSettingsButtonTarget sharedTarget]
                                                 action:@selector(panned:)];
@@ -452,10 +392,7 @@ static void SPKRefreshFloatingSettingsButton(void) {
 - (void)layoutSubviews {
     %orig;
 
-    // This is the path that actually seats the button. becomeKeyWindow fires
-    // only when a window BECOMES key — a window that already was key when the
-    // tweak loaded never calls it again, and at install time there may be no
-    // window at all. Layout, on the other hand, always comes back.
+    // The button is added at the layout: the window may not exist at launch.
     if (self.isHidden || self.alpha <= 0.01)
         return;
     if (![self isKindOfClass:[UIWindow class]] || self.windowLevel > UIWindowLevelNormal)
@@ -474,6 +411,6 @@ void SPKInstallFloatingSettingsButtonHooksIfNeeded(void) {
         %init(SPKFloatingSettingsButtonHooks);
     });
 
-    // The window may already be key by the time this runs.
+    // The window can already be there.
     SPKRefreshFloatingSettingsButton();
 }

@@ -2,35 +2,28 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Title/author for a Giphy GIF, resolved from its `gifMediaId`.
+/// The name and the channel of a GIF.
 @interface SPKGiphyMetadata : NSObject
 
-/// Human-readable GIF name, with Giphy's "- Find & Share on GIPHY" suffix and
-/// the redundant trailing "GIF by <author>" stripped. Never empty.
+/// Without the words that Giphy adds. Never empty.
 @property (nonatomic, copy, readonly) NSString *title;
-/// Uploading channel, when Giphy reports one.
+/// The channel, when Giphy gives it.
 @property (nonatomic, copy, readonly, nullable) NSString *author;
 
-/// For callers that already hold the title locally and never need a lookup —
-/// Direct GIFs carry both fields on `IGGiphyGIFModel`. Returns nil for an empty
-/// title.
+/// When the name is already known. nil for an empty one.
 + (nullable instancetype)metadataWithTitle:(NSString *)title author:(nullable NSString *)author;
 
 @end
 
-/// Resolves Giphy metadata over Giphy's public oEmbed endpoint (no API key).
-///
-/// Lookups are on-demand only: nothing here should be called while merely
-/// rendering a GIF, since every miss is a request to giphy.com that leaks which
-/// GIFs the user is looking at. Callers gate on an explicit user action.
+/// Asks giphy.com for the name of a GIF. Only when the person asks for it, since Giphy then
+/// knows which GIF it is.
 @interface SPKGiphyMetadataResolver : NSObject
 
-/// Cached result, or nil if this id has not been resolved yet. Non-blocking.
+/// The answer if it is already known, else nil.
 + (nullable SPKGiphyMetadata *)cachedMetadataForGifMediaId:(NSString *)gifMediaId;
 
-/// Resolves `gifMediaId`, serving the cache when warm. Concurrent requests for
-/// the same id are coalesced into one network call. `completion` is always
-/// invoked, on the main thread, with nil on any failure.
+/// Asks once, even if several places want the same one. Answers on the main thread, nil on
+/// failure.
 + (void)resolveMetadataForGifMediaId:(NSString *)gifMediaId
                           completion:(void (^)(SPKGiphyMetadata *_Nullable metadata))completion;
 

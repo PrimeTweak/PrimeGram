@@ -12,15 +12,14 @@
 
 NSString *const kSPKPrefProfileAnalyzerAutoRefreshHours = @"profile_analyzer_auto_refresh_hours";
 
-// Internal bookkeeping keyed by account PK, not a preference.
+// By account.
 static NSString *const kSPKPAAutoAttemptsKey = @"spk_profile_analyzer_auto_refresh_attempts";
 
 static const NSTimeInterval kSPKPALaunchStableDelay = 3.0;
 static const NSTimeInterval kSPKPAForegroundDelay = 3.0;
-// An account switch is announced before Instagram swaps the session over.
+// The change of account is announced a little early.
 static const NSTimeInterval kSPKPAAccountSwitchDelay = 8.0;
-// A failed scan is not retried sooner than this, so reopening the app cannot hammer
-// the friendships endpoints.
+// After a failure, waits before trying again.
 static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
 
 @implementation SPKProfileAnalyzerAutoRefresh
@@ -92,7 +91,7 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
     NSInteger hours = [self intervalHours];
     if (hours <= 0)
         return;
-    // A scan is heavy network work; keep it out of a launch that may still crash or hang.
+    // Not during a launch that may still fail.
     if (!SPKStabilityGuardIsLaunchStable())
         return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
@@ -107,7 +106,7 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
     if (!pk.length)
         return;
 
-    // The first scan stays a manual choice.
+    // The first scan is done by hand.
     SPKProfileAnalyzerSnapshot *current = [SPKProfileAnalyzerStorage currentSnapshotForUserPK:pk];
     if (!current.scanDate)
         return;
@@ -125,7 +124,6 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
 
 + (void)runForPK:(NSString *)pk {
     [self recordAttemptForPK:pk];
-    SPKLog(@"ProfileAnalyzer", @"Auto refresh started for %@", pk);
     SPKNotifyTappable(kSPKNotificationProfileAnalyzerComplete,
                       @"Refreshing profile analyzer...",
                       nil,
@@ -135,7 +133,7 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
                           [SPKProfileAnalyzerViewController presentFromTop];
                       });
 
-    // Covers a short trip to the background; past that the scan fails and the retry interval applies.
+    // Gives the scan a moment if the app leaves the screen.
     __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
     void (^endTask)(void) = ^{
         if (task == UIBackgroundTaskInvalid)
@@ -154,7 +152,6 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
                               SPKLog(@"ProfileAnalyzer", @"Auto refresh failed: %@", error.localizedDescription);
                               return;
                           }
-                          SPKLog(@"ProfileAnalyzer", @"Auto refresh finished for %@", snapshot.selfPK);
                           [self announceChangesForPK:snapshot.selfPK];
                       }];
 }
@@ -191,7 +188,7 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
 void SPKInstallProfileAnalyzerAutoRefreshIfNeeded(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        // Installed whatever the interval: it is per account, so it is only read once the session resolves.
+        // Always installed, since the setting depends on the account.
         Class cls = [SPKProfileAnalyzerAutoRefresh class];
         NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
         [center addObserver:cls selector:@selector(appDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];

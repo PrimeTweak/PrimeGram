@@ -6,16 +6,14 @@
 #import "../../Utils.h"
 #import "SPKChrome.h"
 
-// IG's bubble class is a Swift private type, so it is matched by name suffix.
+// Found by the end of its name.
 static NSString *const kSPKChromeGlassIGBubbleClassFragment = @"TouchForwardingVisualEffectView";
 
 static void SPKChromeGlassHookBubbleSetAlphaIfNeeded(UIView *bubble);
 
 #pragma mark - Registered chrome
 
-// Every chrome view that mirrors a bubble, held weakly. IG animating one of its own
-// bubbles marks the enclosing chrome for layout, which is what re-runs the mirror —
-// see SPKChromeGlassHookedSetAlpha.
+// The bars that have a copy.
 static NSHashTable<UIView *> *SPKChromeGlassRegisteredChrome(void) {
     static NSHashTable *chrome;
     static dispatch_once_t onceToken;
@@ -30,11 +28,7 @@ static NSHashTable<UIView *> *SPKChromeGlassRegisteredChrome(void) {
 static void SPKChromeGlassAccumulate(UIView *view, UIVisualEffectView **best, CGFloat *maxAlpha) {
     if (!view)
         return;
-    // Ordered cheapest-first: this walks the whole chrome on every layout pass, so
-    // only the handful of nodes that are already visual effect views pay for the
-    // class-name and identifier checks. Sparkle's own bubbles are a different class
-    // and so wouldn't match anyway; the identifier guard is belt-and-braces against
-    // sampling ourselves.
+    // The quickest checks first, since this runs at each layout.
     if ([view isKindOfClass:[UIVisualEffectView class]] &&
         [NSStringFromClass([view class]) containsString:kSPKChromeGlassIGBubbleClassFragment] &&
         ![view.accessibilityIdentifier hasPrefix:@"sparkle-"]) {
@@ -52,11 +46,7 @@ static void SPKChromeGlassAccumulate(UIView *view, UIVisualEffectView **best, CG
 
 #pragma mark - Staying in sync with IG's fade
 
-// IG fades its bubbles by animating their alpha, and that doesn't always re-run the
-// enclosing header's layoutSubviews (the profile header's scroll-collapse and the
-// feed header's status-bar-tap scroll-to-top both skip it). Hooking setAlpha: lets
-// the chrome mark itself for layout, so our mirrored bubble tracks IG's continuously
-// without anything having to poll per frame.
+// Instagram fades its glass without a new layout, so it is followed here.
 static void (*orig_bubbleSetAlpha)(id, SEL, CGFloat);
 static void SPKChromeGlassHookedSetAlpha(id self, SEL _cmd, CGFloat alpha) {
     if (orig_bubbleSetAlpha)
@@ -84,18 +74,12 @@ static void SPKChromeGlassHookBubbleSetAlphaIfNeeded(UIView *bubble) {
     if (!class_getInstanceMethod(cls, sel))
         return;
     MSHookMessageEx(cls, sel, (IMP)SPKChromeGlassHookedSetAlpha, (IMP *)&orig_bubbleSetAlpha);
-    SPKLog(@"ChromeGlass", @"[Sparkle] Hooked setAlpha: on %@ for glass sync", NSStringFromClass(cls));
 }
 
 #pragma mark - Public
 
 UIView *SPKChromeGlassMirrorMakeBubble(NSString *accessibilityIdentifier) {
-    // Presence of UIGlassEffect is the capability gate (iOS 26+), but we deliberately
-    // don't build one: the bubble starts effect-less and gets IG's own effect from the
-    // first sync. Approximating the material only ever produced a mismatch, and an
-    // effect-less view renders nothing, so there's no flash before the first sync (and
-    // nothing at all if IG's chrome has no bubble to sample, which is the honest
-    // outcome — a bare icon, same as pre-26).
+    // Only since iOS 26. It stays empty until the first copy.
     if (!NSClassFromString(@"UIGlassEffect"))
         return nil;
 
@@ -111,9 +95,7 @@ void SPKChromeGlassMirrorAttach(UIView *glassView, UIButton *button) {
     if (!glassView || !button)
         return;
 
-    // Hosted inside the chrome canvas (the same secure CanvasView the icon lives in)
-    // so "hide UI on capture" redacts the bubble too. iconView.superview is that
-    // content container; fall back to the button before the canvas attaches.
+    // Beside the icon, so it disappears from screenshots too.
     UIView *host = button;
     if ([button isKindOfClass:[SPKChromeButton class]]) {
         host = ((SPKChromeButton *)button).iconView.superview ?: button;
@@ -122,7 +104,7 @@ void SPKChromeGlassMirrorAttach(UIView *glassView, UIButton *button) {
     if (glassView.superview != host) {
         [host insertSubview:glassView atIndex:0];
     }
-    [host sendSubviewToBack:glassView]; // stay behind the icon
+    [host sendSubviewToBack:glassView]; // behind the icon
 
     CGRect bounds = host.bounds;
     if (!CGRectEqualToRect(glassView.frame, bounds)) {
@@ -153,17 +135,12 @@ CGFloat SPKChromeGlassMirrorSync(UIView *glassView, UIView *chromeView) {
                                          ? (UIVisualEffectView *)glassView
                                          : nil;
     if (bubbleView && igBubble) {
-        // Adopt IG's live effect object outright: same material, tint colour and
-        // opacity as its neighbouring buttons, whatever IG changes it to. Only
-        // reassign on change, since setting `effect` rebuilds the backdrop and this
-        // runs every layout pass.
+        // Changed only when needed, since it takes time.
         UIVisualEffect *igEffect = igBubble.effect;
         if (igEffect && bubbleView.effect != igEffect) {
             bubbleView.effect = igEffect;
         }
-        // The hairline ring is drawn on IG's layer, not by the effect. Write-guarded
-        // like the effect: an unconditional CALayer write dirties the layer even when
-        // the value is unchanged.
+        // The thin circle around it.
         CGFloat borderWidth = igBubble.layer.borderWidth;
         if (bubbleView.layer.borderWidth != borderWidth) {
             bubbleView.layer.borderWidth = borderWidth;

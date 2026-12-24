@@ -2,11 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A two-page release-notes sheet shown once after upgrading to a new Sparkle
-/// version: the first page lists the release's new features, the second its fixes
-/// and improvements. A thin subclass of `SPKPagedSheetViewController`; present it
-/// with `+presentFromViewController:onFinish:` and stamp `app_last_whatsnew_version`
-/// from the `onFinish` block.
+/// The release notes, shown once after an update: what is new, then what is fixed.
 @interface SPKWhatsNewViewController : SPKPagedSheetViewController
 @end
 

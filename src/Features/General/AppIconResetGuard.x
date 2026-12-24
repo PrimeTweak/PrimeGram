@@ -1,10 +1,8 @@
-// Keep the chosen app icon. A few seconds after launch Instagram resets the alternate icon
-// to the default when the account may not use it (subscription icons); that decision is in
-// Swift, so the guard sits on UIKit's setter.
+// Keeps the chosen app icon. Instagram puts its own back a few seconds after launch when the
+// account has no right to another one.
 
-// Once an alternate icon was picked in Sparkle, an outside reset to the default is dropped
-// (its completion reports success); a change to another alternate icon goes through and
-// becomes the stored pick.
+// Going back to the default icon is refused; a change to another icon is accepted and
+// remembered.
 
 #import "../../Utils.h"
 #import "../../Settings/SPKAppIconCatalog.h"
@@ -14,7 +12,7 @@ static BOOL SPKAppIconResetGuardShouldBlockReset(void) {
     if (stored.length == 0)
         return NO;
 
-    // A stored icon this build no longer ships cannot be kept anyway.
+    // An icon that no longer exists cannot be kept.
     SPKAppIconItem *item = [SPKAppIconCatalog appIconWithIdentifier:stored];
     return item != nil && !item.isPrimary;
 }
@@ -28,7 +26,7 @@ static BOOL SPKAppIconResetGuardShouldBlockReset(void) {
         return;
     }
 
-    // A change to another alternate icon: let it through and follow it.
+    // Another icon: accepted and remembered.
     if (alternateIconName.length > 0) {
         NSString *name = [alternateIconName copy];
         void (^completion)(NSError *) = [completionHandler copy];
@@ -50,8 +48,6 @@ static BOOL SPKAppIconResetGuardShouldBlockReset(void) {
         return;
     }
 
-    SPKLog(@"AppIcon", @"Kept '%@'; dropped an outside reset to the default",
-           [SPKAppIconCatalog storedSelectedIdentifier]);
     if (completionHandler) {
         dispatch_async(dispatch_get_main_queue(), ^{
             completionHandler(nil);
@@ -63,8 +59,7 @@ static BOOL SPKAppIconResetGuardShouldBlockReset(void) {
 %end
 
 void SPKInstallAppIconResetGuardHooksIfNeeded(void) {
-    // Installed regardless of any pick: the stored icon is read on every call,
-    // so a pick made later in the session is protected too.
+    // Always installed, so an icon picked later is protected too.
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKAppIconResetGuardHooks);

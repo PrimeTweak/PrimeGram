@@ -5,8 +5,7 @@ NSNotificationName const SPKProfileAnalyzerDataDidChangeNotification = @"SPKProf
 
 @implementation SPKProfileAnalyzerStorage
 
-// Serial queue for visit-list reads + writes — prevents racing record / refresh
-// / remove writes from resurrecting deleted entries.
+// One at a time, or a removed visit could come back.
 static dispatch_queue_t spkVisitQueue(void) {
     static dispatch_queue_t q;
     static dispatch_once_t once;
@@ -16,8 +15,7 @@ static dispatch_queue_t spkVisitQueue(void) {
     return q;
 }
 
-// Serial queue for change-log reads + writes — keeps run-time appends from
-// racing mark-seen writes.
+// One at a time.
 static dispatch_queue_t spkChangeLogQueue(void) {
     static dispatch_queue_t q;
     static dispatch_once_t once;
@@ -27,10 +25,10 @@ static dispatch_queue_t spkChangeLogQueue(void) {
     return q;
 }
 
-// Hard cap on stored events to bound disk use on very active accounts.
+// A limit, for very active accounts.
 static const NSUInteger kSPKPAChangeLogCap = 3000;
 
-// Strip NSNull recursively — NSJSONSerialization rejects it and IG payloads carry it.
+// Removes empty values, which cannot be saved.
 static id spkStripNull(id obj) {
     if ([obj isKindOfClass:[NSDictionary class]]) {
         NSMutableDictionary *out = [NSMutableDictionary dictionaryWithCapacity:[obj count]];
@@ -103,33 +101,13 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
     return [SPKProfileAnalyzerSnapshot snapshotFromJSONDict:spkReadJSON(spkPath(userPK, @"previous"))];
 }
 
-+ (SPKProfileAnalyzerSnapshot *)baselineSnapshotForUserPK:(NSString *)userPK {
-    return [SPKProfileAnalyzerSnapshot snapshotFromJSONDict:spkReadJSON(spkPath(userPK, @"baseline"))];
-}
-
-+ (BOOL)saveBaselineSnapshot:(SPKProfileAnalyzerSnapshot *)snapshot forUserPK:(NSString *)userPK {
-    if (!snapshot)
-        return NO;
-    BOOL ok = spkWriteJSON(spkPath(userPK, @"baseline"), [snapshot toJSONDict]);
-    if (ok)
-        spkPostDataChanged(userPK);
-    return ok;
-}
-
-+ (void)clearBaselineForUserPK:(NSString *)userPK {
-    [[NSFileManager defaultManager] removeItemAtPath:spkPath(userPK, @"baseline") error:nil];
-    spkPostDataChanged(userPK);
-}
-
 + (BOOL)saveSnapshot:(SPKProfileAnalyzerSnapshot *)snapshot forUserPK:(NSString *)userPK {
     if (!snapshot)
         return NO;
     NSString *cur = spkPath(userPK, @"current");
     NSString *prev = spkPath(userPK, @"previous");
     NSFileManager *fm = [NSFileManager defaultManager];
-    // Capture the outgoing snapshot before it rotates out so we can diff it against
-    // the incoming one and append the delta to the durable change log — the
-    // current/previous pair only spans a single run, the log keeps the history.
+    // Compared with the previous scan before it is replaced. The changes are added to the list.
     SPKProfileAnalyzerSnapshot *outgoing = [self currentSnapshotForUserPK:userPK];
     if ([fm fileExistsAtPath:cur]) {
         [fm removeItemAtPath:prev error:nil];
@@ -145,23 +123,6 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
         spkPostDataChanged(userPK);
     }
     return ok;
-}
-
-+ (BOOL)updateCurrentSnapshot:(SPKProfileAnalyzerSnapshot *)snapshot forUserPK:(NSString *)userPK {
-    if (!snapshot)
-        return NO;
-    BOOL ok = spkWriteJSON(spkPath(userPK, @"current"), [snapshot toJSONDict]);
-    if (ok)
-        spkPostDataChanged(userPK);
-    return ok;
-}
-
-+ (void)resetForUserPK:(NSString *)userPK {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    for (NSString *slot in @[ @"current", @"previous", @"baseline", @"header", @"visits", @"changelog" ]) {
-        [fm removeItemAtPath:spkPath(userPK, slot) error:nil];
-    }
-    spkPostDataChanged(userPK);
 }
 
 + (void)resetAll {
@@ -183,7 +144,7 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
             if (e)
                 [out addObject:e];
         }
-        result = out; // stored newest-first
+        result = out; // latest first
     });
     return result;
 }
@@ -195,7 +156,7 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
         NSArray *existing = spkReadJSON(spkPath(userPK, @"changelog"))[@"events"];
         NSMutableArray *list = [NSMutableArray array];
         NSMutableSet *ids = [NSMutableSet set];
-        // Newest run on top, then the existing log; de-dup by eventID.
+        // The new ones first, without duplicates.
         for (SPKProfileAnalyzerChangeEvent *e in events) {
             if ([ids containsObject:e.eventID])
                 continue;
@@ -217,17 +178,6 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
         spkWriteJSON(spkPath(userPK, @"changelog"), @{@"events" : list});
     });
     spkPostDataChanged(userPK);
-}
-
-+ (NSDictionary<NSNumber *, NSNumber *> *)unseenChangeCountsForUserPK:(NSString *)userPK {
-    NSMutableDictionary<NSNumber *, NSNumber *> *counts = [NSMutableDictionary dictionary];
-    for (SPKProfileAnalyzerChangeEvent *e in [self changeEventsForUserPK:userPK]) {
-        if (e.seen)
-            continue;
-        NSNumber *k = @(e.type);
-        counts[k] = @([counts[k] integerValue] + 1);
-    }
-    return counts;
 }
 
 + (void)markChangeEventsSeenForType:(SPKPAChangeType)type forUserPK:(NSString *)userPK {
@@ -266,8 +216,7 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
             return;
         NSMutableArray *list = [NSMutableArray arrayWithCapacity:existing.count];
         for (NSDictionary *d in existing) {
-            // `eventID` is derived (type + pk + date), not stored, so rebuild to compare —
-            // the same thing `appendChangeEvents:` does to de-dup.
+            // The name of a change is built from its content.
             SPKProfileAnalyzerChangeEvent *e = [SPKProfileAnalyzerChangeEvent eventFromJSONDict:d];
             if (e && [doomed containsObject:e.eventID]) {
                 changed = YES;
@@ -280,13 +229,6 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
     });
     if (changed)
         spkPostDataChanged(userPK);
-}
-
-+ (void)clearChangeLogForUserPK:(NSString *)userPK {
-    dispatch_sync(spkChangeLogQueue(), ^{
-        [[NSFileManager defaultManager] removeItemAtPath:spkPath(userPK, @"changelog") error:nil];
-    });
-    spkPostDataChanged(userPK);
 }
 
 #pragma mark - Header cache
@@ -325,7 +267,7 @@ static BOOL spkWriteJSON(NSString *path, NSDictionary *dict) {
     return result;
 }
 
-// Locate a visit entry by pk with type-safe lookups; NSNotFound when absent.
+// Finds a visit.
 static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
     if (!pk.length)
         return NSNotFound;
@@ -362,8 +304,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
             v.visitCount = 1;
             [list insertObject:[v toJSONDict] atIndex:0];
         } else {
-            // Merge: don't clobber known-good fields with empty values from a
-            // half-loaded fieldCache. Booleans only flip on, never off.
+            // Never replaces a known value by an empty one.
             NSMutableDictionary *d = [list[foundIdx] mutableCopy];
             NSDictionary *prevUser = [d[@"user"] isKindOfClass:[NSDictionary class]] ? d[@"user"] : @{};
             NSMutableDictionary *merged = [prevUser mutableCopy];
@@ -382,7 +323,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
             d[@"last_seen"] = @([now timeIntervalSince1970]);
             d[@"visit_count"] = @([d[@"visit_count"] integerValue] + 1);
             [list removeObjectAtIndex:foundIdx];
-            [list insertObject:d atIndex:0]; // most-recent first
+            [list insertObject:d atIndex:0]; // latest first
         }
         spkWriteJSON(spkPath(userPK, @"visits"), @{@"visits" : list});
         spkPostDataChanged(userPK);
@@ -411,54 +352,10 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
     });
 }
 
-+ (void)refreshVisitedUser:(SPKProfileAnalyzerUser *)user forUserPK:(NSString *)userPK {
-    if (!user.pk.length)
-        return;
-    dispatch_sync(spkVisitQueue(), ^{
-        NSDictionary *root = spkReadJSON(spkPath(userPK, @"visits"));
-        NSMutableArray *list = [(root[@"visits"] ?: @[]) mutableCopy];
-        NSInteger idx = spkVisitIndexForPK(list, user.pk);
-        if (idx == NSNotFound)
-            return; // deleted between trigger + write
-        NSMutableDictionary *d = [list[idx] mutableCopy];
-        d[@"user"] = [user toJSONDict];
-        list[idx] = d;
-        spkWriteJSON(spkPath(userPK, @"visits"), @{@"visits" : list});
-    });
-}
-
 #pragma mark - Maintenance / backup
 
 + (NSString *)storageRootPath {
     return spkStorageDir();
-}
-
-+ (unsigned long long)storageSizeBytesForUserPK:(NSString *)userPK {
-    unsigned long long total = 0;
-    NSFileManager *fm = [NSFileManager defaultManager];
-    for (NSString *slot in @[ @"current", @"previous", @"baseline", @"header", @"visits", @"changelog" ]) {
-        NSDictionary *attrs = [fm attributesOfItemAtPath:spkPath(userPK, slot) error:nil];
-        if ([attrs[NSFileType] isEqualToString:NSFileTypeRegular]) {
-            total += [attrs[NSFileSize] unsignedLongLongValue];
-        }
-    }
-    return total;
-}
-
-+ (BOOL)replaceStorageWithDirectoryAtPath:(NSString *)sourcePath error:(NSError **)error {
-    if (sourcePath.length == 0)
-        return NO;
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *destination = spkStorageDir();
-    if ([fm fileExistsAtPath:destination] && ![fm removeItemAtPath:destination error:error]) {
-        return NO;
-    }
-    NSString *parent = [destination stringByDeletingLastPathComponent];
-    [fm createDirectoryAtPath:parent withIntermediateDirectories:YES attributes:nil error:nil];
-    BOOL copied = [fm copyItemAtPath:sourcePath toPath:destination error:error];
-    if (copied)
-        spkPostDataChanged(nil);
-    return copied;
 }
 
 + (NSInteger)mergeFromStorageDirectory:(NSString *)sourcePath
@@ -471,7 +368,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
     if (!entries)
         return -1;
 
-    // Distinct account PKs present in the archive ("<pk>.<slot>.json").
+    // The accounts in the backup
     NSArray<NSString *> *slots = @[ @"current", @"previous", @"baseline", @"header", @"visits", @"changelog" ];
     NSMutableSet<NSString *> *pks = [NSMutableSet set];
     for (NSString *entry in entries) {
@@ -489,8 +386,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
         if (ownerFilterPK.length > 0 && ![safePK isEqualToString:spkSafePK(ownerFilterPK)])
             continue;
 
-        // Snapshots: fill-only — adopt the archive's set only when we have no current
-        // snapshot, so an import never overwrites local analysis or a pinned baseline.
+        // Scans are only used for an account that has none here.
         if (![fm fileExistsAtPath:spkPath(safePK, @"current")]) {
             for (NSString *slot in @[ @"current", @"previous", @"baseline", @"header" ]) {
                 NSString *src = [sourcePath stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@.json", safePK, slot]];
@@ -499,7 +395,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
             }
         }
 
-        // Visits: union, keeping local entries and adding archive ones we don't have.
+        // Visits: adds the missing ones.
         NSString *srcVisits = [sourcePath stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.visits.json", safePK]];
         if (![fm fileExistsAtPath:srcVisits])
             continue;
@@ -522,7 +418,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
                 [liveList sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
                     double la = [a[@"last_seen"] doubleValue], lb = [b[@"last_seen"] doubleValue];
                     if (la > lb)
-                        return NSOrderedAscending; // newest-first
+                        return NSOrderedAscending; // latest first
                     if (la < lb)
                         return NSOrderedDescending;
                     return NSOrderedSame;
@@ -532,8 +428,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
             }
         });
 
-        // Change log: union by eventID, keeping local entries. If either side
-        // marked an event seen, it stays seen. Sorted newest-first afterwards.
+        // Changes: adds the missing ones. Seen on one side means seen.
         NSString *srcLog = [sourcePath stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.changelog.json", safePK]];
         if (![fm fileExistsAtPath:srcLog])
             continue;
@@ -550,7 +445,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
                     if (!e)
                         continue;
                     NSNumber *at = idxByID[e.eventID];
-                    if (at) { // seen wins across duplicates
+                    if (at) { // seen on either side
                         if ([d[@"seen"] boolValue]) {
                             NSMutableDictionary *m = [merged[at.unsignedIntegerValue] mutableCopy];
                             m[@"seen"] = @YES;
@@ -567,7 +462,7 @@ static NSInteger spkVisitIndexForPK(NSArray *list, NSString *pk) {
             [merged sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
                 double la = [a[@"date"] doubleValue], lb = [b[@"date"] doubleValue];
                 if (la > lb)
-                    return NSOrderedAscending; // newest-first
+                    return NSOrderedAscending; // latest first
                 if (la < lb)
                     return NSOrderedDescending;
                 return NSOrderedSame;

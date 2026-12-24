@@ -1,10 +1,10 @@
-// Records IGProfileViewController visits when profile_analyzer_track_visits is on.
+// Records the visited profiles, when that option is on.
 
 #import "../../../Utils.h"
 #import "SPKProfileAnalyzerModels.h"
 #import "SPKProfileAnalyzerStorage.h"
 
-// 30s per-pk debounce so back-and-forth navigation doesn't inflate the count.
+// Going back and forth within 30 seconds counts once.
 static NSMutableDictionary<NSString *, NSDate *> *spkPAVisitDebounce(void) {
     static NSMutableDictionary *m;
     static dispatch_once_t once;
@@ -35,13 +35,13 @@ static NSMutableDictionary<NSString *, NSDate *> *spkPAVisitDebounce(void) {
     SPKProfileAnalyzerUser *user = [SPKProfileAnalyzerUser userFromIGUserObject:igUser];
     if (!user.pk.length)
         return;
-    // Skip when fieldCache hasn't loaded yet — the next viewDidAppear catches it.
+    // Not loaded yet: recorded next time.
     if (!user.username.length)
         return;
 
     NSString *selfPK = [SPKUtils currentUserPK];
     if (selfPK.length && [user.pk isEqualToString:selfPK])
-        return; // ignore own profile
+        return; // not the account's own profile
 
     NSMutableDictionary *deb = spkPAVisitDebounce();
     NSString *key = [NSString stringWithFormat:@"%@>%@", selfPK ?: @"anon", user.pk];

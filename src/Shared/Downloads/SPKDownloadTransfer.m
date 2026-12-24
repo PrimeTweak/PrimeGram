@@ -19,9 +19,8 @@
 @property (nonatomic, assign) BOOL retryPending;
 @end
 
-// Ready-to-play files are remuxed from the DASH segments on request. When the
-// CDN can't build one it answers 429 or a 5xx, often for good, so retry once
-// and then report SPKDownloadErrorServerUnavailable for the caller to fall back.
+// Instagram builds some videos on demand and can refuse. One more try, then another way is
+// used.
 static NSUInteger const SPKDownloadThrottleMaxRetries = 1;
 
 static BOOL SPKDownloadStatusIsServerSide(NSInteger status) {
@@ -135,8 +134,6 @@ static BOOL SPKDownloadStatusIsServerSide(NSInteger status) {
 }
 
 - (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)downloadTask didWriteData:(int64_t)bytesWritten totalBytesWritten:(int64_t)totalBytesWritten totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite {
-    (void)session;
-    (void)bytesWritten;
     int64_t expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : downloadTask.countOfBytesExpectedToReceive;
     float progress = [self normalizedProgressForTotal:totalBytesWritten expected:expected];
     self.lastReportedProgress = progress;
@@ -145,17 +142,11 @@ static BOOL SPKDownloadStatusIsServerSide(NSInteger status) {
 }
 
 - (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)downloadTask didFinishDownloadingToURL:(NSURL *)location {
-    (void)session;
     if (self.finished)
         return;
     NSError *httpError = nil;
     if (![self validateHTTPResponse:downloadTask.response error:&httpError]) {
         NSInteger status = [downloadTask.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)downloadTask.response).statusCode : 0;
-        NSFileHandle *handle = [NSFileHandle fileHandleForReadingFromURL:location error:nil];
-        NSData *body = [handle readDataUpToLength:300 error:nil];
-        [handle closeAndReturnError:nil];
-        NSString *snippet = body.length ? [[NSString alloc] initWithData:body encoding:NSUTF8StringEncoding] : nil;
-        SPKLog(@"Downloads", @"transfer rejected with HTTP %ld for %@ (body: %@)", (long)status, downloadTask.originalRequest.URL.absoluteString, snippet ?: @"<none>");
         if (SPKDownloadStatusIsServerSide(status) && self.throttleRetries < SPKDownloadThrottleMaxRetries) {
             [self scheduleThrottleRetryForResponse:(NSHTTPURLResponse *)downloadTask.response];
             return;
@@ -194,7 +185,6 @@ static BOOL SPKDownloadStatusIsServerSide(NSInteger status) {
     NSString *retryAfter = [response valueForHTTPHeaderField:@"Retry-After"];
     if (retryAfter.doubleValue > 0)
         delay = fmin(10.0, retryAfter.doubleValue);
-    SPKLog(@"Downloads", @"throttled, retry %lu of %lu in %.1fs", (unsigned long)self.throttleRetries, (unsigned long)SPKDownloadThrottleMaxRetries, delay);
     __weak __typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSOperationQueue *queue = weakSelf.session.delegateQueue;
@@ -211,7 +201,6 @@ static BOOL SPKDownloadStatusIsServerSide(NSInteger status) {
 }
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-    (void)session;
     if (self.finished)
         return;
     if (error) {

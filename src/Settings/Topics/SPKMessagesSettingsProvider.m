@@ -1,5 +1,7 @@
 #import "SPKMessagesSettingsProvider.h"
 
+#import "../../Features/Messages/AccurateActiveStatus.h"
+#import "../../Features/Messages/BackgroundNotification.h"
 #import "../../Features/Messages/DeletedMessagesLog/SPKDeletedMessagesStorage.h"
 #import "../../Features/Messages/DeletedMessagesLog/SPKDeletedMessagesViewController.h"
 #import "../../Shared/Account/SPKAccountManager.h"
@@ -23,9 +25,9 @@ static NSString *const kSPKMessagesVideoCallConfirmKey = @"msgs_confirm_video_ca
 
 static NSArray *SPKMessagesSettingsSections(void);
 static NSArray *SPKHiddenChatsSettingsSections(void);
+static NSArray *SPKActivityNotificationsSettingsSections(void);
 
-// The passcode lives in the keychain, so this lock covers the device rather than
-// one account.
+// The passcode belongs to the phone, not to one account.
 static NSArray<SPKSetting *> *SPKHiddenChatsLockRows(void) {
     SPKSetting *lockSwitch = [SPKSetting switchCellWithTitle:@"Passcode lock"
                                                         icon:SPKSettingsIcon(@"lock")
@@ -86,14 +88,13 @@ static NSArray<SPKSetting *> *SPKHiddenChatsLockRows(void) {
     return @[ lockSwitch, changePasscode ];
 }
 
-// Rebuilt on the master switch so the sections it gates come and go with their
-// headers, and on every appearance so the list count stays current.
+// Rebuilt each time it appears, so the number of chats stays right.
 @interface SPKHiddenChatsSettingsViewController : SPKSettingsViewController
 @end
 
 @implementation SPKHiddenChatsSettingsViewController
 - (instancetype)init {
-    return [super initWithTitle:@"Hidden chats" sections:SPKHiddenChatsSettingsSections() reduceMargin:NO];
+    return [super initWithTitle:@"Hidden chats" sections:SPKHiddenChatsSettingsSections()];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -128,8 +129,7 @@ static NSArray *SPKHiddenChatsSettingsSections(void) {
                                                                icon:SPKSettingsIcon(@"notification_off")
                                                         defaultsKey:@"msgs_hidden_chats_mute_notifications"];
     muteNotifications.helpText = @"Mutes hidden chats on Instagram, messages and calls, so nothing arrives for them. Unhiding lifts the mute unless the chat was already muted.";
-    // Runs after the preference is written, so chats hidden earlier end up in the
-    // same state as ones hidden afterwards.
+    // Also applies to chats that are already hidden.
     muteNotifications.action = ^{
         SPKDirectHiddenChatsSyncNativeMute([SPKUtils getBoolPref:@"msgs_hidden_chats_mute_notifications"]);
     };
@@ -148,7 +148,7 @@ static NSArray *SPKHiddenChatsSettingsSections(void) {
                                                   subtitle:nil
                                                       icon:SPKSettingsIcon(@"users")
                                             viewController:SPKDirectHiddenChatsListViewController()];
-    // The count stays withheld while the lock is armed: it is part of what the lock protects.
+    // The number is hidden while the lock is on.
     list.userInfo = @{
         @"accessoryText" : [[SPKDirectHiddenChatsLockManager sharedManager] requiresAuthentication]
             ? @""
@@ -170,7 +170,7 @@ static NSArray *SPKHiddenChatsSettingsSections(void) {
     ];
 }
 
-// Off, or how many chats are hidden; just On while the lock withholds the count.
+// Off, the number of hidden chats, or On while the lock hides it.
 static NSString *SPKHiddenChatsSettingsSummary(void) {
     if (![SPKUtils getBoolPref:@"msgs_hidden_chats"])
         return @"Off";
@@ -179,7 +179,70 @@ static NSString *SPKHiddenChatsSettingsSummary(void) {
     return [NSString stringWithFormat:@"%lu hidden", (unsigned long)SPKDirectHiddenChatCount()];
 }
 
-// R5b: its master is on another page, so the row stays visible, greyed, and names it.
+// Rebuilt each time it appears, so the number of people stays right.
+@interface SPKActivityNotificationsSettingsViewController : SPKSettingsViewController
+@end
+
+@implementation SPKActivityNotificationsSettingsViewController
+- (instancetype)init {
+    return [super initWithTitle:@"Activity notifications" sections:SPKActivityNotificationsSettingsSections()];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self replaceSections:SPKActivityNotificationsSettingsSections()];
+}
+
+- (void)switchChanged:(UISwitch *)sender {
+    SPKSetting *row = [self settingForSender:sender];
+    [super switchChanged:sender];
+    if ([row.defaultsKey isEqualToString:@"msgs_presence_notifications"])
+        [self replaceSections:SPKActivityNotificationsSettingsSections()];
+}
+@end
+
+static NSArray *SPKActivityNotificationsSettingsSections(void) {
+    // Runs after the preference is written.
+    void (^askForNotifications)(void) = ^{
+        if (SPKPresenceNotificationsEnabled() && [SPKUtils getBoolPref:@"msgs_presence_background_notification"])
+            SPKBackgroundNotificationRequestAuthorization();
+    };
+
+    SPKSetting *master = [SPKSetting switchCellWithTitle:@"Activity notifications"
+                                                    icon:SPKSettingsIcon(@"user_check")
+                                             defaultsKey:@"msgs_presence_notifications"];
+    master.helpText = @"Tells you when people you choose come online, leave, type or read your messages. It works for as long as iOS keeps Instagram running.";
+    master.searchKeywords = @"presence online offline typing read seen track";
+    master.action = askForNotifications;
+    if (!SPKPresenceNotificationsEnabled())
+        return @[ SPKTopicSection(@"", @[ master ], nil) ];
+
+    SPKSetting *people = [SPKSetting navigationCellWithTitle:@"People"
+                                                    subtitle:nil
+                                                        icon:SPKSettingsIcon(@"users")
+                                              viewController:SPKPresenceListViewController()];
+    people.userInfo = @{@"accessoryText" : [NSString stringWithFormat:@"%lu", (unsigned long)SPKPresencePeopleCount()]};
+    people.helpText = @"Who you get notifications about. Add someone here, or hold the eye button in their chat.";
+
+    SPKSetting *online = [SPKSetting switchCellWithTitle:@"Comes online" icon:SPKSettingsIcon(@"circle_check") defaultsKey:@"msgs_presence_notify_online"];
+    SPKSetting *offline = [SPKSetting switchCellWithTitle:@"Goes offline" icon:SPKSettingsIcon(@"circle_xmark") defaultsKey:@"msgs_presence_notify_offline"];
+    SPKSetting *typing = [SPKSetting switchCellWithTitle:@"Starts typing" icon:SPKSettingsIcon(@"keyboard") defaultsKey:@"msgs_presence_notify_typing"];
+    SPKSetting *read = [SPKSetting switchCellWithTitle:@"Reads my message" icon:SPKSettingsIcon(@"eye") defaultsKey:@"msgs_presence_notify_read"];
+
+    SPKSetting *background = [SPKSetting switchCellWithTitle:@"Notify in background"
+                                                        icon:SPKSettingsIcon(@"notification")
+                                                 defaultsKey:@"msgs_presence_background_notification"];
+    background.helpText = @"An iOS notification while you are in another app. Mostly for typing and read: Instagram stops checking who is online when it is not on screen.";
+    background.action = askForNotifications;
+
+    return @[
+        SPKTopicSection(@"", @[ master, people ], nil),
+        SPKTopicSection(@"When someone", @[ online, offline, typing, read ], nil),
+        SPKTopicSection(@"", @[ background ], nil),
+    ];
+}
+
+// Its switch is on another page, so the row stays visible and names it.
 static SPKSetting *SPKAudioGatedSwitch(NSString *title, UIImage *icon, NSString *defaultsKey) {
     SPKSetting *setting = [SPKSetting switchCellWithTitle:title icon:icon defaultsKey:defaultsKey];
     setting.enabledProvider = ^BOOL {
@@ -189,13 +252,13 @@ static SPKSetting *SPKAudioGatedSwitch(NSString *title, UIImage *icon, NSString 
     return setting;
 }
 
-// Rebuilt on every appearance so the counts in the accessories stay current.
+// Rebuilt each time it appears, so the numbers stay right.
 @interface SPKMessagesSettingsViewController : SPKSettingsViewController
 @end
 
 @implementation SPKMessagesSettingsViewController
 - (instancetype)init {
-    return [super initWithTitle:@"Messages" sections:SPKMessagesSettingsSections() reduceMargin:NO];
+    return [super initWithTitle:@"Messages" sections:SPKMessagesSettingsSections()];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -219,7 +282,7 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.friendsMap = SPKVisibleSwitchSetting(@"Friends map", @"map", @"msgs_hide_friends_map", @"hide friends map");
     rows.mutedIcon = SPKVisibleSwitchSetting(@"Muted icon", @"notification_off", @"msgs_hide_muted_icon", @"hide muted icon bell mute chats");
     rows.mutedIcon.helpText = @"Off removes the crossed-out bell from muted chats. They stay muted.";
-    // A second way to a switch of Ads & suggestions.
+    // The same switch as on Ads & suggestions.
     rows.suggestedChats = SPKVisibleSwitchSetting(@"Suggested chats", @"messages", @"msgs_hide_suggested_chats", nil);
 
     NSString *elementKeywords = @"hide chat elements reels blend audio video call flag button";
@@ -246,7 +309,7 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     // Runs after the preference is written.
     rows.backgroundNotification.action = ^{
         if ([SPKUtils getBoolPref:@"msgs_unsent_background_notification"])
-            SPKPresenceRequestNotificationAuthorization();
+            SPKBackgroundNotificationRequestAuthorization();
     };
     for (SPKSetting *row in @[ rows.logDeleted, rows.logReactions, rows.skipExcluded, rows.backgroundNotification ]) {
         row.searchKeywords = @"what to save log deleted removed reactions respect seen chat list";
@@ -279,6 +342,45 @@ static NSArray *SPKMessagesSettingsSections(void) {
     fakeLocation.searchKeywords = @"spoof gps position place map";
     fakeLocation.searchSectionsProvider = ^NSArray * {
         return SPKFakeLocationSettingsSections();
+    };
+
+    SPKSetting *activityNotifications = [SPKSetting navigationCellWithTitle:@"Activity notifications"
+                                                                   subtitle:nil
+                                                                       icon:SPKSettingsIcon(@"user_check")
+                                                             viewController:[SPKActivityNotificationsSettingsViewController new]];
+    activityNotifications.userInfo = @{@"accessoryText" : SPKPresenceSettingsSummary()};
+    activityNotifications.helpText = @"Tells you when people you choose come online, leave, type or read your messages.";
+    activityNotifications.searchKeywords = @"presence online offline typing read seen track";
+    activityNotifications.searchSectionsProvider = ^NSArray * {
+        return SPKActivityNotificationsSettingsSections();
+    };
+
+    SPKSetting *accurateStatus = [SPKSetting switchCellWithTitle:@"Accurate active status"
+                                                            icon:SPKSettingsIcon(@"circle")
+                                                     defaultsKey:@"msgs_presence_accurate_status"];
+    accurateStatus.helpText = @"The green dot goes away as soon as someone leaves, instead of a few minutes later. It checks more often, which uses more battery.";
+    accurateStatus.searchKeywords = @"presence online green dot refresh activity";
+    accurateStatus.reloadsTableOnSwitchChange = YES;
+    accurateStatus.action = ^{
+        SPKRefreshAccurateActiveStatus();
+    };
+
+    SPKSetting *statusInterval = [SPKSetting stepperCellWithTitle:@"Check active status"
+                                                         subtitle:@"Every %@ %@"
+                                                             icon:SPKSettingsIcon(@"clock")
+                                                      defaultsKey:@"msgs_presence_refresh_interval"
+                                                              min:10
+                                                              max:300
+                                                             step:5
+                                                            label:@"seconds"
+                                                    singularLabel:@"second"];
+    statusInterval.searchKeywords = @"refresh interval presence online";
+    statusInterval.hiddenProvider = ^BOOL {
+        return ![SPKUtils getBoolPref:@"msgs_presence_accurate_status"];
+    };
+    statusInterval.requirementText = @"Turn on Accurate active status";
+    statusInterval.action = ^{
+        SPKRefreshAccurateActiveStatus();
     };
 
     SPKSetting *lastActiveFormat = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Exact last-active time"
@@ -360,8 +462,7 @@ static NSArray *SPKMessagesSettingsSections(void) {
     SPKSetting *vanishSwipe = SPKVisibleSwitchSetting(@"Vanish mode swipe", @"arrow_up", @"msgs_disable_vanish_swipe_up", @"disable vanish mode swipe swipe-up gesture");
     vanishSwipe.helpText = @"Off stops the swipe up in a chat that turns on vanish mode.";
 
-    // Counted once per page appearance, like the other list counts — never from an
-    // accessoryTextProvider, which would re-read the log JSON on every cell pass.
+    // Counted once per visit, since reading the log takes time.
     NSString *ownerPK = SPKAccountManager.currentAccountPK;
     NSUInteger deletedLogCount = ownerPK.length > 0 ? [SPKDeletedMessagesStorage allMessagesForOwnerPK:ownerPK].count : 0;
     SPKSetting *viewDeletedLog = [SPKSetting navigationCellWithTitle:@"Deleted messages"
@@ -380,7 +481,7 @@ static NSArray *SPKMessagesSettingsSections(void) {
                                                          defaultsKey:kSPKMessagesActionButtonEnabledKey];
     masterActionButton.helpText = @"Tap runs the default action. Long-press opens the full action menu.";
 
-    // Extends the action button to permanent chat media opened full screen.
+    // Adds the action button to photos and videos opened from a chat.
     SPKSetting *chatMediaActionButton = [SPKSetting switchCellWithTitle:@"Also show on chat media"
                                                                   icon:SPKSettingsIcon(@"photo")
                                                            defaultsKey:kSPKMessagesActionButtonChatMediaKey];
@@ -390,7 +491,7 @@ static NSArray *SPKMessagesSettingsSections(void) {
         masterActionButton,
         chatMediaActionButton,
         SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceDirect),
-        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceDirect, @"Messages", SPKActionButtonSupportedActionsForSource(SPKActionButtonSourceDirect), SPKActionButtonDefaultSectionsForSource(SPKActionButtonSourceDirect)),
+        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceDirect, @"Messages"),
     ]);
 
     SPKSetting *confirmations = SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
@@ -433,8 +534,8 @@ static NSArray *SPKMessagesSettingsSections(void) {
                                ^SPKSettingsPictureView * {
                                    return [[SPKMessagesPicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Inbox", @[ hiddenChatsEntry, fakeLocation ], nil),
-        SPKTopicSection(@"Chat", @[ lastActiveFormat, downloadVoice, uploadAudio, trimAudio, uploadGalleryPhoto, sendFiles, sendHD, sendSilently, gifTitle, saveGifs, vanishSwipe, viewDeletedLog ], nil),
+        SPKTopicSection(@"Inbox", @[ hiddenChatsEntry, activityNotifications, fakeLocation ], nil),
+        SPKTopicSection(@"Chat", @[ lastActiveFormat, accurateStatus, statusInterval, downloadVoice, uploadAudio, trimAudio, uploadGalleryPhoto, sendFiles, sendHD, sendSilently, gifTitle, saveGifs, vanishSwipe, viewDeletedLog ], nil),
         SPKTopicSection(@"Disappearing", @[ disableViewOnce, disableAutoAdvance ], nil),
         SPKTopicSection(@"", @[ actionButton, confirmations ], nil),
     ];

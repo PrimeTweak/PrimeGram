@@ -211,7 +211,7 @@ UILabel *SPKPictureLabel(NSString *text, UIFont *font, UIColor *color) {
     label.text = text;
     label.font = font;
     label.textColor = color;
-    // Just under required: a label pinned to both sides of its host still stretches.
+    // Almost required, so a text fixed on both sides can still stretch.
     [label setContentHuggingPriority:UILayoutPriorityRequired - 1.0 forAxis:UILayoutConstraintAxisHorizontal];
     return label;
 }

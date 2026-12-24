@@ -9,19 +9,14 @@
 #import "../../Shared/Gallery/SPKGallerySaveMetadata.h"
 #import "../../Shared/MediaPreview/SPKMediaItem.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 extern "C" void MSHookMessageEx(Class cls, SEL sel, IMP replacement, IMP *result);
 
 static NSInteger const kSPKFeedActionButtonTag = 921341;
 static const void *kSPKFeedExpandLongPressMarkerAssocKey = &kSPKFeedExpandLongPressMarkerAssocKey;
 static const void *kSPKFeedExpandLongPressDelegateAssocKey = &kSPKFeedExpandLongPressDelegateAssocKey;
-// Tracks which post the button was last configured for, so a recycled bar
-// showing a NEW post triggers a reconfigure even though its layout is unchanged.
+// The post the button was set up for. Instagram reuses the row for another post.
 static const void *kSPKFeedConfiguredMediaAssocKey = &kSPKFeedConfiguredMediaAssocKey;
-
-@interface IGFeedItemPageVideoCell : UICollectionViewCell
-@end
 
 static id SPKFeedMediaForZoomFromView(UIView *view);
 static BOOL SPKFeedLongPressExpandEnabled(void);
@@ -38,9 +33,7 @@ static BOOL SPKFeedShouldSuppressNativeLongPressFromHandler(id handler, UIGestur
     return SPKFeedShouldSuppressNativeLongPress(gestureRecognizer);
 }
 
-// Reels in feed draw their author header inside the expand recognizer's cell, so
-// touches on controls, avatars, headers and smaller long-press owners are left to
-// them; otherwise the 0.3s expand beats story peek and profile photo zoom.
+// Other buttons, pictures and long presses keep their touches.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
     UIView *host = gestureRecognizer.view;
     CGFloat hostArea = CGRectGetWidth(host.bounds) * CGRectGetHeight(host.bounds);
@@ -123,7 +116,7 @@ static NSInteger SPKFeedCurrentIndexFromBarView(UIView *barView) {
     if (pageControlIdx >= 0)
         return pageControlIdx;
 
-    for (NSString *selectorName in @[ @"pageControl", @"pageIndicator", @"carouselPageControl" ]) {
+    for (NSString *selectorName in @[ @"pageControl", @"pageIndicator" ]) {
         NSInteger idx = SPKIndexFromPageIndicatorObject(SPKObjectForSelector(barView, selectorName));
         if (idx >= 0)
             return idx;
@@ -159,10 +152,7 @@ static id SPKFeedMediaFromBarView(UIView *barView) {
     return media ?: hierarchyMedia;
 }
 
-// Cheap, allocation-free proxy for "which post is this bar showing" — the
-// delegate's `_media` pointer. Used only for identity comparison (never
-// dereferenced), so a recycled bar that swaps to a new post is detected without
-// paying for the full media/entries resolution on every layout pass.
+// Identifies the post of this row without reading it.
 static id SPKFeedBarMediaSignal(UIView *barView) {
     if (!barView)
         return nil;
@@ -192,11 +182,6 @@ static UIView *SPKFeedAnyButtonFromBarView(UIView *barView) {
     return nil;
 }
 
-static CGRect SPKFeedAnyButtonFrameFromBarView(UIView *barView) {
-    UIView *anyButton = SPKFeedAnyButtonFromBarView(barView);
-    return anyButton ? anyButton.frame : CGRectMake(0.0, 0.0, 40.0, 48.0);
-}
-
 static UIView *SPKFeedFirstRightButtonFromBarView(UIView *barView) {
     if (!barView)
         return nil;
@@ -210,30 +195,6 @@ static UIView *SPKFeedFirstRightButtonFromBarView(UIView *barView) {
         }
     }
 
-    for (NSString *ivarName in @[ @"_visualSearchButton", @"_saveButton" ]) {
-        id candidate = [SPKUtils getIvarForObj:barView name:ivarName.UTF8String];
-        if ([candidate isKindOfClass:[UIView class]]) {
-            UIView *view = (UIView *)candidate;
-            if (!view.hidden && view.superview)
-                return view;
-        }
-    }
-
-    return nil;
-}
-
-static UIView *SPKFeedCellAncestorForView(UIView *view) {
-    UIView *walker = view;
-    NSInteger depth = 0;
-    while (walker && depth < 16) {
-        for (NSString *className in @[ @"IGFeedItemMediaCell", @"IGFeedItemPageCell", @"IGModernFeedVideoCell", @"IGModernFeedVideoCell.IGModernFeedVideoCell" ]) {
-            Class cls = NSClassFromString(className);
-            if (cls && [walker isKindOfClass:cls])
-                return walker;
-        }
-        walker = walker.superview;
-        depth++;
-    }
     return nil;
 }
 
@@ -303,7 +264,7 @@ static id SPKFeedMediaFromCellByIntrospection(UICollectionViewCell *cell, Class 
             return media;
     }
 
-    for (NSString *selectorName in @[ @"post", @"pagePhotoPost", @"pageVideoPost", @"media" ]) {
+    for (NSString *selectorName in @[ @"post", @"pagePhotoPost", @"media" ]) {
         id media = SPKObjectForSelector(cell, selectorName);
         if (media && [media isKindOfClass:mediaClass])
             return media;
@@ -478,21 +439,6 @@ static SPKGallerySaveMetadata *SPKFeedMetadataForMediaWithUsernameFallback(id me
     return metadata;
 }
 
-static id SPKFeedPostObjectFromFeedCell(UIView *feedCell) {
-    if (!feedCell)
-        return nil;
-    id post = SPKObjectForSelector(feedCell, @"post");
-    if (post)
-        return post;
-    post = SPKObjectForSelector(feedCell, @"mediaCellFeedItem");
-    if (post)
-        return post;
-    post = SPKObjectForSelector(feedCell, @"media");
-    if (post)
-        return post;
-    return [SPKUtils getIvarForObj:feedCell name:"_post"];
-}
-
 static NSString *SPKFeedCaptionForContext(SPKActionButtonContext *context, id media, NSArray *entries, NSInteger currentIndex) {
     NSString *caption = SPKCaptionFromMediaObject(media);
     if (caption.length > 0)
@@ -532,10 +478,8 @@ static SPKActionButtonContext *SPKFeedActionContext(UIView *barView) {
         return SPKFeedMediaFromBarView(resolvedContext.view);
     };
     context.currentIndexResolver = ^NSInteger(SPKActionButtonContext *resolvedContext) {
-        // Prefer the carousel's scroll-offset page index — the same signal the
-        // Expand path uses, which reliably tracks the visible slide. Fall back to
-        // the bar/page-control state only when the scroll index is 0 (either
-        // genuinely page 0 or no inner carousel found).
+        // The position of the carousel says which page is shown. The row's own number is used
+        // when it says the first page.
         NSInteger scrollIndex = SPKFeedCarouselPageIndexFromView(resolvedContext.view);
         if (scrollIndex > 0)
             return scrollIndex;
@@ -601,12 +545,8 @@ static void SPKInstallFeedActionButton(UIView *barView) {
                                    width,
                                    CGRectGetHeight(anyColumnFrame));
     }
-    // Reconfigure when EITHER the layout OR the resolved post changed. Gating on
-    // the frame alone left a recycled bar (same layout, new post) showing the
-    // previous post's menu — the actual cause of "video shows photo actions": the
-    // menu was simply never rebuilt for the new item. The post-change check is a
-    // cheap pointer compare; SPKConfigureActionButton still has its own
-    // signature short-circuit for the genuinely-unchanged case.
+    // Set up again when the size or the post changed, or the menu would be the one of the
+    // previous post.
     id barMedia = SPKFeedBarMediaSignal(barView);
     id lastConfiguredMedia = objc_getAssociatedObject(button, kSPKFeedConfiguredMediaAssocKey);
     if (button && SPKFeedActionFrameMatches(button, expectedFrame) && barMedia == lastConfiguredMedia)
@@ -737,7 +677,6 @@ static void SPKHandleFeedExpandLongPress(UIView *view, UILongPressGestureRecogni
                                      startingAtIndex:index
                                             metadata:metadata
                                       playbackSource:SPKFullScreenPlaybackSourceFeed
-                                          sourceView:view
                                           controller:[SPKUtils viewControllerForAncestralView:view]
                                        pausePlayback:nil
                                       resumePlayback:nil];
@@ -764,7 +703,6 @@ static void SPKHandleFeedExpandLongPress(UIView *view, UILongPressGestureRecogni
                              startingAtIndex:0
                                     metadata:metadata
                               playbackSource:SPKFullScreenPlaybackSourceFeed
-                                  sourceView:view
                                   controller:[SPKUtils viewControllerForAncestralView:view]
                                pausePlayback:nil
                               resumePlayback:nil];
@@ -846,28 +784,10 @@ SPKHandleFeedExpandLongPress((UIView *)self, sender);
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"FeedActionButton.layoutSubviews");
     SPKAddFeedExpandLongPressIfNeeded((UIView *)self, @selector(spk_mediaCell_handleExpandLongPress:));
 }
 
 %new - (void)spk_mediaCell_handleExpandLongPress:(UILongPressGestureRecognizer *)sender {
-SPKHandleFeedExpandLongPress((UIView *)self, sender);
-}
-%end
-
-%hook IGModernFeedVideoCell
-- (void)didMoveToSuperview {
-    %orig;
-    SPKAddFeedExpandLongPressIfNeeded((UIView *)self, @selector(spk_handleExpandLongPress:));
-}
-
-- (void)layoutSubviews {
-    %orig;
-    SPK_PERF_SCOPE(@"FeedActionButton.layoutSubviews2");
-    SPKAddFeedExpandLongPressIfNeeded((UIView *)self, @selector(spk_handleExpandLongPress:));
-}
-
-%new - (void)spk_handleExpandLongPress:(UILongPressGestureRecognizer *)sender {
 SPKHandleFeedExpandLongPress((UIView *)self, sender);
 }
 %end
@@ -894,21 +814,9 @@ SPKHandleFeedExpandLongPress((UIView *)self, sender);
 }
 %end
 
-%hook IGFeedItemPageVideoCell
-- (void)didMoveToSuperview {
-    %orig;
-    SPKAddFeedExpandLongPressIfNeeded((UIView *)self, @selector(spk_handleExpandLongPress:));
-}
-
-%new - (void)spk_handleExpandLongPress:(UILongPressGestureRecognizer *)sender {
-SPKHandleFeedExpandLongPress((UIView *)self, sender);
-}
-%end
-
 %hook IGUFIButtonBarView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"FeedActionButton.layoutSubviews3");
     SPKInstallFeedActionButton((UIView *)self);
 }
 %end
@@ -916,7 +824,6 @@ SPKHandleFeedExpandLongPress((UIView *)self, sender);
 %hook IGUFIInteractionCountsView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"FeedActionButton.layoutSubviews4");
     SPKInstallFeedActionButton((UIView *)self);
 }
 %end
@@ -932,16 +839,15 @@ extern "C" void SPKInstallFeedActionButtonHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKFeedActionButtonHooks,
-                       IGPageMediaView = SPKResolveIGClass(@"IGFeedItemPageCell.IGPageMediaView", @"IGPageMediaView"),
-                       IGFeedItemPagePhotoCell = SPKResolveIGClass(@"IGFeedItemPageCell.IGFeedItemPagePhotoCell", @"IGFeedItemPagePhotoCell"));
+                       IGPageMediaView = SPKResolveIGClass(@"IGFeedItemPageCell.IGPageMediaView"),
+                       IGFeedItemPagePhotoCell = SPKResolveIGClass(@"IGFeedItemPageCell.IGFeedItemPagePhotoCell"));
         SPKInstallNativeFeedLongPressSuppressionHooks();
 
-        Class modernObjCName = objc_getClass("IGModernFeedVideoCell");
-        Class modernSwiftRuntime = objc_getClass("IGModernFeedVideoCell.IGModernFeedVideoCell");
-        if (modernSwiftRuntime && modernSwiftRuntime != modernObjCName) {
-            class_addMethod(modernSwiftRuntime, @selector(spk_handleExpandLongPress:), (IMP)SPKExpandFeedLongPressAction, "v@:@");
-            MSHookMessageEx(modernSwiftRuntime, @selector(didMoveToSuperview), (IMP)SPKHookSwiftModernFeedVideoDidMove, (IMP *)&orig_swiftModernFeedVideo_didMove);
-            MSHookMessageEx(modernSwiftRuntime, @selector(layoutSubviews), (IMP)SPKHookSwiftModernFeedVideoLayout, (IMP *)&orig_swiftModernFeedVideo_layout);
+        Class videoCell = SPKResolveIGClass(@"IGModernFeedVideoCell.IGModernFeedVideoCell");
+        if (videoCell) {
+            class_addMethod(videoCell, @selector(spk_handleExpandLongPress:), (IMP)SPKExpandFeedLongPressAction, "v@:@");
+            MSHookMessageEx(videoCell, @selector(didMoveToSuperview), (IMP)SPKHookSwiftModernFeedVideoDidMove, (IMP *)&orig_swiftModernFeedVideo_didMove);
+            MSHookMessageEx(videoCell, @selector(layoutSubviews), (IMP)SPKHookSwiftModernFeedVideoLayout, (IMP *)&orig_swiftModernFeedVideo_layout);
         }
     });
 }

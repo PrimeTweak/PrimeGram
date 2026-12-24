@@ -15,14 +15,13 @@ typedef NS_ENUM(NSUInteger, SPKNotificationTone) {
                               tone:(SPKNotificationTone)tone;
 
 - (void)setPresentationTopConstraint:(NSLayoutConstraint *)constraint;
-/// How far the bottom stack is lifted off the safe-area bottom (the keyboard), so a
-/// bottom pill exits from where it is rather than sliding down across the keyboard.
+/// How much it moved up for the keyboard.
 @property (nonatomic, assign) CGFloat presentationBottomLift;
 
-/// YES when the pill is drawn as Instagram's own toast (the Instagram notification style).
+/// YES in Instagram's style.
 @property (nonatomic, readonly) BOOL instagramSkin;
 
-/// Updates progress (0.0 – 1.0) for progress-style pills.
+/// From 0.0 to 1.0.
 - (void)setProgress:(float)progress animated:(BOOL)animated;
 - (void)setProgress:(float)progress
           bytesWritten:(int64_t)bytesWritten
@@ -30,61 +29,55 @@ typedef NS_ENUM(NSUInteger, SPKNotificationTone) {
               animated:(BOOL)animated;
 - (void)updateProgressTitle:(nullable NSString *)title subtitle:(nullable NSString *)subtitle;
 
-/// Presents unmeasurable work: the ring spins and the percentage subtitle is dropped.
-/// Any progress or title update returns the pill to the determinate presentation, so
-/// call this last when setting a pill up.
+/// Turns without a percentage. Call it last.
 - (void)setProgressIndeterminate:(BOOL)indeterminate;
 
-/// Transitions the pill to a success state.
-- (void)showSuccess;
 - (void)showSuccessWithTitle:(nullable NSString *)title
                     subtitle:(nullable NSString *)subtitle
                         icon:(nullable UIImage *)icon;
 
-/// Transitions the pill to an error state.
+/// Shows an error.
 - (void)showError:(NSString *)message;
 - (void)showErrorWithTitle:(nullable NSString *)title
                   subtitle:(nullable NSString *)subtitle
                       icon:(nullable UIImage *)icon;
 
-/// Transitions the pill to an info state (for progress context).
+/// Shows an information.
 - (void)showInfoWithTitle:(nullable NSString *)title
                  subtitle:(nullable NSString *)subtitle
                      icon:(nullable UIImage *)icon;
 
-/// Dismisses the pill immediately.
+/// Closes now.
 - (void)dismiss;
 
-/// Called when user taps the close button while a progress operation is running.
+/// The close button was tapped.
 @property (nonatomic, copy) void (^onCancel)(void);
 
-/// NO for work that cannot stop partway: a running progress pill then shows no
-/// close button. Defaults to YES, and a pill adopted by a new flow is reset to YES.
+/// NO when the work cannot be stopped: no close button.
 @property (nonatomic) BOOL cancellable;
 
-/// Called when user taps the pill body to retry while in error state.
+/// A tap after an error, to try again.
 @property (nonatomic, copy) void (^onRetry)(void);
 
-/// Called when user taps the pill body after success state is shown.
+/// A tap at the end.
 @property (nonatomic, copy) void (^onTapWhenCompleted)(void);
 
-/// Called when user taps the pill body while a progress operation is still
-/// running. Does not dismiss the pill (unlike the completed/toast taps).
+/// A tap during the work. It stays open.
 @property (nonatomic, copy) void (^onTapWhenProgress)(void);
 
-/// Called when a progress pill transitions to a visible terminal tone.
+/// The work has ended.
 @property (nonatomic, copy) void (^onTonePresented)(SPKNotificationTone tone);
 
-/// Called when a pill showing an outcome goes back to showing progress.
+/// It shows progress again.
 @property (nonatomic, copy) void (^onReturnedToProgress)(void);
 
-/// Called after the pill has been fully removed from its superview.
+/// It is gone.
 @property (nonatomic, copy) void (^onDidDismiss)(void);
 
-/// YES once a dismissal has started; the pill keeps its superview until it is gone.
+/// YES while it is closing.
 @property (nonatomic, readonly) BOOL isDismissing;
 
-/// Briefly pulses the icon, to acknowledge a repeat of what the pill already shows.
+/// A small movement of the icon, for a message shown again.
 - (void)animateIconPulse;
 
 @end

@@ -1,4 +1,4 @@
-// Reusable wrapper for Instagram private API calls.
+// Sends requests to Instagram's private servers.
 
 #import <Foundation/Foundation.h>
 
@@ -9,8 +9,8 @@ typedef void (^SPKAPIStatusesCompletion)(NSDictionary *_Nullable statuses, NSErr
 
 @interface SPKInstagramAPI : NSObject
 
-// `path` is the part after /api/v1/, e.g. "friendships/show/123/".
-// `body` is form-encoded if non-nil. `completion` runs on the main queue.
+// `path` comes after /api/v1/, for example "friendships/show/123/". `completion` runs on the
+// main thread.
 + (void)sendRequestWithMethod:(NSString *)method
                          path:(NSString *)path
                          body:(nullable NSDictionary *)body
@@ -22,16 +22,16 @@ typedef void (^SPKAPIStatusesCompletion)(NSDictionary *_Nullable statuses, NSErr
 + (void)fetchFriendshipStatusesForPKs:(NSArray<NSString *> *)pks
                            completion:(nullable SPKAPIStatusesCompletion)completion;
 
-// Resolves the current (short-lived) profile-pic CDN URL for a user PK via
-// users/<pk>/info/. `completion` runs on the main queue; url is nil on failure.
+// Finds the current picture of an account; its address only works for a while. `completion`
+// runs on the main thread, nil on failure.
 + (void)resolveProfilePicURLForPK:(NSString *)pk
                        completion:(void (^)(NSString *_Nullable url, NSError *_Nullable error))completion;
 
 + (void)fetchWebMediaInfoForPK:(NSString *)mediaPK
                     completion:(nullable SPKAPICompletion)completion;
 
-// Server-side thread mute, as Instagram's mute sheet writes it: a push already handed
-// to iOS cannot be silenced locally. Messages and calls are independent states.
+// Mutes a chat on Instagram's side, since a notification already received by the phone cannot
+// be silenced. Messages and calls are separate.
 + (void)setThreadMuted:(BOOL)muted
               threadId:(NSString *)threadId
             completion:(nullable SPKAPICompletion)completion;
@@ -40,15 +40,13 @@ typedef void (^SPKAPIStatusesCompletion)(NSDictionary *_Nullable statuses, NSErr
                    threadId:(NSString *)threadId
                  completion:(nullable SPKAPICompletion)completion;
 
-// As above with extra form fields, for the duration parameters the mute sheet sends.
+// Same, with the duration of the mute.
 + (void)setThreadCallsMuted:(BOOL)muted
                    threadId:(NSString *)threadId
                  parameters:(nullable NSDictionary *)parameters
                  completion:(nullable SPKAPICompletion)completion;
 
-// Current server mute state for a thread. Either value is nil when the thread could
-// not be read or does not carry that field, which callers must not confuse with
-// "not muted".
+// Whether a chat is muted. A nil value means unknown, not "not muted".
 + (void)fetchThreadMuteStateForThreadId:(NSString *)threadId
                              completion:(void (^)(NSNumber *_Nullable messagesMuted,
                                                   NSNumber *_Nullable callsMuted,

@@ -19,9 +19,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
     if (gestureRecognizer == self.panGestureRecognizer) {
-        // Only allow panning on the zoom scroll view when actually zoomed in.
-        // This lets the parent page-scroll-view and vertical dismiss gestures
-        // operate normally when the video is unzoomed at rest.
+        // Moves only when zoomed, so the other gestures work.
         return self.zoomScale > kVideoMinZoom + kVideoZoomEpsilon;
     }
     return [super gestureRecognizerShouldBegin:gestureRecognizer];
@@ -29,13 +27,12 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
 
 @end
 
-/// Forward-declare so the display-link proxy (defined before @implementation) can call it.
+/// Written further down.
 @interface SPKTransformZoomController ()
 - (void)updateTargetTransform;
 @end
 
-/// Weak-proxy target for `CADisplayLink` so the link does not retain the zoom
-/// controller (CADisplayLink retains its target).
+/// Lets the zoom be freed.
 @interface _SPKDisplayLinkProxy : NSObject
 @property (nonatomic, weak) SPKTransformZoomController *owner;
 @end
@@ -88,7 +85,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
         _dummyContentView.backgroundColor = [UIColor clearColor];
         [_scrollView addSubview:_dummyContentView];
         _scrollView.contentSize = bounds.size;
-        // Route the scroll view's gestures to containerView (the static parent view)
+        // The gestures are on the view that does not move
         [containerView addGestureRecognizer:_scrollView.pinchGestureRecognizer];
         [containerView addGestureRecognizer:_scrollView.panGestureRecognizer];
     }
@@ -111,7 +108,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
     if (!_scrollView || !_containerView || !_dummyContentView)
         return;
 
-    // Only resize when unzoomed so we do not distort active scaling transforms
+    // Not while zoomed, or the video would be stretched
     if (![self isZoomed]) {
         CGRect bounds = _containerView.bounds;
         _scrollView.frame = bounds;
@@ -124,8 +121,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
     if (!_targetView || !_scrollView || !_dummyContentView)
         return;
 
-    // Use presentation layers to get the actual frame coordinates during active animations
-    // (such as scroll view deceleration or zoom bounce).
+    // The real position during an animation.
     CALayer *dummyPres = _dummyContentView.layer.presentationLayer ?: _dummyContentView.layer;
     CALayer *containerPres = _containerView.layer.presentationLayer ?: _containerView.layer;
     
@@ -162,9 +158,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
 
 - (void)scrollViewDidEndZooming:(UIScrollView *)scrollView withView:(nullable UIView *)view atScale:(CGFloat)scale {
     if (scale <= kVideoMinZoom + kVideoZoomEpsilon) {
-        // Final cleanup — the display link tracked UIScrollView's own bounce
-        // spring frame-by-frame, so the target view should already be at (or
-        // very near) identity.  Force it exactly to avoid sub-pixel drift.
+        // Exactly back in place at the end.
         _targetView.transform = CGAffineTransformIdentity;
     } else {
         [self updateTargetTransform];
@@ -174,9 +168,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
 }
 
 - (void)scrollViewWillBeginZooming:(UIScrollView *)scrollView withView:(nullable UIView *)view {
-    // Start tracking presentation-layer frames.  The link stays alive through
-    // the entire gesture AND UIScrollView's bounce-back animation so the video
-    // mirrors the exact same native spring curve that photos get for free.
+    // Follows each image until the end of the bounce.
     [self startDisplayLink];
 }
 
@@ -191,10 +183,7 @@ static CGFloat const kVideoZoomEpsilon = 0.02;
 
 #pragma mark - Display Link
 
-/// A display-link that fires every frame while a zoom gesture or bounce animation
-/// is active, mirroring the dummy-view's presentation-layer transform onto the
-/// real player view.  scrollViewDidZoom: alone under-samples the spring-back
-/// animation, leaving the player at a stale sub-1.0 scale until the next touch.
+/// Copies the movement on the video at each image, since iOS does not tell all of them.
 - (void)startDisplayLink {
     if (_displayLink)
         return;

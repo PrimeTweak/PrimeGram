@@ -2,16 +2,15 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Crop-rectangle aspect behaviour.
+/// How the frame behaves.
 typedef NS_ENUM(NSInteger, SPKCropAspectMode) {
-    /// A single fixed ratio, no ratio picker (Instants positioning).
+    /// One fixed shape, for Instants.
     SPKCropAspectModeLocked = 0,
-    /// Freeform + ratio presets for general editing.
+    /// Free, with a choice of shapes.
     SPKCropAspectModeFreeform = 1,
 };
 
-/// The ratio presets offered in freeform mode. `Original` derives its ratio from
-/// the content, `Freeform` lets each corner move independently.
+/// The shapes. `Original` is the one of the photo; `Freeform` moves each corner alone.
 typedef NS_ENUM(NSInteger, SPKCropAspect) {
     SPKCropAspectOriginal = 0,
     SPKCropAspectFreeform,
@@ -26,60 +25,44 @@ typedef NS_ENUM(NSInteger, SPKCropAspect) {
     SPKCropAspectLandscape169, // 16:9
 };
 
-/// Chip-row helpers: the presets in display order, shared by every host so the
-/// ratio picker looks and behaves the same everywhere.
+/// The shapes in order, shared by every editor.
 FOUNDATION_EXPORT NSInteger SPKCropAspectPresetCount(void);
 FOUNDATION_EXPORT SPKCropAspect SPKCropAspectPresetAtIndex(NSInteger index);
 FOUNDATION_EXPORT NSString *SPKCropAspectTitle(SPKCropAspect aspect);
-/// Ratio (width / height) for a fixed preset, or 0 for freeform / original
-/// (which derive theirs from the content).
+/// Width divided by height, or 0 for the first two.
 FOUNDATION_EXPORT CGFloat SPKCropAspectRatio(SPKCropAspect aspect);
 
-/// Builds the rotate-left / flip / rotate-right control row shared by the photo
-/// and video crop editors. The returned view is `translatesAutoresizingMaskIntoConstraints = NO`
-/// and lays its three 44pt buttons out equally; the caller positions it.
+/// The row of buttons: turn left, flip, turn right. Shared by the photo and video editors.
 FOUNDATION_EXPORT UIView *SPKCropMakeToolRow(id target, SEL rotateLeft, SEL flip, SEL rotateRight);
 
-/// The pan/zoom crop surface: a scroll view hosting arbitrary content, a dimming
-/// overlay punched through by the crop rect, and corner grabbers. Content-agnostic
-/// on purpose — `SPKPhotoEditorViewController` hosts a `UIImageView` in it and the
-/// video cropper hosts an `AVPlayerLayer` view, so the crop geometry has exactly
-/// one implementation.
-///
-/// The host owns the content and its orientation: on rotate/flip it re-points the
-/// content (baking a new bitmap, or setting a layer transform) and calls
-/// `-setContentSize:`, which re-fits the crop and zoom around the new dimensions.
+/// The area where a photo or a video is moved and zoomed under a frame. The editor turns or
+/// flips the content, then gives its new size.
 @interface SPKCropCanvasView : UIView
 
-/// Installs the croppable content. `contentSize` is its natural size in points
-/// (image point size, or the video's oriented render size).
+/// What is cropped, with its size.
 - (void)setContentView:(UIView *)contentView contentSize:(CGSize)contentSize;
 
-/// Swaps in new content dimensions (a 90° rotation flips them) and re-fits.
+/// The new size, after a turn.
 - (void)setContentSize:(CGSize)contentSize;
 
 @property (nonatomic, readonly) CGSize contentSize;
 
-/// Freeform exposes every preset; Locked pins the crop to `lockedAspectRatio`
-/// with no grabbers. Set before the first layout.
+/// Set before the area shows.
 @property (nonatomic, assign) SPKCropAspectMode aspectMode;
 
-/// The ratio enforced in `SPKCropAspectModeLocked`. Defaults to 1.0 (square).
+/// The fixed shape, 1.0 for a square.
 @property (nonatomic, assign) CGFloat lockedAspectRatio;
 
-/// The selected preset in freeform mode. Setting it re-fits the crop rect.
+/// The chosen shape.
 @property (nonatomic, assign) SPKCropAspect aspect;
 
-/// The current selection as a rect in content coordinates, normalized to 0..1.
-/// `CGRectZero` before the first layout pass.
+/// What is inside the frame, from 0 to 1. Empty before the area shows.
 @property (nonatomic, readonly) CGRect normalizedCropRect;
 
-/// Re-fits the crop rect and zoom for the current aspect, discarding any pan.
+/// Puts the frame back to its largest size.
 - (void)resetCrop;
 
-/// Restores a previously produced selection (reopening an editor) by re-deriving
-/// the crop rect, zoom and pan from it. Applied on the first layout pass when the
-/// canvas hasn't been laid out yet.
+/// Puts back a previous choice.
 - (void)restoreNormalizedCropRect:(CGRect)normalizedRect;
 
 @end

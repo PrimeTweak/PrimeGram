@@ -1,6 +1,4 @@
-// Story Mentions — Gallery-style bottom sheet listing mentioned users with Follow/Following buttons.
-// Triggered by the @ button in story overlays; the list comes from SPKStoryMentions, the deduped
-// source shared with that button.
+// The sheet that lists the people mentioned in a story, with a Follow button for each.
 
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
@@ -26,8 +24,7 @@ static void SPKStoryMentionsEnsureSessionCaches(void) {
         SPKStoryMentionsFriendshipStatusCache = [NSMutableDictionary dictionary];
         SPKStoryMentionsAvatarCache = [[NSCache alloc] init];
         SPKStoryMentionsAvatarCache.countLimit = 128;
-        // Friendship status is relative to the viewing account, so nothing cached for
-        // one account is shown to another.
+        // The Follow buttons depend on the account.
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKAccountDidChangeNotification
                                                           object:nil
                                                            queue:[NSOperationQueue mainQueue]
@@ -40,7 +37,7 @@ static void SPKStoryMentionsEnsureSessionCaches(void) {
 static const void *kSPKMentionButtonPKKey = &kSPKMentionButtonPKKey;
 static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 
-/// ============ Bottom sheet VC ============
+/// ============ The sheet ============
 
 #define kSPKMentionAvatarSize 52.0
 #define kSPKMentionRowHeight 72.0
@@ -114,9 +111,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 - (void)prepareForReuse {
     [super prepareForReuse];
 
-    // The follow target is re-added on every dequeue, so drop the previous row's
-    // registration or one tap would fire a request per reuse. The button may also
-    // arrive mid-request from the row it is being recycled away from.
+    // The row is used again for another person, so its button starts over.
     [self.followBtn removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
     [SPKFollowButton setLoading:NO forButton:self.followBtn];
 }
@@ -127,8 +122,8 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) NSString *currentUsername;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *friendshipStatuses;
-@property (nonatomic, weak) UIView *storyOverlayView; // for resuming playback on dismiss
-/// Height of the list as actually laid out, or 0 before the first layout pass.
+@property (nonatomic, weak) UIView *storyOverlayView; // to play the story again at the end
+/// The height of the list, 0 before it is on screen.
 @property (nonatomic, assign) CGFloat spk_measuredSheetHeight;
 @end
 
@@ -139,7 +134,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.title = @"Mentions";
 
-    // Resolve current user to hide the Follow button for yourself
+    // No Follow button for yourself
     @try {
         id window = [[UIApplication sharedApplication] keyWindow];
         if ([window respondsToSelector:@selector(userSession)])
@@ -147,7 +142,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     } @catch (__unused id e) {
     }
 
-    // Table view (stretching under navigation bar)
+    // The list
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
@@ -165,7 +160,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     self.tableView.showsVerticalScrollIndicator = NO;
     [self.view addSubview:self.tableView];
 
-    // Long-press a row to copy that account's username without leaving the story.
+    // Holding a row copies the username.
     UILongPressGestureRecognizer *copyPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(spk_rowLongPressed:)];
     [self.tableView addGestureRecognizer:copyPress];
 
@@ -176,7 +171,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
         [self.tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
     ]];
 
-    // Bulk-fetch friendship statuses in one round trip
+    // Asks for everyone at once
     SPKStoryMentionsEnsureSessionCaches();
     self.friendshipStatuses = [NSMutableDictionary dictionary];
     NSMutableArray<NSString *> *missingPKs = [NSMutableArray array];
@@ -195,7 +190,6 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
         __weak typeof(self) weakSelf = self;
         [SPKInstagramAPI fetchFriendshipStatusesForPKs:missingPKs
                                             completion:^(NSDictionary *statuses, NSError *error) {
-                                                (void)error;
                                                 if (!statuses.count)
                                                     return;
                                                 [SPKStoryMentionsFriendshipStatusCache addEntriesFromDictionary:statuses];
@@ -208,8 +202,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
-    // The row estimate misses the bar and safe area by a few points; the laid-out
-    // height carries both, so the sheet shows its last row without a scroll.
+    // The real height, so the last person shows without scrolling.
     CGFloat measured = [SPKUtils sheetHeightFittingContentOfScrollView:self.tableView];
     if (measured > 0.0 && fabs(measured - self.spk_measuredSheetHeight) > 0.5) {
         self.spk_measuredSheetHeight = measured;
@@ -223,7 +216,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
-    // Resume story playback when mentions sheet is dismissed
+    // Plays the story again.
     if (self.storyOverlayView) {
         SPKResumeStoryPlaybackFromOverlaySubview(self.storyOverlayView);
 
@@ -263,13 +256,12 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     cell.subLabel.text = fullName ?: @"";
     cell.subLabel.hidden = !fullName.length;
 
-    // Default avatar — draw the 24pt glyph at its native size (contentMode Center)
-    // so the small asset isn't upscaled and blurred by the avatar's aspect-fill.
+    // The icon keeps its own size, or it would be blurred.
     cell.avatarView.contentMode = UIViewContentModeCenter;
     cell.avatarView.image = [SPKAssetUtils instagramIconNamed:@"user_circle" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
     cell.avatarView.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
 
-    // Avatar fetch with session cache
+    // The picture, kept for the next time
     if (picURL) {
         NSString *cacheKey = picURL.absoluteString;
         objc_setAssociatedObject(cell.avatarView, @selector(cellForRowAtIndexPath:), cacheKey, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -308,7 +300,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
         }
     }
 
-    // Follow button state
+    // The Follow button
     [cell.followBtn removeTarget:nil action:NULL forControlEvents:UIControlEventTouchUpInside];
     [SPKFollowButton setLoading:NO forButton:cell.followBtn];
 
@@ -338,9 +330,9 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     if (!pk.length)
         return;
 
-    // Tracked explicitly: Instagram's control draws its own title, so there is none to read.
+    // Remembered here, since Instagram's button does not say it.
     SPKFollowButtonState currentState = (SPKFollowButtonState)[objc_getAssociatedObject(sender, kSPKMentionButtonStateKey) integerValue];
-    // Covers withdrawing a pending request as well as unfollowing.
+    // Also takes back a request.
     BOOL unfollowing = [SPKFollowButton tapUnfollowsFromState:currentState];
 
     void (^doIt)(void) = ^{
@@ -352,8 +344,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 
             SPKFollowButtonState resolvedState = currentState;
             if (ok) {
-                // Following a private account yields a pending request, so the status
-                // Instagram reports back wins over the relationship asked for.
+                // A private account has to accept first, so Instagram's answer decides.
                 NSDictionary *reported = response[@"friendship_status"];
                 NSDictionary *updatedStatus = nil;
                 if ([reported isKindOfClass:[NSDictionary class]]) {
@@ -370,8 +361,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
                 SPKStoryMentionsFriendshipStatusCache[pk] = updatedStatus;
             }
 
-            // The cell may have been recycled onto another user while the request was in
-            // flight; its new row already shows its own state.
+            // The row may show someone else by now.
             NSString *currentPK = objc_getAssociatedObject(sender, kSPKMentionButtonPKKey);
             if (![currentPK isEqualToString:pk])
                 return;
@@ -410,7 +400,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     if (!indexPath || indexPath.row < 0 || indexPath.row >= (NSInteger)self.mentions.count)
         return;
 
-    // Presses on the follow button keep its own touch handling.
+    // The Follow button keeps its own touches.
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
     if ([cell isKindOfClass:[SPKMentionCell class]]) {
         UIControl *followBtn = ((SPKMentionCell *)cell).followBtn;
@@ -446,7 +436,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 
 @end
 
-// ============ Presentation entry point ============
+// ============ Opening ============
 
 extern void SPKPauseStoryPlaybackFromOverlaySubview(UIView *);
 extern void SPKResumeStoryPlaybackFromOverlaySubview(UIView *);
@@ -473,7 +463,7 @@ void SPKPresentStoryMentionsSheet(UIView *overlayView) {
         CGFloat headerHeight = 56.0;
         CGFloat contentHeight = MAX(1, mentions.count) * kSPKMentionRowHeight;
         CGFloat estimatedHeight = headerHeight + contentHeight + 40.0;
-        // The estimate only carries the sheet until the list is laid out once.
+        // An estimate, until the list is on screen.
         __weak SPKStoryMentionsVC *weakVC = vc;
         UISheetPresentationControllerDetent *customDetent =
             [UISheetPresentationControllerDetent customDetentWithIdentifier:@"custom_fit"

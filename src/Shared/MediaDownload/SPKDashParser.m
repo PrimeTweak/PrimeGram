@@ -132,10 +132,7 @@ static NSString *SPKDashRegexCapture(NSString *source, NSRegularExpression *rege
     if (!media)
         return nil;
 
-    // Sparkle hint: a resolver may wrap media in a lightweight object (e.g. the DM
-    // aggregated-media snap) that can't itself expose the manifest, but points at the
-    // real IG media/video that can. Follow the hint first. Mirrors the sparkle*URL
-    // hint path used by the action-button download pipeline.
+    // The media can be inside another object, which is looked at first.
     @try {
         if ([media respondsToSelector:@selector(sparkleDashMedia)]) {
             id hinted = ((id (*)(id, SEL))objc_msgSend)(media, @selector(sparkleDashMedia));
@@ -254,9 +251,6 @@ static NSString *SPKDashRegexCapture(NSString *source, NSRegularExpression *rege
     NSRegularExpression *heightRegex = [NSRegularExpression regularExpressionWithPattern:@"(?:^|\\s)height=\"(\\d+)\""
                                                                                  options:0
                                                                                    error:nil];
-    NSRegularExpression *labelRegex = [NSRegularExpression regularExpressionWithPattern:@"FBQualityLabel=\"([^\"]+)\""
-                                                                                options:0
-                                                                                  error:nil];
     NSRegularExpression *fpsRegex = [NSRegularExpression regularExpressionWithPattern:@"frameRate=\"([0-9./]+)\""
                                                                               options:0
                                                                                 error:nil];
@@ -270,8 +264,6 @@ static NSString *SPKDashRegexCapture(NSString *source, NSRegularExpression *rege
                                       options:0
                                         range:NSMakeRange(0, xmlString.length)
                                    usingBlock:^(NSTextCheckingResult *_Nullable adaptationMatch, NSMatchingFlags flags, BOOL *_Nonnull stop) {
-                                       (void)flags;
-                                       (void)stop;
                                        if (!adaptationMatch)
                                            return;
 
@@ -302,7 +294,6 @@ static NSString *SPKDashRegexCapture(NSString *source, NSRegularExpression *rege
                                            SPKDashRepresentation *representation = [[SPKDashRepresentation alloc] init];
                                            representation.contentType = contentType;
                                            representation.url = [NSURL URLWithString:[baseURL stringByReplacingOccurrencesOfString:@"&amp;" withString:@"&"]];
-                                           representation.qualityLabel = SPKDashRegexCapture(representationTag, labelRegex);
                                            representation.codecs = SPKDashRegexCapture(representationTag, codecsRegex);
                                            representation.bandwidth = [SPKDashRegexCapture(representationTag, bandwidthRegex) integerValue];
                                            representation.width = [SPKDashRegexCapture(representationTag, widthRegex) integerValue];

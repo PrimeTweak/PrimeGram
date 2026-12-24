@@ -6,13 +6,12 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// Second lock behind Manually mark seen: stops any read receipt for a chat that
-/// manual seen covers unless Sparkle itself is sending it.
+/// A second check for "Manually mark seen": no read receipt leaves for these chats unless
+/// PrimeGram sends it.
 void SPKInstallDirectSeenReceiptGuardIfNeeded(void);
 
-/// Sparkle is about to send a read receipt on purpose (eye button, Mark seen on):
-/// receipts go through for a moment. The chat id is only used for the log.
-void SPKDirectSeenReceiptGuardAllow(NSString *_Nullable threadId);
+/// Lets read receipts pass for a moment, just before PrimeGram sends one.
+void SPKDirectSeenReceiptGuardAllow(void);
 
 #ifdef __cplusplus
 }

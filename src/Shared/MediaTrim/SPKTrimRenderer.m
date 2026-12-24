@@ -10,8 +10,7 @@ static NSError *SPKTrimRendererError(NSString *description) {
                            userInfo:@{NSLocalizedDescriptionKey : description ?: @"Render failed"}];
 }
 
-// The video's size as the viewer sees it — natural size with the track's
-// display transform applied. Both crop backends work in this space.
+// The size, the right way up.
 static CGSize SPKTrimOrientedSize(AVAsset *asset) {
     AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
     if (!track)
@@ -20,10 +19,7 @@ static CGSize SPKTrimOrientedSize(AVAsset *asset) {
     return CGSizeMake(fabs(rendered.width), fabs(rendered.height));
 }
 
-// Builds the video composition that realizes a crop on the AVFoundation fallback
-// path. The transform is assembled in application order — orient, rotate, mirror,
-// then shift the crop origin to (0,0) — because every step but the first needs a
-// translation to keep the picture in the positive quadrant AVFoundation renders.
+// The crop, for iOS: right way up, turned, flipped, then moved.
 static AVVideoComposition *SPKTrimCropComposition(AVAsset *asset, SPKTrimCrop *crop) {
     AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
     if (!track)
@@ -35,12 +31,10 @@ static AVVideoComposition *SPKTrimCropComposition(AVAsset *asset, SPKTrimCrop *c
     if (pixels.size.width <= 0.0 || pixels.size.height <= 0.0)
         return nil;
 
-    // 1. natural -> oriented.
+    // 1. The right way up.
     CGAffineTransform t = track.preferredTransform;
 
-    // 2. quarter turns clockwise. In AVFoundation's y-down render space a
-    //    positive rotation is clockwise; each turn leaves the picture in a
-    //    negative quadrant, so it is translated straight back.
+    // 2. Turned. Each turn moves the picture, so it is moved back.
     CGSize size = oriented;
     for (NSInteger i = 0; i < crop.rotationQuarters; i++) {
         t = CGAffineTransformConcat(t, CGAffineTransformMakeRotation((CGFloat)M_PI_2));
@@ -48,13 +42,13 @@ static AVVideoComposition *SPKTrimCropComposition(AVAsset *asset, SPKTrimCrop *c
         size = CGSizeMake(size.height, size.width);
     }
 
-    // 3. horizontal mirror within the rotated frame.
+    // 3. Flipped.
     if (crop.mirrored) {
         t = CGAffineTransformConcat(t, CGAffineTransformMakeScale(-1.0, 1.0));
         t = CGAffineTransformConcat(t, CGAffineTransformMakeTranslation(size.width, 0.0));
     }
 
-    // 4. move the crop rect's origin to the render origin.
+    // 4. The corner of the crop goes to the corner of the picture.
     t = CGAffineTransformConcat(t, CGAffineTransformMakeTranslation(-pixels.origin.x, -pixels.origin.y));
 
     AVMutableVideoCompositionLayerInstruction *layer =
@@ -84,9 +78,7 @@ static AVVideoComposition *SPKTrimCropComposition(AVAsset *asset, SPKTrimCrop *c
                    completion:(SPKTrimRenderCompletionBlock)completion;
 @end
 
-// Encodes a CGImage to a temp file. Prefers HEIC (much smaller — the whole
-// point of reducing a "song over a photo" video to one frame), falls back to
-// JPEG if the HEIC encoder is unavailable.
+// In HEIC, much smaller, or in JPEG.
 static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
     if (!image)
         return nil;
@@ -141,9 +133,7 @@ static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
                     progress(p);
             }
             completion:^(NSURL *outputURL, NSError *error) {
-                // FFmpegKit delivers its completion on a
-                // background thread; the caller (editor) does
-                // UIKit work, so hop to main.
+                // Back to the main thread.
                 dispatch_async(dispatch_get_main_queue(), ^{
                     if (completion)
                         completion(outputURL, error);
@@ -161,8 +151,7 @@ static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
                                       completion:completion];
 }
 
-// AVFoundation fallback for builds without the FFmpeg frameworks (e.g. some
-// sideload configs). AVAssetExportSession re-encodes and is frame-accurate.
+// With iOS, when FFmpeg is not there.
 + (void)exportTrimWithAVFoundationForSourceURL:(NSURL *)sourceURL
                                          asset:(AVAsset *)asset
                                   startSeconds:(NSTimeInterval)startSeconds
@@ -305,11 +294,7 @@ static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
                   atSeconds:(NSTimeInterval)seconds
                    basename:(NSString *)basename
                  completion:(SPKTrimRenderCompletionBlock)completion {
-    // Load tracks + duration up front. DASH video representations downloaded as
-    // standalone fragmented MP4s expose unreliable timing until their metadata
-    // is loaded, which is a common cause of AVAssetImageGenerator failing on
-    // them. With the duration known we can also clamp the requested time so a
-    // playhead parked at the very end doesn't ask for a frame past EOF.
+    // Reads the duration first, or the image could be asked after the end.
     [asset loadValuesAsynchronouslyForKeys:@[ @"tracks", @"duration" ]
                          completionHandler:^{
                              NSTimeInterval clamped = seconds;
@@ -348,8 +333,7 @@ static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
                                                           atSeconds:seconds
                                                   preferredBasename:basename
                                                          completion:^(NSURL *pngURL, NSError *ffmpegError) {
-                                                             // Re-encode through the same writer so the
-                                                             // still lands as HEIC like every other frame.
+                                                             // In the same format as the others.
                                                              NSURL *frameURL = nil;
                                                              CGImageSourceRef source = pngURL ? CGImageSourceCreateWithURL((__bridge CFURLRef)pngURL, NULL) : NULL;
                                                              if (source) {
@@ -369,10 +353,7 @@ static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
                    }];
 }
 
-// Photo only attempt. We first try an exact (zero-tolerance) extraction; on
-// failure we retry once with a generous tolerance so AVFoundation can settle on
-// the nearest decodable frame instead of giving up — exactness is irrelevant for
-// a still, and zero tolerance is the usual reason DASH-derived clips fail here.
+// Exactly here, then a little around if that fails.
 + (void)generateFrameForAsset:(AVAsset *)asset
                     atSeconds:(NSTimeInterval)seconds
                      basename:(NSString *)basename
@@ -391,7 +372,7 @@ static NSURL *SPKTrimWriteCGImage(CGImageRef image, NSString *basename) {
                                                         NSError *_Nullable error) {
                                         NSURL *output = (result == AVAssetImageGeneratorSucceeded) ? SPKTrimWriteCGImage(image, basename) : nil;
                                         if (!output && result != AVAssetImageGeneratorCancelled && !allowTolerance) {
-                                            // Exact extraction failed — retry once at the nearest decodable frame.
+                                            // A little around.
                                             [self generateFrameForAsset:asset
                                                               atSeconds:seconds
                                                                basename:basename

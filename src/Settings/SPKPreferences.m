@@ -1,14 +1,10 @@
 #import "SPKPreferences.h"
 #import <sys/sysctl.h>
 
-// A new key rather than an inverted meaning for the old one: interface_liquid_glass
-// means "force the glass on", and flipping it would silently make everyone who
-// had it enabled start forcing the glass off instead.
+// A key of its own: the older one meant the opposite.
 NSString *const kSPKPrefInterfaceDisableLiquidGlass = @"interface_disable_liquid_glass";
 
-// Sparkle's own look, everywhere it can be drawn: the action button menu and
-// every confirmation the tweak raises. Off falls back to what Instagram and
-// iOS draw, so the app wears one style or the other and never a mix.
+// The tweak's own look for its menus and dialogs. Off, they use the look of Instagram and iOS.
 NSString *const kSPKPrefSparkleAppearance = @"action_button_sparkle_menu";
 NSString *const kSPKPrefInterfaceLiquidGlassTabBarMode = @"interface_liquid_glass_tabbar_mode";
 NSString *const kSPKPrefInterfaceScrollEdgeStyle = @"interface_scroll_edge_style";
@@ -31,19 +27,7 @@ NSString *SPKPrefActionButtonBulkCopyKey(NSString *topicKey) {
     return [NSString stringWithFormat:@"%@_action_btn_bulk_copy_actions", topicKey ?: @""];
 }
 
-NSString *SPKPrefNotificationKey(NSString *identifier) {
-    return [NSString stringWithFormat:@"notifs_%@", identifier ?: @""];
-}
-
-NSString *SPKPrefNotificationHapticKey(NSString *identifier) {
-    return [NSString stringWithFormat:@"notifs_%@_haptic", identifier ?: @""];
-}
-
-// One key per section rather than one per notification.
-//
-// The per-notification keys are still written by SPKPrefNotificationKey and are
-// left where they are, unread: keeping them means the finer switches can come
-// back without anyone having to set them again.
+// One switch per group of notifications.
 NSString *SPKPrefNotificationSectionKey(NSString *sectionIdentifier) {
     return [NSString stringWithFormat:@"notifs_section_%@", sectionIdentifier ?: @""];
 }
@@ -59,8 +43,7 @@ BOOL SPKDeviceHasCameraControl(void) {
         }
         NSString *model = [NSString stringWithUTF8String:machine];
 
-        // Models with the hardware Camera Control button. iPhone 16e (iPhone17,5)
-        // and iPhone 17e (iPhone18,5) are intentionally excluded: they have none.
+        // The iPhone 16e and 17e have no such button.
         static NSSet<NSString *> *cameraControlModels;
         cameraControlModels = [NSSet setWithArray:@[
             @"iPhone17,1", // iPhone 16 Pro

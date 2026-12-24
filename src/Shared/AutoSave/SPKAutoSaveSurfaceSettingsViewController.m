@@ -26,7 +26,7 @@
     SPKSetting *master = [SPKSetting switchCellWithTitle:descriptor.masterTitle
                                                     icon:SPKSettingsIcon(@"sparkle_gallery")
                                              defaultsKey:filter.enabledKey];
-    master.reloadsTableOnSwitchChange = YES; // grey out / re-enable the dependents live
+    master.reloadsTableOnSwitchChange = YES; // the other rows follow the switch
 
     NSString *requirement = [NSString stringWithFormat:@"Turn on %@", descriptor.masterTitle];
     SPKSetting *filterMode = [SPKSetting menuCellWithTitle:@"Filter mode"
@@ -54,20 +54,18 @@
 
 - (instancetype)init {
     return [super initWithTitle:[[self class] descriptor].title
-                       sections:[[self class] contentSections]
-                   reduceMargin:NO];
+                       sections:[[self class] contentSections]];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // Rebuild so the list row reflects the current mode + count after editing it.
+    // Updates the row on return from the list.
     [self replaceSections:[[self class] contentSections]];
 }
 
 - (void)menuChanged:(UICommand *)command {
     [super menuChanged:command];
-    // Switching Filter mode swaps which list is active, so the list row's title,
-    // count, and the section footer all change with it.
+    // Another mode uses another list, so its row changes.
     if ([command.propertyList[@"defaultsKey"] isEqualToString:[[self class] descriptor].filter.filterModeKey]) {
         [self replaceSections:[[self class] contentSections]];
     }

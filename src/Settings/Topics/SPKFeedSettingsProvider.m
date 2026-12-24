@@ -11,8 +11,8 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
 
 @implementation SPKFeedSettingsProvider
 
-// The rows drawn by the picture. Those of another page (Ads & suggestions, Sharing & links,
-// Privacy, the Action button) are a second way to the same preference; search leaves them there.
+// The rows of the picture. Some belong to another page: they are the same switches, and the
+// search shows them there.
 + (SPKFeedPictureRows *)pictureRows {
     SPKFeedPictureRows *rows = [SPKFeedPictureRows new];
 
@@ -68,13 +68,12 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     SPKSetting *showActionButton = [SPKSetting switchCellWithTitle:@"Show action button"
                                                               icon:SPKSettingsIcon(@"action")
                                                        defaultsKey:kSPKFeedActionButtonEnabledKey];
-    // Same wording as the Messages master toggle — the six action-button pages
-    // share one gesture template, so the sheets must read identically everywhere.
+    // Same text on the six action button pages.
     showActionButton.helpText = @"Tap runs the default action. Long-press opens the full action menu.";
     SPKSetting *actionButton = SPKActionButtonRowSetting(kSPKFeedActionButtonEnabledKey, @[
         showActionButton,
         SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceFeed),
-        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceFeed, @"Feed", SPKActionButtonSupportedActionsForSource(SPKActionButtonSourceFeed), SPKActionButtonDefaultSectionsForSource(SPKActionButtonSourceFeed)),
+        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceFeed, @"Feed"),
     ]);
 
     SPKSetting *confirmations = SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[

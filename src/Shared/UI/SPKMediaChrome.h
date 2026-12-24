@@ -2,16 +2,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-FOUNDATION_EXPORT CGFloat const SPKMediaChromeTopBarContentHeight;
 
 void SPKApplyMediaChromeNavigationBar(UINavigationBar *bar);
 
-/// Shared navigation controller for Sparkle's modal stacks (settings, gallery,
-/// downloads, etc.). Applies the media-chrome navigation bar styling (custom
-/// back chevron everywhere, neutral non-blue tint and, on iOS 18 and lower, a
-/// solid background matching the settings/list view background instead of the
-/// system's scroll-driven material) and a title-less back button, so every
-/// Sparkle top bar is consistent. Liquid Glass is left to the system on iOS 26+.
+/// The bars of every page of the tweak, all with the same look and the same back arrow.
 @interface SPKChromeNavigationController : UINavigationController
 @end
 
@@ -19,75 +13,47 @@ UIImage *SPKMediaChromeTopIcon(NSString *resourceName);
 UIImage *SPKMediaChromeBottomIcon(NSString *resourceName);
 UIImage *SPKMediaChromeTopBarIcon(NSString *resourceName);
 UIBarButtonItem *SPKMediaChromeTopBarButtonItem(NSString *resourceName, id target, SEL action);
-UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithPointSize(NSString *resourceName, CGFloat pointSize, id target, SEL action);
 UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithTint(NSString *resourceName, id target, SEL action,
                                                         UIColor *_Nullable tintColor,
                                                         NSString *_Nullable accessibilityLabel);
-/// Same as WithTint, but lets the caller pick the bar-button style. Use
-/// `UIBarButtonItemStyleDone` for a prominent/emphasized button (rendered as a
-/// prominent glass capsule on iOS 26 and bold on earlier systems); others should
-/// stay `UIBarButtonItemStylePlain`.
+/// Same, with a style. "Done" makes it stand out.
 UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithStyle(NSString *resourceName, id target, SEL action,
                                                          UIBarButtonItemStyle style,
                                                          UIColor *_Nullable tintColor,
                                                          NSString *_Nullable accessibilityLabel);
-// Top-bar button styled like the others but backed by a UIButton that opens
-// `menu` as its primary action (single tap), matching the gallery chrome.
+// A button that opens a menu.
 UIBarButtonItem *SPKMediaChromeTopBarMenuButtonItem(NSString *resourceName, UIMenu *menu, NSString *_Nullable accessibilityLabel);
-/// Same as the menu button above, but with a caller-supplied tint (e.g. IG blue
-/// for a prominent "Done"-equivalent menu button).
+/// Same, with a color.
 UIBarButtonItem *SPKMediaChromeTopBarMenuButtonItemWithTint(NSString *resourceName, UIMenu *menu, UIColor *_Nullable tintColor, NSString *_Nullable accessibilityLabel);
 void SPKMediaChromeSetLeadingTopBarItems(UINavigationItem *navigationItem, NSArray<UIBarButtonItem *> *items);
 void SPKMediaChromeSetTrailingTopBarItems(UINavigationItem *navigationItem, NSArray<UIBarButtonItem *> *items);
-/// Like the above, but each inner array becomes its own glass capsule on iOS 26, in visual
-/// order (the last group sits nearest the trailing edge, where "Done" belongs). On iOS 15
-/// the groups are flattened into a plain item list in the same visual order.
+/// Each group is on its own since iOS 26. The last one is the closest to the edge.
 void SPKMediaChromeSetTrailingTopBarItemGroups(UINavigationItem *navigationItem, NSArray<NSArray<UIBarButtonItem *> *> *groups);
 
-// Bottom toolbar. These build a native UIToolbar (driven through the hosting
-// UINavigationController) instead of a hand-positioned floating view. On iOS 26
-// the system renders it as a Liquid Glass pill and positions it correctly on
-// every device; on earlier systems it is a standard translucent bottom bar.
+// The bottom bar is the one of iOS, in glass since iOS 26.
 
-/// Normalized, template-rendered icon sized for bottom toolbar buttons.
+/// An icon for the bottom bar.
 UIImage *SPKMediaChromeBottomBarIcon(NSString *resourceName);
 
-/// Creates a bar button item for the bottom toolbar. `target`/`action` may be
-/// nil when the item is driven purely by a menu assigned later.
+/// A button for the bottom bar. A menu can be added later.
 UIBarButtonItem *SPKMediaChromeBottomBarButtonItem(NSString *resourceName, NSString *accessibilityLabel, id _Nullable target, SEL _Nullable action);
 
-/// Wraps content items with spacers to satisfy Liquid Glass grouping rules.
-/// iOS 26: keeps the items adjacent inside a single centered glass capsule.
-/// iOS <= 18: distributes the items evenly across a standard bottom bar.
+/// Together in the center since iOS 26, spread before.
 NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItems(NSArray<UIBarButtonItem *> *contentItems);
 
-/// Like SPKMediaChromeBottomToolbarItems, but breaks `trailingItems` out into a
-/// separate glass capsule (iOS 26). Both groups stay centered together with a
-/// fixed gap splitting the capsule between them. On iOS <= 18 every item is
-/// distributed evenly across the standard bottom bar.
+/// Same, with `trailingItems` on their own.
 NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItemsWithTrailingGroup(NSArray<UIBarButtonItem *> *primaryItems, NSArray<UIBarButtonItem *> *trailingItems);
 
-/// Like the above for any number of groups, given leading to trailing. Each
-/// non-empty group becomes its own glass capsule on iOS 26; on iOS <= 18 every
-/// item is distributed evenly across the standard bottom bar.
+/// Same, with any number of groups.
 NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItemsWithGroups(NSArray<NSArray<UIBarButtonItem *> *> *groups);
 
-/// Shows `title` in the navigation bar. While the top scroll edge style is soft
-/// on iOS 26+, the text sits in a Liquid Glass capsule so it stays readable
-/// over bright media; otherwise it is the plain navigation title. Nil clears it.
+/// The title. It gets a glass background when needed, to stay readable. nil removes it.
 void SPKMediaChromeSetGlassTitle(UIViewController *viewController, NSString *_Nullable title);
 
-/// Applies media-chrome styling to a bottom toolbar: neutral tint, and on iOS
-/// 18 and lower a solid background matching the settings/list view background
-/// (mirroring the navigation bar). No-op background on iOS 26+, where Liquid
-/// Glass renders its own capsule.
+/// The look of the bottom bar.
 void SPKMediaChromeConfigureBottomToolbar(UIToolbar *toolbar);
 
-/// Toggles a translucent material backing on the navigation bar and bottom
-/// toolbar. Used by the full-screen media preview so its bars stay transparent
-/// over letterboxed content and gain a material backing when content scrolls or
-/// zooms behind them. This is the deliberate exception to the solid-background
-/// chrome used elsewhere. No-op on iOS 26+, where Liquid Glass adapts itself.
+/// A blur behind the bars while a photo passes under them. Nothing to do since iOS 26.
 void SPKMediaChromeSetBarsMaterialActive(UINavigationController *navigationController, BOOL active);
 
 NS_ASSUME_NONNULL_END

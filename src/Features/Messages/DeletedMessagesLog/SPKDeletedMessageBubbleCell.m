@@ -3,7 +3,6 @@
 #import "../../../Utils.h"
 #import "SPKDeletedMessagesAvatarView.h"
 #import "SPKDeletedMessagesDate.h"
-#import "../../../App/SPKPerfMeter.h"
 
 NSString *const SPKDeletedMessageBubbleCellReuseID = @"SPKDeletedMessageBubbleCell";
 
@@ -19,15 +18,15 @@ static NSString *SPKDeletedFormatDuration(double seconds);
 @property (nonatomic, strong) UIView *bubble;
 @property (nonatomic, strong) UIStackView *contentStack;
 
-// Kind chip header.
+// The type of the message
 @property (nonatomic, strong) UIView *kindChip;
 @property (nonatomic, strong) UIImageView *kindIcon;
 @property (nonatomic, strong) UILabel *kindLabel;
 
-// Text content.
+// Text
 @property (nonatomic, strong) UILabel *textLabel_;
 
-// Media content.
+// Photo or video
 @property (nonatomic, strong) UIView *mediaContainer;
 @property (nonatomic, strong) UIImageView *mediaView;
 @property (nonatomic, strong) UIImageView *playGlyph;
@@ -37,29 +36,29 @@ static NSString *SPKDeletedFormatDuration(double seconds);
 @property (nonatomic, strong) UILabel *durationLabel;
 @property (nonatomic, strong) NSLayoutConstraint *mediaHeightConstraint;
 
-// Voice content.
+// Voice message
 @property (nonatomic, strong) UIView *voicePill;
 @property (nonatomic, strong) UIImageView *voicePlayIcon;
 @property (nonatomic, strong) UILabel *voiceLabel;
 
-// Share / link card.
+// Shared post or link
 @property (nonatomic, strong) UIView *cardView;
 @property (nonatomic, strong) UIImageView *cardThumb;
 @property (nonatomic, strong) UIImageView *cardPlaceholder;
 @property (nonatomic, strong) UILabel *cardTitle;
 @property (nonatomic, strong) UILabel *cardURL;
 
-// Per-sender avatar + name row above incoming bubbles (group threads only).
+// The picture and name of the sender, in a group
 @property (nonatomic, strong) SPKDeletedMessagesAvatarView *senderAvatarView;
 @property (nonatomic, strong) UILabel *senderLabel;
-@property (nonatomic, strong) NSLayoutConstraint *bubbleTopDefault;   // bubble pinned to contentView top
-@property (nonatomic, strong) NSLayoutConstraint *bubbleTopBelowName; // bubble pinned below the avatar row
+@property (nonatomic, strong) NSLayoutConstraint *bubbleTopDefault;   // at the top of the row
+@property (nonatomic, strong) NSLayoutConstraint *bubbleTopBelowName; // under the name
 
 @property (nonatomic, strong) UILabel *timeLabel;
-@property (nonatomic, strong) NSLayoutConstraint *bubbleLeadingPin;    // incoming: pin to left
-@property (nonatomic, strong) NSLayoutConstraint *bubbleTrailingPin;   // outgoing: pin to right
-@property (nonatomic, strong) NSLayoutConstraint *bubbleLeadingLimit;  // outgoing: keep off the left edge
-@property (nonatomic, strong) NSLayoutConstraint *bubbleTrailingLimit; // incoming: keep off the right edge
+@property (nonatomic, strong) NSLayoutConstraint *bubbleLeadingPin;    // received: on the left
+@property (nonatomic, strong) NSLayoutConstraint *bubbleTrailingPin;   // sent: on the right
+@property (nonatomic, strong) NSLayoutConstraint *bubbleLeadingLimit;  // sent: away from the left edge
+@property (nonatomic, strong) NSLayoutConstraint *bubbleTrailingLimit; // received: away from the right edge
 @property (nonatomic, strong) NSLayoutConstraint *timeLeadingPin;
 @property (nonatomic, strong) NSLayoutConstraint *timeTrailingPin;
 @end
@@ -103,7 +102,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     [_contentStack addArrangedSubview:_voicePill];
     [_contentStack addArrangedSubview:_cardView];
 
-    // 22pt circular avatar shown to the left of the sender name (group threads only).
+    // A small round picture.
     static CGFloat const kSenderAvatarSize = 22.0;
     _senderAvatarView = [[SPKDeletedMessagesAvatarView alloc] initWithFrame:CGRectZero];
     _senderAvatarView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -124,7 +123,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     [self.contentView addSubview:_timeLabel];
 
     CGFloat sideInset = 16.0;
-    CGFloat minGutter = 56.0; // keep the opposite edge clear so bubbles read as L/R
+    CGFloat minGutter = 56.0; // leaves room on the other side
 
     _bubbleLeadingPin = [_bubble.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:sideInset];
     _bubbleTrailingPin = [_bubble.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-sideInset];
@@ -134,14 +133,13 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     _timeLeadingPin = [_timeLabel.leadingAnchor constraintEqualToAnchor:_bubble.leadingAnchor constant:4.0];
     _timeTrailingPin = [_timeLabel.trailingAnchor constraintEqualToAnchor:_bubble.trailingAnchor constant:-4.0];
 
-    // Bubble top is normally pinned to the cell top; when a sender avatar+name row
-    // is shown (group threads) the bubble drops below the avatar instead.
+    // At the top of the row, or under the name when there is one.
     _bubbleTopDefault = [_bubble.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:6.0];
     _bubbleTopBelowName = [_bubble.topAnchor constraintEqualToAnchor:_senderAvatarView.bottomAnchor constant:4.0];
     _bubbleTopDefault.active = YES;
 
     [NSLayoutConstraint activateConstraints:@[
-        // Avatar: left-aligned with the bubble, sits at the top of the name row.
+        // At the top, on the left of the message
         [_senderAvatarView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor
                                                         constant:sideInset],
         [_senderAvatarView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor
@@ -149,7 +147,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
         [_senderAvatarView.widthAnchor constraintEqualToConstant:kSenderAvatarSize],
         [_senderAvatarView.heightAnchor constraintEqualToConstant:kSenderAvatarSize],
 
-        // Name: to the right of the avatar, vertically centered with it.
+        // Beside the picture
         [_senderLabel.leadingAnchor constraintEqualToAnchor:_senderAvatarView.trailingAnchor
                                                    constant:6.0],
         [_senderLabel.centerYAnchor constraintEqualToAnchor:_senderAvatarView.centerYAnchor],
@@ -171,14 +169,11 @@ static NSString *SPKDeletedFormatDuration(double seconds);
                                                 constant:-8.0],
     ]];
 
-    // Default to incoming (left-aligned).
+    // Received by default
     [self setOutgoing:NO];
 }
 
-// Toggle bubble alignment + tint. Outgoing (your own unsends) sit on the right
-// with an inverted high-contrast tint so they read as "sent". Inner surfaces
-// (media placeholder, card, voice pill) layer against the bubble using the
-// inverse dynamic colors so they stay legible in both light and dark mode.
+// Received messages are on the left, sent ones on the right with reversed colors.
 - (void)setOutgoing:(BOOL)outgoing {
     _outgoing = outgoing;
 
@@ -200,17 +195,17 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     self.kindIcon.tintColor = secondaryTextColor;
     self.kindLabel.textColor = secondaryTextColor;
 
-    // Media placeholder backdrop (behind thumbnails / kind glyph).
+    // Behind the picture
     self.mediaView.backgroundColor = innerSurface;
     self.unavailableGlyph.tintColor = secondaryTextColor;
     self.unavailableLabel.textColor = secondaryTextColor;
 
-    // Voice pill.
+    // The voice message
     self.voicePill.backgroundColor = innerSurface;
     self.voicePlayIcon.tintColor = primaryTextColor;
     self.voiceLabel.textColor = primaryTextColor;
 
-    // Share / link card.
+    // The shared post or link
     self.cardView.backgroundColor = innerSurface;
     self.cardThumb.backgroundColor = innerSurface;
     self.cardPlaceholder.tintColor = secondaryTextColor;
@@ -218,7 +213,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     self.cardURL.textColor = secondaryTextColor;
 }
 
-// Text/icons that must contrast with the bubble fill.
+// Text and icons, readable on the bubble
 - (UIColor *)bubblePrimaryTextColor {
     return _outgoing ? [SPKUtils SPKColor_InstagramBackground] : [SPKUtils SPKColor_InstagramPrimaryText];
 }
@@ -226,9 +221,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     return _outgoing ? [[SPKUtils SPKColor_InstagramBackground] colorWithAlphaComponent:0.7]
                      : [SPKUtils SPKColor_InstagramSecondaryText];
 }
-// A subtle layer drawn on top of the bubble fill for media/cards/voice. On the
-// inverted outgoing bubble this is a translucent wash of the inverse color so
-// it reads as a lighter/darker panel rather than clashing.
+// The background of a picture, a link or a voice message, a little different from the bubble.
 - (UIColor *)bubbleInnerSurfaceColor {
     return _outgoing ? [[SPKUtils SPKColor_InstagramBackground] colorWithAlphaComponent:0.18]
                      : [SPKUtils SPKColor_InstagramTertiaryBackground];
@@ -423,7 +416,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     _cardThumb.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
     [_cardView addSubview:_cardThumb];
 
-    // Placeholder glyph shown inside the thumb when a share/link has no preview image.
+    // Shown when a shared post has no picture.
     _cardPlaceholder = [UIImageView new];
     _cardPlaceholder.translatesAutoresizingMaskIntoConstraints = NO;
     _cardPlaceholder.contentMode = UIViewContentModeScaleAspectFit;
@@ -449,8 +442,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     textStack.alignment = UIStackViewAlignmentLeading;
     [_cardView addSubview:textStack];
 
-    // One recognizer, split by location: tapping the thumbnail opens the preview
-    // image; tapping the rest of the card body opens the shared post itself.
+    // A tap on the picture opens it; a tap elsewhere opens the shared post.
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleCardTap:)];
     [_cardView addGestureRecognizer:tap];
 
@@ -478,9 +470,8 @@ static NSString *SPKDeletedFormatDuration(double seconds);
 }
 
 - (void)layoutSubviews {
-    SPK_PERF_SCOPE(@"SPKDeletedMessageBubbleCell.layoutSubviews");
     [super layoutSubviews];
-    // Keep media a comfortable square; cards/text wrap naturally.
+    // A picture is square; text takes the room it needs.
 }
 
 - (void)prepareForReuse {
@@ -492,8 +483,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     [self applySenderName:nil senderPk:nil avatarURL:nil];
 }
 
-// Show a sender avatar + name above the bubble (group threads, incoming only).
-// Pass nil to hide — outgoing messages or consecutive messages from the same sender.
+// The name and picture above the message, in a group. nil hides them.
 - (void)applySenderName:(NSString *)name senderPk:(NSString *)senderPk avatarURL:(NSString *)avatarURL {
     if (name.length) {
         self.senderLabel.text = name;
@@ -519,15 +509,13 @@ static NSString *SPKDeletedFormatDuration(double seconds);
 }
 
 - (void)handleCardTap:(UITapGestureRecognizer *)recognizer {
-    // Thumbnail area → open the preview image (existing media-tap behavior).
+    // On the picture: opens it.
     CGPoint point = [recognizer locationInView:self.cardThumb];
     if ([self.cardThumb pointInside:point withEvent:nil]) {
         [self handleMediaTap];
         return;
     }
-    // Card body → open the shared post itself inside Instagram, routed through
-    // the app's universal-link/deeplink handler (same path as the gallery's
-    // "Open Original Post"). Links/audio keep the whole-card behavior.
+    // Elsewhere: opens the post in Instagram. A link or a sound opens from anywhere.
     if (self.message.kind == SPKDeletedMessageKindShare) {
         NSString *urlStr = self.message.mediaURL.length ? self.message.mediaURL : self.message.thumbnailURL;
         NSURL *url = urlStr.length ? [NSURL URLWithString:urlStr] : nil;
@@ -543,7 +531,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     if (!thumbnail || !messageId.length)
         return;
     if (![self.messageId isEqualToString:messageId])
-        return; // cell was reused
+        return; // the row now shows another message
     switch (self.message.kind) {
     case SPKDeletedMessageKindPhoto:
     case SPKDeletedMessageKindVideo:
@@ -576,8 +564,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
 
     [self setOutgoing:outgoing];
 
-    // Share-kind rows label themselves by the actual content type (Reel/Post/...)
-    // instead of a generic "Share".
+    // "Reel" or "Post" rather than "Share".
     NSString *kindName, *kindSymbol;
     if (message.kind == SPKDeletedMessageKindShare) {
         kindName = SPKDeletedMessageShareSubtypeName(message.shareSubtype);
@@ -591,7 +578,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     self.timeLabel.text = [SPKDeletedMessagesDate stringForDate:(message.deletedAt ?: message.capturedAt ?
                                                                                                          : message.sentAt)];
 
-    // Reset visibility.
+    // Everything is hidden first.
     self.textLabel_.hidden = YES;
     self.mediaContainer.hidden = YES;
     self.voicePill.hidden = YES;
@@ -658,7 +645,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
         }
     }
 
-    // A caption can ride along with media.
+    // A picture can come with a text.
     if (message.text.length) {
         self.textLabel_.text = message.text;
         self.textLabel_.hidden = NO;
@@ -677,7 +664,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
     self.cardThumb.image = thumbnail;
     BOOL isShare = (message.kind == SPKDeletedMessageKindShare);
 
-    // Show a glyph in the thumb when there's no preview image.
+    // An icon when there is no picture.
     if (thumbnail) {
         self.cardPlaceholder.hidden = YES;
     } else {
@@ -689,21 +676,19 @@ static NSString *SPKDeletedFormatDuration(double seconds);
                                                          renderingMode:UIImageRenderingModeAlwaysTemplate];
     }
 
-    // First line of the caption (if any).
+    // The first line of the text
     NSString *caption = message.text.length ? message.text : message.previewText;
     NSRange newline = caption.length ? [caption rangeOfString:@"\n"] : NSMakeRange(NSNotFound, 0);
     if (newline.location != NSNotFound)
         caption = [caption substringToIndex:newline.location];
 
     if (isShare) {
-        // Title = the shared content's author; subtitle = "Reel • caption".
+        // The author, then "Reel • text".
         NSString *typeName = SPKDeletedMessageShareSubtypeName(message.shareSubtype);
         NSString *author = message.shareAuthor.length ? message.shareAuthor : nil;
         self.cardTitle.text = author ?: (caption.length ? caption : typeName);
 
-        // Subtitle carries the type (and caption when the title is the author).
-        // When the title already is the type, drop the subtitle so it's not shown
-        // twice.
+        // The type is not repeated when it is already the title.
         NSString *subtitle = nil;
         if (author) {
             subtitle = (caption.length && ![caption isEqualToString:author])
@@ -715,7 +700,7 @@ static NSString *SPKDeletedFormatDuration(double seconds);
         self.cardURL.text = subtitle ?: @"";
         self.cardURL.hidden = (subtitle.length == 0);
     } else {
-        // Link / audio share — caption title + the URL host underneath.
+        // A link: its title, then its site.
         self.cardTitle.text = caption.length ? caption : SPKDeletedMessageKindLocalizedName(message.kind);
         NSString *urlStr = message.mediaURL.length ? message.mediaURL : message.thumbnailURL;
         NSURL *url = urlStr.length ? [NSURL URLWithString:urlStr] : nil;

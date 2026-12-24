@@ -6,12 +6,12 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// The lowercased analytics name Instagram logs for a share sheet destination (e.g.
-/// "meta_ai"), stable across languages, unlike the label. Nil without the helper.
+/// The name Instagram uses for a share sheet choice, such as "meta_ai". It is the same in every
+/// language. nil when unknown.
 NSString *_Nullable SPKExternalShareOptionLoggingName(NSNumber *option);
 
-/// Hides every matching button of an `IGExternalShareOptionsView` and slides the next ones
-/// left. Call after the view's own layout pass (which resets frames); returns the count hidden.
+/// Hides the matching buttons and moves the next ones into their place. Call after the row was
+/// laid out. Returns how many were hidden.
 NSUInteger SPKExternalShareOptionsViewCollapseMatching(UIView *view, BOOL (^matches)(NSString *loggingName));
 
 #ifdef __cplusplus

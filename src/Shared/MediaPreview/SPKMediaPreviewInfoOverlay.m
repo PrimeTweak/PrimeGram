@@ -10,7 +10,7 @@
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
-        // Pure decoration: never eat touches so the media's tap-to-toggle keeps working.
+        // Touches go to the photo.
         self.userInteractionEnabled = NO;
 
         _titleLabel = [self makeLabel];
@@ -41,7 +41,7 @@
 
 - (UILabel *)makeLabel {
     UILabel *label = [UILabel new];
-    // No scrim: a strong drop shadow is what keeps text legible over bright media.
+    // A shadow keeps the text readable.
     label.layer.shadowColor = [UIColor blackColor].CGColor;
     label.layer.shadowOpacity = 0.85;
     label.layer.shadowRadius = 3.0;

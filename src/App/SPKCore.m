@@ -5,7 +5,6 @@
 #import "../Tweak.h"
 #import "../Utils.h"
 #import "SPKStartupHooks.h"
-#import "SPKStartupProfiler.h"
 
 static NSDictionary *SPKBootstrapDefaults(void) {
     return @{
@@ -43,8 +42,6 @@ static NSDictionary *SPKBootstrapDefaults(void) {
         @"tools_open_settings_on_launch" : @(NO),
         @"tools_disable_all" : @(NO),
 #if SPK_DEV
-        @"tools_perf_meter" : @(NO),
-        @"tools_perf_hud" : @(NO),
 #endif
         @"app_safe_startup" : @(NO),
         // Ads are kept out from the first load, so these are read before the rest is registered.
@@ -98,11 +95,8 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"profile_photo_zoom" : @(NO),
         @"profile_exact_follower_count" : @(NO),
         @"profile_follow_indicator" : @(NO),
-        // The mode (`profile_follow_indicator_mode`) and colorful
-        // (`profile_follow_indicator_colorful`) keys are intentionally left
-        // unregistered so FollowIndicator.x can fall back to the legacy bool
-        // above for pre-mode-menu users (→ text + colorful). Everyone else
-        // defaults to off / native gray.
+        // The two follow indicator keys have no default here: FollowIndicator.x reads the older
+        // on/off key when they are missing.
         @"profile_analyzer_track_visits" : @(NO),
         @"profile_analyzer_auto_refresh_hours" : @(0),
         // Destinations the header button can open. Without these it has none,
@@ -244,6 +238,14 @@ static NSDictionary *SPKFeatureDefaults(void) {
         @"msgs_save_gifs" : @(NO),
         @"msgs_hide_muted_icon" : @(NO),
         @"msgs_unsent_background_notification" : @(NO),
+        @"msgs_presence_notifications" : @(NO),
+        @"msgs_presence_notify_online" : @(YES),
+        @"msgs_presence_notify_offline" : @(NO),
+        @"msgs_presence_notify_typing" : @(NO),
+        @"msgs_presence_notify_read" : @(YES),
+        @"msgs_presence_background_notification" : @(YES),
+        @"msgs_presence_accurate_status" : @(NO),
+        @"msgs_presence_refresh_interval" : @(20),
         @"feed_disable_home_refresh" : @(NO),
         @"reels_disable_tab_refresh" : @(NO),
         @"reels_auto_scroll_default" : @"default",
@@ -308,14 +310,8 @@ static NSDictionary *SPKFeatureDefaults(void) {
     return defaults;
 }
 
-/// One-time rename of the Instants camera-screen preference.
-///
-/// `instants_upload_from_gallery` shipped as its own toggle for the upload button; that
-/// button and the saved-instants button are now one button with a menu, behind
-/// `instants_camera_btn`. Anyone who explicitly turned the old toggle on or off gets that
-/// choice carried over; everyone else takes the new default. Values are copied per
-/// namespace, since per-account preferences live under `u_<pk>_<key>` and a single global
-/// read would silently drop every account's setting but one.
+/// Moves the older switch for Instants uploads to the camera button that replaced it, for each
+/// account.
 static void SPKCoreMigrateInstantsCameraButtonPreference(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     static NSString *const migratedKey = @"instants_camera_btn_migrated";
@@ -339,8 +335,8 @@ static void SPKCoreMigrateInstantsCameraButtonPreference(void) {
     [defaults setBool:YES forKey:migratedKey];
 }
 
-// Meta's own-product promotions were hidden by Hide Suggested Threads before getting
-// their own switch; every namespace that had it on starts with the new one on.
+// Instagram's own promotions have their own switch. An account that hid suggested threads
+// starts with it on.
 static void SPKCoreMigrateMetaPromotionsPreference(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     static NSString *const migratedKey = @"feed_hide_meta_promotions_migrated";
@@ -359,8 +355,7 @@ static void SPKCoreMigrateMetaPromotionsPreference(void) {
     [defaults setBool:YES forKey:migratedKey];
 }
 
-// Manually mark seen for stories became a menu: a switch that was on becomes the
-// On tap mode. The mode key is new, so the old value is carried over as is.
+// Manually mark seen for stories is a menu: a switch that was on becomes "On tap".
 static void SPKCoreMigrateStoryManualSeenMode(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     static NSString *const migratedKey = @"stories_manual_seen_mode_migrated";
@@ -383,8 +378,7 @@ static void SPKCoreMigrateStoryManualSeenMode(void) {
     [defaults setBool:YES forKey:migratedKey];
 }
 
-// Start Reels muted became device-global; an account that had it on turns it on
-// for every account.
+// Start Reels muted applies to every account: on for one account turns it on for all.
 static void SPKCoreMigrateReelsStartMutedGlobal(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     static NSString *const migratedKey = @"reels_disable_auto_unmute_global_migrated";
@@ -403,8 +397,8 @@ static void SPKCoreMigrateReelsStartMutedGlobal(void) {
     [defaults setBool:YES forKey:migratedKey];
 }
 
-// The Progressive blur switch became the scroll edge style menu: on was the soft
-// blur, off left Instagram's own hiding in place.
+// The scroll edge style is a menu: the older Progressive blur switch becomes the soft blur, or
+// Instagram's own style when it was off.
 static void SPKCoreMigrateScrollEdgeStyle(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSString *legacyKey = @"interface_progressive_blur";
@@ -422,7 +416,6 @@ void SPKCoreRegisterBootstrapDefaults(void) {
         [[NSUserDefaults standardUserDefaults] registerDefaults:SPKBootstrapDefaults()];
         SPKCoreMigrateScrollEdgeStyle();
         SPKMigrateTabConfigurationIfNeeded();
-        SPKStartupMark(@"bootstrap defaults registered");
     });
 }
 
@@ -436,13 +429,11 @@ void SPKCoreRegisterDefaults(void) {
         SPKCoreMigrateMetaPromotionsPreference();
         SPKCoreMigrateStoryManualSeenMode();
         SPKCoreMigrateReelsStartMutedGlobal();
-        SPKStartupMark(@"feature defaults registered");
     });
 }
 
-// Returns a merged snapshot of every default the tweak registers (bootstrap +
-// feature). Used by the master kill switch to fall back to the registered
-// default value when "Disable All Settings" is on.
+// Every default value the tweak registers. Used when "Disable All Settings" sends each option
+// back to its default.
 NSDictionary<NSString *, id> *SPKCoreRegisteredDefaults(void) {
     static NSDictionary<NSString *, id> *snapshot;
     static dispatch_once_t onceToken;
@@ -491,8 +482,7 @@ void SPKCoreShowSettingsIfNeeded(UIWindow *window) {
 }
 
 BOOL SPKCoreOnboardingPending(void) {
-    // Never stamped == never onboarded. Once stamped it stays put across version
-    // bumps, so onboarding is a one-time, first-ever-run event.
+    // The key is written once, at the end of the welcome screen, and never cleared.
     return [[NSUserDefaults standardUserDefaults] objectForKey:@"app_first_run"] == nil;
 }
 
@@ -501,8 +491,7 @@ BOOL SPKCoreWhatsNewPending(void) {
     // A brand-new user sees onboarding, not What's New (onboarding stamps both).
     if ([defaults objectForKey:@"app_first_run"] == nil)
         return NO;
-    // Show once per version. A missing key means an upgrader who predates the
-    // feature — they should see it too, so treat that as pending.
+    // No value means the sheet has never been shown, so it is still pending.
     id lastSeen = [defaults objectForKey:@"app_last_whatsnew_version"];
     return ![lastSeen isKindOfClass:[NSString class]] || ![lastSeen isEqualToString:SPKVersionString];
 }

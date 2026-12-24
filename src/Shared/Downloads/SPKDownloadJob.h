@@ -16,11 +16,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString *detail;
 @property (nonatomic, strong, readonly) SPKDownloadRequest *request;
 @property (nonatomic, copy, readonly) NSArray<SPKDownloadItem *> *items;
-/// Mutable backing store; scheduler/store use this for in-place updates.
+/// The items, which change during the download.
 @property (nonatomic, strong, readonly) NSMutableArray<SPKDownloadItem *> *mutableItems;
 @property (nonatomic, copy, nullable) NSString *completionAction;
-/// Account that initiated the download (stamped at creation). nil = legacy /
-/// pre-feature. Drives the per-account Download History filter.
+/// The account that started it, nil when unknown.
 @property (nonatomic, copy, nullable) NSString *ownerAccountPK;
 
 - (instancetype)initWithRequest:(SPKDownloadRequest *)request jobID:(NSString *)jobID;

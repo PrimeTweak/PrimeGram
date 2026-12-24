@@ -1,18 +1,16 @@
 name: ✨ Feature Request
-description: Have an idea for a new feature/enhancement? Let us know!
+description: Suggest a new feature or an improvement.
 title: 'feat: '
 labels:
   - enhancement
-assignees:
-  - efibalogh
 body:
   - type: checkboxes
     id: before-start
     attributes:
-      label: Before creating a feature request...
-      description: 'Please make sure you have done the following steps:'
+      label: Before the request
+      description: 'Required steps:'
       options:
-        - label: I have made sure this feature has not already been already suggested
+        - label: This feature has not been suggested yet
           required: true
   - type: textarea
     id: description
@@ -24,12 +22,12 @@ body:
   - type: textarea
     id: solution
     attributes:
-      label: Describe the solution you'd like
-      description: If you have a solution in mind, please describe it
+      label: Solution
+      description: How it could work
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Describe alternatives you've considered
-      description: Have you considered any alternative solutions or workarounds?
+      label: Alternatives
+      description: Other solutions or workarounds

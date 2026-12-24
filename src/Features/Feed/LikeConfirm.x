@@ -86,7 +86,7 @@ static BOOL SPKLikeStateFromControl(id control, BOOL *resolved) {
         *resolved = NO;
     if (!control)
         return NO;
-    // The reels heart (IGSundialLikeButton) keeps its state in isLiked, not selected.
+    // The heart of a reel has its own way to say that it is liked.
     BOOL likedResolved = NO;
     BOOL liked = SPKBoolValueForSelector(control, @"isLiked", &likedResolved);
     if (likedResolved) {
@@ -108,14 +108,7 @@ static BOOL SPKLikeStateFromModel(id model, BOOL *resolved) {
     if (!model)
         return NO;
 
-    for (NSString *selectorName in @[
-             @"hasLiked",
-             @"isLiked",
-             @"isLikedByCurrentUser",
-             @"viewerHasLiked",
-             @"isLikedByViewer",
-             @"liked"
-         ]) {
+    for (NSString *selectorName in @[ @"hasLiked", @"isLiked", @"viewerHasLiked", @"isLikedByViewer", @"liked" ]) {
         BOOL found = NO;
         BOOL liked = SPKBoolValueForSelector(model, selectorName, &found);
         if (found) {
@@ -226,18 +219,19 @@ static void SPKStoryMarkSeenForInteractionView(UIView *view, NSString *advancePr
     SPKMarkStoryAsSeenForViewWithAdvancePref(view, advancePrefKey);
 }
 
+// One reply can go through several methods: it counts once.
 static void SPKStoryReplySideEffects(void) {
+    static CFTimeInterval last = 0.0;
     if (!SPKStoryMarkSeenOnReplyEnabled())
         return;
     UIView *overlay = SPKActiveStoryOverlayForInteractions();
-    if (!overlay)
+    if (!overlay || CACurrentMediaTime() - last < 0.5)
         return;
+    last = CACurrentMediaTime();
     SPKStoryMarkSeenForInteractionView(overlay, @"stories_advance_on_reply_seen");
 }
 
-///////////////////////////////////////////////////////////
-
-// Confirmation handlers
+// Questions
 
 static BOOL SPKBypassFeedPostLikeConfirm = NO;
 
@@ -251,12 +245,8 @@ static BOOL SPKBypassFeedPostLikeConfirm = NO;
         }                                                \
     } while (0)
 
-// A single comment like tap fans out through a forwarding chain: the Swift
-// IGCommentCell handler forwards to IGCommentCellController (and the combined
-// like/dislike variants forward to the plain ones). Each link is hooked, so
-// without a guard the confirmation is presented once per link — the user sees
-// a second prompt after confirming the first. We wrap the confirmed %orig in a
-// re-entrancy flag so the forwarded calls run through untouched.
+// One tap on a comment's heart goes through several methods, all watched here. Once confirmed,
+// the next ones pass without asking again.
 static BOOL SPKBypassCommentLikeConfirm = NO;
 
 #define SPK_RUN_WITH_COMMENT_LIKE_CONFIRM_BYPASS(orig) \
@@ -269,9 +259,7 @@ static BOOL SPKBypassCommentLikeConfirm = NO;
         }                                              \
     } while (0)
 
-// The confirm-like pref must never affect the dislike button. Its state update
-// enum (dislikeUpdate) is unreliable across builds, so we key off the tapped
-// button's accessibility identifier ("comment-dislike-button") / label instead.
+// YES for the dislike button, which never needs a confirmation. Recognized by its identifier.
 static BOOL SPKCommentButtonIsDislike(id button) {
     if (![button isKindOfClass:[UIView class]])
         return NO;
@@ -285,26 +273,13 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     return NO;
 }
 
-#define SPKCONFIRMLIKE(prefKey, logText, titleText, messageText, orig) \
-    if ([SPKUtils getBoolPref:prefKey]) {                              \
-        SPKLog(@"General", @"[Sparkle] %@", logText);                  \
-        [SPKUtils                                                      \
-            showConfirmation:^(void) {                                 \
-                orig;                                                  \
-            }                                                          \
-                       title:titleText                                 \
-                     message:messageText];                             \
-    } else {                                                           \
-        return orig;                                                   \
-    }
-
 #define CONFIRMFEEDPOSTLIKE(context, button, orig)                                                       \
     if (SPKBypassFeedPostLikeConfirm) {                                                                  \
         return orig;                                                                                     \
     }                                                                                                    \
     if ([SPKUtils getBoolPref:@"feed_confirm_post_like"]) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context));                                        \
-        SPKLog(@"General", @"[Sparkle] Confirm feed post %@ triggered", isUnlike ? @"unlike" : @"like"); \
+ \
         SPKPresentLikeToggleConfirmation(                                                                \
             isUnlike,                                                                                    \
             @"Confirm post like",                                                                        \
@@ -321,7 +296,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
 #define CONFIRMFEEDDOUBLETAPLIKE(context, orig)                                                                \
     if ([SPKUtils getBoolPref:@"feed_confirm_double_tap_like"]) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));                                                   \
-        SPKLog(@"General", @"[Sparkle] Confirm feed double-tap %@ triggered", isUnlike ? @"unlike" : @"like"); \
+ \
         SPKPresentLikeToggleConfirmation(                                                                      \
             isUnlike,                                                                                          \
             @"Confirm post like",                                                                              \
@@ -341,7 +316,7 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     }                                                                                                  \
     if ([SPKUtils getBoolPref:@"general_comments_confirm_like"]) {                                     \
         BOOL isUnlike = SPKCommentLikeIsUnlike((button), (context));                                   \
-        SPKLog(@"General", @"[Sparkle] Confirm comment %@ triggered", isUnlike ? @"unlike" : @"like"); \
+ \
         SPKPresentLikeToggleConfirmation(                                                              \
             isUnlike,                                                                                  \
             @"Confirm comment like",                                                                   \
@@ -355,18 +330,14 @@ static BOOL SPKCommentButtonIsDislike(id button) {
         return orig;                                                                                   \
     }
 
-// The combined like/dislike handlers fire for BOTH the like and the dislike
-// button. `dislikeUpdate` being nonzero is a secondary signal that the dislike
-// button was tapped (the button-identifier check in CONFIRMCOMMENTLIKE is the
-// primary one) — either way the confirm-like pref must not apply.
+// These methods run for both buttons. A value here also means dislike.
 #define CONFIRMCOMMENTLIKEORDISLIKE(context, button, dislikeUpdate, orig) \
     if ((dislikeUpdate) != 0) {                                          \
         return orig;                                                     \
     }                                                                    \
     CONFIRMCOMMENTLIKE(context, button, orig)
 
-// The heart button's own action (confirmed at the button below) can reach a hooked cell
-// method afterwards, so a confirmed run passes through the cell hooks untouched.
+// Same, for the heart of a reel.
 static BOOL SPKBypassReelsLikeConfirm = NO;
 
 #define CONFIRMREELSLIKE(context, button, orig)                                                      \
@@ -375,7 +346,7 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
     }                                                                                                \
     if ([SPKUtils getBoolPref:@"reels_confirm_like"]) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context));                                    \
-        SPKLog(@"General", @"[Sparkle] Confirm reels %@ triggered", isUnlike ? @"unlike" : @"like"); \
+ \
         SPKPresentLikeToggleConfirmation(                                                            \
             isUnlike,                                                                                \
             @"Confirm reel like",                                                                    \
@@ -392,7 +363,7 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 #define CONFIRMREELSDOUBLETAPLIKE(context, orig)                                                                \
     if ([SPKUtils getBoolPref:@"reels_confirm_double_tap_like"]) {                                              \
         BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));                                                    \
-        SPKLog(@"General", @"[Sparkle] Confirm reels double-tap %@ triggered", isUnlike ? @"unlike" : @"like"); \
+ \
         SPKPresentLikeToggleConfirmation(                                                                       \
             isUnlike,                                                                                           \
             @"Confirm reel like",                                                                               \
@@ -406,17 +377,12 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
         return orig;                                                                                            \
     }
 
-///////////////////////////////////////////////////////////
-
 // Liking posts
 %group SPKLikeConfirmHooks
 
 %hook IGUFIButtonBarView
 - (void)_onLikeButtonPressed {
     CONFIRMFEEDPOSTLIKE(self, nil, %orig);
-}
-- (void)_onLikeButtonPressed:(id)arg1 {
-    CONFIRMFEEDPOSTLIKE(self, arg1, %orig);
 }
 %end
 %hook IGFeedItemUFICell
@@ -433,19 +399,12 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 }
 %end
 %hook IGFeedPhotoView
-- (void)_onDoubleTap {
-    CONFIRMFEEDDOUBLETAPLIKE(self, %orig);
-}
 - (void)_onDoubleTap:(id)arg1 {
     CONFIRMFEEDDOUBLETAPLIKE(self, %orig);
 }
 %end
 %hook IGVideoPlayerOverlayContainerView
-- (void)_handleDoubleTapGesture:(id)arg1 {
-    CONFIRMFEEDDOUBLETAPLIKE(self, %orig);
-}
-// IG 436+ : the Swift-rewritten IGModernFeedVideoOverlays.IGVideoPlayerOverlayContainerView
-// dropped the leading underscore from this selector.
+// A double tap on a video.
 - (void)handleDoubleTapGesture:(id)arg1 {
     CONFIRMFEEDDOUBLETAPLIKE(self, %orig);
 }
@@ -454,9 +413,6 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 // Liking reels
 %hook IGSundialViewerVideoCell
 - (void)controlsOverlayControllerDidTapLikeButton:(id)arg1 {
-    CONFIRMREELSLIKE(self, arg1, %orig);
-}
-- (void)controlsOverlayControllerDidLongPressLikeButton:(id)arg1 gestureRecognizer:(id)arg2 {
     CONFIRMREELSLIKE(self, arg1, %orig);
 }
 - (void)gestureController:(id)arg1 didObserveDoubleTap:(id)arg2 {
@@ -470,18 +426,12 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 - (void)gestureController:(id)arg1 didObserveDoubleTap:(id)arg2 {
     CONFIRMREELSDOUBLETAPLIKE(self, %orig);
 }
-- (void)swift_photoCell:(id)arg1 didObserveDoubleTapWithLocationInfo:(id)arg2 gestureRecognizer:(id)arg3 {
-    CONFIRMREELSDOUBLETAPLIKE(self, %orig);
-}
 %end
 %hook IGSundialViewerCarouselCell
 - (void)controlsOverlayControllerDidTapLikeButton:(id)arg1 {
     CONFIRMREELSLIKE(self, arg1, %orig);
 }
 - (void)gestureController:(id)arg1 didObserveDoubleTap:(id)arg2 {
-    CONFIRMREELSDOUBLETAPLIKE(self, %orig);
-}
-- (void)carouselCell:(id)arg1 didObserveDoubleTapWithLocationInfo:(id)arg2 gestureRecognizer:(id)arg3 {
     CONFIRMREELSDOUBLETAPLIKE(self, %orig);
 }
 %end
@@ -491,10 +441,9 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 - (void)commentCell:(id)arg1 didTapLikeButton:(id)arg2 {
     CONFIRMCOMMENTLIKE(arg1, arg2, %orig);
 }
-// IG 436+ (comment dislikes): like taps route through this combined handler.
+// Some accounts have a dislike button beside the heart.
 - (void)commentCell:(id)arg1 didTapLikeOrDislikeButton:(id)arg2 likeButton:(id)arg3 dislikeUpdate:(long long)arg4 {
-    // arg2 is the button that was actually tapped (like or dislike); check it so
-    // the dislike button is filtered by identifier, not just by dislikeUpdate.
+    // arg2 is the button that was tapped.
     CONFIRMCOMMENTLIKEORDISLIKE(arg1, arg2, arg4, %orig);
 }
 - (void)commentCell:(id)arg1 didTapLikedByButtonForUser:(id)arg2 {
@@ -515,29 +464,19 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
     CONFIRMCOMMENTLIKE(self, nil, %orig);
 }
 %end
-// IG 436+ : in the comment thread/detail view the like (and like/dislike) tap
-// lands on the Swift comment cell (IGCommentCells.IGCommentCell) before it
-// forwards to its UFI delegate (IGCommentCellController). Both links are hooked
-// so gating works whichever fires; the SPKBypassCommentLikeConfirm guard keeps
-// the forwarded call from surfacing a second prompt after the first is confirmed.
+// The same tap, in the full list of comments.
 %hook IGCommentCell
 - (void)contentViewDidTapLike:(id)arg1 {
     CONFIRMCOMMENTLIKE(self, arg1, %orig);
 }
-// Combined like/dislike handler. Unlike the controller variant, this method has
-// NO tapped-button parameter — it always receives both the dislike button (arg1)
-// and the like button (arg2), whichever was tapped — and `dislikeUpdate` is
-// unreliable across builds. So we can't tell here whether the user liked or
-// disliked. Pass it straight through: a *like* tap fans out to the plain
-// contentViewDidTapLike: above (which confirms with the unambiguous like button),
-// while a *dislike* tap fans out to an unhooked dislike handler and never
-// surfaces the like-confirm prompt.
+// This method does not say which button was tapped, so it passes. A like is confirmed by the
+// method above.
 - (void)contentViewDidTapLikeOrDislikeButtonWithDislikeButton:(id)arg1 likeButton:(id)arg2 dislikeUpdate:(long long)arg3 {
     return %orig;
 }
 %end
 
-// Liking stories (newer Instagram builds)
+// Liking stories
 static void (*orig_spkStoryLikeTap)(id, SEL, id);
 static void new_spkStoryLikeTap(id self, SEL _cmd, id button) {
     if (![SPKUtils getBoolPref:@"stories_confirm_like"]) {
@@ -589,77 +528,15 @@ static void SPKInstallStoryLikeConfirmHookIfNeeded(void) {
     dispatch_once(&onceToken, ^{
         Class cls = NSClassFromString(@"_TtC22IGStoryLikesController38IGStoryLikesInteractionControllingImpl");
         if (!cls)
-            cls = NSClassFromString(@"IGStoryLikesInteractionControllingImpl");
-        if (!cls)
             return;
 
         SEL sel = NSSelectorFromString(@"handleStoryLikeTapWith:");
-        if (!class_getInstanceMethod(cls, sel)) {
-            sel = NSSelectorFromString(@"handleStoryLikeTapWithButton:");
-        }
         if (!class_getInstanceMethod(cls, sel))
             return;
 
         MSHookMessageEx(cls, sel, (IMP)new_spkStoryLikeTap, (IMP *)&orig_spkStoryLikeTap);
     });
 }
-
-%hook IGDirectComposer
-- (void)_didTapSend {
-    %orig;
-    SPKStoryReplySideEffects();
-}
-
-- (void)_didTapSend:(id)arg {
-    %orig;
-    SPKStoryReplySideEffects();
-}
-
-- (void)_send {
-    %orig;
-    SPKStoryReplySideEffects();
-}
-
-- (void)_didTapEmojiQuickReactionButton:(id)button {
-    if (SPKStoryQuickReactionConfirmEnabled()) {
-        [SPKUtils
-            showConfirmation:^{
-                %orig;
-                if (SPKActiveStoryOverlayForInteractions())
-                    SPKStoryReplySideEffects();
-            }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
-        return;
-    }
-    if (SPKActiveStoryOverlayForInteractions()) {
-        %orig;
-        SPKStoryReplySideEffects();
-        return;
-    }
-    %orig;
-}
-
-- (void)_didTapEmojiReactionButton:(id)button {
-    if (SPKStoryQuickReactionConfirmEnabled()) {
-        [SPKUtils
-            showConfirmation:^{
-                %orig;
-                if (SPKActiveStoryOverlayForInteractions())
-                    SPKStoryReplySideEffects();
-            }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
-        return;
-    }
-    if (SPKActiveStoryOverlayForInteractions()) {
-        %orig;
-        SPKStoryReplySideEffects();
-        return;
-    }
-    %orig;
-}
-%end
 
 static void (*orig_storyFooterEmojiQuick)(id, SEL, id, id);
 static void SPKHookedStoryFooterEmojiQuick(id self, SEL _cmd, id inputView, id button) {
@@ -733,22 +610,54 @@ static void SPKHookedStoryPrivateEmojiQuick(id self, SEL _cmd, id button) {
     SPKStoryReplySideEffects();
 }
 
-static void (*orig_directReshareQuickReaction)(id, SEL, id);
-static void SPKHookedDirectReshareQuickReaction(id self, SEL _cmd, id arg) {
-    if (SPKStoryQuickReactionConfirmEnabled()) {
-        [SPKUtils
-            showConfirmation:^{
-                if (orig_directReshareQuickReaction)
-                    orig_directReshareQuickReaction(self, _cmd, arg);
-                SPKStoryReplySideEffects();
-            }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
+// A typed reply, then a reply with a photo or a GIF.
+static void (*orig_storyFooterSendText)(id, SEL, id, id, id, id, id, id);
+static void SPKHookedStoryFooterSendText(id self, SEL _cmd, id inputView, id text, id quoted, id emojiRanges, id powerups, id glyphs) {
+    if (orig_storyFooterSendText)
+        orig_storyFooterSendText(self, _cmd, inputView, text, quoted, emojiRanges, powerups, glyphs);
+    SPKStoryReplySideEffects();
+}
+
+static void (*orig_storyFooterSendMedia)(id, SEL, id, id, id);
+static void SPKHookedStoryFooterSendMedia(id self, SEL _cmd, id inputView, id media, id text) {
+    if (orig_storyFooterSendMedia)
+        orig_storyFooterSendMedia(self, _cmd, inputView, media, text);
+    SPKStoryReplySideEffects();
+}
+
+// The quick reactions under a reel opened from a chat. Two objects can receive the same tap, so
+// it is confirmed once.
+static BOOL sSPKReelReplyReactionConfirmed = NO;
+
+static void SPKConfirmReelReplyReaction(void (^send)(void)) {
+    if (sSPKReelReplyReactionConfirmed || !SPKStoryQuickReactionConfirmEnabled()) {
+        send();
         return;
     }
-    if (orig_directReshareQuickReaction)
-        orig_directReshareQuickReaction(self, _cmd, arg);
-    SPKStoryReplySideEffects();
+    [SPKUtils
+        showConfirmation:^{
+            sSPKReelReplyReactionConfirmed = YES;
+            send();
+            sSPKReelReplyReactionConfirmed = NO;
+        }
+                   title:@"Send reaction"
+                 message:@"The reaction is sent as soon as you confirm."];
+}
+
+static void (*orig_reelReplyReaction)(id, SEL, id);
+static void SPKHookedReelReplyReaction(id self, SEL _cmd, id emoji) {
+    SPKConfirmReelReplyReaction(^{
+        if (orig_reelReplyReaction)
+            orig_reelReplyReaction(self, _cmd, emoji);
+    });
+}
+
+static void (*orig_reelReplyAdapterReaction)(id, SEL, id);
+static void SPKHookedReelReplyAdapterReaction(id self, SEL _cmd, id emoji) {
+    SPKConfirmReelReplyReaction(^{
+        if (orig_reelReplyAdapterReaction)
+            orig_reelReplyAdapterReaction(self, _cmd, emoji);
+    });
 }
 
 static Class SPKStoryReplyFooterClass(void) {
@@ -781,8 +690,6 @@ static void SPKInstallStoryReplyHooksIfNeeded(void) {
         }
 
         Class quickReactionClass = NSClassFromString(@"IGStoryQuickReactions.IGStoryQuickReactionsController");
-        if (!quickReactionClass)
-            quickReactionClass = NSClassFromString(@"IGStoryQuickReactionsController");
         SEL quickReactionSelector = NSSelectorFromString(@"quickReactionsView:sourceEmojiButton:didTapEmoji:");
         if (quickReactionClass && class_getInstanceMethod(quickReactionClass, quickReactionSelector)) {
             MSHookMessageEx(quickReactionClass, quickReactionSelector, (IMP)SPKHookedStoryQuickReaction, (IMP *)&orig_storyQuickReaction);
@@ -793,35 +700,36 @@ static void SPKInstallStoryReplyHooksIfNeeded(void) {
             MSHookMessageEx(footerClass, privateQuickSelector, (IMP)SPKHookedStoryPrivateEmojiQuick, (IMP *)&orig_storyPrivateEmojiQuick);
         }
 
-        Class quickReactionDelegateClass = NSClassFromString(@"_TtC29IGStoryQuickReactionsDelegate33IGStoryQuickReactionsDelegateImpl");
-        if (!quickReactionDelegateClass)
-            quickReactionDelegateClass = NSClassFromString(@"IGStoryQuickReactionsDelegateImpl");
-        SEL directReshareSelector = NSSelectorFromString(@"directReshareMediaReplyFooterViewDidTapQuickReactionEmoji:");
-        if (quickReactionDelegateClass && class_getInstanceMethod(quickReactionDelegateClass, directReshareSelector)) {
-            MSHookMessageEx(quickReactionDelegateClass, directReshareSelector, (IMP)SPKHookedDirectReshareQuickReaction, (IMP *)&orig_directReshareQuickReaction);
+        SEL sendTextSelector = @selector(inputView:didTapSendButtonWithText:quotedContent:animatedEmojiCharacterRanges:defaultPowerupsMetadata:imageGlyphLocations:);
+        if (footerClass && class_getInstanceMethod(footerClass, sendTextSelector)) {
+            MSHookMessageEx(footerClass, sendTextSelector, (IMP)SPKHookedStoryFooterSendText, (IMP *)&orig_storyFooterSendText);
+        }
+
+        SEL sendMediaSelector = @selector(inputView:didTapSendButtonWithMedia:text:);
+        if (footerClass && class_getInstanceMethod(footerClass, sendMediaSelector)) {
+            MSHookMessageEx(footerClass, sendMediaSelector, (IMP)SPKHookedStoryFooterSendMedia, (IMP *)&orig_storyFooterSendMedia);
+        }
+
+        SEL reelReactionSelector = @selector(directReshareMediaReplyFooterViewDidTapQuickReactionEmoji:);
+        Class reelReplyClass = NSClassFromString(@"IGDirectReplySundialFeedViewController");
+        if (reelReplyClass && class_getInstanceMethod(reelReplyClass, reelReactionSelector)) {
+            MSHookMessageEx(reelReplyClass, reelReactionSelector, (IMP)SPKHookedReelReplyReaction, (IMP *)&orig_reelReplyReaction);
+        }
+
+        Class reelReplyAdapterClass = SPKResolveIGClass(@"IGDirectSundialReplyFooterPlugin.IGDirectSundialReplyFooterDelegateAdapter");
+        if (reelReplyAdapterClass && class_getInstanceMethod(reelReplyAdapterClass, reelReactionSelector)) {
+            MSHookMessageEx(reelReplyAdapterClass, reelReactionSelector, (IMP)SPKHookedReelReplyAdapterReaction, (IMP *)&orig_reelReplyAdapterReaction);
         }
     });
 }
 
-// DM like button (seems to be hidden)
-%hook IGDirectThreadViewController
-- (void)_didTapLikeButton {
-    %orig;
-}
-- (void)_didTapLikeButton:(id)arg1 {
-    %orig;
-}
 %end
 
-%end
-
-// The reels heart is a UIControl (IGSundialLikeButton). Recent builds reach the like handler
-// through Swift direct calls that skip the cell hooks, so the choke point is the button's
-// target-action dispatch; only its touch-up-inside action toggles the like.
+// Instagram skips the methods above for this heart, so its own tap is confirmed.
 static IMP SPKReelsLikeButtonSuperSendAction = NULL;
 
-// One heart tap sends its touch-up-inside action more than once: actions arriving while
-// the prompt is up join it, so Confirm runs them all together.
+// One tap can arrive several times: those that come while the question is open wait for the
+// same answer.
 static NSMutableArray<void (^)(void)> *SPKPendingReelLikeActions = nil;
 
 static void SPKRunPendingReelLikeActions(BOOL confirmed) {
@@ -865,7 +773,6 @@ static void spkReelsLikeButtonSendAction(UIControl *self, SEL _cmd, SEL action, 
     SPKPendingReelLikeActions = [NSMutableArray arrayWithObject:[send copy]];
 
     BOOL isUnlike = SPKFeedLikeIsUnlike(button, nil);
-    SPKLog(@"General", @"[Sparkle] Reels like button confirm %@", isUnlike ? @"unlike" : @"like");
     [SPKUtils showConfirmation:^{
         SPKRunPendingReelLikeActions(YES);
     }
@@ -877,9 +784,7 @@ static void spkReelsLikeButtonSendAction(UIControl *self, SEL _cmd, SEL action, 
 }
 
 static void SPKInstallReelsLikeButtonHook(void) {
-    Class cls = SPKResolveIGClass(@"IGSundialViewerUFI.IGSundialLikeButton", nil);
-    if (!cls)
-        cls = SPKResolveIGClass(@"IGSundialCommonUISwift.IGSundialLikeButton", nil);
+    Class cls = SPKResolveIGClass(@"IGSundialViewerUFI.IGSundialLikeButton");
     if (!cls || ![cls isSubclassOfClass:[UIControl class]])
         return;
 
@@ -890,7 +795,7 @@ static void SPKInstallReelsLikeButtonHook(void) {
         return;
 
     if (method_getImplementation(own) == method_getImplementation(inherited)) {
-        // Inherited from UIControl: add an override that forwards to super.
+        // Adds the method when the class does not have its own.
         SPKReelsLikeButtonSuperSendAction = method_getImplementation(inherited);
         class_addMethod(cls, sel, (IMP)spkReelsLikeButtonSendAction, method_getTypeEncoding(inherited));
     } else {
@@ -921,8 +826,8 @@ void SPKInstallLikeConfirmHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKLikeConfirmHooks,
-                       IGVideoPlayerOverlayContainerView = SPKResolveIGClass(@"IGModernFeedVideoOverlays.IGVideoPlayerOverlayContainerView", @"IGVideoPlayerOverlayContainerView"),
-                       IGCommentCell = SPKResolveIGClass(@"IGCommentCells.IGCommentCell", @"IGCommentCell"));
+                       IGVideoPlayerOverlayContainerView = SPKResolveIGClass(@"IGModernFeedVideoOverlays.IGVideoPlayerOverlayContainerView"),
+                       IGCommentCell = SPKResolveIGClass(@"IGCommentCells.IGCommentCell"));
     });
 
     SPKInstallStoryLikeConfirmHookIfNeeded();

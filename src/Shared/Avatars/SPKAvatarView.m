@@ -13,7 +13,7 @@
 
 @implementation SPKAvatarView
 
-// Native 24pt glyphs — the assets are 24px, don't upscale and blur them.
+// The icon keeps its own size, or it would be blurred.
 static UIImage *SPKAvatarUserGlyph(void) {
     return [SPKAssetUtils instagramIconNamed:@"user_circle" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
 }
@@ -124,10 +124,7 @@ static UIImage *SPKAvatarGroupGlyph(void) {
     [self updateRetryInteraction];
 }
 
-// Only intercept taps (for retry) while the placeholder is showing — so taps on
-// a loaded avatar fall through to the cell. A retry re-resolves a fresh URL, so
-// it's offered even when the stored URL is missing or expired. Group avatars
-// can't self-heal from a synthetic PK, so retry is 1:1-only.
+// A tap tries again only while the picture is missing, and not for a group.
 - (void)updateRetryInteraction {
     self.userInteractionEnabled = self.imageView.hidden && self.currentPK.length > 0 && !self.isGroup;
 }

@@ -1,20 +1,16 @@
-// Capture-aware chrome primitives. SPKChromeCanvas handles redaction via
-// the UITextField secure-canvas technique; SPKChromeButton / SPKChromeLabel
-// own the full visible hierarchy so IG's liquid glass can't wrap them.
+// Buttons and texts that disappear from screenshots when that option is on.
 
 #import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Posted by the settings toggle so live instances can refresh `secureTextEntry`.
+/// Sent when that option changes.
 FOUNDATION_EXPORT NSNotificationName const SPKHideUIOnCapturePreferenceDidChangeNotification;
 
-/// Opts a custom button/icon hierarchy into the runtime EDR compositing path when
-/// the installed OS supports it. Uses runtime lookup because Sparkle builds with
-/// the iOS 16.2 SDK, where this CALayer property is not declared on CALayer.
+/// Lets a button be brighter over an HDR video, where iOS allows it.
 FOUNDATION_EXPORT void SPKChromeEnableExtendedDynamicRangeContent(UIView *view);
 
-// MARK: - SPKChromeCanvas
+// MARK: - Hidden content
 
 @interface SPKChromeCanvas : UIView
 @property (nonatomic, readonly) UIView *contentContainer;
@@ -24,54 +20,39 @@ FOUNDATION_EXPORT void SPKChromeEnableExtendedDynamicRangeContent(UIView *view);
 extern "C" {
 #endif
 
-/// YES if `field` is the secure-canvas helper owned by SPKChromeCanvas.
-/// Used by the Instants screenshot bypass to skip our own redaction fields.
+/// YES for a view used to hide the tweak from screenshots.
 BOOL SPKChromeCanvasOwnsSecureField(UITextField *field);
 
-/// Marks a Sparkle-made redaction field so the Instants screenshot bypass, which
-/// turns off every other secure field while an Instant is up, leaves it secure.
+/// Marks such a view, so the option that allows screenshots of Instants leaves it alone.
 void SPKChromeMarkSecureFieldOwned(UITextField *field);
 
 #ifdef __cplusplus
 }
 #endif
 
-// MARK: - SPKChromeButton
+// MARK: - Button
 
 @interface SPKChromeButton : UIButton
-- (instancetype)initWithSymbol:(NSString *)symbol
-                     pointSize:(CGFloat)pointSize
-                      diameter:(CGFloat)diameter NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithDiameter:(CGFloat)diameter NS_DESIGNATED_INITIALIZER;
 
 @property (nonatomic, assign, readonly) CGFloat diameter;
-@property (nonatomic, assign) CGSize customSize;
 @property (nonatomic, assign) UIOffset iconOffset;
-@property (nonatomic, copy) NSString *symbolName;
-@property (nonatomic, assign) CGFloat symbolPointSize;
 @property (nonatomic, copy) UIColor *iconTint;
 @property (nonatomic, copy) UIColor *bubbleColor;
-/// Optional blur behind the glyph, hosted *inside* the button's secure bubble so
-/// it redacts on capture and morphs with the button (e.g. iOS 26 menu glass
-/// animation). Set `bubbleColor` to clear when using this. Nil removes it.
+/// A blur behind the icon. nil removes it.
 @property (nonatomic, strong, nullable) UIVisualEffect *bubbleEffect;
-/// `symbolName` is SF-only. For IG-styled glyphs use `setIconResource:` or
-/// assign `iconView.image` directly with a baked image.
 @property (nonatomic, strong, readonly) UIImageView *iconView;
 
-/// Fired when the button's own context menu (long-press, `showsMenuAsPrimaryAction
-/// = NO`) is about to display — a hook for haptics/side effects on menu open.
-/// Nil (default) leaves standard behaviour untouched.
+/// Called when its menu opens.
 @property (nonatomic, copy, nullable) void (^menuWillDisplayHandler)(void);
 
-/// IG-styled glyph via `+[SPKAssetUtils instagramIconNamed:]`. Clears `symbolName`.
+/// Shows an Instagram icon.
 - (void)setIconResource:(NSString *)resourceName pointSize:(CGFloat)pointSize;
 
-/// Adds `view` inside the capture-redacted canvas, so an accessory such as a
-/// count badge disappears from captures with the glyph. Constrain it against
-/// `chromeAnchorView`: the canvas re-parents its children later.
+/// Adds a view that also disappears from screenshots, such as a number.
 - (void)addChromeSubview:(UIView *)view;
 
-/// Stable ancestor to constrain views passed to `addChromeSubview:` against.
+/// What to attach that view to.
 @property (nonatomic, strong, readonly) UIView *chromeAnchorView;
 
 - (instancetype)init NS_UNAVAILABLE;
@@ -79,14 +60,9 @@ void SPKChromeMarkSecureFieldOwned(UITextField *field);
 - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 @end
 
-// MARK: - SPKChromeLabel
+// MARK: - Text
 
-/// A self-sizing, capture-redacted label with an optional leading glyph. Hosts
-/// its content inside an SPKChromeCanvas so the text/icon disappear from
-/// screenshots/recordings when "Hide UI on Capture" is on — no external tag or
-/// `addSubview:` interception needed. Reports `intrinsicContentSize`, so pinning
-/// just two edges (e.g. leading + bottom to a container) both places and sizes
-/// it. Content is fixed at init; build a new instance to change it.
+/// A text with an icon, hidden from screenshots too. It has its own size and never changes.
 @interface SPKChromeLabel : UIView
 - (instancetype)initWithText:(nullable NSString *)text
                         icon:(nullable UIImage *)icon
@@ -102,13 +78,8 @@ void SPKChromeMarkSecureFieldOwned(UITextField *field);
 extern "C" {
 #endif
 
-// Bar button item whose customView is an SPKChromeButton. `outButton` yields
-// the inner button for menu/tint/etc.
-UIBarButtonItem *SPKChromeBarButtonItem(NSString *symbol,
-                                        CGFloat pointSize,
-                                        id _Nullable target,
-                                        SEL _Nullable action,
-                                        SPKChromeButton *_Nullable *_Nullable outButton);
+// The same button, for a bar.
+UIBarButtonItem *SPKChromeBarButtonItem(id target, SEL action, SPKChromeButton **outButton);
 
 #ifdef __cplusplus
 }

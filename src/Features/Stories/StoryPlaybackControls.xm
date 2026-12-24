@@ -1,7 +1,6 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "../../App/SPKPerfMeter.h"
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
 #import "../../Shared/ActionButton/ActionButtonCore.h"
@@ -12,7 +11,7 @@
 #import "../../Utils.h"
 
 static NSInteger const kSPKStoryPlaybackButtonTag = 926011;
-// The Story Audio Button's tag; the playback button sits beside it when shown.
+// The sound button; this one sits beside it.
 static NSInteger const kSPKStoryAudioButtonTag = 926004;
 static CGFloat const kSPKStoryPlaybackButtonSize = 44.0;
 static CGFloat const kSPKStoryPlaybackButtonSpacing = 4.0;
@@ -20,8 +19,7 @@ static const void *kSPKStoryPlaybackSpeedLabelAssocKey = &kSPKStoryPlaybackSpeed
 static const void *kSPKStoryPlaybackFooterObserverAssocKey = &kSPKStoryPlaybackFooterObserverAssocKey;
 static const void *kSPKStoryPlaybackPressPausedAssocKey = &kSPKStoryPlaybackPressPausedAssocKey;
 
-// Set while Sparkle itself changes a player's speed, so the setter hook can tell
-// its own writes from Instagram resetting the speed to 1x.
+// YES while the tweak changes the speed, to tell it apart from Instagram.
 static BOOL sSPKStoryPlaybackApplyingSpeed = NO;
 
 static BOOL SPKStoryPlaybackEnabled(void) {
@@ -48,10 +46,9 @@ static NSHashTable<UIView *> *SPKStoryPlaybackLiveOverlays(void) {
     return table;
 }
 
-// MARK: - Player access
+// MARK: - The video
 
-/// Photo views have a speed setter but no clock, so the clock selectors are what
-/// identify a video view.
+/// A photo has a speed too, but no time.
 static BOOL SPKStoryPlaybackIsVideoView(id view) {
     return [view isKindOfClass:[UIView class]] &&
            [view respondsToSelector:@selector(currentTime)] &&
@@ -115,7 +112,7 @@ static BOOL SPKStoryPlaybackIsPlaying(UIView *videoView) {
 static BOOL SPKStoryPlaybackReachedEnd(UIView *videoView) {
     double duration = SPKStoryPlaybackReadDouble(videoView, @selector(duration));
     double current = SPKStoryPlaybackReadDouble(videoView, @selector(currentTime));
-    // Players can still report playing for a beat after the last frame.
+    // A video can still say that it plays just after its end.
     return duration > 0.0 && current >= duration - 0.15;
 }
 
@@ -144,35 +141,29 @@ static id SPKStoryPlaybackSectionContext(UIView *overlayView) {
     return SPKStoryPlaybackSend(overlayView, @"currentSectionContext") ?: SPKStoryPlaybackSend(overlayView, @"sectionContext");
 }
 
-/// Instagram's story gesture executor, the class that turns a press on the story
-/// into a pause and its release into a resume. Newer versions pick it per section
-/// (ads use their own); older ones have a single executor class.
+/// Instagram's object that pauses a story while it is held. An ad has its own.
 static Class SPKStoryPlaybackGestureExecutor(id sectionContext) {
     id executor = SPKStoryPlaybackSend(sectionContext, @"gestureExecutor");
     if (executor && object_isClass(executor))
         return (Class)executor;
-    return SPKResolveIGClass(@"IGStoryGestureHandlerExecutor.IGStoryGestureHandlerExecutor", nil);
+    return SPKResolveIGClass(@"IGStoryGestureHandlerExecutor.IGStoryGestureHandlerExecutor");
 }
 
-/// Pauses or resumes a story through the same executor calls a finger press
-/// makes, so the progress bar, auto-advance timer and player all stay in step.
-/// The viewer's own pause toggle is an empty stub on current versions.
+/// Pauses the way a finger does, so the bar at the top stops too.
 static BOOL SPKStoryPlaybackSetPressedPause(UIView *overlayView, BOOL paused) {
     id sectionContext = SPKStoryPlaybackSectionContext(overlayView);
     Class executor = SPKStoryPlaybackGestureExecutor(sectionContext);
     if (!sectionContext || !executor)
         return NO;
 
-    // Pausing goes through the long-press path, which on some Instagram builds
-    // also fades the story chrome. The overlay hooks keep it visible while set.
+    // Holding a story can hide its buttons, so they are kept visible.
     objc_setAssociatedObject(overlayView, kSPKStoryPlaybackPressPausedAssocKey, paused ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try {
         if (paused) {
             SEL selector = NSSelectorFromString(@"performBeginPressing:region:gesture:tapPoint:");
             if (![executor respondsToSelector:selector])
                 return NO;
-            // The executor expects a live recognizer; a detached one satisfies it
-            // without claiming any touch.
+            // A gesture is needed, so an unused one is given.
             UILongPressGestureRecognizer *gesture = [UILongPressGestureRecognizer new];
             CGPoint center = CGPointMake(CGRectGetMidX(overlayView.bounds), CGRectGetMidY(overlayView.bounds));
             ((void (*)(id, SEL, id, long long, id, CGPoint))objc_msgSend)(executor, selector, sectionContext, 0, gesture, center);
@@ -183,14 +174,13 @@ static BOOL SPKStoryPlaybackSetPressedPause(UIView *overlayView, BOOL paused) {
             ((void (*)(id, SEL, id))objc_msgSend)(executor, selector, sectionContext);
         }
     } @catch (NSException *exception) {
-        SPKLog(@"StoryPlayback", @"Executor %@ failed: %@", paused ? @"pause" : @"resume", exception);
+        SPKLog(@"Stories", @"Could not %@ the story: %@", paused ? @"pause" : @"resume", exception);
         return NO;
     }
     return YES;
 }
 
-/// True while the panel holds the story paused. A pause released some other way
-/// (a tap on the story, a story change) leaves the video playing, which clears it.
+/// YES while the story is paused from here. Another way to play it ends this.
 static BOOL SPKStoryPlaybackPressPauseActive(UIView *overlayView) {
     if (!objc_getAssociatedObject(overlayView, kSPKStoryPlaybackPressPausedAssocKey))
         return NO;
@@ -243,14 +233,14 @@ static SPKPlaybackTarget *SPKStoryPlaybackTargetForOverlay(UIView *overlayView) 
             }
         } @catch (__unused NSException *exception) {
         }
-        // The story view offers no seek callback, so watch the clock reach the target.
+        // Nothing tells when the video has moved, so its time is watched.
         SPKStoryPlaybackWaitForSeek(videoView, time, 0, completion);
     };
     target.togglePlayback = ^{
         UIView *overlay = weakOverlay;
         UIView *videoView = SPKStoryPlaybackVideoViewForOverlay(overlay);
         if (SPKStoryPlaybackReachedEnd(videoView)) {
-            // A finished story (auto-advance off) replays from the start.
+            // A finished story starts again.
             SPKStoryPlaybackSetPressedPause(overlay, NO);
             @try {
                 if ([videoView respondsToSelector:@selector(seekToBeginning)])
@@ -261,19 +251,16 @@ static SPKPlaybackTarget *SPKStoryPlaybackTargetForOverlay(UIView *overlayView) 
             }
             return;
         }
-        BOOL playing = SPKStoryPlaybackIsPlaying(videoView);
-        if (!SPKStoryPlaybackSetPressedPause(overlay, playing))
-            SPKLog(@"StoryPlayback", @"No gesture executor for %@", NSStringFromClass([SPKStoryPlaybackSectionContext(overlay) class]));
+        SPKStoryPlaybackSetPressedPause(overlay, SPKStoryPlaybackIsPlaying(videoView));
     };
     target.resumeAfterSeek = ^{
         UIView *overlay = weakOverlay;
-        // A pause the panel holds is intentional; only a stalled player is restarted.
+        // Paused on purpose: stays paused.
         if (objc_getAssociatedObject(overlay, kSPKStoryPlaybackPressPausedAssocKey))
             return;
         UIView *videoView = SPKStoryPlaybackVideoViewForOverlay(overlay);
         if (SPKStoryPlaybackReachedEnd(videoView) || ![videoView respondsToSelector:@selector(play)])
             return;
-        SPKLog(@"StoryPlayback", @"Restarting playback stalled after seek");
         @try {
             ((void (*)(id, SEL))objc_msgSend)(videoView, @selector(play));
         } @catch (__unused NSException *exception) {
@@ -347,8 +334,7 @@ static void SPKStoryPlaybackUpdateButtonContent(SPKChromeButton *button, UIView 
     UILabel *label = objc_getAssociatedObject(button, kSPKStoryPlaybackSpeedLabelAssocKey);
     if (!label) {
         label = [UILabel new];
-        // Sized to sit with the neighbouring 24pt glyphs; longer values shrink
-        // to fit the 44pt button.
+        // The same size as the icons beside it. A longer text becomes smaller.
         label.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
         label.textAlignment = NSTextAlignmentCenter;
         label.adjustsFontSizeToFitWidth = YES;
@@ -368,12 +354,10 @@ static void SPKStoryPlaybackUpdateButtonContent(SPKChromeButton *button, UIView 
     button.iconView.hidden = !normal;
     label.hidden = normal;
     label.text = normal ? nil : SPKPlaybackSpeedLabel(speed);
-    // Same tint as the glyph, EDR-lifted on HDR stories; the label's layer has to
-    // opt in too or the extended-range white clamps to SDR.
+    // The color of the icons, brighter over an HDR story.
     label.textColor = button.iconTint ?: UIColor.whiteColor;
     SPKChromeEnableExtendedDynamicRangeContent(label);
-    // Mirror the glyph's drop shadow so the text stays legible over bright
-    // stories and matches the neighbouring controls.
+    // The same shadow as the icons.
     CALayer *glyphLayer = button.iconView.layer;
     label.layer.shadowColor = glyphLayer.shadowColor;
     label.layer.shadowOpacity = glyphLayer.shadowOpacity;
@@ -422,7 +406,7 @@ static void SPKStoryPlaybackInstallButton(UIView *overlayView) {
     SPKChromeButton *button = (SPKChromeButton *)[overlayView viewWithTag:kSPKStoryPlaybackButtonTag];
     if (![button isKindOfClass:[SPKChromeButton class]]) {
         [button removeFromSuperview];
-        button = [[SPKChromeButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:kSPKStoryPlaybackButtonSize];
+        button = [[SPKChromeButton alloc] initWithDiameter:kSPKStoryPlaybackButtonSize];
         button.tag = kSPKStoryPlaybackButtonTag;
         button.adjustsImageWhenHighlighted = YES;
         button.showsMenuAsPrimaryAction = NO;
@@ -477,9 +461,7 @@ static void SPKStoryPlaybackRefreshSectionOverlay(id sectionController) {
 // MARK: - Hooks
 
 static void SPKStoryPlaybackFilterIncomingSpeed(id videoView, double *speed) {
-    // Instagram drops the player back to 1x when its hold-to-fast-forward ends
-    // and when it reconfigures a reused view. Keep the chosen speed instead;
-    // any other speed (its own 2x fast-forward) passes through untouched.
+    // Instagram sets the speed back to 1x often: the chosen speed is kept. Its own 2x stays.
     if (sSPKStoryPlaybackApplyingSpeed || !SPKPlaybackSpeedIsNormal(*speed) || !SPKStoryPlaybackEnabled())
         return;
     double wanted = SPKPlaybackSpeedEffective(SPKPlaybackSurfaceStories, SPKStoryPlaybackItem(videoView));
@@ -508,7 +490,6 @@ static void SPKStoryPlaybackFilterIncomingSpeed(id videoView, double *speed) {
 %hook IGStoryFullscreenOverlayView
 - (void)setChromeHidden:(BOOL)hidden {
     if (hidden && SPKStoryPlaybackPressPauseActive((UIView *)self)) {
-        SPKLog(@"StoryPlayback", @"Kept chrome visible during panel pause");
         return;
     }
     %orig(hidden);
@@ -516,7 +497,6 @@ static void SPKStoryPlaybackFilterIncomingSpeed(id videoView, double *speed) {
 
 - (void)hideOverlaysExcludingSponsoredStory:(BOOL)excludingSponsoredStory {
     if (SPKStoryPlaybackPressPauseActive((UIView *)self)) {
-        SPKLog(@"StoryPlayback", @"Kept overlays visible during panel pause");
         return;
     }
     %orig(excludingSponsoredStory);
@@ -524,7 +504,6 @@ static void SPKStoryPlaybackFilterIncomingSpeed(id videoView, double *speed) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoryPlaybackControls.layoutSubviews");
     SPKStoryPlaybackInstallButton((UIView *)self);
 }
 
@@ -559,8 +538,7 @@ static void SPKStoryPlaybackFilterIncomingSpeed(id videoView, double *speed) {
     %orig(animated);
     UIViewController *controller = (UIViewController *)self;
     UIViewController *container = controller.navigationController ?: controller.parentViewController;
-    // Only a real close ends the session; covering the viewer with a sheet or
-    // pushing a profile over it does not.
+    // Only when the viewer really closes, not under a sheet or a profile.
     if (controller.isBeingDismissed || controller.isMovingFromParentViewController ||
         container.isBeingDismissed || container.isMovingFromParentViewController) {
         SPKPlaybackPanelDismiss(NO);
@@ -573,9 +551,7 @@ static void SPKStoryPlaybackFilterIncomingSpeed(id videoView, double *speed) {
 %end
 
 extern "C" void SPKInstallStoryPlaybackControlsHooksIfEnabled(void) {
-    // Installed regardless of the preference: Stories preferences can be
-    // account-scoped and toggled while a viewer is already on screen, and every
-    // hook re-checks the preference at call time.
+    // Always installed, since the option depends on the account and is read each time.
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKPlaybackSpeedDidChangeNotification

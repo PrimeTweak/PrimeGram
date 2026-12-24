@@ -17,10 +17,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString *linkString;
 @property (nonatomic, strong, nullable) SPKGallerySaveMetadata *metadata;
 @property (nonatomic, assign) NSInteger index;
-/// When YES, scheduler downloads the remote URL then converts to M4A before finalizing (audio page).
+/// Converts the file to a sound after the download.
 @property (nonatomic, assign) BOOL requiresAudioConversion;
 @property (nonatomic, copy, nullable) NSString *audioProcessingBasename;
-/// When YES, scheduler runs DASH download + FFmpeg merge (SPKMediaQualityManager).
+/// Downloads the picture and the sound, then joins them.
 @property (nonatomic, assign) BOOL requiresDashMerge;
 @property (nonatomic, copy, nullable) NSString *dashSecondaryURLString;
 @property (nonatomic, assign) NSInteger dashOptionKind;
@@ -28,8 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) NSInteger dashWidth;
 @property (nonatomic, assign) NSInteger dashHeight;
 @property (nonatomic, assign) NSInteger dashBandwidth;
-/// Ready-to-play items only: DASH video URL to merge instead when the CDN can't
-/// serve the progressive file. Uses the dash* fields above for the rest.
+/// Used when the ready-made video cannot be downloaded.
 @property (nonatomic, copy, nullable) NSString *dashFallbackURLString;
 
 + (instancetype)itemWithRemoteURL:(NSURL *)url mediaKind:(SPKDownloadMediaKind)kind;
@@ -50,11 +49,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) UIViewController *presenter;
 @property (nonatomic, weak, nullable) UIView *anchorView;
 @property (nonatomic, assign) SPKDownloadDuplicatePolicyMode duplicatePolicy;
-@property (nonatomic, assign) SPKDownloadQualityPolicy qualityPolicy;
 @property (nonatomic, copy, nullable) NSString *titleOverride;
-/// Carousel share: download items to cache, present one share sheet when the job finishes.
+/// Opens one share sheet at the end.
 @property (nonatomic, assign) BOOL finalizeAsBatchShare;
-/// Carousel copy: download items to cache, copy all to the pasteboard when the job finishes.
+/// Copies everything at the end.
 @property (nonatomic, assign) BOOL finalizeAsBatchClipboard;
 
 + (instancetype)requestWithItems:(NSArray<SPKDownloadItemRequest *> *)items

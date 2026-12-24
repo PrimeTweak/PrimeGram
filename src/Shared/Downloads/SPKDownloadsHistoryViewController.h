@@ -3,7 +3,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface SPKDownloadsHistoryViewController : UIViewController
-/// Leaves out the settings button, for a history opened from the Downloads settings.
+/// Without its settings button, when it is opened from the settings.
 @property (nonatomic) BOOL hidesSettingsButton;
 @end
 

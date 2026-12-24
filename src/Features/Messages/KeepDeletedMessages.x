@@ -6,6 +6,7 @@
 #import "../../Shared/Messages/SPKPresenceTracking.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
+#import "BackgroundNotification.h"
 #import "DeletedMessagesLog/SPKDeletedMessagesCapture.h"
 #import "DeletedMessagesLog/SPKDeletedMessagesStorage.h"
 #import "DeletedMessagesLog/SPKDeletedMessagesViewController.h"
@@ -13,20 +14,16 @@
 #import <objc/runtime.h>
 #import <substrate.h>
 
-// Keep deleted messages — blocks unsend removal only.
-// Reason 0 = unsend, reason 2 = delete-for-you.
-// Lighter version: no class-list scan, uses the known remove mutation processor.
+// Keeps the messages that others unsend. 0 is an unsent message, 2 a message deleted on this
+// side only.
 
 #define SPK_SENDER_MAP_MAX 3000
 #define SPK_CONTENT_MAP_MAX 2500
 #define SPK_PRESERVED_MAX 200
 #define SPK_UNSENT_TOAST_DEDUPE_MAX 200
 #define SPK_UNSENT_TOAST_DEDUPE_TTL 5.0
-// Coalescing: collapse a burst of unsent toasts into one summary pill so a
-// backlog sync after being away doesn't bombard the user with pills. We wait
-// for a short quiet window (IDLE) after the last event, but never hold a pill
-// longer than MAX after the first buffered event so a steady stream still
-// resolves periodically.
+// Several unsent messages in a row become one banner: it waits for a short pause, but never too
+// long.
 #define SPK_UNSENT_COALESCE_IDLE 0.8
 #define SPK_UNSENT_COALESCE_MAX 3.0
 #define SPK_PRESERVED_IDS_KEY @"SPKPreservedMsgIdsByPk"
@@ -41,14 +38,10 @@ static NSMutableDictionary<NSString *, NSString *> *spkContentClassBySid;
 static NSMutableDictionary<NSString *, NSNumber *> *spkSentByOwnerBySid;
 static NSMutableSet<NSString *> *spkPendingLocalSids;
 static NSMutableDictionary<NSString *, NSDate *> *spkUnsentToastDedupe;
-// Reaction unsend previews collected during a single _applyThreadUpdates pass,
-// drained by new_applyUpdates to fire reaction toasts.
+// The reactions removed during this update.
 static NSMutableArray<NSDictionary *> *spkPendingReactionPreviews;
 static char kSPKPreservedIndicatorOwnMessageKey;
-static char kSPKPreservedIndicatorStyleKey;
-// Per-cell reference to its live indicator badge (nil when none). Lets the hot
-// layoutSubviews path skip the full re-evaluation for the common, non-preserved
-// cell without a subtree viewWithTag: search or metadata resolution.
+// The mark on a message, kept with it so other messages are skipped quickly.
 static char kSPKPreservedIndicatorBadgeKey;
 
 static void spkUpdateCellIndicator(id cell);
@@ -91,9 +84,7 @@ static void spkSetIvar(id obj, const char *name, id value) {
     }
 }
 
-// First non-nil object ivar among several candidate names. IG 434 turned
-// IGDirectMessageCell into a Swift class, so several ivars lost their `_`
-// prefix and lazy-stored ones gained a `$__lazy_storage_$` prefix.
+// The first of these names that exists.
 static id spkIvarAny(id obj, NSArray<NSString *> *names) {
     for (NSString *n in names) {
         id v = spkIvar(obj, n.UTF8String);
@@ -119,17 +110,8 @@ static double spkDoubleIvarAny(id obj, NSArray<NSString *> *names, double fallba
     return fallback;
 }
 
-// IGDirectMessageCell is an Obj-C class up to ~433 and a Swift class from 434
-// (runtime name mangled as `_TtC<n>IGDirectMessageCell<n>IGDirectMessageCell`).
 static Class spkDirectMessageCellClass(void) {
-    static Class cls;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        cls = NSClassFromString(@"IGDirectMessageCell");
-        if (!cls)
-            cls = NSClassFromString(@"_TtC19IGDirectMessageCell19IGDirectMessageCell");
-    });
-    return cls;
+    return SPKResolveIGClass(@"IGDirectMessageCell.IGDirectMessageCell");
 }
 
 static long long spkIntegerIvar(id obj, const char *name, long long fallback) {
@@ -260,10 +242,7 @@ static void spkTrackSentByOwner(NSString *sid, BOOL sentByOwner) {
     spkTrimMap(m, SPK_SENDER_MAP_MAX);
 }
 
-// Whether `sid` was sent by the account that owns the thread — i.e. a message
-// the user unsent themselves. In IG a message's sender is its unsender, so
-// these shouldn't fire an "unsent" toast. Returns NO when ownership is unknown
-// so a genuine unsend by someone else still notifies.
+// YES when it was unsent from this account, which needs no banner. NO when unknown.
 static BOOL spkSidSentByOwner(NSString *sid, NSString *ownerPk) {
     if (!sid.length)
         return NO;
@@ -399,14 +378,6 @@ static void spkSavePreservedIds(void) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SPK_PRESERVED_IDS_KEY];
 }
 
-void spkClearPreservedIds(void) {
-    NSString *pk = spkCurrentUserPk();
-    if (!pk.length)
-        return;
-    [spkPreservedStore() removeObjectForKey:pk];
-    spkSavePreservedIds();
-}
-
 static void spkPruneDeleteForYouKeys(void) {
     if (!spkDeleteForYouKeys.count)
         return;
@@ -502,8 +473,7 @@ static BOOL spkReactionNotifyEnabled(void) {
     return SPKNotificationIsEnabled(kSPKNotificationUnsentReaction);
 }
 
-// Resolve the message a reaction targeted, for a preview. Best-effort: the
-// in-memory weak cache, then the applicator's per-thread state.
+// The message that had the reaction.
 static id spkReactionTargetMessage(NSString *messageId, id applicator, NSString *threadId) {
     if (!messageId.length)
         return nil;
@@ -530,14 +500,12 @@ static id spkReactionTargetMessage(NSString *messageId, id applicator, NSString 
     return nil;
 }
 
-// Examine one content mutation; if it is an "unreact by another user" event,
-// capture + collect a toast preview. Returns YES when a reaction was handled.
+// Notes a reaction that someone removed. YES when there was one.
 static BOOL spkHandleReactionMutation(id mutation, NSString *messageId, NSString *ownerPk, NSString *threadId, id applicator) {
     if (!mutation)
         return NO;
 
-    // Only "unreact by other" — `_unreact_reaction` is set when someone removes
-    // a reaction they placed. `_unreactSelf_reaction` is the owner's own removal.
+    // Someone else's reaction only.
     id reaction = spkIvar(mutation, "_unreact_reaction");
     if (!reaction)
         return NO;
@@ -545,7 +513,7 @@ static BOOL spkHandleReactionMutation(id mutation, NSString *messageId, NSString
     NSString *reactorPk = spkStringValue(spkIvar(mutation, "_unreact_userPk"));
     if (!reactorPk.length)
         reactorPk = spkStringValue(spkIvar(reaction, "_userBasedReaction_userId"));
-    // Skip the owner removing their own reaction.
+    // Your own reaction is ignored.
     if (reactorPk.length && ownerPk.length && [reactorPk isEqualToString:ownerPk])
         return NO;
     if (reactorPk.length && [SPKDeletedMessagesStorage isSenderBlocked:reactorPk ownerPK:ownerPk])
@@ -563,7 +531,7 @@ static BOOL spkHandleReactionMutation(id mutation, NSString *messageId, NSString
         info = spkDMCaptureNoteReactionUnsend(reaction, reactorPk, target, messageId, applicator, ownerPk, threadId);
     }
     if (notifyOn) {
-        // Build a lightweight preview even when logging is off.
+        // Ready even when the log is off.
         NSMutableDictionary *preview = info ? [info mutableCopy] : [NSMutableDictionary dictionary];
         if (!preview[@"senderPk"] && reactorPk.length)
             preview[@"senderPk"] = reactorPk;
@@ -577,8 +545,7 @@ static BOOL spkHandleReactionMutation(id mutation, NSString *messageId, NSString
             if (uname.length)
                 preview[@"senderUsername"] = uname;
         }
-        // When log capture is off, `info` is nil so the target message preview was
-        // never resolved — do it here so the toast can show what was reacted to.
+        // Without the log, the message is looked for here.
         if (![preview[@"targetPreview"] isKindOfClass:NSString.class] && messageId.length) {
             NSString *tp = spkDMCaptureReactionTargetPreview(messageId, applicator, threadId);
             if (tp.length)
@@ -599,14 +566,14 @@ static void spkProcessReactionMutations(id update, NSString *ownerPk, NSString *
     if (!spkReactionLogEnabled() && !spkReactionNotifyEnabled())
         return;
 
-    // Single mutation.
+    // One change
     id singleMutation = spkIvar(update, "_mutateMessage_contentMutation");
     if (singleMutation) {
         NSString *mid = spkStringValue(spkIvar(update, "_mutateMessage_messageId"));
         spkHandleReactionMutation(singleMutation, mid, ownerPk, threadId, applicator);
     }
 
-    // Multiple mutations — array of IGDirectMessageContentMutationPair (KVC).
+    // Several changes
     id multi = spkIvar(update, "_mutateMultipleMessages_contentMutations");
     if ([multi isKindOfClass:NSArray.class]) {
         for (id pair in (NSArray *)multi) {
@@ -669,10 +636,7 @@ static BOOL spkProcessMessageUpdate(id update, NSString *ownerPk, NSString *thre
         NSString *sid = spkServerIdFromKey(key);
         if (!sid.length)
             continue;
-        // Reaction removals also arrive here as an actionlog message-key removal.
-        // They're handled separately by the reaction-mutation path, so never let
-        // them flow into the message-unsend pipeline (else they double-notify as
-        // "unsent a message" alongside the reaction toast).
+        // A removed reaction also looks like an unsent message, so it is left out here.
         if (spkIsReactionOrActionLog(sid))
             continue;
         NSString *senderPk = spkSenderMap()[sid];
@@ -778,19 +742,6 @@ static NSSet<NSString *> *spkProcessCacheUpdate(id cacheUpdate, NSString *ownerP
     }
 
     return preserved;
-}
-
-static NSString *spkUnsentText(NSString *sender, NSString *deleter) {
-    if (sender.length && deleter.length) {
-        return [sender isEqualToString:deleter]
-                   ? [NSString stringWithFormat:@"%@ unsent a message", sender]
-                   : [NSString stringWithFormat:@"%@ unsent a message from %@", deleter, sender];
-    }
-    if (sender.length)
-        return [NSString stringWithFormat:@"Message from %@ was unsent", sender];
-    if (deleter.length)
-        return [NSString stringWithFormat:@"%@ unsent a message", deleter];
-    return @"A message was unsent";
 }
 
 static NSString *spkNotificationKindPhrase(SPKDeletedMessageKind kind) {
@@ -919,8 +870,7 @@ static BOOL spkShouldShowUnsentToast(NSArray<NSString *> *dedupeKeys) {
     return YES;
 }
 
-// Build a human-readable list of distinct senders, e.g. "@a", "@a & @b",
-// "@a, @b & 2 others". Senders are passed in first-seen order.
+// "@a", "@a & @b" or "@a, @b & 2 others".
 static NSString *spkSenderSummary(NSArray<NSString *> *senders) {
     NSUInteger n = senders.count;
     if (n == 0)
@@ -934,17 +884,13 @@ static NSString *spkSenderSummary(NSArray<NSString *> *senders) {
                                       senders[0], senders[1], (unsigned long)others, others == 1 ? @"" : @"s"];
 }
 
-// A debounce buffer that collapses a burst of unsent/reaction toasts into one
-// summary pill. A single buffered event renders the full per-event pill; two or
-// more collapse to a sender-aware summary. One batcher instance per identifier.
+// Groups what happens in a short time into one banner. A single event keeps its own text.
 @interface SPKUnsentToastBatcher : NSObject
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic, copy) NSString *iconResource;
-// Given the distinct senders (first-seen order) and total event count, returns
-// @{ @"title": ..., @"subtitle": (optional) } for the collapsed summary pill.
+// The title and text of the grouped banner.
 @property (nonatomic, copy) NSDictionary * (^summaryBuilder)(NSArray<NSString *> *senders, NSUInteger count);
-// Tap handler used for the collapsed summary pill (a burst spans threads, so it
-// opens the whole log rather than one thread).
+// What a tap on it does: opens the whole log.
 @property (nonatomic, copy) void (^summaryOnTap)(void);
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *entries;
 @property (nonatomic, strong) NSTimer *flushTimer;
@@ -963,7 +909,7 @@ static NSString *spkSenderSummary(NSArray<NSString *> *senders) {
     return self;
 }
 
-// Always called on the main thread (toasts are dispatched onto the main queue).
+// Main thread only.
 - (void)addEntrySender:(NSString *)sender
                  title:(NSString *)title
               subtitle:(NSString *)subtitle
@@ -1067,7 +1013,7 @@ static SPKUnsentToastBatcher *spkUnsentReactionBatcher(void) {
     return batcher;
 }
 
-// Banners need Instagram on screen. Behind another app, iOS shows the message instead.
+// Another app is on screen: iOS shows the message.
 static BOOL spkUnsentGoesToNotification(void) {
     return spkKeepDeletedEnabled() && [SPKUtils getBoolPref:@"msgs_unsent_background_notification"] &&
            UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
@@ -1081,7 +1027,7 @@ static void spkShowUnsentToast(NSDictionary *preview, NSString *fallbackSender, 
     if (!spkShouldShowUnsentToast(dedupeKeys))
         return;
     NSString *kindPhrase = spkNotificationKindPhrase(kind);
-    // Name shared posts by their actual type (reel/post/story/...) in the toast too.
+    // "Unsent a reel" rather than "a post".
     if (kind == SPKDeletedMessageKindShare) {
         NSString *subtype = [preview[@"shareSubtype"] isKindOfClass:NSString.class] ? preview[@"shareSubtype"] : nil;
         kindPhrase = [SPKDeletedMessageShareSubtypeName(subtype) lowercaseString];
@@ -1093,13 +1039,12 @@ static void spkShowUnsentToast(NSDictionary *preview, NSString *fallbackSender, 
         title = ownerAccount;
     }
 
-    // Tapping the pill opens this thread's deleted-messages log (like the eye-menu
-    // action). Prefer the message's own thread/sender, falling back to the pass's.
+    // A tap opens the deleted messages of this chat.
     NSString *threadId = [preview[@"threadId"] isKindOfClass:NSString.class] ? preview[@"threadId"] : fallbackThreadId;
     NSString *senderPk = [preview[@"senderPk"] isKindOfClass:NSString.class] ? preview[@"senderPk"] : fallbackSenderPk;
     if (spkUnsentGoesToNotification()) {
         if (!SPKDirectHiddenChatsSuppressesNotification(threadId, senderPk))
-            SPKPresencePostLocalNotification(title, nil, subtitle, threadId);
+            SPKBackgroundNotificationPost(title, nil, subtitle, threadId);
         return;
     }
     void (^onTap)(void) = (threadId.length || senderPk.length) ? ^{
@@ -1116,7 +1061,7 @@ static void spkShowUnsentReactionToast(NSDictionary *preview, NSString *ownerAcc
     NSString *emoji = [preview[@"emoji"] isKindOfClass:NSString.class] ? preview[@"emoji"] : nil;
     NSString *targetPreview = spkTrimmedSingleLinePreview(preview[@"targetPreview"]);
 
-    // Dedupe on sender + emoji + target so rapid duplicate deltas don't spam.
+    // The same event can arrive several times.
     NSString *dedupeKey = [NSString stringWithFormat:@"reaction|%@|%@|%@",
                                                      spkUnsentToastDedupeComponent(sender),
                                                      spkUnsentToastDedupeComponent(emoji),
@@ -1180,8 +1125,7 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
     NSMutableSet *detected = NSMutableSet.set;
     NSMutableArray<NSDictionary *> *previews = NSMutableArray.array;
 
-    // Reaction previews accumulate into a global during processing; reset so we
-    // only fire toasts for this pass.
+    // Starts empty for each update.
     spkPendingReactionPreviews = NSMutableArray.array;
 
     if (ownerPk.length && [updates isKindOfClass:NSArray.class]) {
@@ -1209,9 +1153,7 @@ static void spkHandleApplyUpdates(id self, id updates, void (^invokeOriginal)(vo
     BOOL foreground = currentPk.length && [currentPk isEqualToString:ownerPk];
     NSString *ownerName = foreground ? nil : spkOwnerUsernameFromApplicator(self);
 
-    // Build the toast set, excluding the user's own unsends — a self-unsend has
-    // the owner as its sender and shouldn't notify. Preserve/log above already
-    // ran and are unaffected.
+    // Without the messages of this account. They are still kept and logged.
     NSMutableArray<NSDictionary *> *toastPreviews = NSMutableArray.array;
     for (NSDictionary *preview in previews) {
         NSString *psid = [preview[@"messageId"] isKindOfClass:NSString.class] ? preview[@"messageId"] : nil;
@@ -1258,20 +1200,11 @@ static void new_applyUpdatesUserAccess(id self, SEL _cmd, id updates, id complet
     spkHandleApplyUpdates(self, updates, ^{
         orig_applyUpdatesUserAccess(self, _cmd, updates, completion, userAccess);
     });
-}
 
-static void (*orig_applyUpdatesCompletion)(id, SEL, id, id);
-static void new_applyUpdatesCompletion(id self, SEL _cmd, id updates, id completion) {
-    spkHandleApplyUpdates(self, updates, ^{
-        orig_applyUpdatesCompletion(self, _cmd, updates, completion);
-    });
-}
-
-static void (*orig_applyUpdatesOnly)(id, SEL, id);
-static void new_applyUpdatesOnly(id self, SEL _cmd, id updates) {
-    spkHandleApplyUpdates(self, updates, ^{
-        orig_applyUpdatesOnly(self, _cmd, updates);
-    });
+    // The same changes tell who read a message.
+    NSString *ownerPk = SPKPresenceNotificationsEnabled() ? spkOwningPkFromApplicator(self) : nil;
+    if (ownerPk.length && [updates isKindOfClass:NSArray.class])
+        SPKPresenceHandleThreadUpdates(updates, ownerPk);
 }
 
 static void (*orig_removeMutationExecute)(id, SEL, id, id);
@@ -1351,7 +1284,7 @@ static UIView *spkAccessoryWrapper(UIView *view) {
 }
 
 static void spkSetTrailingAccessoriesHidden(id cell, BOOL hidden) {
-    NSArray *views = spkIvarAny(cell, @[ @"_tappableAccessoryViews", @"tappableAccessoryViews" ]);
+    NSArray *views = spkIvarAny(cell, @[ @"tappableAccessoryViews" ]);
     if (![views isKindOfClass:NSArray.class])
         return;
 
@@ -1382,7 +1315,7 @@ static CGRect spkMessageContentRectInHost(id cell, UIView *content, UIView *host
     if (size.width <= 1.0 || size.height <= 1.0)
         return rect;
 
-    CGFloat xOffset = spkDoubleIvarAny(cell, @[ @"_messageBubbleXOffset", @"messageBubbleXOffset" ], 0.0);
+    CGFloat xOffset = spkDoubleIvarAny(cell, @[ @"messageBubbleXOffset" ], 0.0);
 
     CGRect hostBounds = host.bounds;
     CGFloat x = xOffset;
@@ -1439,7 +1372,6 @@ static void spkUpdateCellIndicator(id cell) {
     spkSetTrailingAccessoriesHidden(cell, YES);
     BOOL sentByCurrentUser = spkCellSenderIsCurrentUser(cell);
     NSNumber *oldDirection = old ? objc_getAssociatedObject(old, &kSPKPreservedIndicatorOwnMessageKey) : nil;
-    NSString *oldStyle = old ? objc_getAssociatedObject(old, &kSPKPreservedIndicatorStyleKey) : nil;
     UIView *content = spkIvarAny(cell, @[ @"_messageContentContainerView",
                                           @"$__lazy_storage_$_messageContentContainerView" ])
                           ?: view;
@@ -1449,7 +1381,7 @@ static void spkUpdateCellIndicator(id cell) {
     if (!host)
         host = view;
 
-    if (old && [oldDirection isKindOfClass:NSNumber.class] && oldDirection.boolValue == sentByCurrentUser && [oldStyle isEqualToString:@"undo_filled_secondary_circle_44"] && old.superview == host) {
+    if (old && [oldDirection isKindOfClass:NSNumber.class] && oldDirection.boolValue == sentByCurrentUser && old.superview == host) {
         spkPositionIndicatorBadge(old, cell, content, host, sentByCurrentUser);
         objc_setAssociatedObject(cell, &kSPKPreservedIndicatorBadgeKey, old, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
@@ -1463,7 +1395,6 @@ static void spkUpdateCellIndicator(id cell) {
     badge.accessibilityLabel = @"Unsent";
     badge.userInteractionEnabled = NO;
     objc_setAssociatedObject(badge, &kSPKPreservedIndicatorOwnMessageKey, @(sentByCurrentUser), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(badge, &kSPKPreservedIndicatorStyleKey, @"undo_filled_secondary_circle_44", OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *background = UIView.new;
     background.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
@@ -1532,11 +1463,7 @@ static void (*orig_cellLayoutSubviews)(id, SEL);
 static void new_cellLayoutSubviews(id self, SEL _cmd) {
     orig_cellLayoutSubviews(self, _cmd);
 
-    // Hot path: only cells that actually carry an indicator badge need work here,
-    // and that work is a pure reposition. Add/remove decisions stay in
-    // configureCell / spkRefreshVisibleCellIndicators. The common cell exits with
-    // a single associated-object read — no pref read, no subtree search, no
-    // metadata lookup.
+    // Only messages with a mark need work, which is to move it.
     UIView *badge = objc_getAssociatedObject(self, &kSPKPreservedIndicatorBadgeKey);
     UIView *host = badge.superview;
     if (!badge || !host)
@@ -1549,19 +1476,6 @@ static void new_cellLayoutSubviews(id self, SEL _cmd) {
                                           @"$__lazy_storage_$_messageContentContainerView" ])
                           ?: (UIView *)self;
     spkPositionIndicatorBadge(badge, self, content, host, sentByCurrentUser);
-}
-
-static void (*orig_addAccessory)(id, SEL, id);
-static void new_addAccessory(id self, SEL _cmd, id view) {
-    orig_addAccessory(self, _cmd, view);
-
-    if (!spkIndicatorEnabled() || !spkCellIsPreserved(self) || ![view isKindOfClass:UIView.class])
-        return;
-
-    UIView *wrap = spkAccessoryWrapper(view);
-    wrap.hidden = YES;
-    if (wrap != view)
-        ((UIView *)view).hidden = YES;
 }
 
 static id (*orig_actionLogInit)(id, SEL, id, id, id, id, id, BOOL, BOOL, id);
@@ -1590,20 +1504,14 @@ static BOOL spkHook(Class cls, SEL sel, IMP imp, IMP *orig) {
 
 %ctor {
     Class cacheCls = NSClassFromString(@"IGDirectCacheUpdatesApplicator");
-    if (!spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:completion:userAccess:"), (IMP)new_applyUpdatesUserAccess, (IMP *)&orig_applyUpdatesUserAccess) && !spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:completion:"), (IMP)new_applyUpdatesCompletion, (IMP *)&orig_applyUpdatesCompletion)) {
-        spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:"), (IMP)new_applyUpdatesOnly, (IMP *)&orig_applyUpdatesOnly);
-    }
+    spkHook(cacheCls, NSSelectorFromString(@"_applyThreadUpdates:completion:userAccess:"), (IMP)new_applyUpdatesUserAccess, (IMP *)&orig_applyUpdatesUserAccess);
 
     Class removeCls = NSClassFromString(@"IGDirectMessageOutgoingUpdateRemoveMessagesMutationProcessor");
     spkHook(removeCls, NSSelectorFromString(@"executeWithResultHandler:accessoryPackage:"), (IMP)new_removeMutationExecute, (IMP *)&orig_removeMutationExecute);
 
     Class cellCls = spkDirectMessageCellClass();
-    // IG 448 renamed the trailing launcherSet: argument to mobileConfig: with the same shape.
-    if (!spkHook(cellCls, NSSelectorFromString(@"configureWithViewModel:ringViewSpecFactory:mobileConfig:"), (IMP)new_configureCell, (IMP *)&orig_configureCell)) {
-        spkHook(cellCls, NSSelectorFromString(@"configureWithViewModel:ringViewSpecFactory:launcherSet:"), (IMP)new_configureCell, (IMP *)&orig_configureCell);
-    }
+    spkHook(cellCls, NSSelectorFromString(@"configureWithViewModel:ringViewSpecFactory:mobileConfig:"), (IMP)new_configureCell, (IMP *)&orig_configureCell);
     spkHook(cellCls, @selector(layoutSubviews), (IMP)new_cellLayoutSubviews, (IMP *)&orig_cellLayoutSubviews);
-    spkHook(cellCls, NSSelectorFromString(@"_addTappableAccessoryView:"), (IMP)new_addAccessory, (IMP *)&orig_addAccessory);
 
     Class actionLogCls = NSClassFromString(@"IGDirectThreadActionLog");
     spkHook(actionLogCls, NSSelectorFromString(@"initWithMessage:title:textAttributes:textParts:actionLogType:collapsible:hidden:genAIMetadata:"), (IMP)new_actionLogInit, (IMP *)&orig_actionLogInit);
@@ -1613,9 +1521,4 @@ static BOOL spkHook(Class cls, SEL sel, IMP imp, IMP *orig) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SPK_PRESERVED_IDS_KEY];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SPK_PRESERVED_LEGACY_KEY];
     }
-}
-
-void SPKInstallKeepDeletedMessagesHooksIfEnabled(void) {
-    // Hooks are installed from %ctor so logging can observe inserts even when
-    // keep-deleted itself is disabled.
 }

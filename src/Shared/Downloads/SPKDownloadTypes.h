@@ -63,20 +63,12 @@ typedef NS_ENUM(NSInteger, SPKDownloadDestination) {
 typedef NS_ENUM(NSInteger, SPKDownloadPresentationMode) {
     SPKDownloadPresentationModeQueuePill = 0,
     SPKDownloadPresentationModeQuiet,
-    SPKDownloadPresentationModeImmediateShare,
 };
 
 typedef NS_ENUM(NSInteger, SPKDownloadDuplicatePolicyMode) {
     SPKDownloadDuplicatePolicyAsk = 0,
     SPKDownloadDuplicatePolicyAlwaysDownload,
-    SPKDownloadDuplicatePolicyReplaceExisting,
-    SPKDownloadDuplicatePolicySkipExisting,
-};
-
-typedef NS_ENUM(NSInteger, SPKDownloadQualityPolicy) {
-    SPKDownloadQualityPolicyDefault = 0,
-    SPKDownloadQualityPolicyBestAvailable,
-    SPKDownloadQualityPolicyUserSetting,
+    SPKDownloadDuplicatePolicySkipExisting = 3,
 };
 
 typedef NS_ENUM(NSInteger, SPKDownloadMediaKind) {

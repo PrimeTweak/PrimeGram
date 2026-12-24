@@ -31,19 +31,13 @@ typedef void (^SPKDownloadPreflightCompletion)(SPKDownloadPreflightResult result
                      presenter:(nullable UIViewController *)presenter
                     completion:(SPKDownloadPreflightCompletion)completion;
 
-// Low-level duplicate detection and ledger management
+// Finds what was already saved.
 + (BOOL)hasDuplicateForDestination:(SPKDownloadDuplicateDestination)destination
                           metadata:(nullable SPKGallerySaveMetadata *)metadata
                          mediaType:(NSInteger)mediaType;
 
-/// Unconditional "has this media already been saved to `destination`?" check --
-/// the Gallery's own records for Gallery, the Photos save ledger for Photos.
-/// Any other destination has nothing durable to check and answers NO.
-///
-/// Unlike `hasDuplicateForDestination:`, this ignores the user-facing
-/// detect-duplicates preference. Auto-save needs a guard that holds across
-/// launches regardless of that setting, since its session set only dedupes
-/// within a single viewer session.
+/// YES when it is already in the Gallery or in Photos, even with the duplicates option off.
+/// Used by auto-save.
 + (BOOL)destinationContainsMediaForMetadata:(nullable SPKGallerySaveMetadata *)metadata
                                   mediaType:(NSInteger)mediaType
                                 destination:(SPKDownloadDestination)destination;

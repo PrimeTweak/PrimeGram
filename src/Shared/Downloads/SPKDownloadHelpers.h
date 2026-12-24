@@ -1,5 +1,4 @@
-/// Helpers for building download requests and mapping between legacy types.
-/// Provides convenient wrappers around SPKDownloadService for common submission patterns.
+/// Shortcuts to start a download.
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -49,7 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
           sourceSurface:(SPKDownloadSourceSurface)sourceSurface
            showProgress:(BOOL)showProgress;
 
-/// Same as above; `configureItem` can adjust the item request before submission.
+/// Same, with a last change to each item.
 + (void)submitRemoteURL:(NSURL *)url
               extension:(NSString *)extension
             destination:(SPKDownloadDestination)destination
@@ -70,12 +69,8 @@ NS_ASSUME_NONNULL_BEGIN
         finalizeBatchShare:(BOOL)batchShare
     finalizeBatchClipboard:(BOOL)batchClipboard;
 
-/// Routes a bulk-download action identifier (Library / Share / Gallery /
-/// Clipboard) to `performBulkItems:` with the correct destination and finalize
-/// flags. Shared by the action-button menu and the media-preview toolbar so the
-/// destination mapping lives in one place. Returns NO when `identifier` is not a
-/// recognized bulk download/clipboard action (e.g. Copy Links), letting the
-/// caller handle that case itself.
+/// Downloads several items to the place named by `identifier`. NO when it is not a download,
+/// such as "Copy links".
 + (BOOL)performBulkDownloadIdentifier:(NSString *)identifier
                                 items:(NSArray<SPKDownloadItemRequest *> *)items
                             presenter:(nullable UIViewController *)presenter

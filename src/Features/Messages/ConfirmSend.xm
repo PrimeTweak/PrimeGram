@@ -14,7 +14,7 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
     id recipientListVC = nil;
     id delegate = nil;
 
-    // IGDirectShareSheetContainerViewController has recipientListViewController
+    // The share sheet knows its list of people.
     if ([vc respondsToSelector:@selector(recipientListViewController)]) {
         recipientListVC = [vc performSelector:@selector(recipientListViewController)];
     }
@@ -22,12 +22,12 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
         delegate = [vc performSelector:@selector(delegate)];
     }
 
-    // Try finding the delegate of the recipient list view controller if we don't have delegate yet
+    // Finds it from the list.
     if (!delegate && recipientListVC && [recipientListVC respondsToSelector:@selector(delegate)]) {
         delegate = [recipientListVC performSelector:@selector(delegate)];
     }
 
-    // 1. Check Comment
+    // A comment
     id commentIdObj = nil;
     if (delegate)
         commentIdObj = [SPKUtils getIvarForObj:delegate name:"_commentId"];
@@ -37,7 +37,7 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
         return @"comment";
     }
 
-    // 2. Check Story
+    // A story
     id storyItem = nil;
     if (delegate)
         storyItem = [SPKUtils getIvarForObj:delegate name:"_currentStoryItem"];
@@ -47,7 +47,7 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
         return @"story";
     }
 
-    // 3. Check Media
+    // A post or a reel
     id media = nil;
     if (recipientListVC && [recipientListVC respondsToSelector:@selector(media)]) {
         media = [recipientListVC performSelector:@selector(media)];
@@ -63,16 +63,10 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
         if ([media respondsToSelector:@selector(isClipsMedia)] && [media isClipsMedia]) {
             return @"reel";
         }
-        if ([media respondsToSelector:@selector(isIGTVMedia)] && [media isIGTVMedia]) {
-            return @"IGTV video";
-        }
-        if ([media respondsToSelector:@selector(isFeedPost)] && [media isFeedPost]) {
-            return @"post";
-        }
         return @"post";
     }
 
-    // 4. Check SelectedPost (KVC/ivar fallback)
+    // A post, stored elsewhere
     id selectedPost = nil;
     if (delegate)
         selectedPost = [SPKUtils getIvarForObj:delegate name:"_selectedPost"];
@@ -85,7 +79,7 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
         return @"post";
     }
 
-    // 5. Check other types
+    // Anything else
     id collection = nil;
     if (delegate)
         collection = [SPKUtils getIvarForObj:delegate name:"_collection"];
@@ -140,8 +134,8 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
         return;
     }
 
-    // Bound only to the share sheet's bottom-buttons view (IGSharesheetBottomButtonsView), whose
-    // primary button is Send, so any primary tap confirms (a title sniff failed on non-English).
+    // Only in the share sheet, where the main button is Send. Its text is not read, since it
+    // changes with the language.
 
     UIViewController *vc = [SPKUtils nearestViewControllerForView:(UIView *)self];
     NSString *contentType = SPKGetShareTypeFromController(vc);
@@ -165,13 +159,12 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
 
 %end
 
-%end // group SPKConfirmSendHooks
+%end
 
 extern "C" void SPKInstallConfirmSendHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // IG 451 moved the share sheet's Swift module from IGShareSheet to IGDirectShareSheetUI.
-        Class bottomButtonsViewClass = SPKResolveIGClass(@"IGDirectShareSheetUI.IGSharesheetBottomButtonsView", @"IGShareSheet.IGSharesheetBottomButtonsView");
+        Class bottomButtonsViewClass = SPKResolveIGClass(@"IGDirectShareSheetUI.IGSharesheetBottomButtonsView");
         if (bottomButtonsViewClass) {
             %init(SPKConfirmSendHooks, SPKBottomButtonsViewClass = bottomButtonsViewClass);
         }

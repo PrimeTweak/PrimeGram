@@ -141,8 +141,7 @@ NSString *SPKDeletedMessageShareSubtypeName(NSString *subtype) {
 }
 
 NSString *SPKDeletedMessageShareSubtypeSymbol(__unused NSString *subtype) {
-    // A shared post is a DM-forwarded post in every case, so use IG's "share to
-    // direct" prism glyph for all subtypes.
+    // The same icon for everything shared in a chat.
     return @"ig_icon_direct_prism_filled_12";
 }
 

@@ -8,7 +8,7 @@
 
 + (SPKSetting *)rootSetting {
     SPKSetting *postsGrid = SPKVisibleSwitchSetting(@"Posts grid", @"explore_grid", @"interface_hide_explore_grid", @"hide posts grid explore suggested");
-    // The grid already on screen follows.
+    // The open grid updates right away.
     postsGrid.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideExploreGridPreferenceDidChangeNotification object:nil];
     };
@@ -47,7 +47,7 @@
     shown.squareGrid = squareGrid;
     shown.trendingSearches = trendingSearches;
     shown.recentSearches = recentSearches;
-    // A second way to a switch of Ads & suggestions.
+    // The same switch as on Ads & suggestions.
     shown.metaAI = SPKVisibleSwitchSetting(@"Meta AI", @"meta_ai", @"general_hide_meta_ai_explore", nil);
     shown.metaAI.helpText = @"Off removes Meta AI from Explore and search.";
 

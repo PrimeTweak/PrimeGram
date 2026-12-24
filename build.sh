@@ -2,12 +2,9 @@
 
 set -e
 
-CMAKE_OSX_ARCHITECTURES="arm64e;arm64"
-CMAKE_OSX_SYSROOT="iphoneos"
-
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Version and package id, read from the control file (single source of truth).
+# Version and package id, read from the control file.
 SPARKLE_VERSION="$(awk '/^Version:/ {print $2; exit}' "$ROOT_DIR/control")"
 PACKAGE_ID="$(awk '/^Package:/ {print $2; exit}' "$ROOT_DIR/control")"
 
@@ -64,11 +61,9 @@ inject_ffmpeg_frameworks() {
     rm -rf "$temp_dir"
 }
 
-
-
 ensure_flexing_submodule() {
     if [ -z "$(ls -A modules/FLEXing 2>/dev/null)" ]; then
-        echo -e '\033[1m\033[0;31mFLEXing submodule not found.\nPlease run the following command to checkout submodules:\n\n\033[0m    git submodule update --init --recursive'
+        echo -e '\033[1m\033[0;31mFLEXing submodule not found.\nThis command downloads it:\n\n\033[0m    git submodule update --init --recursive'
         exit 1
     fi
 }
@@ -259,9 +254,9 @@ inject_custom_icons() {
         exit 1
     fi
 
-    echo -e '\033[1m\033[32mInjecting Sparkle app icons...\033[0m'
+    echo -e '\033[1m\033[32mInjecting the app icons...\033[0m'
 
-    # Copy precompiled @2x PNGs and create @3x copies (required for modern iPhones)
+    # The icons come in @2x. Recent iPhones also need them under an @3x name.
     cp "$ROOT_DIR/resources/sparkle_icons"/*.png "$app_dir/"
     for f in "$app_dir"/sparkle*@2x.png; do
         cp "$f" "${f/@2x/@3x}"
@@ -270,12 +265,11 @@ inject_custom_icons() {
     local plist="$app_dir/Info.plist"
     local pb=/usr/libexec/PlistBuddy
 
-    # Register one alternate icon under a CFBundleIcons container (PlistBuddy
-    # operates on binary plists in place). Args: <container> <name> <file...>
+    # Adds one alternate icon to Info.plist. Args: <container> <name> <file...>
     spk_add_alt_icon() {
         local container="$1" name="$2"; shift 2
         local base=":${container}:CFBundleAlternateIcons:${name}"
-        # Start clean in case a previous run already added this entry.
+        # A previous run may have added the same icon.
         "$pb" -c "Delete ${base}" "$plist" 2>/dev/null || true
         "$pb" -c "Add ${base} dict" "$plist"
         "$pb" -c "Add ${base}:CFBundleIconFiles array" "$plist"
@@ -287,7 +281,7 @@ inject_custom_icons() {
         "$pb" -c "Add ${base}:UIPrerenderedIcon bool false" "$plist"
     }
 
-    # Ensure the CFBundleIcons containers exist (ignore if IG already has them).
+    # Creates the lists of icons, unless Instagram already has them.
     "$pb" -c "Add :CFBundleIcons dict" "$plist" 2>/dev/null || true
     "$pb" -c "Add :CFBundleIcons:CFBundleAlternateIcons dict" "$plist" 2>/dev/null || true
     "$pb" -c "Add :CFBundleIcons~ipad dict" "$plist" 2>/dev/null || true
@@ -300,7 +294,7 @@ inject_custom_icons() {
             "${icon}60x60@2x" "${icon}60x60@3x" "${icon}76x76@2x" "${icon}76x76@3x"
     done
 
-    echo '  Added 3 Sparkle alternate icon entries to Info.plist'
+    echo '  Added 3 alternate icons to Info.plist'
 
     rm -f "$output_ipa"
     (
@@ -310,8 +304,7 @@ inject_custom_icons() {
     rm -rf "$temp_dir"
 }
 
-# Rename the freshly built .deb to Sparkle_v<version>_<rootless|rootful>.deb.
-# Arg: scheme name (rootless|rootful). Echoes the final path.
+# Renames the .deb to Sparkle_v<version>_<rootless|rootful>.deb and prints its path.
 rename_sparkle_deb() {
     local scheme="$1"
     local newest dest
@@ -325,8 +318,7 @@ rename_sparkle_deb() {
     echo "$dest"
 }
 
-# Read the Instagram marketing version (CFBundleShortVersionString) from an IPA.
-# Falls back to a filename-derived guess, then to "unknown".
+# Prints the Instagram version of an IPA, taken from its Info.plist, else from its file name.
 ig_app_version() {
     local ipa="$1"
     local tmp plist version
@@ -341,20 +333,18 @@ ig_app_version() {
     rm -rf "$tmp"
 
     if [ -z "$version" ]; then
-        # e.g. com.burbn.instagram_437.1.0.decrypted.ipa -> 437.1.0
+        # com.burbn.instagram_457.0.0.ipa gives 457.0.0
         version="$(basename "$ipa" | sed -E 's/^[^0-9]*([0-9]+(\.[0-9]+)*).*/\1/')"
     fi
     [ -z "$version" ] && version="unknown"
     echo "$version"
 }
 
-# Build the "<flags>" segment of the output name from the OPT_* globals.
-# Empty for a plain release build (--inject --ffmpeg --patch, no extras).
+# Prints the options that go in the file name. A full release with FLEX has none.
 sparkle_flag_token() {
     local parts=()
     if [ "${OPT_INJECT:-0}" -eq 1 ] && [ "${OPT_FFMPEG:-0}" -eq 1 ] && [ "${OPT_PATCH:-0}" -eq 1 ]; then
-        # Canonical full release build (flex included): only annotate the
-        # notable deviations from it.
+        # Full release: only what differs from it is written.
         [ "${OPT_DEV:-0}" -eq 1 ] && parts+=(dev)
         [ "${OPT_FLEX:-0}" -eq 0 ] && parts+=(no-flex)
         if [ "${OPT_SIDESTORE:-0}" -eq 1 ]; then
@@ -363,7 +353,7 @@ sparkle_flag_token() {
             parts+=(no-ext)
         fi
     else
-        # Partial / à la carte build: spell out every included component.
+        # Partial build: every part it contains is written.
         [ "${OPT_INJECT:-0}" -eq 1 ] && parts+=(inject)
         [ "${OPT_FFMPEG:-0}" -eq 1 ] && parts+=(ffmpeg)
         [ "${OPT_FLEX:-0}" -eq 1 ] && parts+=(flex)
@@ -379,9 +369,7 @@ sparkle_flag_token() {
     echo "${parts[*]}"
 }
 
-# Compose the output IPA name:
-#   Sparkle[_<flags>]_v<sparkle version>_IG_v<instagram version>.ipa
-# Globals: SPARKLE_VERSION, IG_VERSION, OPT_*
+# Prints the file name: Sparkle[_<flags>]_v<version>_IG_v<instagram version>.ipa
 sparkle_sideload_output_ipa() {
     local flags name
     flags="$(sparkle_flag_token)"
@@ -392,7 +380,7 @@ sparkle_sideload_output_ipa() {
     echo "${name}.ipa"
 }
 
-# Building modes
+# Build modes
 if [ "$1" == "ipa" ];
 then
     shift
@@ -443,7 +431,7 @@ then
     done
 
     if [ "$OPT_INJECT" -eq 0 ] && [ "$OPT_FFMPEG" -eq 0 ] && [ "$OPT_FLEX" -eq 0 ] && [ "$OPT_STRIP_EXTENSIONS" -eq 0 ]; then
-        echo -e '\033[1m\033[0;31msideload: specify at least one of --release, --inject, --ffmpeg, --flex, --no-ext, --sidestore\033[0m'
+        echo -e '\033[1m\033[0;31mipa: specify at least one of --release, --inject, --ffmpeg, --flex, --no-ext, --sidestore\033[0m'
         exit 1
     fi
     if [ "$OPT_BUILDONLY" -eq 1 ] && [ "$OPT_PREBUILT" -eq 1 ]; then
@@ -472,7 +460,7 @@ then
     if [ "$OPT_BUILDONLY" -eq 0 ]; then
         candidateIpaFiles=($(ls packages/com.burbn.instagram*.ipa 2>/dev/null | sort -V))
         if [ ${#candidateIpaFiles[@]} -eq 0 ]; then
-            echo -e '\033[1m\033[0;31m./packages/com.burbn.instagram.ipa not found.\nPlease put a decrypted Instagram IPA in its path.\033[0m'
+            echo -e '\033[1m\033[0;31m./packages/com.burbn.instagram.ipa not found.\nA decrypted Instagram IPA must be placed there.\033[0m'
             exit 1
         fi
         ipaFiles=()
@@ -492,7 +480,7 @@ then
         ipaFile="$(select_input_ipa "${ipaFiles[@]}")"
     fi
 
-    # --prebuilt reuses the dylibs that --buildonly left in place.
+    # --prebuilt uses the dylibs left by --buildonly.
     if [ "$OPT_PREBUILT" -eq 0 ]; then
         echo -e '\033[1m\033[32mSideload build...\033[0m'
         if [ "$OPT_INJECT" -eq 1 ]; then
@@ -571,7 +559,6 @@ then
         mv -f "$ipa_embed_tmp" "$ipa_stage_input"
     fi
 
-    # Inject Sparkle alternate icons
     inject_custom_icons "$ipa_stage_input" "$ipa_icons_tmp"
     mv -f "$ipa_icons_tmp" "$ipa_stage_input"
 
@@ -603,54 +590,46 @@ then
         echo -e '\033[1m\033[32mSkipping ipapatch\033[0m'
     fi
 
-    echo -e "\033[1m\033[32mDone, we hope you enjoy Sparkle!\033[0m\n\nOutput IPA: $ipa_out"
+    echo -e "\033[1m\033[32mDone.\033[0m\n\nOutput IPA: $ipa_out"
 
 elif [ "$1" == "rootless" ];
 then
-    
-    # Clean build artifacts
     make clean
     rm -rf .theos
 
-    echo -e '\033[1m\033[32mBuilding Sparkle tweak for rootless\033[0m'
+    echo -e '\033[1m\033[32mBuilding PrimeGram for rootless\033[0m'
 
-    # Passed on the command line, not exported: ~/.config/theos/rc.mk assigns
-    # THEOS_PACKAGE_SCHEME as a makefile variable, which overrides the
-    # environment. Only a command-line assignment beats it.
+    # On the command line, because the Theos settings file replaces an exported value.
     make package THEOS_PACKAGE_SCHEME=rootless
 
     ensure_ffmpeg_frameworks
 
     DEB_OUT="$(rename_sparkle_deb rootless)"
 
-    echo -e "\033[1m\033[32mDone, we hope you enjoy Sparkle!\033[0m\n\nOutput deb: ${DEB_OUT}"
+    echo -e "\033[1m\033[32mDone.\033[0m\n\nOutput deb: ${DEB_OUT}"
 
 elif [ "$1" == "rootful" ];
 then
 
-    # Clean build artifacts
     make clean
     rm -rf .theos
 
-    echo -e '\033[1m\033[32mBuilding Sparkle tweak for rootful\033[0m'
+    echo -e '\033[1m\033[32mBuilding PrimeGram for rootful\033[0m'
 
-    # Empty scheme = rootful. Must be a command-line assignment: `unset` here is
-    # useless because ~/.config/theos/rc.mk sets the scheme as a makefile
-    # variable, and those win over the environment.
+    # No scheme means rootful. On the command line, because the Theos settings file
+    # replaces an exported value.
     make package THEOS_PACKAGE_SCHEME=
 
     ensure_ffmpeg_frameworks
 
     DEB_OUT="$(rename_sparkle_deb rootful)"
 
-    echo -e "\033[1m\033[32mDone, we hope you enjoy Sparkle!\033[0m\n\nOutput deb: ${DEB_OUT}"
+    echo -e "\033[1m\033[32mDone.\033[0m\n\nOutput deb: ${DEB_OUT}"
 
 else
-    echo '+--------------------+'
-    echo '|Sparkle Build Script|'
-    echo '+--------------------+'
+    echo 'PrimeGram build script'
     echo
-    echo 'Usage: ./build.sh <rootless|rootful|sideload>'
+    echo 'Usage: ./build.sh <rootless|rootful|ipa>'
     echo
     echo '  rootless - Build a rootless .deb package'
     echo '  rootful  - Build a rootful .deb package'

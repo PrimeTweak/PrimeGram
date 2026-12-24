@@ -5,7 +5,7 @@
 #import "../SPKTopicSettingsSupport.h"
 #import "SPKCommentsPicture.h"
 
-// The comment thread is shared by posts and reels, so its settings get a page of their own.
+// Posts and reels share the same comments.
 @implementation SPKCommentsSettingsProvider
 
 + (SPKSetting *)rootSetting {

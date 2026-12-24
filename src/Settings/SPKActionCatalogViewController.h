@@ -5,8 +5,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// The "+" of Configure Menu: everything the surface can do that is in no zone
-// yet. Multiple selection, "Add (n)" files them under "Not in the Menu".
+// The "+" of Configure Menu: the actions that are nowhere in the menu yet. Several can be
+// picked at once.
 @interface SPKActionCatalogViewController : UIViewController
 
 - (instancetype)initWithConfiguration:(SPKActionButtonConfiguration *)configuration

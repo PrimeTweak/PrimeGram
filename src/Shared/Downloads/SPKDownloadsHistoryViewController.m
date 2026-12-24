@@ -18,22 +18,6 @@
 
 #pragma mark - Helpers
 
-static NSString *SPKDownloadHistoryDisplayUsername(NSString *username) {
-    NSString *trimmed = [username stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (trimmed.length == 0 || trimmed.length > 30)
-        return nil;
-    NSString *lower = trimmed.lowercaseString;
-    NSSet<NSString *> *blocked = [NSSet setWithArray:@[
-        @"more", @"options", @"menu", @"close", @"done", @"cancel", @"all",
-        @"active", @"queued", @"failed", @"completed", @"clipboard", @"download",
-        @"save", @"share", @"copy", @"gallery", @"photos", @"instants"
-    ]];
-    if ([blocked containsObject:lower])
-        return nil;
-    NSCharacterSet *invalid = [[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._"] invertedSet];
-    return [trimmed rangeOfCharacterFromSet:invalid].location == NSNotFound ? trimmed : nil;
-}
-
 static NSString *SPKDownloadHistoryDateString(NSTimeInterval timestamp) {
     if (timestamp <= 0)
         return @"";
@@ -81,7 +65,6 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
 @property (nonatomic, strong) NSLayoutConstraint *thumbLeading;
 @property (nonatomic, strong) NSLayoutConstraint *rowTypeIconWidth;
 @property (nonatomic, strong) NSLayoutConstraint *separatorLeading;
-@property (nonatomic, copy, nullable) NSString *representedID;
 @end
 
 @implementation SPKDownloadHistoryCell
@@ -92,7 +75,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
         self.contentView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
         self.selectionStyle = UITableViewCellSelectionStyleNone;
 
-        // Highlight overlay (manual — avoids separator jump that UIKit selection causes)
+        // The highlight of a pressed row
         _highlightOverlay = [UIView new];
         _highlightOverlay.translatesAutoresizingMaskIntoConstraints = NO;
         _highlightOverlay.backgroundColor = [SPKUtils SPKColor_ListRowPressedOverlay];
@@ -105,7 +88,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
             [_highlightOverlay.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
         ]];
 
-        // Custom separator line (avoids the jump issue with system separators)
+        // The line between rows
         _separatorLine = [UIView new];
         _separatorLine.translatesAutoresizingMaskIntoConstraints = NO;
         _separatorLine.backgroundColor = [SPKUtils SPKColor_InstagramSeparator];
@@ -118,7 +101,6 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
             [_separatorLine.heightAnchor constraintEqualToConstant:1.0 / UIScreen.mainScreen.scale],
         ]];
 
-        // Thumbnail 52x52, rounded
         _thumbnailView = [UIImageView new];
         _thumbnailView.translatesAutoresizingMaskIntoConstraints = NO;
         _thumbnailView.contentMode = UIViewContentModeScaleAspectFill;
@@ -127,14 +109,13 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
         _thumbnailView.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
         [self.contentView addSubview:_thumbnailView];
 
-        // Status badge (bottom-right of thumbnail)
+        // The state, on the picture
         _statusBadge = [UIImageView new];
         _statusBadge.translatesAutoresizingMaskIntoConstraints = NO;
         _statusBadge.contentMode = UIViewContentModeScaleAspectFit;
         _statusBadge.hidden = YES;
         [self.contentView addSubview:_statusBadge];
 
-        // Title
         _titleLabel = [UILabel new];
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
@@ -143,14 +124,13 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
         _titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [self.contentView addSubview:_titleLabel];
 
-        // Media type icon (14x14 in the technical row)
         _rowTypeIcon = [UIImageView new];
         _rowTypeIcon.translatesAutoresizingMaskIntoConstraints = NO;
         _rowTypeIcon.contentMode = UIViewContentModeScaleAspectFit;
         _rowTypeIcon.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
         [self.contentView addSubview:_rowTypeIcon];
 
-        // Technical label
+        // Size and duration
         _technicalLabel = [UILabel new];
         _technicalLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _technicalLabel.font = [UIFont systemFontOfSize:12];
@@ -159,7 +139,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
         _technicalLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [self.contentView addSubview:_technicalLabel];
 
-        // Pill
+        // Where it comes from
         _pillBackground = [UIView new];
         _pillBackground.translatesAutoresizingMaskIntoConstraints = NO;
         _pillBackground.backgroundColor = [SPKUtils SPKColor_InstagramTertiaryBackground];
@@ -174,7 +154,6 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
         _pillLabel.numberOfLines = 1;
         [_pillBackground addSubview:_pillLabel];
 
-        // Date label
         _dateLabel = [UILabel new];
         _dateLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _dateLabel.font = [UIFont systemFontOfSize:11];
@@ -238,7 +217,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
                                                                 constant:-36],
         ]];
 
-        // Chevron (custom, not accessoryView — avoids selection color bleed)
+        // The arrow
         _chevronView = [UIImageView new];
         _chevronView.translatesAutoresizingMaskIntoConstraints = NO;
         _chevronView.contentMode = UIViewContentModeScaleAspectFit;
@@ -253,9 +232,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
             [_chevronView.heightAnchor constraintEqualToConstant:12],
         ]];
 
-        // Compact child layout: a small status icon + single metadata line, both
-        // vertically centered. Independent of the parent layout (which anchors the
-        // title to the thumbnail top and breaks at short row heights).
+        // The smaller row of a photo in a carousel: an icon and one line.
         _compactStatusIcon = [UIImageView new];
         _compactStatusIcon.translatesAutoresizingMaskIntoConstraints = NO;
         _compactStatusIcon.contentMode = UIViewContentModeScaleAspectFit;
@@ -330,7 +307,6 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
     self.compactLabel.hidden = YES;
     self.compactLabel.text = nil;
     self.accessoryType = UITableViewCellAccessoryNone;
-    self.representedID = nil;
 }
 
 @end
@@ -362,13 +338,11 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramGroupedBackground];
     self.expandedJobIDs = [NSMutableSet set];
 
-    // Chrome
     [self updateTopBarItems];
     if (self.navigationController.viewControllers.firstObject == self) {
         SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ SPKMediaChromeTopBarButtonItem(@"xmark", self, @selector(close)) ]);
     }
 
-    // Chip bar
     self.chipBar = [[SPKChipBar alloc] initWithFrame:CGRectZero];
     self.chipBar.translatesAutoresizingMaskIntoConstraints = NO;
     self.chipBar.delegate = self;
@@ -378,7 +352,6 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
     self.chipBar.selectedIndex = 0;
     [self.view addSubview:self.chipBar];
 
-    // Table
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     self.tableView.translatesAutoresizingMaskIntoConstraints = NO;
     self.tableView.delegate = self;
@@ -413,7 +386,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
         self.navigationController.navigationBar.prefersLargeTitles = NO;
         SPKApplyMediaChromeNavigationBar(self.navigationController.navigationBar);
     }
-    // Catch an in-app account switch that didn't fire while this view was up.
+    // The account can have changed.
     [[SPKAccountManager shared] refreshCurrentAccount];
     [self reload];
 }
@@ -429,8 +402,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
 #pragma mark - Reload (swipe-safe)
 
 - (void)serviceDidChange {
-    // Skip full reloads while the user is swiping a row — this prevents
-    // the swipe action from snapping back during an active download.
+    // Not while a row is being swiped, or it would close.
     if (self.swipeInProgress)
         return;
     [self reload];
@@ -440,9 +412,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
     SPKDownloadHistoryFilter filter = [self currentFilter];
     NSArray<SPKDownloadJob *> *jobs = [[SPKDownloadService shared] jobsMatchingFilter:filter];
 
-    // Per-account scope: when per-account settings are on, show only the current
-    // account's downloads (plus legacy/unstamped jobs so existing history isn't
-    // hidden). A job keeps the account that started it, regardless of switches.
+    // With settings by account, only the downloads of this account and those without one.
     if ([[NSUserDefaults standardUserDefaults] boolForKey:kSPKPrefPerAccountSettings]) {
         NSString *pk = [SPKAccountManager currentAccountPK];
         if (pk.length > 0) {
@@ -630,8 +600,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
 #pragma mark - More menu
 
 - (void)clearFinished {
-    // Sparkle's dialog: the question comes from the tweak and is asked on the
-    // tweak's own screen, so it wears the tweak's material.
+    // The tweak's own window.
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentInWindow:self.view.window
                          title:@"Clear finished downloads"
@@ -657,7 +626,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
     __weak typeof(self) weakSelf = self;
     NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
 
-    // Navigation actions (top)
+    // First
     NSMutableArray<UIAction *> *nav = [NSMutableArray array];
     [nav addObject:[UIAction actionWithTitle:@"Open Gallery"
                                        image:[SPKAssetUtils menuIconNamed:@"sparkle_gallery"]
@@ -673,7 +642,7 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
                                      }]];
     [elements addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:nav]];
 
-    // Destructive actions (bottom — inline section keeps them visually grouped last)
+    // Last, what deletes
     NSMutableArray<UIAction *> *destructive = [NSMutableArray array];
 
     UIAction *clearAction = [UIAction actionWithTitle:@"Clear finished"
@@ -710,16 +679,12 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
 #pragma mark - SPKChipBarDelegate
 
 - (void)chipBar:(SPKChipBar *)bar didSelectIndex:(NSInteger)index {
-    (void)bar;
-    (void)index;
     [self reload];
 }
 
 #pragma mark - Cell configuration helpers
 
-/// Returns the icon name reflecting the ACTION that was performed on this job.
-/// Batch share/clipboard jobs use CacheOnly destination + finalize flags, so we must
-/// check those flags first; otherwise they'd all show the generic download icon.
+/// The icon of what was done with the download.
 static NSString *SPKActionIconForJob(SPKDownloadJob *job) {
     if (job.request.finalizeAsBatchShare)
         return @"share";
@@ -739,7 +704,7 @@ static NSString *SPKActionIconForJob(SPKDownloadJob *job) {
     }
 }
 
-/// Returns the media-type icon name for the row-type icon.
+/// The icon of the type.
 static NSString *SPKMediaIconName(SPKDownloadMediaKind kind) {
     switch (kind) {
     case SPKDownloadMediaKindVideo:
@@ -751,9 +716,7 @@ static NSString *SPKMediaIconName(SPKDownloadMediaKind kind) {
     }
 }
 
-/// YES when a job is an Instants batch whose children span more than one source user.
-/// Instants bulk actions can pull snaps from multiple accounts, so the per-child rows
-/// need the username to stay unambiguous. Single-user jobs (incl. feed carousels) don't.
+/// YES when several people made these Instants, so each row shows a name.
 static BOOL SPKJobIsMultiUserInstants(SPKDownloadJob *job) {
     if (job.request.sourceSurface != SPKDownloadSourceSurfaceInstants)
         return NO;
@@ -768,7 +731,6 @@ static BOOL SPKJobIsMultiUserInstants(SPKDownloadJob *job) {
     return NO;
 }
 
-/// Sets the status badge on the cell.
 static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState state) {
     NSString *icon = nil;
     UIColor *color = nil;
@@ -816,13 +778,10 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
 #pragma mark - UITableViewDataSource
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    (void)tableView;
-    (void)section;
     return self.rows.count;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    (void)tableView;
     return self.rows[indexPath.row].kind == SPKDownloadsHistoryRowKindChild ? 52 : 72;
 }
 
@@ -841,21 +800,17 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
 }
 
 - (void)configureCell:(SPKDownloadHistoryCell *)cell withJob:(SPKDownloadJob *)job {
-    cell.representedID = job.jobID;
 
-    // Title
     cell.titleLabel.text = job.title ?: @"Download";
 
-    // Thumbnail: destination action icon, no tint bleed
+    // The icon of the destination
     NSString *actionIcon = SPKActionIconForJob(job);
     cell.thumbnailView.contentMode = UIViewContentModeCenter;
     cell.thumbnailView.image = [SPKAssetUtils instagramIconNamed:actionIcon pointSize:24];
     cell.thumbnailView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 
-    // Status badge
     SPKApplyStatusBadge(cell, job.state);
 
-    // Row-type icon (carousel vs media kind)
     cell.rowTypeIcon.hidden = NO;
     cell.rowTypeIconWidth.constant = 14;
     if (job.items.count > 1) {
@@ -865,7 +820,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
         cell.rowTypeIcon.image = [SPKAssetUtils instagramIconNamed:SPKMediaIconName(first.mediaKind) pointSize:12];
     }
 
-    // Technical line (gallery-style: size • duration for video/audio, size • items for carousel)
+    // "2 MB • 0:15" or "8 MB • 4 items"
     NSMutableArray *parts = [NSMutableArray array];
     if (job.state == SPKDownloadStateRunning || job.state == SPKDownloadStateFinalizing) {
         int pct = MIN(100, MAX(0, (int)(job.aggregateProgress * 100)));
@@ -879,7 +834,6 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
         if (size > 0) {
             [parts addObject:[NSByteCountFormatter stringFromByteCount:size countStyle:NSByteCountFormatterCountStyleFile]];
         }
-        // Duration for video/audio (like gallery)
         SPKGallerySaveMetadata *meta = first.metadata ?: first.request.metadata;
         double duration = meta.durationSeconds;
         if (duration > 0.5 && (first.mediaKind == SPKDownloadMediaKindVideo || first.mediaKind == SPKDownloadMediaKindAudio)) {
@@ -893,22 +847,20 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     }
     cell.technicalLabel.text = [parts componentsJoinedByString:@" • "];
 
-    // Pill: source surface
     cell.pillBackground.hidden = NO;
     cell.pillLabel.text = SPKDownloadSourceSurfaceDisplayName(job.request.sourceSurface);
 
-    // Date
     cell.dateLabel.hidden = NO;
     cell.dateLabel.text = SPKDownloadHistoryDateString(job.createdAt);
 
-    // Chevron for carousels (animated rotation on expand/collapse)
+    // The arrow turns when a carousel opens
     if (job.items.count > 1) {
         cell.chevronView.image = [UIImage systemImageNamed:@"chevron.right" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightMedium]];
         cell.chevronView.hidden = NO;
         BOOL expanded = [self.expandedJobIDs containsObject:job.jobID];
         cell.chevronView.transform = expanded
-                                         ? CGAffineTransformMakeRotation(M_PI_2) // 90° = chevron.down
-                                         : CGAffineTransformIdentity;            // 0° = chevron.right
+                                         ? CGAffineTransformMakeRotation(M_PI_2) // down
+                                         : CGAffineTransformIdentity;            // right
     } else {
         cell.chevronView.hidden = YES;
     }
@@ -918,9 +870,8 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
 }
 
 - (void)configureCell:(SPKDownloadHistoryCell *)cell withChildItem:(SPKDownloadItem *)item job:(SPKDownloadJob *)job {
-    cell.representedID = item.itemID;
 
-    // Hide ALL parent-layout views; the compact child uses its own centered views.
+    // This row has its own views.
     cell.thumbnailView.hidden = YES;
     cell.thumbnailView.image = nil;
     cell.statusBadge.hidden = YES;
@@ -932,7 +883,6 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     cell.dateLabel.hidden = YES;
     cell.chevronView.hidden = YES;
 
-    // Status icon
     NSString *statusIcon = nil;
     UIColor *statusColor = nil;
     switch (item.state) {
@@ -971,7 +921,6 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     cell.compactStatusIcon.image = statusIcon ? [SPKAssetUtils instagramIconNamed:statusIcon pointSize:14] : nil;
     cell.compactStatusIcon.tintColor = statusColor;
 
-    // Single metadata line
     NSMutableArray *parts = [NSMutableArray array];
     if (SPKJobIsMultiUserInstants(job)) {
         NSString *user = [item.metadata.sourceUsername stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -1020,7 +969,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     SPKDownloadsHistoryRow *row = self.rows[indexPath.row];
 
-    // Expand/collapse carousel
+    // Opens or closes the carousel
     if (row.kind == SPKDownloadsHistoryRowKindJob && row.job.items.count > 1) {
         BOOL wasExpanded = [self.expandedJobIDs containsObject:row.job.jobID];
         if (wasExpanded)
@@ -1028,7 +977,6 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
         else
             [self.expandedJobIDs addObject:row.job.jobID];
 
-        // Animate chevron rotation
         SPKDownloadHistoryCell *cell = [tableView cellForRowAtIndexPath:indexPath];
         if (cell.chevronView && !cell.chevronView.hidden) {
             [UIView animateWithDuration:0.25
@@ -1036,8 +984,8 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
                                 options:UIViewAnimationOptionCurveEaseInOut
                              animations:^{
                                  cell.chevronView.transform = wasExpanded
-                                                                  ? CGAffineTransformIdentity              // collapse: chevron.right
-                                                                  : CGAffineTransformMakeRotation(M_PI_2); // expand: chevron.down
+                                                                  ? CGAffineTransformIdentity              // closes
+                                                                  : CGAffineTransformMakeRotation(M_PI_2); // opens
                              }
                              completion:nil];
         }
@@ -1049,7 +997,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     if (!item)
         return;
 
-    // Failed/interrupted → show error alert with Retry + Dismiss
+    // Failed: offers to try again
     if (item.state == SPKDownloadStateFailed || item.state == SPKDownloadStateInterrupted) {
         NSString *title = item.state == SPKDownloadStateFailed ? @"Download failed" : @"Download interrupted";
         NSString *message = item.error.localizedDescription ?: item.detail ?
@@ -1076,10 +1024,10 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
         return;
     }
 
-    // Completed → preview
+    // Done: opens it
     NSString *path = item.finalPath ?: item.stagedPath;
     if (path.length > 0 && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
-        // For carousel children: build all sibling items so the user can swipe between them
+        // All the photos of the carousel, to swipe between them
         if (row.kind == SPKDownloadsHistoryRowKindChild && row.job.items.count > 1) {
             NSMutableArray<SPKMediaItem *> *allMedia = [NSMutableArray array];
             NSInteger startIndex = 0;
@@ -1095,13 +1043,12 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
                 }
             }
             if (allMedia.count > 0) {
-                [SPKFullScreenMediaPlayer showMediaItems:allMedia startingAtIndex:startIndex metadata:item.metadata playbackSource:SPKFullScreenPlaybackSourceUnknown sourceView:nil controller:self pausePlayback:nil resumePlayback:nil];
+                [SPKFullScreenMediaPlayer showMediaItems:allMedia startingAtIndex:startIndex metadata:item.metadata playbackSource:SPKFullScreenPlaybackSourceUnknown controller:self pausePlayback:nil resumePlayback:nil];
                 return;
             }
         }
-        // Single item preview
         SPKMediaItem *media = [SPKMediaItem itemWithFileURL:[NSURL fileURLWithPath:path]];
-        [SPKFullScreenMediaPlayer showMediaItems:@[ media ] startingAtIndex:0 metadata:item.metadata playbackSource:SPKFullScreenPlaybackSourceUnknown sourceView:nil controller:self pausePlayback:nil resumePlayback:nil];
+        [SPKFullScreenMediaPlayer showMediaItems:@[ media ] startingAtIndex:0 metadata:item.metadata playbackSource:SPKFullScreenPlaybackSourceUnknown controller:self pausePlayback:nil resumePlayback:nil];
         return;
     }
 
@@ -1114,21 +1061,16 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
 #pragma mark - Swipe Actions (swipe-safe)
 
 - (void)tableView:(UITableView *)tableView willBeginEditingRowAtIndexPath:(NSIndexPath *)indexPath {
-    (void)tableView;
-    (void)indexPath;
     self.swipeInProgress = YES;
 }
 
 - (void)tableView:(UITableView *)tableView didEndEditingRowAtIndexPath:(NSIndexPath *)indexPath {
-    (void)tableView;
-    (void)indexPath;
     self.swipeInProgress = NO;
-    // Catch up on any notifications we skipped
+    // What changed meanwhile
     [self reload];
 }
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath API_AVAILABLE(ios(11.0)) {
-    (void)tableView;
     if (indexPath.row >= (NSInteger)self.rows.count)
         return nil;
     SPKDownloadsHistoryRow *row = self.rows[indexPath.row];
@@ -1138,13 +1080,10 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
 
     NSMutableArray *actions = [NSMutableArray array];
 
-    // Retry (failed / interrupted / cancelled)
     if (item.state == SPKDownloadStateFailed || item.state == SPKDownloadStateInterrupted || item.state == SPKDownloadStateCancelled) {
         UIContextualAction *retry = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
                                                                             title:nil
                                                                           handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-                                                                              (void)a;
-                                                                              (void)v;
                                                                               if (row.kind == SPKDownloadsHistoryRowKindChild)
                                                                                   [[SPKDownloadService shared] retryItemID:item.itemID inJobID:row.job.jobID];
                                                                               else
@@ -1157,13 +1096,10 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
         [actions addObject:retry];
     }
 
-    // Cancel (active)
     if (!SPKDownloadStateIsTerminal(item.state)) {
         UIContextualAction *cancel = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
                                                                              title:nil
                                                                            handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-                                                                               (void)a;
-                                                                               (void)v;
                                                                                if (row.kind == SPKDownloadsHistoryRowKindChild)
                                                                                    [[SPKDownloadService shared] cancelItemID:item.itemID inJobID:row.job.jobID];
                                                                                else
@@ -1176,12 +1112,9 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
         [actions addObject:cancel];
     }
 
-    // Remove
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
                                                                          title:nil
                                                                        handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-                                                                           (void)a;
-                                                                           (void)v;
                                                                            [[SPKDownloadService shared] removeJobID:row.job.jobID];
                                                                            done(YES);
                                                                        }];
@@ -1190,14 +1123,11 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     remove.accessibilityLabel = @"Remove";
     [actions addObject:remove];
 
-    // Copy link
     NSString *link = item.linkString ?: item.request.linkString;
     if (link.length > 0) {
         UIContextualAction *copy = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
                                                                            title:nil
                                                                          handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-                                                                             (void)a;
-                                                                             (void)v;
                                                                              UIPasteboard.generalPasteboard.string = link;
                                                                              done(YES);
                                                                          }];

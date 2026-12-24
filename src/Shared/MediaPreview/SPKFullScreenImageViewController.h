@@ -6,35 +6,23 @@
 @optional
 - (void)mediaContentDidTap:(UIViewController *)controller;
 - (void)mediaContent:(UIViewController *)controller didFailWithError:(NSError *)error;
-/// Reports the zoom state of the content so the host can adapt chrome (e.g.
-/// show a material backing behind the bars when content fills behind them).
+/// Tells when the photo is zoomed.
 - (void)mediaContent:(UIViewController *)controller didChangeZoomState:(BOOL)isZoomed;
-/// Reports Live Text highlighting. VisionKit then draws its "Copy All" action over
-/// the bottom of the image, inside the content, so the host moves its own chrome away.
+/// Tells when text is selected, since iOS then shows its own button at the bottom.
 - (void)mediaContent:(UIViewController *)controller
     didChangeLiveTextHighlight:(BOOL)highlighted;
-/// Picture in Picture took the video out of the viewer. The host gets out of the
-/// way (the floating window is the point of PiP) while keeping itself and its
-/// pages alive, so the window's restore button has something to return to.
+/// The video now plays in a small window: the viewer hides, but stays ready to come back.
 - (void)mediaContentWillStartPictureInPicture:(UIViewController *)controller;
-/// The restore button was pressed. The host puts itself back on screen and calls
-/// `completion` with whether the content is in a window again; AVKit animates the
-/// window back into the player only after that.
+/// The small window goes back to the viewer.
 - (void)mediaContent:(UIViewController *)controller
     restorePictureInPictureWithCompletion:(void (^)(BOOL restored))completion;
-/// The session ended. If the host stepped aside and was never restored, this is
-/// where it finishes the dismissal it deferred.
+/// The small window has closed.
 - (void)mediaContentDidStopPictureInPicture:(UIViewController *)controller;
 @end
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Non-notched devices (no home indicator) have opaque top/bottom preview bars
-/// that overlap edge-to-edge media — e.g. a 16:9 photo or video fills the whole
-/// screen and disappears behind (and fights touches with) the chrome. On those
-/// devices we inset the media between the bars; notched devices keep the
-/// immersive full-bleed layout, since the system safe area already separates
-/// content from the chrome and looks right full-screen.
+/// On an iPhone with a Home button, the photo stays between the bars.
 static inline BOOL SPKFullScreenPreviewShouldInsetMediaBetweenBars(void) {
     UIWindow *window = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -51,13 +39,11 @@ static inline BOOL SPKFullScreenPreviewShouldInsetMediaBetweenBars(void) {
         if (window.isKeyWindow)
             break;
     }
-    // Home indicator => notched/edge-to-edge device: keep full-bleed.
+    // A phone without a Home button uses the whole screen.
     return window.safeAreaInsets.bottom <= 0.0;
 }
 
-/// YES when VisionKit can analyze images on this device: iOS 16+ with an analyzer
-/// the hardware supports. The Live Text controls over the photo preview, and the
-/// setting that governs them, are both meaningless without it.
+/// YES when this phone can find text in a photo.
 FOUNDATION_EXPORT BOOL SPKLiveTextIsSupported(void);
 
 @interface SPKFullScreenImageViewController : UIViewController
@@ -71,9 +57,7 @@ FOUNDATION_EXPORT BOOL SPKLiveTextIsSupported(void);
 - (void)cleanup;
 - (void)resetZoomIfNeeded;
 - (void)applyMediaContentInsets:(UIEdgeInsets)insets;
-/// Distance from the bottom of the screen to the top of the host's action toolbar,
-/// measured by the host while the chrome is visible. Floating controls anchor to it
-/// instead of the safe area, which shrinks and grows as the bars come and go.
+/// Where the bottom bar starts, so the buttons over the photo stay in place.
 - (void)applyChromeBottomLimit:(CGFloat)bottomLimit;
 
 @end

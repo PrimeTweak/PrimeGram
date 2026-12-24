@@ -1,15 +1,13 @@
 #import "../../Utils.h"
 #import <objc/message.h>
 
-// Instagram keeps one sticky sound state for the app: 0 unset, 1 muted, 2 unmuted.
-// While it is unset, reels pick sound on or off by themselves, so starting muted
-// writes 1 whenever it is unset; a tap on a reel still writes 2 as usual.
+// Instagram remembers one sound state: 0 not chosen, 1 muted, 2 with sound. Starting muted
+// writes 1 while nothing is chosen; a tap on a reel still turns the sound on.
 static const long long kSPKStickySoundStateUnset = 0;
 static const long long kSPKStickySoundStateMuted = 1;
-static const long long kSPKStickySoundStateReason = 5; // what Instagram's own mute toggle passes
+static const long long kSPKStickySoundStateReason = 5; // the value Instagram's own button uses
 
-// The first activation after launch restores the previous session's state, so that
-// one is overridden even when set; later ones only fill an unset state.
+// At launch, Instagram brings back the last state, so this first one is replaced too.
 static BOOL sSPKReelsDidOverrideLaunchSoundState = NO;
 
 static void SPKReelsApplyStartMuted(id announcer) {
@@ -28,9 +26,8 @@ static void SPKReelsApplyStartMuted(id announcer) {
     ((void (*)(id, SEL, long long, long long))objc_msgSend)(announcer, setter, kSPKStickySoundStateMuted, kSPKStickySoundStateReason);
 }
 
-// Reels refresh gate (Prevent Doom Scrolling, Confirm Reels Refresh). The one call every
-// build shares for a pull is the control sending ValueChanged as it starts loading, so it
-// is the gate; calls arriving while the prompt is up wait for the answer (one question).
+// Asks before the reels refresh, or prevents it. Every pull goes through the refresh control,
+// so it is asked there, once.
 static BOOL sSPKReelsRunningConfirmedRefresh = NO;
 static __weak IGSundialFeedViewController *sSPKReelsTabTapController = nil;
 static BOOL sSPKReelsRefreshPromptPending = NO;
@@ -62,7 +59,7 @@ static void SPKReelsRunConfirmedRefresh(dispatch_block_t orig) {
     sSPKReelsRunningConfirmedRefresh = NO;
 }
 
-// Returns YES when the call was consumed: it runs later, or never.
+// YES when the refresh waits for an answer, or is refused.
 static BOOL SPKReelsDeferIfGated(dispatch_block_t orig) {
     if (sSPKReelsRunningConfirmedRefresh)
         return NO;
@@ -122,8 +119,7 @@ static void SPKReelsRefreshControlSendActions(UIControl *self, SEL _cmd, UIContr
     SPKReelsHandleRefresh(delegate, (IGRefreshControl *)self, YES, orig);
 }
 
-// UIControl owns -sendActionsForControlEvents:, so the override is added to
-// IGRefreshControl alone rather than swizzling every control in the app.
+// Only for Instagram's refresh control, not for every control of the app.
 static void SPKReelsInstallRefreshControlGate(void) {
     Class cls = objc_getClass("IGRefreshControl");
     SEL sel = @selector(sendActionsForControlEvents:);
@@ -160,14 +156,6 @@ static void SPKReelsInstallRefreshControlGate(void) {
 %end
 
 %hook IGSundialFeedViewController
-// Up to 449 the pull lands here after the control's action, so this only waits
-// for or follows the gate; called alone it still gates.
-- (void)_refreshReelsWithParamsForNetworkRequest:(NSInteger)arg1 userDidPullToRefresh:(BOOL)arg2 {
-    SPKReelsHandleRefresh(self, nil, arg2, ^{
-        %orig(arg1, arg2);
-    });
-}
-
 - (void)refreshControl:(id)control didReleaseWithRefreshControlState:(long long)state {
     if (SPKReelsDeferIfGated(^{
             %orig(control, state);
@@ -186,8 +174,7 @@ static void SPKReelsInstallRefreshControlGate(void) {
     });
 }
 
-// From IG 450 on iOS 26+ a re-tap refreshes through here rather than
-// -triggerRefreshFromTabTap, so the fetch it starts is what gets confirmed.
+// A second tap on the tab refreshes through here on iOS 26.
 - (void)scrollToTopOnTappedTabBar {
     sSPKReelsTabTapController = self;
     %orig;
@@ -195,10 +182,9 @@ static void SPKReelsInstallRefreshControlGate(void) {
 }
 %end
 
-// Volume presses, the ringer switch and unplugging headphones write the sticky
-// state themselves and are left alone, so starting muted never locks sound off.
+// The volume buttons, the ringer switch and headphones still turn the sound on.
 %hook IGAudioStatusAnnouncer
-// Where Instagram restores the last session's sound state or resets it.
+// Where Instagram brings back or resets the sound state.
 - (void)_applicationDidBecomeActive {
     %orig;
     SPKReelsApplyStartMuted(self);
@@ -214,8 +200,7 @@ static void SPKReelsInstallRefreshControlGate(void) {
     if (!controller || sSPKReelsRunningConfirmedRefresh || ![SPKUtils getBoolPref:@"reels_confirm_refresh"])
         return %orig(parameters);
 
-    // The answer comes later, so report the fetch as started; cancel unwinds
-    // the loading state the same way a cancelled pull does.
+    // The answer comes later, so the refresh is said to be started, then ended if refused.
     SPKReelsHandleRefresh(controller, nil, YES, ^{
         %orig(parameters);
     });
@@ -241,7 +226,7 @@ extern "C" void SPKInstallReelsPlaybackHooksIfNeeded(void) {
             %init(SPKReelsTabTapFetchHooks);
         }
 
-        // Surface hooks install after launch, usually past the first activation.
+        // The first reel is often already playing when this is installed.
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
             return;
         Class announcerClass = NSClassFromString(@"IGAudioStatusAnnouncer");

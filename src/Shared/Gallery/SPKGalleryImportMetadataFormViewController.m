@@ -34,8 +34,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryImportFormSection) {
 
 #pragma mark - Instagram link parsing
 
-// Parse a pasted Instagram post/reel/story/profile link into metadata, mirroring the source→path
-// mapping that SPKGalleryOriginController uses to *build* links. Returns YES if anything was filled.
+// Fills the details from an Instagram link. YES when something was found.
 static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     NSString *s = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (s.length == 0) {
@@ -129,7 +128,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return (NSInteger)_sources.count;
 }
 
-// The settings pages' template: no header above the list, a band below it.
+// Same look as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
     return SPKSettingsSectionHeaderHeight(nil, section, tableView);
 }
@@ -159,7 +158,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
                                                renderingMode:UIImageRenderingModeAlwaysTemplate];
     cell.imageView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     cell.tintColor = [SPKUtils SPKColor_InstagramBlue];
-    // Sparkle's pickers mark the selection with the filled circle-check, not the system tick.
+    // The tweak's own checkmark.
     if (src == self.selectedSource) {
         UIImageView *checkmark = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"circle_check_filled"]];
         checkmark.tintColor = [SPKUtils SPKColor_InstagramBlue];
@@ -212,8 +211,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    // Self-size rows from their content configuration, exactly like SPKSettingsViewController — this
-    // is what gives the framework's ~44pt height floor and body metrics.
+    // Same row height as the settings.
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 48.0;
     self.textFields = [NSMutableDictionary dictionary];
@@ -230,14 +228,12 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     [self.tableView reloadData];
 }
 
-// A hero header above the form: the media itself (the most important thing), then the full filename
-// (wrapping) and type/size. Skipped for the shared-defaults editor.
+// The photo or video at the top, with its name, type and size.
 - (void)installPreviewHeaderIfNeeded {
     if (self.previewFilename.length == 0 && !self.previewThumbnail && !self.previewFileURL) {
         return;
     }
-    // Audio gets no header at all: there is no frame to show, and the type/size/filename it would
-    // otherwise carry are already implied by the row the user tapped to get here.
+    // A sound has no image to show.
     if (self.previewMediaType == SPKGalleryMediaTypeAudio) {
         return;
     }
@@ -258,8 +254,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     [self.heroImageView addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(previewHeroTapped)]];
     [header addSubview:self.heroImageView];
 
-    // Type · size reads as the headline fact; the raw tweak-style filename is demoted to a single
-    // middle-truncated line beneath it (wrapping it produced an ugly multi-line monospace blob).
+    // The type and size first, the name below on one line.
     UILabel *sub = [[UILabel alloc] init];
     sub.translatesAutoresizingMaskIntoConstraints = NO;
     sub.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
@@ -305,16 +300,14 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     [self renderHeroThumbnail];
 }
 
-// Render a crisp, full-width hero from the file (the queue thumbnail is only ~52pt and looks soft
-// blown up). Only reached for photo/video — audio has no header.
+// A sharp image, since the one of the list is too small.
 - (void)renderHeroThumbnail {
     if (!self.previewFileURL) {
         return;
     }
     SPKGalleryMediaType type = self.previewMediaType;
     CGFloat scale = MAX(UIScreen.mainScreen.scale, 1.0);
-    // view.bounds can still be zero-width in viewDidLoad; fall back to the screen so we never
-    // ask for a {0,0} thumbnail (which asserts in the resize path).
+    // The width can still be 0 here.
     CGFloat width = self.view.bounds.size.width > 1.0 ? self.view.bounds.size.width
                                                       : UIScreen.mainScreen.bounds.size.width;
     CGSize size = CGSizeMake(width * scale, 180.0 * scale);
@@ -331,9 +324,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 
 - (void)previewHeroTapped {
     if (self.previewFileURL) {
-        // Pass the known type rather than letting the player sniff the extension — otherwise audio
-        // in an .mp4 container opens as a video and shows AVPlayer's generic QuickTime placeholder
-        // instead of Sparkle's audio artwork overlay.
+        // With its type, or a sound would open as a video.
         SPKMediaItemType type = (self.previewMediaType == SPKGalleryMediaTypeAudio)   ? SPKMediaItemTypeAudio
                                 : (self.previewMediaType == SPKGalleryMediaTypeVideo) ? SPKMediaItemTypeVideo
                                                                                       : SPKMediaItemTypeImage;
@@ -344,12 +335,10 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 #pragma mark - Table structure
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    (void)tableView;
     return SPKGalleryImportFormSectionCount;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    (void)tableView;
     switch ((SPKGalleryImportFormSection)section) {
     case SPKGalleryImportFormSectionIdentity:
         return 2;
@@ -376,7 +365,6 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    (void)tableView;
     switch ((SPKGalleryImportFormSection)section) {
     case SPKGalleryImportFormSectionIdentity:
         return @"Identity";
@@ -388,7 +376,6 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    (void)tableView;
     switch ((SPKGalleryImportFormSection)section) {
     case SPKGalleryImportFormSectionIdentity:
         return @"Username powers Open profile.";
@@ -408,8 +395,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     }
 }
 
-// The settings pages' header. Each note stays visible above the band that closes its
-// group: it follows what is typed, like the address Open original will open.
+// The note stays above the band and follows what is typed.
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
     return SPKSettingsSectionHeaderView([self tableView:tableView titleForHeaderInSection:section], section, nil, NULL);
 }
@@ -436,7 +422,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     band.translatesAutoresizingMaskIntoConstraints = NO;
     [container addSubview:label];
     [container addSubview:band];
-    // 16.5 pt: the leading of the settings header text above.
+    // Lined up with the titles.
     [NSLayoutConstraint activateConstraints:@[
         [label.topAnchor constraintEqualToAnchor:container.topAnchor constant:6.0],
         [label.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:16.5],
@@ -477,7 +463,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 
 #pragma mark - Field metadata
 
-// Compact labels for the inline label+field rows (units live in the placeholder).
+// Short titles.
 - (NSString *)titleForRow:(SPKGalleryImportFormRow)row {
     switch (row) {
     case SPKGalleryImportFormRowDisplayName:
@@ -612,7 +598,6 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 #pragma mark - Cells
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    (void)tableView;
     if ((SPKGalleryImportFormSection)indexPath.section == SPKGalleryImportFormSectionAdvanced && indexPath.row == 0) {
         return [self advancedToggleCell];
     }
@@ -629,9 +614,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     }
 }
 
-// Shared chrome so every row is the *same UITableViewCell + UIListContentConfiguration* the
-// SPKSettingsViewController framework (e.g. "Encoding Settings") builds — identical system metrics,
-// height floor, margins and body font. Each row just fills in the content config + accessoryView.
+// The base of every row, same as the settings.
 - (UITableViewCell *)chromeCell {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
@@ -643,8 +626,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return cell;
 }
 
-// A trailing text field sized like the framework's SPKTableCellTextField accessory (right-aligned,
-// body-medium). Fixed width keeps every value's right edge aligned across rows.
+// The text field on the right.
 - (UITextField *)accessoryFieldForRow:(SPKGalleryImportFormRow)row {
     UITextField *tf = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 170, 34)];
     tf.textAlignment = NSTextAlignmentRight;
@@ -670,7 +652,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return tf;
 }
 
-// Title (content config) + right-aligned editable value (accessory) — the framework's text-field row.
+// A title and a text field.
 - (UITableViewCell *)inlineFieldCellForRow:(SPKGalleryImportFormRow)row {
     UITableViewCell *cell = [self chromeCell];
     UIListContentConfiguration *cfg = cell.defaultContentConfiguration;
@@ -684,7 +666,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return cell;
 }
 
-// A blue button row (framework SPKTableCellButton look) that fills the whole form from the clipboard.
+// The button that fills everything from a copied link.
 - (UITableViewCell *)pasteLinkCell {
     UITableViewCell *cell = [self chromeCell];
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -695,7 +677,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return cell;
 }
 
-// Title + current value (side-by-side secondary text) + disclosure — the framework's navigation row.
+// A title, its value and an arrow.
 - (UITableViewCell *)sourceNavlinkCell {
     UITableViewCell *cell = [self chromeCell];
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -714,8 +696,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return cell;
 }
 
-// Title + a compact date picker (with an optional Clear) in the accessory, mirroring how the
-// framework hangs a UIStepper off the accessory.
+// A title and a date.
 - (UITableViewCell *)dateCell {
     UITableViewCell *cell = [self chromeCell];
     UIListContentConfiguration *cfg = cell.defaultContentConfiguration;
@@ -749,8 +730,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     return cell;
 }
 
-// Title over a one-line hint (subtitle content config) + rotating chevron accessory — the framework's
-// subtitle row look, so the disclosure sits at the same height as every other row.
+// A title, an explanation and an arrow that turns.
 - (UITableViewCell *)advancedToggleCell {
     UITableViewCell *cell = [self chromeCell];
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -814,7 +794,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 - (void)dateChanged:(UIDatePicker *)picker {
     self.metadata.importCapturedDate = picker.date;
     self.didModifyMetadata = YES;
-    // Reveal the Clear button now that a date is set.
+    // Shows "Clear" once there is a date.
     [self.tableView reloadData];
 }
 
@@ -863,8 +843,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 
 - (void)textFieldDidEndEditing:(UITextField *)textField {
     [self applyString:textField.text forRow:(SPKGalleryImportFormRow)textField.tag];
-    // The permalink preview footer refreshes on paste, source change, and re-entry — not on every
-    // field end, so a field-to-field tap doesn't drop the new field's focus.
+    // Not after each field, or the keyboard would close.
 }
 
 @end

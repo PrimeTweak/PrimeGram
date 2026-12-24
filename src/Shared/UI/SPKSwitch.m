@@ -1,8 +1,5 @@
-// SPKSwitch — a UISwitch subclass that keeps its on-tint and thumb-tint matched
-// to the Sparkle palette across trait/appearance changes (light/dark, app
-// becoming active, window changes). Color application is re-scheduled shortly
-// after state changes because the system can reset tints mid-animation,
-// particularly with the iOS 26 Liquid Glass switch styling.
+// A switch with the tweak's colors. They are set again after each change, since iOS can reset
+// them.
 #import "SPKSwitch.h"
 
 #import "../../Utils.h"

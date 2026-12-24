@@ -45,6 +45,11 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationDirectAutoSave;
 FOUNDATION_EXPORT NSString *const kSPKNotificationDirectAutoSaveThreadRule;
 FOUNDATION_EXPORT NSString *const kSPKNotificationUnsentMessage;
 FOUNDATION_EXPORT NSString *const kSPKNotificationUnsentReaction;
+FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceOnline;
+FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceOffline;
+FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceTyping;
+FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceRead;
+FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceUserRule;
 FOUNDATION_EXPORT NSString *const kSPKNotificationInstantsCaptureBlocked;
 FOUNDATION_EXPORT NSString *const kSPKNotificationInstantsUpload;
 FOUNDATION_EXPORT NSString *const kSPKNotificationInstantsAutoSave;
@@ -84,11 +89,6 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationCopyComment;
 FOUNDATION_EXPORT NSString *const kSPKNotificationCommentSortUnavailable;
 FOUNDATION_EXPORT NSString *const kSPKNotificationCopyGIFLink;
 FOUNDATION_EXPORT NSString *const kSPKNotificationCopyGIFTitle;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceOnline;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceOffline;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceTyping;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceRead;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPresenceUserRule;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaEncodingLogs;
 FOUNDATION_EXPORT NSString *const kSPKNotificationFlexUnavailable;
 FOUNDATION_EXPORT NSString *const kSPKNotificationPillDurationKey;
@@ -103,21 +103,17 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationStyleKey;
 extern "C" {
 #endif
 
-NSString *SPKNotificationDefaultsKey(NSString *identifier);
-NSString *SPKNotificationHapticDefaultsKey(NSString *identifier);
-// The settings identifier a section title keys its preference under.
+// The name of a group, used to save its option.
 NSString *SPKNotificationSectionIdentifier(NSString *title);
 NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void);
 NSDictionary<NSString *, id> *SPKNotificationDefaultPreferences(void);
 BOOL SPKNotificationIsEnabled(NSString *identifier);
 NSTimeInterval SPKNotificationPillDuration(void);
-// Notifications drawn as Instagram's own toast instead of the Sparkle pill. Read
-// when a notification is created, so a change applies to the next one.
+// YES for Instagram's own style.
 BOOL SPKNotificationUsesInstagramStyle(void);
-// The Instagram toast draws its glyph larger than the pill.
+// A larger icon in that style.
 static CGFloat const kSPKNotificationInstagramIconSize = 24.0;
-// The pill sets filled glyphs on a coloured badge; the Instagram toast has no
-// badge and takes Instagram's outline variant of the same glyph.
+// A filled icon in the tweak's style, an outlined one in Instagram's.
 UIImage *_Nullable SPKNotificationIconNamed(NSString *_Nullable iconResource, BOOL instagramStyle);
 void SPKNotificationTriggerHaptic(NSString *identifier, SPKNotificationTone tone);
 SPKNotificationTone SPKNotificationToneForIconResource(NSString *_Nullable iconResource);
@@ -128,8 +124,7 @@ void SPKNotify(NSString *identifier,
                NSString *_Nullable iconResource,
                SPKNotificationTone tone);
 
-// As SPKNotify, but the pill runs `onTap` when tapped (then dismisses). Used to
-// jump from a toast to a relevant screen (e.g. the deleted-messages log).
+// Same, with what a tap does.
 void SPKNotifyTappable(NSString *identifier,
                        NSString *title,
                        NSString *_Nullable subtitle,
@@ -157,10 +152,8 @@ SPKNotificationPillView *_Nullable SPKNotifyProgress(NSString *identifier,
                                                         onCancel:(nullable void (^)(void))onCancel;
 - (SPKNotificationPillView *)beginUnmanagedProgressWithTitle:(nullable NSString *)title
                                                     onCancel:(nullable void (^)(void))onCancel;
-// As above, but marks the pill as transient: it covers preparatory work that runs
-// before the real flow starts (e.g. the 4K candidate fetch). It morphs into the real
-// progress pill if a download picks it up, and -dismissTransientProgressPill clears it
-// if the flow instead stops to ask the user something or bails.
+// A message for what comes before a download. It becomes the message of the download, or is
+// closed.
 - (SPKNotificationPillView *)beginTransientProgressWithTitle:(nullable NSString *)title
                                                     onCancel:(nullable void (^)(void))onCancel;
 - (void)dismissTransientProgressPill;

@@ -13,17 +13,8 @@
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 
-// Long-press actions on Direct notes (the tray bubbles above the inbox):
-//   * Download Audio  — for music / original-audio / listening-now notes.
-//   * Copy Note Text  — for text notes.
-//
-// Modern IG builds open an IGDSPrismMenuView on long press; we inject "Copy text" /
-// "Save audio" rows into it, keeping IG's native menu intact.
-// The rows are injected at the view level: IG builds the prism menu without routing
-// note items through a hookable menu-elements initialiser, so we hook the menu
-// view's layout and append our own item views.
-//
-// IG 410.1.0 is NOT (yet) supported.
+// Adds "Copy text" and "Save audio" to the menu of a note. Instagram offers no way to add rows
+// to this menu, so they are added to it on screen.
 
 #pragma mark - Reflection helpers
 
@@ -103,8 +94,7 @@ static id SPKNotesResolveNoteModel(id root, NSUInteger depth, NSMutableSet<NSVal
         return nil;
     [visited addObject:identity];
 
-    for (NSString *selectorName in @[ @"note", @"noteModel", @"trayItem", @"noteTrayItem",
-                                      @"item", @"viewModel", @"noteViewModel", @"model" ]) {
+    for (NSString *selectorName in @[ @"note", @"noteModel", @"item", @"viewModel", @"noteViewModel", @"model" ]) {
         id nested = SPKNotesCall(root, selectorName);
         if (nested && nested != root) {
             id model = SPKNotesResolveNoteModel(nested, depth + 1, visited);
@@ -140,9 +130,7 @@ static NSString *SPKNotesAuthorUsername(id noteModel) {
     return SPKNotesTrimmedString(SPKNotesCall(noteModel, @"artistNameForMusicInfo"));
 }
 
-// The note's audio track object. Resolve it via the tray view-model's
-// -audioTrackWithUserMap:launcherSet: (nil user map, session launcher set);
-// keep the note's music-info accessors as fallbacks for the download coordinator.
+// The sound of the note, and other places where it can be.
 static NSArray *SPKNotesAudioCandidates(id trayViewModel, id noteModel) {
     if (!SPKNotesHasAudio(noteModel, trayViewModel))
         return nil;
@@ -150,15 +138,12 @@ static NSArray *SPKNotesAudioCandidates(id trayViewModel, id noteModel) {
     NSMutableArray *candidates = [NSMutableArray array];
 
     @try {
-        SEL twoArg = @selector(audioTrackWithUserMap:launcherSet:);
-        SEL oneArg = NSSelectorFromString(@"audioTrackWithUserMap:");
+        SEL trackSelector = @selector(audioTrackWithUserMap:launcherSet:);
         id track = nil;
-        if ([trayViewModel respondsToSelector:twoArg]) {
+        if ([trayViewModel respondsToSelector:trackSelector]) {
             id session = [SPKUtils activeUserSession];
             id launcherSet = session ? [session valueForKey:@"launcherSet"] : nil;
-            track = ((id (*)(id, SEL, id, id))objc_msgSend)(trayViewModel, twoArg, nil, launcherSet);
-        } else if ([trayViewModel respondsToSelector:oneArg]) {
-            track = ((id (*)(id, SEL, id))objc_msgSend)(trayViewModel, oneArg, nil);
+            track = ((id (*)(id, SEL, id, id))objc_msgSend)(trayViewModel, trackSelector, nil, launcherSet);
         }
         if (track)
             [candidates addObject:track];
@@ -252,8 +237,7 @@ static void SPKNotesPresentAudioActions(NSArray *audioCandidates, id noteModel,
                                                       ]];
 }
 
-// Resolves the note's available actions from its tray view model, appending a
-// (title, handler-block) pair per enabled+available action, in display order.
+// What this note offers, in order.
 static void SPKNotesBuildActionLists(id trayViewModel, NSMutableArray<NSString *> *titles, NSMutableArray *handlers) {
     BOOL audioEnabled = [SPKUtils getBoolPref:@"msgs_download_notes_audio"] &&
                         [SPKUtils getBoolPref:@"downloads_audio_enabled"];
@@ -282,10 +266,8 @@ static void SPKNotesBuildActionLists(id trayViewModel, NSMutableArray<NSString *
 
 #pragma mark - Prism-menu injection (newer builds)
 
-// The tray long press (via the interaction helper) stashes the note's view model +
-// cell and a timestamp; the prism menu view, laid out immediately after, reads them.
+// The note that was just held; its menu opens right after.
 static __weak id sSPKNotesTrayViewModel = nil;
-static __weak UIView *sSPKNotesPogCell = nil;
 static NSTimeInterval sSPKNotesLongPressTime = 0;
 
 static const void *kSPKNotesWrapperKey = &kSPKNotesWrapperKey;
@@ -297,14 +279,12 @@ static void (*orig_SPKNotesPrismLayout)(id, SEL) = NULL;
 static CGSize (*orig_SPKNotesPrismSizeThatFits)(id, SEL, CGSize) = NULL;
 static void (*orig_SPKNotesPrismWillMoveToWindow)(id, SEL, id) = NULL;
 
-// Clears the injection stash once the prism menu has consumed it.
+// Forgets the note once the menu is ready.
 static void SPKNotesConsumeStash(void) {
     sSPKNotesTrayViewModel = nil;
-    sSPKNotesPogCell = nil;
 }
 
-// Backs the injected "Note actions" row: dismisses the prism menu, then opens the
-// Sparkle sheet for the stashed note.
+// Closes Instagram's menu, then runs the action.
 @interface SPKNotesInjectedTapTarget : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *menuView;
 @property (nonatomic, strong) UIControl *wrapper;
@@ -324,8 +304,7 @@ static void SPKNotesConsumeStash(void) {
     });
 }
 
-// Recognize alongside IG's own menu gestures (otherwise they swallow our tap), but
-// only for touches that land on our injected row.
+// Works with the menu's own gestures, on the added rows only.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
     shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
     return YES;
@@ -344,8 +323,7 @@ static Class SPKNotesResolveClass(NSString *dotted, NSString *mangled) {
     return cls;
 }
 
-// Builds one injected prism row (a menu item view wrapped in a tappable UIControl)
-// for `title`, positioned in `frame` within `container`, running `handler` on tap.
+// One added row.
 static UIControl *SPKNotesBuildRow(Class builderClass, Class itemViewClass, UIView *menuView,
                                    NSString *title, BOOL edrEnabled, CGRect frame, void (^handler)(void)) {
     id builder = ((id (*)(id, SEL, id))objc_msgSend)([builderClass alloc], @selector(initWithTitle:), title);
@@ -373,7 +351,7 @@ static UIControl *SPKNotesBuildRow(Class builderClass, Class itemViewClass, UIVi
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:target action:@selector(spk_tap)];
     tap.delegate = target;
     [wrapper addGestureRecognizer:tap];
-    // Retain the target for the wrapper's lifetime.
+    // Kept as long as the row.
     objc_setAssociatedObject(wrapper, kSPKNotesTapTargetKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return wrapper;
 }
@@ -383,7 +361,7 @@ static void SPKNotesPrismLayout(id self, SEL _cmd) {
         orig_SPKNotesPrismLayout(self, _cmd);
 
     if (objc_getAssociatedObject(self, kSPKNotesWrapperKey))
-        return; // already injected
+        return; // already added
     BOOL audioEnabled = [SPKUtils getBoolPref:@"msgs_download_notes_audio"] &&
                         [SPKUtils getBoolPref:@"downloads_audio_enabled"];
     BOOL copyEnabled = [SPKUtils getBoolPref:@"msgs_copy_note_text"];
@@ -394,7 +372,7 @@ static void SPKNotesPrismLayout(id self, SEL _cmd) {
     if (!viewModel)
         return;
     if (CACurrentMediaTime() - sSPKNotesLongPressTime > 3.0)
-        return; // stale / not a note menu
+        return; // not the menu of a note
 
     id elementViews = SPKNotesIvarValue(self, "menuElementViews");
     if (![elementViews isKindOfClass:NSArray.class] || [(NSArray *)elementViews count] == 0)
@@ -416,7 +394,7 @@ static void SPKNotesPrismLayout(id self, SEL _cmd) {
         return;
     }
 
-    // Resolve the note's available actions up front.
+    // What this note offers.
     NSMutableArray<NSString *> *titles = [NSMutableArray array];
     NSMutableArray *handlers = [NSMutableArray array];
     SPKNotesBuildActionLists(viewModel, titles, handlers);
@@ -446,8 +424,7 @@ static void SPKNotesPrismLayout(id self, SEL _cmd) {
     if (wrappers.count == 0)
         return;
 
-    // Grow the menu (and every ancestor up to it) to fit the extra rows, and stop
-    // them clipping the additions.
+    // Makes the menu taller for the added rows.
     CGFloat extra = rowHeight * wrappers.count;
     UIView *menuView = (UIView *)self;
     CGRect menuFrame = menuView.frame;
@@ -464,7 +441,6 @@ static void SPKNotesPrismLayout(id self, SEL _cmd) {
     objc_setAssociatedObject(self, kSPKNotesWrapperKey, wrappers, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(self, kSPKNotesExtraHeightKey, @(extra), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    SPKLog(@"Notes", @"[Sparkle] injected %lu note action row(s) into prism menu", (unsigned long)wrappers.count);
     SPKNotesConsumeStash();
 }
 
@@ -488,15 +464,13 @@ static void SPKNotesPrismWillMoveToWindow(id self, SEL _cmd, id window) {
         orig_SPKNotesPrismWillMoveToWindow(self, _cmd, window);
 }
 
-// IGDirectNotesTrayCellInteractionHelper long-tap delegate callback (arg2 = view
-// model, arg3 = cell). Stashes them for the prism layout hook.
+// Remembers the note that is being held.
 static void SPKNotesDidLongTap(id self, SEL _cmd, id sectionController, id viewModel, id cell, long long position) {
     BOOL audioEnabled = [SPKUtils getBoolPref:@"msgs_download_notes_audio"] &&
                         [SPKUtils getBoolPref:@"downloads_audio_enabled"];
     BOOL copyEnabled = [SPKUtils getBoolPref:@"msgs_copy_note_text"];
     if (audioEnabled || copyEnabled) {
         sSPKNotesTrayViewModel = viewModel;
-        sSPKNotesPogCell = [cell isKindOfClass:UIView.class] ? (UIView *)cell : nil;
         sSPKNotesLongPressTime = CACurrentMediaTime();
     }
     if (orig_SPKNotesDidLongTap4)
@@ -524,18 +498,9 @@ extern "C" void SPKInstallNotesActionsHooksIfEnabled(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Inject into the native prism menu via the interaction helper.
-        //
-        // NOTE: IG 410.1.0 is not supported. It has no interaction helper and opens
-        // an IGActionSheetController (not a prism menu) for the note long press, and
-        // resolving/injecting there proved too unreliable — so notes actions are a
-        // no-op on 410 until a dependable hook is found.
         Class helperClass = SPKNotesResolveClass(@"IGDirectNotesTrayUISwift.IGDirectNotesTrayCellInteractionHelper",
                                                  @"_TtC24IGDirectNotesTrayUISwift38IGDirectNotesTrayCellInteractionHelper");
         SEL longTap = @selector(traySectionController:didLongTapViewModel:pogCell:itemPosition:);
-        if (helperClass && ![helperClass instancesRespondToSelector:longTap]) {
-            longTap = NSSelectorFromString(@"traySectionController:didLongTapViewModel:userCellNoteView:itemPosition:");
-        }
         if (helperClass && [helperClass instancesRespondToSelector:longTap]) {
             MSHookMessageEx(helperClass, longTap, (IMP)SPKNotesDidLongTap, (IMP *)&orig_SPKNotesDidLongTap4);
             SPKNotesInstallPrismViewHooks();

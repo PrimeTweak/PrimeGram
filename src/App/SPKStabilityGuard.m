@@ -1,16 +1,5 @@
-// SPKStabilityGuard — a launch failsafe.
-//
-// Each launch records a start timestamp. If a launch never reaches the "stable"
-// mark (set ~5s after the app is active and all staged hooks installed) and the
-// next launch starts within kSPKStabilityRecentLaunchWindow, it's counted as an
-// incomplete launch. After kSPKStabilityFailureThreshold consecutive incomplete
-// launches the tweak enters *safe startup mode*: feature hooks are suppressed
-// (only Settings access remains) and Liquid Glass is disabled, so a hook that
-// crashes Instagram on launch can't lock the user out permanently. The user can
-// clear this from Tools > "Reset Safe Startup Mode" (SPKStabilityGuardReset).
-//
-// A launch the user leaves before it is marked stable (app switcher, home gesture) is
-// not counted: a launch crash never gets far enough to resign active.
+// Turns safe mode on after several launches in a row that never became stable, so a crash at
+// launch cannot lock Instagram. Leaving the app during a launch does not count.
 #import "../Shared/UI/SPKDialog.h"
 #import "SPKStabilityGuard.h"
 
@@ -41,9 +30,7 @@ void SPKStabilityGuardBeginLaunch(void) {
     BOOL previousLaunchLeftByUser = [defaults boolForKey:kSPKStabilityLaunchLeftByUserKey];
     [defaults removeObjectForKey:kSPKStabilityLaunchLeftByUserKey];
 
-    if (previousStart > 0.0 && previousLaunchLeftByUser) {
-        SPKLog(@"Stability", @"Previous launch was left by the user before it finished; not counted");
-    } else if (previousStart > 0.0) {
+    if (previousStart > 0.0 && !previousLaunchLeftByUser) {
         BOOL recentIncompleteLaunch = (now - previousStart) <= kSPKStabilityRecentLaunchWindow;
         failedLaunches = recentIncompleteLaunch ? failedLaunches + 1 : 0;
         [defaults setInteger:failedLaunches forKey:kSPKStabilityFailedLaunchCountKey];
@@ -51,9 +38,7 @@ void SPKStabilityGuardBeginLaunch(void) {
         if (recentIncompleteLaunch && failedLaunches >= kSPKStabilityFailureThreshold) {
             [defaults setBool:YES forKey:kSPKSafeStartupModeKey];
             [defaults setObject:@"Repeated incomplete launches" forKey:kSPKSafeStartupReasonKey];
-            SPKWarnLog(@"Stability", @"Entering safe startup mode after %ld incomplete launches", (long)failedLaunches);
-        } else if (recentIncompleteLaunch) {
-            SPKWarnLog(@"Stability", @"Detected incomplete previous launch; count=%ld", (long)failedLaunches);
+            SPKLog(@"Stability", @"Safe mode turned on after %ld incomplete launches", (long)failedLaunches);
         }
     }
 
@@ -61,9 +46,7 @@ void SPKStabilityGuardBeginLaunch(void) {
 
     if ([defaults boolForKey:kSPKSafeStartupModeKey]) {
         NSString *reason = [defaults stringForKey:kSPKSafeStartupReasonKey] ?: @"unknown";
-        SPKWarnLog(@"Stability", @"Safe startup mode active: %@", reason);
-    } else {
-        SPKLog(@"Stability", @"Launch guard armed");
+        SPKLog(@"Stability", @"Safe mode is on: %@", reason);
     }
     [defaults synchronize];
 
@@ -78,7 +61,8 @@ void SPKStabilityGuardBeginLaunch(void) {
                                                               [launchDefaults boolForKey:kSPKStabilityLaunchLeftByUserKey]) {
                                                               return;
                                                           }
-                                                          // The process can be killed straight from the app switcher, so persist now.
+                                                          // The app can be closed from the app switcher at
+                                                          // any moment, so the value is saved now.
                                                           [launchDefaults setBool:YES forKey:kSPKStabilityLaunchLeftByUserKey];
                                                           [launchDefaults synchronize];
                                                       }];
@@ -99,7 +83,6 @@ void SPKStabilityGuardMarkHooksFinished(void) {
     [defaults setInteger:0 forKey:kSPKStabilityFailedLaunchCountKey];
     [defaults setDouble:SPKNow() forKey:kSPKStabilityLaunchCompletedAtKey];
     [defaults synchronize];
-    SPKLog(@"Stability", @"Launch marked stable");
     sSPKLaunchStable = YES;
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKStabilityGuardLaunchDidStabilizeNotification object:nil];
 }
@@ -112,9 +95,6 @@ void SPKStabilityGuardPresentSafeModeAlertIfNeeded(void) {
     if (!SPKStabilityGuardIsSafeStartupMode()) {
         return;
     }
-
-    NSString *reason = [[NSUserDefaults standardUserDefaults] stringForKey:kSPKSafeStartupReasonKey] ?: @"unknown";
-    SPKLog(@"Stability", @"Presenting safe startup alert (reason: %@)", reason);
 
     [SPKDialog presentFromController:nil
                                                  title:@"PrimeGram safe mode"
@@ -147,5 +127,4 @@ void SPKStabilityGuardReset(void) {
     [defaults removeObjectForKey:kSPKSafeStartupReasonKey];
     [defaults removeObjectForKey:kSPKStabilityLaunchCompletedAtKey];
     [defaults synchronize];
-    SPKLog(@"Stability", @"Safe startup state reset");
 }

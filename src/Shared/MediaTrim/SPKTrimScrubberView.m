@@ -6,8 +6,7 @@ static CGFloat const kSPKTrimBorderThickness = 3.0;
 static CGFloat const kSPKTrimGrabThreshold = 36.0;
 static NSInteger const kSPKTrimThumbnailCount = 16;
 static CGFloat const kSPKTrimCornerRadius = 8.0;
-// Zoomed track spans this many times the longest allowed clip, so the selection
-// fills a comfortable share of the width with context on either side.
+// When zoomed, shows this many times the longest part.
 static CGFloat const kSPKTrimZoomSpanFactor = 3.0;
 
 typedef NS_ENUM(NSInteger, SPKTrimDragTarget) {
@@ -15,14 +14,11 @@ typedef NS_ENUM(NSInteger, SPKTrimDragTarget) {
     SPKTrimDragTargetLeftHandle,
     SPKTrimDragTargetRightHandle,
     SPKTrimDragTargetPlayhead,
-    SPKTrimDragTargetSelection, // slides the whole selection along the timeline
-    SPKTrimDragTargetScroll,    // pans the visible window on a zoomed track
+    SPKTrimDragTargetSelection, // moves the whole part
+    SPKTrimDragTargetScroll,    // moves what is shown
 };
 
-// Fine scrubbing, the way Apple's media scrubbers work: dragging away from the
-// track vertically scales the horizontal movement down. Even zoomed, one point
-// of track is a meaningful slice of a long clip, so full-rate dragging alone
-// cannot land on a given moment.
+// The movement is slower when the finger is far from the bar.
 static CGFloat SPKTrimFineScrubRate(CGFloat verticalDistance) {
     if (verticalDistance <= 40.0)
         return 1.0;
@@ -37,8 +33,7 @@ static NSInteger const kSPKTrimWaveformBars = 96;
 
 #pragma mark - Waveform view
 
-// Draws a vertically-centered bar waveform from normalized (0..1) peak samples.
-// Lives inside the track container in place of the filmstrip for audio trims.
+// Draws the waves of a sound.
 @interface SPKTrimWaveformView : UIView
 @property (nonatomic, copy, nullable) NSArray<NSNumber *> *samples;
 @end
@@ -79,10 +74,7 @@ static NSInteger const kSPKTrimWaveformBars = 96;
 
 @end
 
-// Samples an asset's first audio track into `targetCount` normalized peak values
-// on a background queue, delivering the result on the main queue (nil on
-// failure). Peak-per-bucket keeps transients visible; the whole set is then
-// normalized to the loudest bucket so quiet clips still fill the strip.
+// Reads the loudest level of each slice of the sound. nil on failure.
 static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
                                   void (^completion)(NSArray<NSNumber *> *_Nullable)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -124,7 +116,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
             return;
         }
 
-        // Estimate total interleaved int16 samples so we can bucket by position.
+        // The number of samples, to find each slice.
         double sampleRate = 44100.0;
         UInt32 channels = 1;
         CMFormatDescriptionRef fmt = (__bridge CMFormatDescriptionRef)track.formatDescriptions.firstObject;
@@ -142,7 +134,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
             durationSeconds = CMTimeGetSeconds(track.timeRange.duration);
         int64_t estTotal = (int64_t)(MAX(0.0, durationSeconds) * sampleRate * channels);
         if (estTotal <= 0)
-            estTotal = targetCount; // Avoid divide-by-zero; buckets clamp below.
+            estTotal = targetCount; // never 0
 
         NSInteger count = MAX((NSInteger)1, targetCount);
         double *peaks = calloc((size_t)count, sizeof(double));
@@ -194,7 +186,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
 
         NSMutableArray<NSNumber *> *result = [NSMutableArray arrayWithCapacity:(NSUInteger)count];
         for (NSInteger i = 0; i < count; i++) {
-            // Slight gamma so mid-level detail is visible, then normalize.
+            // Quiet parts stay visible.
             double norm = peaks[i] / globalMax;
             [result addObject:@(pow(norm, 0.8))];
         }
@@ -222,13 +214,11 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
 @property (nonatomic, assign) NSTimeInterval endTime;
 @property (nonatomic, assign) SPKTrimDragTarget dragTarget;
 @property (nonatomic, strong) AVAssetImageGenerator *imageGenerator;
-@property (nonatomic, strong) AVAsset *thumbnailAsset; // kept so a scrolled window can regenerate
+@property (nonatomic, strong) AVAsset *thumbnailAsset; // loaded again when the bar moves
 @property (nonatomic, assign) NSTimeInterval visibleStart;
-@property (nonatomic, assign) NSTimeInterval visibleSpan; // 0 = whole asset
+@property (nonatomic, assign) NSTimeInterval visibleSpan; // 0 for the whole video
 @property (nonatomic, assign) CGFloat scrollLastX;
-// Drag bookkeeping. `dragAdjustedX` is the virtual finger position after fine
-// scrubbing has scaled each movement, `dragOffsetTime` the grab point's distance
-// from the thing being dragged (so it never snaps to the finger).
+// Where the finger is, and how far from what it holds, so nothing jumps.
 @property (nonatomic, assign) CGFloat dragLastX;
 @property (nonatomic, assign) CGFloat dragAdjustedX;
 @property (nonatomic, assign) CGFloat dragRate;
@@ -262,7 +252,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     _filmstripContainer.layer.cornerCurve = kCACornerCurveContinuous;
     [self addSubview:_filmstripContainer];
 
-    // Waveform for audio trims; hidden until loadWaveformForAsset: switches modes.
+    // The waves, only for a sound.
     _waveformView = [[SPKTrimWaveformView alloc] init];
     _waveformView.backgroundColor = [UIColor clearColor];
     _waveformView.userInteractionEnabled = NO;
@@ -280,9 +270,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     _dimRightView.userInteractionEnabled = NO;
     [self addSubview:_dimRightView];
 
-    // Two-tone: white selection chrome over the darkened filmstrip, with dark
-    // detail lines on the handles/marker. Avoids the blue accent except where IG
-    // itself uses it.
+    // White handles over dark images.
     UIColor *accent = [UIColor whiteColor];
 
     _selectionTopBorder = [[UIView alloc] init];
@@ -310,8 +298,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     _playheadView.layer.shadowOffset = CGSizeZero;
     [self addSubview:_playheadView];
 
-    // Single-frame marker: a rounded pill with a vertical line. Hidden until
-    // single-frame mode is enabled.
+    // The mark for one image.
     _frameMarkerView = [[UIView alloc] init];
     _frameMarkerView.backgroundColor = accent;
     _frameMarkerView.userInteractionEnabled = NO;
@@ -329,7 +316,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     handle.backgroundColor = accent;
     handle.layer.cornerRadius = kSPKTrimCornerRadius;
     handle.layer.cornerCurve = kCACornerCurveContinuous;
-    // A short dark grip line centered in the (white) handle.
+    // The line on a handle.
     UIView *grip = [[UIView alloc] init];
     grip.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.6];
     grip.layer.cornerRadius = 1.0;
@@ -384,7 +371,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
         return;
     _frameOnlyMode = frameOnlyMode;
     if (frameOnlyMode) {
-        // Snap the frame marker into the current selection if outside it.
+        // Keeps the mark inside the part.
         if (_playheadTime < _startTime || _playheadTime > _endTime) {
             _playheadTime = _startTime;
         }
@@ -435,8 +422,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     [self reloadThumbnailsForVisibleWindow];
 }
 
-/// Regenerates the filmstrip for whatever slice of the timeline is on screen.
-/// On an unzoomed track that is the whole asset, exactly as before.
+/// The images of what is shown.
 - (void)reloadThumbnailsForVisibleWindow {
     AVAsset *asset = self.thumbnailAsset;
     if (!asset)
@@ -457,7 +443,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     if (total <= 0.0 || !isfinite(total))
         return;
 
-    // Thumbnails span the visible window, not the whole asset.
+    // Only of what is shown.
     NSTimeInterval windowStart = _visibleStart;
     NSTimeInterval windowSpan = [self visibleSpan];
     if (windowSpan <= 0.0)
@@ -477,8 +463,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
                                                         NSError *_Nullable error) {
                                         if (result != AVAssetImageGeneratorSucceeded || !image)
                                             return;
-                                        // Derive the slot from the requested time — the generator does not
-                                        // guarantee completion order, so we can't rely on a running counter.
+                                        // The images can arrive in any order.
                                         NSTimeInterval requested = CMTimeGetSeconds(requestedTime);
                                         NSInteger slot = (NSInteger)floor(((requested - windowStart) * kSPKTrimThumbnailCount) / windowSpan);
                                         slot = MAX(0, MIN(slot, kSPKTrimThumbnailCount - 1));
@@ -523,10 +508,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
 
 #pragma mark - Layout
 
-// The filmstrip is inset by one handle-width on each side so the drag handles
-// live in the side gutters (outside the video frames), not overlapping them.
-// All time<->x math runs through this content rect, so the playhead stays within
-// the selection and never merges with a handle's edge.
+// The images stop before the handles, which have their own place.
 - (CGFloat)contentOriginX {
     return kSPKTrimHandleWidth;
 }
@@ -541,14 +523,13 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     _filmstripContainer.frame = CGRectMake([self contentOriginX], 0, [self contentWidth], h);
 
     if (_waveformMode) {
-        // Fills the track container's local space (0..contentWidth).
+        // The whole width.
         _waveformView.frame = _filmstripContainer.bounds;
     } else {
         [self ensureThumbnailViews];
         NSInteger count = self.thumbnailViews.count;
         if (count > 0) {
-            // Thumbnails are children of the filmstrip container, so they lay out
-            // in its local space (0..contentWidth).
+            // In the same place as the images.
             CGFloat slotWidth = [self contentWidth] / count;
             for (NSInteger i = 0; i < count; i++) {
                 self.thumbnailViews[i].frame = CGRectMake(floor(i * slotWidth), 0,
@@ -563,12 +544,9 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
 
 #pragma mark - Visible window
 
-// On a long source with a short ceiling (a 6s Instant cut from a 5 minute clip)
-// the selection is a couple of percent of the track and impossible to place. The
-// track then shows a zoomed window of the timeline that the user pans, instead of
-// the whole asset squeezed into one screen width.
+// For a long video with a short limit, the bar shows only a part of it, which can be moved.
 
-/// Seconds currently spanned by the track.
+/// How many seconds are shown.
 - (NSTimeInterval)visibleSpan {
     return (_visibleSpan > 0.0 && _visibleSpan < _duration) ? _visibleSpan : _duration;
 }
@@ -577,8 +555,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     return [self visibleSpan] < _duration - 0.001;
 }
 
-/// Picks the zoom level: show a few times the longest allowed clip, so the
-/// selection is a comfortable fraction of the track with context either side.
+/// Chooses the zoom.
 - (void)updateVisibleWindow {
     NSTimeInterval span = 0.0;
     if (_maximumDuration > 0.0 && _duration > _maximumDuration * kSPKTrimZoomSpanFactor) {
@@ -597,7 +574,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     _visibleStart = MAX(0.0, MIN(_visibleStart, _duration - span));
 }
 
-/// Keeps `time` on screen, scrolling only as far as needed (or centring it).
+/// Keeps a time visible, moving as little as possible.
 - (void)scrollVisibleWindowToTime:(NSTimeInterval)time centered:(BOOL)centered {
     if (![self isZoomed])
         return;
@@ -638,15 +615,14 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     CGFloat contentLeft = [self contentOriginX];
     CGFloat contentRight = contentLeft + [self contentWidth];
 
-    // Dim only the trimmed-away parts of the filmstrip (between the content edge
-    // and the selection), never the gutters.
+    // Darkens what is cut.
     _dimLeftView.frame = CGRectMake(contentLeft, 0, MAX(0, startX - contentLeft), h);
     _dimRightView.frame = CGRectMake(endX, 0, MAX(0, contentRight - endX), h);
 
     _selectionTopBorder.frame = CGRectMake(startX, 0, MAX(0, endX - startX), kSPKTrimBorderThickness);
     _selectionBottomBorder.frame = CGRectMake(startX, h - kSPKTrimBorderThickness, MAX(0, endX - startX), kSPKTrimBorderThickness);
 
-    // Handles sit just outside the selection, in the gutters at full extent.
+    // The handles are outside of the part.
     _leftHandle.frame = CGRectMake(startX - kSPKTrimHandleWidth, 0, kSPKTrimHandleWidth, h);
     _rightHandle.frame = CGRectMake(endX, 0, kSPKTrimHandleWidth, h);
 
@@ -717,8 +693,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     if (pan.state == UIGestureRecognizerStateEnded ||
         pan.state == UIGestureRecognizerStateCancelled ||
         pan.state == UIGestureRecognizerStateFailed) {
-        // Regenerating mid-drag would thrash the generator, so the filmstrip
-        // catches up with the new window once the finger lifts.
+        // The images are loaded again once the finger is up.
         if (fabs(_visibleStart - _dragVisibleStart) > 0.001) {
             [self reloadThumbnailsForVisibleWindow];
         }
@@ -742,28 +717,21 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
         return (distLeft <= distRight) ? SPKTrimDragTargetLeftHandle : SPKTrimDragTargetRightHandle;
     }
     if (p.x > startX && p.x < endX) {
-        // Inside the selection: right on the playhead scrubs it, anywhere else
-        // slides the whole selection. Under a duration ceiling that is the only
-        // way to move a full-width selection along the clip, and a tap still
-        // scrubs, so the playhead loses nothing.
+        // Inside the part: moves the position, or the whole part.
         if (fabs(p.x - [self xForTime:_playheadTime]) <= kSPKTrimGrabThreshold / 2.0) {
             return SPKTrimDragTargetPlayhead;
         }
         return SPKTrimDragTargetSelection;
     }
-    // Outside the selection on a zoomed track, dragging pans the timeline: the
-    // rest of the clip is off screen and reaching it matters more than extending
-    // a selection that is already at its ceiling.
+    // Outside, when zoomed: moves what is shown.
     if ([self isZoomed]) {
         return SPKTrimDragTargetScroll;
     }
-    // Outside selection: grab the nearer handle so it extends toward the touch.
+    // Outside: takes the closest handle.
     return (p.x <= startX) ? SPKTrimDragTargetLeftHandle : SPKTrimDragTargetRightHandle;
 }
 
-/// Distance the grabbed thing sits from the touch, so it stays under the finger
-/// rather than jumping to it. Zero when the touch is not on the thing already
-/// (grabbing outside the selection is meant to pull a handle over to the touch).
+/// Keeps what is held under the finger.
 - (NSTimeInterval)grabOffsetTimeForPoint:(CGPoint)p {
     NSTimeInterval t = [self timeForX:p.x];
     switch (_dragTarget) {
@@ -778,9 +746,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     }
 }
 
-/// Advances the virtual finger by this event's movement, scaled by how far the
-/// touch has strayed above or below the track. A rate change ticks the selection
-/// haptic, which is the only cue that the slowdown happened.
+/// A light vibration tells when the speed changes.
 - (void)updateAdjustedPositionForPoint:(CGPoint)p {
     CGFloat distance = 0.0;
     if (p.y < 0.0) {
@@ -796,8 +762,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     }
     _dragAdjustedX += (p.x - _dragLastX) * rate;
     _dragLastX = p.x;
-    // Panning must keep accumulating past the edges; everything else stays
-    // pinned to the track so no invisible slack builds up when reversing.
+    // What is shown can go further than the bar.
     if (_dragTarget != SPKTrimDragTargetScroll) {
         CGFloat left = [self contentOriginX];
         _dragAdjustedX = MAX(left, MIN(_dragAdjustedX, left + [self contentWidth]));
@@ -806,9 +771,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
 
 - (void)applyDrag {
     NSTimeInterval t = [self timeForX:_dragAdjustedX] - _dragOffsetTime;
-    // The grab offset can push the result past the edge of a zoomed track (by up
-    // to the selection's own width), which would drag the selection off screen.
-    // Panning is how you reach the rest of the clip.
+    // The part stays on screen.
     if ([self isZoomed]) {
         t = MAX(_visibleStart, MIN(t, _visibleStart + [self visibleSpan]));
     }
@@ -816,8 +779,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
     case SPKTrimDragTargetLeftHandle: {
         NSTimeInterval maxStart = MAX(0.0, _endTime - _minimumDuration);
         _startTime = MAX(0.0, MIN(t, maxStart));
-        // Under a duration ceiling the out point follows the in point, so the
-        // selection slides at its maximum width instead of refusing to move.
+        // With a limit, the end follows the start.
         if (_maximumDuration > 0.0 && (_endTime - _startTime) > _maximumDuration) {
             _endTime = MIN(_duration, _startTime + _maximumDuration);
             if ([self.delegate respondsToSelector:@selector(trimScrubber:didChangeEndTime:)]) {
@@ -863,8 +825,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
         NSTimeInterval width = _endTime - _startTime;
         NSTimeInterval start = MAX(0.0, MIN(t, _duration - width));
         if ([self isZoomed]) {
-            // Keep the far edge on screen too, so the selection never slides out
-            // the trailing side of the window.
+            // The other end stays on screen too.
             start = MIN(start, _visibleStart + [self visibleSpan] - width);
             start = MAX(start, _visibleStart);
         }
@@ -885,7 +846,7 @@ static void SPKTrimSampleWaveform(AVAsset *asset, NSInteger targetCount,
         CGFloat w = [self contentWidth];
         if (w <= 0.0)
             break;
-        // Drag right moves the timeline right, i.e. earlier content into view.
+        // To the right, shows what comes before.
         NSTimeInterval delta = ((_dragAdjustedX - _scrollLastX) / w) * [self visibleSpan];
         _scrollLastX = _dragAdjustedX;
         _visibleStart -= delta;

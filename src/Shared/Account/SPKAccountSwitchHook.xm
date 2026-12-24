@@ -3,11 +3,8 @@
 #import "../ActionButton/ActionButtonCore.h"
 #import "SPKAccountManager.h"
 
-// Keeps SPKAccountManager's cached account in sync with in-app account switches,
-// which don't background the app (so the foreground refresh never fires). We set
-// the new account BEFORE %orig so the feed/UI that rebuilds during the switch
-// already reads the correct per-account namespace, and refresh the action-button
-// chrome so its icons reflect the new account immediately.
+// Tells the tweak about a switch of account before Instagram rebuilds its screens, so they use
+// the right settings.
 static void SPKAccountSwitchNotePK(NSString *pk) {
     if (pk.length == 0)
         return;

@@ -1,12 +1,10 @@
-// Shows the repost date under the name in the sheet opened from the repost
-// bubble. The date comes from the IGRepostModel already in the sheet's share
-// content, so nothing is fetched.
+// Shows the date of a repost under the name, in the sheet opened from its bubble. Instagram
+// already has that date.
 
 #import <objc/runtime.h>
 
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 static const void *kSPKRepostDateLabelKey = &kSPKRepostDateLabelKey;
 static const CGFloat kSPKRepostDateSpacing = 2.0;
@@ -22,8 +20,7 @@ static id SPKRepostDateIvar(id object, const char *name) {
     return ivar ? object_getIvar(object, ivar) : nil;
 }
 
-// Walks up the responder chain to the sheet controller. The title view lives
-// inside that controller's view, so no presented-controller search is needed.
+// The sheet that holds this view.
 static UIViewController *SPKRepostDateHostController(UIView *view) {
     Class hostClass = NSClassFromString(@"IGDirectReplyToAuthorViewController");
     if (!hostClass)
@@ -56,8 +53,7 @@ static NSDate *SPKRepostDateForTitleView(UIView *titleView) {
     return nil;
 }
 
-// Time alone for today, date and time for older reposts, and the year only
-// when it differs from the current one.
+// The time for today, the date and time before, with the year when it is another one.
 static NSString *SPKFormattedRepostDate(NSDate *date) {
     NSCalendar *calendar = [NSCalendar currentCalendar];
     NSDate *now = [NSDate date];
@@ -102,7 +98,7 @@ static UILabel *SPKRepostDateLabel(UIView *titleView, UIButton *titleButton, NSS
         objc_setAssociatedObject(titleView, kSPKRepostDateLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    // One step below the name so it reads as secondary to it.
+    // Smaller than the name.
     UIFont *titleFont = [titleButton respondsToSelector:@selector(titleLabel)] ? titleButton.titleLabel.font : nil;
     CGFloat pointSize = titleFont.pointSize > 0 ? titleFont.pointSize - 1.0 : 13.0;
     label.font = [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
@@ -110,7 +106,7 @@ static UILabel *SPKRepostDateLabel(UIView *titleView, UIButton *titleButton, NSS
     return label;
 }
 
-// Height the date line adds under the name, including the gap above it.
+// The height of the new line, space included.
 static CGFloat SPKRepostDateLineHeight(UILabel *label) {
     return ceil(label.font.lineHeight) + kSPKRepostDateSpacing;
 }
@@ -132,8 +128,7 @@ static void SPKLayoutRepostDate(UIView *titleView) {
     CGFloat lineHeight = SPKRepostDateLineHeight(label);
     CGRect buttonFrame = titleButton.frame;
 
-    // Pushes everything under the name down one line. A view still at the frame
-    // set on the previous pass was not reset by Instagram, so it is skipped.
+    // Moves the rest down by one line. A view already moved is left alone.
     CGFloat nameBottom = CGRectGetMaxY(buttonFrame);
     for (UIView *subview in titleView.subviews) {
         if (subview == label || subview == titleButton || subview.hidden)
@@ -147,7 +142,7 @@ static void SPKLayoutRepostDate(UIView *titleView) {
         objc_setAssociatedObject(subview, kSPKRepostDateShiftedFrameKey, [NSValue valueWithCGRect:subview.frame], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    // Align with the name text rather than the button's edge.
+    // Under the text of the name.
     CGFloat x = CGRectGetMinX(buttonFrame);
     UILabel *nameLabel = [titleButton respondsToSelector:@selector(titleLabel)] ? titleButton.titleLabel : nil;
     if (nameLabel && !CGRectIsEmpty(nameLabel.frame))
@@ -157,8 +152,7 @@ static void SPKLayoutRepostDate(UIView *titleView) {
                              MAX(0.0, CGRectGetWidth(titleView.bounds) - x),
                              ceil(label.font.lineHeight));
 
-    // The first measurement can run before the sheet controller is reachable,
-    // so the sheet is asked to measure the header again.
+    // The sheet may have been measured too early, so it is measured again.
     if (![objc_getAssociatedObject(titleView, kSPKRepostDateReservedKey) boolValue]) {
         objc_setAssociatedObject(titleView, kSPKRepostDateReservedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [titleView invalidateIntrinsicContentSize];
@@ -184,7 +178,6 @@ static void SPKLayoutRepostDate(UIView *titleView) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"RepostDate.layoutSubviews");
     SPKLayoutRepostDate((UIView *)self);
 }
 
@@ -192,8 +185,7 @@ static void SPKLayoutRepostDate(UIView *titleView) {
 
 %end
 
-// Installed unconditionally so the toggle applies without a restart; the hooks
-// re-read the preference on every layout.
+// Always installed, since the option is read each time.
 void SPKInstallRepostDateHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{

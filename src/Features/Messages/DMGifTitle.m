@@ -10,24 +10,19 @@
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 
-/// Direct's menu view model carries the Giphy id but no title, so this pref is
-/// itself the consent for the giphy.com lookup — it does not defer to the
-/// comments toggle.
+/// The message only has the GIF's number, so this option also allows asking giphy.com.
 static NSString *const kSPKDMGifTitlePref = @"msgs_gif_title";
 
 static NSString *SPKDMGifTitlePlaceholder(void) {
     return @"Looking up GIF title...";
 }
-/// The placeholder row carries a subtitle purely so the label exists to be
-/// filled with the channel later — a row built without one has no second line
-/// to patch, which would force the author inline where it just truncates.
+/// Keeps room for the second line, filled when the channel is known.
 static NSString *SPKDMGifTitleSubtitlePlaceholder(void) {
     return @"Tap to copy";
 }
 
 static id sSPKDMGifTitleMenuViewModel = nil;
-/// Menus opened for the current long-press, held weakly so a dismissed menu
-/// drops out on its own.
+/// The menus opened by this long press.
 static NSHashTable *sSPKDMGifTitleMenuViews = nil;
 static BOOL sSPKDMGifTitlePatchPending = NO;
 
@@ -39,16 +34,13 @@ void SPKDMGifTitleNoteMenuViewModel(id viewModel) {
     BOOL enabled = SPKDMGifTitleEnabled();
     sSPKDMGifTitleMenuViewModel = enabled ? viewModel : nil;
 
-    // A new long-press: forget the previous menu's views and placeholder state.
+    // A new long press: forgets the previous menu.
     sSPKDMGifTitlePatchPending = NO;
     if (!sSPKDMGifTitleMenuViews)
         sSPKDMGifTitleMenuViews = [NSHashTable weakObjectsHashTable];
     [sSPKDMGifTitleMenuViews removeAllObjects];
 
-    // IG builds the menu more than once per long-press, so the record cannot be
-    // consumed by the first build. It stays valid for the rest of this runloop
-    // turn — the synchronous menu construction — and no longer, so an unrelated
-    // menu opened later never picks up a stale message.
+    // Kept until the menu is built, then forgotten, so another menu never gets it.
     dispatch_async(dispatch_get_main_queue(), ^{
         sSPKDMGifTitleMenuViewModel = nil;
     });
@@ -61,15 +53,8 @@ static NSString *SPKDMGifTitleTrimmedString(id object, NSString *selectorName) {
     return [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
-/// Two different shapes reach this code.
-///
-/// The long-press menu is handed an `IGDirectAnimatedMediaMessageViewModel`,
-/// whose `mediaModel` (`IGDirectAnimatedMediaViewModel`) carries the Giphy id as
-/// `pk` and the channel as `creatorUsername`, but **no title** — that path has
-/// to resolve the name over the network like comments do.
-///
-/// `IGGiphyGIFModel` (reachable as `giphyModel` on the message content model)
-/// does carry `title`, so it is preferred wherever it is actually available.
+/// The message can come in two forms: one has the name, the other only the number and the
+/// channel.
 static void SPKDMGifTitleReadModel(id viewModel,
                                    NSString **outTitle,
                                    NSString **outAuthor,
@@ -112,7 +97,7 @@ static void SPKDMGifTitleCopy(NSString *title) {
     SPKNotify(kSPKNotificationCopyGIFTitle, @"GIF title copied", nil, @"copy_filled", SPKNotificationToneSuccess);
 }
 
-/// Row that displays a known title; tapping copies it.
+/// A row with the name. A tap copies it.
 static id SPKDMGifTitleRow(id templateElement, SPKGiphyMetadata *metadata) {
     NSString *subtitle = metadata.author.length > 0
                              ? [NSString stringWithFormat:@"by %@", metadata.author]
@@ -125,17 +110,14 @@ static id SPKDMGifTitleRow(id templateElement, SPKGiphyMetadata *metadata) {
 
 #pragma mark - Filling in the placeholder row
 
-/// Rewrites every label still showing `from` in the menus opened for the current
-/// long-press. IG bakes a row's text in at build time, but nothing stops the
-/// label from being updated while the menu is on screen.
+/// Writes the name in the menu already on screen.
 static void SPKDMGifTitlePatchLabels(UIView *view, NSString *from, NSString *to) {
     if (![view isKindOfClass:UIView.class])
         return;
     if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (UILabel *)view;
         if ([label.text isEqualToString:from]) {
-            // Keep IG's styling: replacing `text` on an attributed label would
-            // drop its font and colour.
+            // Keeps the font and the color.
             NSAttributedString *attributed = label.attributedText;
             if (attributed.length > 0) {
                 NSDictionary *attributes = [attributed attributesAtIndex:0 effectiveRange:NULL];
@@ -167,9 +149,7 @@ void SPKDMGifTitleRegisterMenuView(id menuView) {
     [sSPKDMGifTitleMenuViews addObject:menuView];
 }
 
-/// Row shown while the lookup is in flight. Its text is replaced with the real
-/// title as soon as the answer arrives, so the first long-press ends up showing
-/// the name too; tapping copies whatever has resolved by then.
+/// The row shown while the name is being looked for. A tap copies what is known by then.
 static id SPKDMGifTitleLookupRow(id templateElement, NSString *identifier) {
     return SPKDirectPrismMenuElementWithSubtitle(templateElement, SPKDMGifTitlePlaceholder(), SPKDMGifTitleSubtitlePlaceholder(), SPKDMGifTitleIcon(), ^{
         [SPKGiphyMetadataResolver resolveMetadataForGifMediaId:identifier
@@ -190,8 +170,7 @@ NSArray *SPKDMGifTitleElementsForMenu(NSArray *elements) {
     if (!viewModel || !templateElement || !SPKDMGifTitleEnabled())
         return @[];
 
-    // IG re-inits the menu with the array we already added to; without this the
-    // row lands twice.
+    // Already added.
     if (SPKDirectMenuContainsSparkleRow(elements))
         return @[];
 
@@ -209,8 +188,7 @@ NSArray *SPKDMGifTitleElementsForMenu(NSArray *elements) {
     if (identifier.length == 0)
         return @[];
 
-    // A warm cache means an earlier long-press already resolved this GIF, so show
-    // the real title instead of asking for it again.
+    // Already known from an earlier press.
     SPKGiphyMetadata *cached = [SPKGiphyMetadataResolver cachedMetadataForGifMediaId:identifier];
     if (cached) {
         id row = SPKDMGifTitleRow(templateElement, cached);
@@ -221,8 +199,7 @@ NSArray *SPKDMGifTitleElementsForMenu(NSArray *elements) {
     if (!row)
         return @[];
 
-    // The menu is on screen long before the answer arrives, so resolve now and
-    // rewrite the placeholder in place when it lands.
+    // Writes the name in the menu when it arrives.
     sSPKDMGifTitlePatchPending = YES;
     [SPKGiphyMetadataResolver resolveMetadataForGifMediaId:identifier completion:^(SPKGiphyMetadata *metadata) {
         NSString *filledTitle = metadata.title ?: @"Title unavailable";

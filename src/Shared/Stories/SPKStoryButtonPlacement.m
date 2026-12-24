@@ -40,9 +40,6 @@ CGRect SPKStoryFloatingButtonFrame(UIView *overlayView, CGFloat size) {
 
     NSNumber *showCommentsPreview = [SPKUtils numericValueForObj:overlayView selectorName:@"showCommentsPreview"];
     if (!showCommentsPreview) {
-        showCommentsPreview = [SPKUtils numericValueForObj:overlayView selectorName:@"isShowingCommentsPreview"];
-    }
-    if (!showCommentsPreview) {
         id kvcShowComments = SPKKVCObject(overlayView, @"showCommentsPreview");
         if ([kvcShowComments respondsToSelector:@selector(boolValue)]) {
             showCommentsPreview = @([kvcShowComments boolValue]);

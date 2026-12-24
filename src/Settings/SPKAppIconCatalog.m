@@ -135,14 +135,11 @@ static UIImage *SPKAppIconImageNamed(NSString *name) {
 }
 
 + (NSString *)currentAppIconIdentifier {
-    // UIApplication.alternateIconName is unreliable on re-signed / injected
-    // builds: it frequently reports nil even while an alternate icon is active
-    // (the setter still works). So we trust our own persisted record first and
-    // only fall back to the system value when we have nothing stored.
+    // iOS often reports no icon on a sideloaded app even when one is set, so the saved choice
+    // comes first.
     NSString *stored = [self storedSelectedIdentifier];
     if (stored != nil) {
-        // Validate against what's actually installable; if the stored icon no
-        // longer exists in the bundle, drop back to the system value.
+        // An icon that no longer exists falls back to what iOS reports.
         if (stored.length == 0 || [self appIconWithIdentifier:stored] != nil) {
             return stored.length > 0 ? stored : kSPKAppIconPrimaryIdentifier;
         }
@@ -172,11 +169,9 @@ static UIImage *SPKAppIconImageNamed(NSString *name) {
 
     NSString *stored = [self storedSelectedIdentifier];
     if (stored == nil)
-        return; // nothing imported / never chosen
+        return; // never chosen
 
-    // Resolve whether the stored identifier is the primary icon (which maps to
-    // a nil alternate name). Fall back to the primary-identifier constant if the
-    // icon isn't in the catalog.
+    // iOS names the default icon with nil.
     SPKAppIconItem *item = [self appIconWithIdentifier:stored];
     BOOL isPrimary = item ? item.isPrimary : (stored.length == 0 || [stored isEqualToString:kSPKAppIconPrimaryIdentifier]);
     NSString *desiredAlternateName = isPrimary ? nil : stored;
@@ -189,14 +184,13 @@ static UIImage *SPKAppIconImageNamed(NSString *name) {
         return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Best-effort: if the alternate icon can't be applied (e.g. the icon
-        // asset isn't in this build) the stored pref still reflects the import.
+        // If iOS refuses, the saved choice stays.
         [self setSystemAlternateIconName:desiredAlternateName completion:nil];
     });
 }
 
-// Main thread only, like UIApplication's icon API. The guard hook runs inside
-// the UIApplication call, so the depth is still raised when it checks.
+// Counts the changes in progress. The guard runs inside iOS's own call, so it can still see it.
+// Main thread only.
 static NSInteger sSPKOwnedIconWriteDepth;
 
 + (void)setSystemAlternateIconName:(NSString *)name completion:(void (^)(NSError *))completion {

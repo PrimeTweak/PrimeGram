@@ -1,5 +1,4 @@
 #import <Foundation/Foundation.h>
 
-// Posted when the Hide Reels Header preference changes from settings. The reels viewer builds its
-// navigation bar once per session, so bars already on screen are reconciled from this.
+// Sent when the option changes, so the reels on screen follow.
 FOUNDATION_EXPORT NSNotificationName const SPKHideReelsHeaderDidChangeNotification;

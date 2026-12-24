@@ -48,7 +48,7 @@ BOOL SPKWebLinkIsMetaOwnedURL(NSURL *url) {
     return url.host.length > 0 && SPKWebLinkHostMatches(url.host, domains);
 }
 
-// l.instagram.com/?u=<destination>&e=<click token>, and Facebook's equivalents.
+// The real address is inside this one.
 static NSURL *SPKWebLinkUnwrappedRedirect(NSURL *url) {
     NSString *host = url.host.lowercaseString;
     if (![host isEqualToString:@"l.instagram.com"] && ![host isEqualToString:@"l.facebook.com"] && ![host isEqualToString:@"lm.facebook.com"])
@@ -78,8 +78,7 @@ NSURL *SPKWebLinkCleanedURL(NSURL *url) {
         return url;
     NSURL *destination = SPKWebLinkUnwrappedRedirect(url);
     NSURLComponents *components = [NSURLComponents componentsWithURL:destination resolvingAgainstBaseURL:NO];
-    // Percent-encoded items keep the original encoding, so a literal %2B is not
-    // rewritten to a bare + that the site would read as a space.
+    // Kept as written, or a "+" would become a space.
     NSArray<NSURLQueryItem *> *items = components.percentEncodedQueryItems;
     if (items.count == 0)
         return destination;
@@ -97,7 +96,6 @@ NSURL *SPKWebLinkCleanedURL(NSURL *url) {
 
 static void SPKPresentSafariViewController(NSURL *url, UIViewController *presenter) {
     if (!presenter || !presenter.view.window) {
-        SPKLog(@"Links", @"No presenter for in-app browser, handing off to Safari host=%@", url.host ?: @"(none)");
         [SPKUtils openURL:url];
         return;
     }
@@ -110,7 +108,6 @@ static void SPKPresentSafariViewController(NSURL *url, UIViewController *present
 
 void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dispatch_block_t instagramHandler) {
     if (!SPKWebLinkIsWebURL(url)) {
-        SPKLog(@"Links", @"Refusing to open non-web URL scheme=%@", url.scheme ?: @"(none)");
         return;
     }
 
@@ -119,8 +116,7 @@ void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dis
         return;
     }
     if ([mode isEqualToString:SPKWebLinkOpenModeSafari]) {
-        if (![SPKUtils openURL:url])
-            SPKLog(@"Links", @"Safari handoff rejected host=%@", url.host ?: @"(none)");
+        [SPKUtils openURL:url];
         return;
     }
     if (![mode isEqualToString:SPKWebLinkOpenModeAsk] || !presenter) {
@@ -137,8 +133,7 @@ void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dis
     [actions addObject:[SPKIGAlertAction actionWithTitle:@"Safari"
                                                    style:SPKIGAlertActionStyleDefault
                                                  handler:^{
-                                                     if (![SPKUtils openURL:url])
-                                                         SPKLog(@"Links", @"Safari handoff rejected host=%@", url.host ?: @"(none)");
+                                                     [SPKUtils openURL:url];
                                                  }]];
     if (instagramHandler) {
         [actions addObject:[SPKIGAlertAction actionWithTitle:@"Instagram browser"

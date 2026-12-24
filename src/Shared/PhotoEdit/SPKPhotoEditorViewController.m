@@ -40,8 +40,7 @@ static const CGFloat kSPKEditorControlsRow = 56.0;
 
 #pragma mark - Image helpers
 
-// Redraws to a straight (orientation-Up) bitmap so all crop math works in pixel
-// space without worrying about EXIF orientation.
+// The right way up.
 static UIImage *SPKPhotoEditorNormalized(UIImage *image) {
     if (!image || image.imageOrientation == UIImageOrientationUp)
         return image;
@@ -52,8 +51,7 @@ static UIImage *SPKPhotoEditorNormalized(UIImage *image) {
     return normalized ?: image;
 }
 
-// Bakes a 90° rotation (clockwise / counter-clockwise) into a fresh Up-oriented
-// bitmap, keeping the crop pipeline rotation-agnostic.
+// Turned once.
 static UIImage *SPKPhotoEditorRotated(UIImage *image, BOOL clockwise) {
     if (!image.CGImage)
         return image;
@@ -97,11 +95,11 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
 @end
 
 @implementation SPKPhotoEditorViewController {
-    UIImage *_workingImage;      // normalized + baked rotations/flips
-    SPKCropCanvasView *_canvas;  // shared pan/zoom crop surface
-    UIImageView *_imageView;     // the canvas content
-    UIView *_bottomControls;     // rotate / flip row
-    SPKChipBar *_aspectChips;    // freeform only
+    UIImage *_workingImage;      // with the turns made so far
+    SPKCropCanvasView *_canvas;  // the crop area
+    UIImageView *_imageView;     // the photo
+    UIView *_bottomControls;     // turn and flip
+    SPKChipBar *_aspectChips;    // the shapes, when they are free
 }
 
 + (void)presentWithSourceImage:(UIImage *)image
@@ -114,9 +112,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
     editor.configuration = configuration ?: [SPKPhotoEditorConfiguration freeformConfiguration];
     editor.sourceImage = image;
     editor.completion = completion;
-    // Hosted in a navigation controller so the top bar is a native component —
-    // Liquid Glass on iOS 26, standard translucent bar earlier. Always dark (like
-    // Photos / the trim editor) so black canvas + light controls read correctly.
+    // With the bars of iOS, always dark.
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
     nav.modalPresentationStyle = UIModalPresentationFullScreen;
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -164,16 +160,13 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
 - (void)setupChrome {
     UIBarButtonItem *cancelItem = SPKMediaChromeTopBarButtonItem(@"close", self, @selector(cancelTapped));
     cancelItem.accessibilityLabel = @"Cancel";
-    // When the caller supplies destinations, Done is a menu (pick where to save
-    // without dismissing first); otherwise it's a plain confirm that just returns
-    // the edited image to the caller.
+    // A menu when there are several places to save, else a simple button.
     UIBarButtonItem *doneItem;
     if (self.configuration.doneOptions.count > 0) {
         doneItem = SPKMediaChromeTopBarMenuButtonItem(
             @"check", [self buildDoneMenu], self.configuration.confirmButtonTitle ?: @"Done");
     } else {
-        // An intermediate confirm is a plain, untinted button: only the final Done
-        // of a flow gets the emphasized capsule and the blue glyph.
+        // A simple button when another editor continues.
         BOOL intermediate = self.configuration.intermediateConfirm;
         doneItem = SPKMediaChromeTopBarButtonItemWithStyle(
             @"check", self, @selector(confirmTapped),
@@ -220,7 +213,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
 
 - (void)setupAspectChipsIfNeeded {
     if (self.configuration.aspectMode != SPKCropAspectModeFreeform) {
-        // No chip row: the crop pane pins directly above the controls.
+        // Above the buttons
         [_canvas.bottomAnchor constraintEqualToAnchor:_bottomControls.topAnchor constant:-8.0].active = YES;
         return;
     }
@@ -228,9 +221,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
     _aspectChips = [[SPKChipBar alloc] init];
     _aspectChips.translatesAutoresizingMaskIntoConstraints = NO;
     _aspectChips.delegate = self;
-    // Content-sized (scrolling) rather than fill-equally: the fill-equally mode
-    // shrinks the wider "Original" chip's font to fit its share, leaving the
-    // shorter chips at full size. Content sizing keeps every chip's font uniform.
+    // As wide as their text, so they all have the same letters.
     _aspectChips.distributesToFit = NO;
     NSInteger aspectCount = SPKCropAspectPresetCount();
     NSMutableArray<NSString *> *titles = [NSMutableArray arrayWithCapacity:(NSUInteger)aspectCount];
@@ -238,7 +229,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
         [titles addObject:SPKCropAspectTitle(SPKCropAspectPresetAtIndex(i))];
     }
     [_aspectChips setItems:titles symbols:@[]];
-    _aspectChips.selectedIndex = 0; // Original (first)
+    _aspectChips.selectedIndex = 0; // Original
     [self.view addSubview:_aspectChips];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -277,8 +268,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
     }];
 }
 
-// Rotate/flip re-bake the bitmap, so the canvas is handed the new dimensions and
-// re-fits its crop around them.
+// A turn changes the size.
 - (void)applyTransform:(void (^)(void))mutate {
     mutate();
     _imageView.image = _workingImage;
@@ -329,9 +319,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
 #pragma mark - Confirm / cancel
 
 - (void)cancelTapped {
-    // In destination-menu mode, signal the cancel as a nil image so the caller
-    // (which retains itself across the async flow) can release. Plain-confirm
-    // callers documented that `completion` is not called on cancel, so leave it.
+    // Says that it was cancelled, so the caller can be freed.
     void (^destinationCompletion)(UIImage *, NSString *) = [self.destinationCompletion copy];
     [self dismissViewControllerAnimated:YES
                              completion:^{

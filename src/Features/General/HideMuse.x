@@ -3,58 +3,11 @@
 
 #import "../../Utils.h"
 #import "ExternalShareOptionHiding.h"
-#import "HideMuse.h"
 
-// Muse is Instagram's AI app (internally "Hatch"), region gated, with Swift surfaces: hooks
-// bind by runtime class name and do nothing where it is missing. Toggles apply live.
+// Muse is Instagram's AI app, called "Hatch" inside the code. A change applies right away.
 
 static NSString *const kSPKHideMuseShareSheetKey = @"general_hide_muse_share_sheet";
 static NSString *const kSPKHideMuseProfileButtonKey = @"general_hide_muse_profile_button";
-
-static Class SPKHideMuseShareGridTargetClass(void) {
-    static Class cls;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGExternalShareOptions.IGExternalShareHatchGridTarget", nil);
-    });
-    return cls;
-}
-
-static Class SPKHideMuseShareOptionsViewClass(void) {
-    static Class cls;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGExternalShareOptions.IGExternalShareOptionsView", nil);
-    });
-    return cls;
-}
-
-static Class SPKHideMuseProfileItemsControllerClass(void) {
-    static Class cls;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGProfileNavigation.IGProfileNavigationItemsController", nil);
-    });
-    return cls;
-}
-
-static Class SPKHideMuseBadgedButtonClass(void) {
-    static Class cls;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGProfileNavigation.IGBadgedNavigationButton", nil);
-    });
-    return cls;
-}
-
-BOOL SPKHideMuseShareSheetIsAvailable(void) {
-    return SPKHideMuseShareGridTargetClass() != Nil;
-}
-
-BOOL SPKHideMuseProfileButtonIsAvailable(void) {
-    return SPKHideMuseProfileItemsControllerClass() != Nil &&
-           [SPKHideMuseProfileItemsControllerClass() instancesRespondToSelector:NSSelectorFromString(@"onMuseButtonTapped")];
-}
 
 static BOOL SPKHideMuseShareSheetEnabled(void) {
     return [SPKUtils getBoolPref:kSPKHideMuseShareSheetKey];
@@ -66,16 +19,10 @@ static BOOL SPKHideMuseProfileButtonEnabled(void) {
 
 #pragma mark - Share sheet
 
-// The share sheet's Muse destination. The sheet hosts it as a custom grid target
-// through an ObjC protocol, so the recipient list asks it whether it belongs in
-// the default list and whether it matches a search.
+// Muse among the people of the share sheet: not in the list, and not found by the search.
 static BOOL (*orig_museGridTargetIsHidden)(id, SEL) = NULL;
 static BOOL replaced_museGridTargetIsHidden(id self, SEL _cmd) {
     if (SPKHideMuseShareSheetEnabled()) {
-        static dispatch_once_t logToken;
-        dispatch_once(&logToken, ^{
-            SPKLog(@"General", @"[Sparkle] Hiding muse: share sheet grid target");
-        });
         return YES;
     }
     return orig_museGridTargetIsHidden(self, _cmd);
@@ -88,8 +35,7 @@ static BOOL replaced_museGridTargetMatchesSearch(id self, SEL _cmd, id query) {
     return orig_museGridTargetMatchesSearch(self, _cmd, query);
 }
 
-// The external share row (Add to story, Muse, WhatsApp, ...). Destinations are
-// matched by the analytics name Instagram logs for them, never by the label.
+// Muse in the row of apps, recognized by a name that is the same in every language.
 static BOOL SPKHideMuseIsMuseShareOption(NSString *loggingName) {
     return [loggingName isEqualToString:@"muse"] || [loggingName isEqualToString:@"hatch"] ||
            [loggingName hasPrefix:@"muse_"] || [loggingName hasPrefix:@"hatch_"];
@@ -118,8 +64,7 @@ static BOOL SPKHideMuseControlTargetsMuse(UIControl *control) {
     return NO;
 }
 
-// The Muse button is built with the controller's onMuseButtonTapped action, so
-// it is recognized by that wiring rather than by its icon or label.
+// The Muse button, recognized by its tap action.
 static BOOL SPKHideMuseViewIsMuseButton(UIView *view, NSUInteger depth) {
     if (!view || depth > 3)
         return NO;
@@ -152,14 +97,12 @@ static id replaced_profileNavGenerateBarButtonItems(id self, SEL _cmd, id items,
     }];
     if (muse.count == 0)
         return result;
-    SPKLog(@"General", @"[Sparkle] Hiding muse: profile nav button (placement %lld)", placement);
     NSMutableArray *filtered = [list mutableCopy];
     [filtered removeObjectsAtIndexes:muse];
     return [filtered copy];
 }
 
-// Fallback for a Muse button placed outside generateBarButtonItems:placement:
-// (Instagram reveals it after a delay on some accounts): keep it hidden in place.
+// Instagram sometimes adds the button later, so it is also hidden in place.
 static const void *kSPKHideMuseButtonStateKey = &kSPKHideMuseButtonStateKey;
 
 static void (*orig_badgedButtonLayoutSubviews)(UIView *, SEL) = NULL;
@@ -167,15 +110,14 @@ static void replaced_badgedButtonLayoutSubviews(UIView *self, SEL _cmd) {
     orig_badgedButtonLayoutSubviews(self, _cmd);
     NSNumber *state = objc_getAssociatedObject(self, kSPKHideMuseButtonStateKey);
     if (!SPKHideMuseProfileButtonEnabled()) {
-        // Turned off while the button was hidden here: give it back.
+        // Shows it again when the option was turned off.
         if (state.boolValue && self.hidden)
             self.hidden = NO;
         return;
     }
     if (!state) {
         state = @(SPKHideMuseViewIsMuseButton(self, 0));
-        // Only cache once the button is wired, so an early layout pass before
-        // its target is attached does not stick as "not Muse".
+        // The answer is kept only once the button has its action.
         BOOL wired = NO;
         for (UIView *subview in self.subviews) {
             if ([subview isKindOfClass:UIControl.class] && ((UIControl *)subview).allTargets.count > 0)
@@ -185,32 +127,26 @@ static void replaced_badgedButtonLayoutSubviews(UIView *self, SEL _cmd) {
             objc_setAssociatedObject(self, kSPKHideMuseButtonStateKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (state.boolValue && !self.hidden) {
-        SPKLog(@"General", @"[Sparkle] Hiding muse: profile nav button view (fallback)");
         self.hidden = YES;
     }
 }
 
 #pragma mark - Install
 
-static void SPKHideMuseHook(Class cls, NSString *selectorName, void *replacement, void **original) {
-    SEL selector = NSSelectorFromString(selectorName);
-    if (!cls || !class_getInstanceMethod(cls, selector))
-        return;
-    MSHookMessageEx(cls, selector, (IMP)replacement, (IMP *)original);
+static void SPKHideMuseHook(NSString *className, SEL selector, void *replacement, void **original) {
+    Class cls = SPKResolveIGClass(className);
+    if (cls && class_getInstanceMethod(cls, selector))
+        MSHookMessageEx(cls, selector, (IMP)replacement, (IMP *)original);
 }
 
 void SPKInstallHideMuseHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class gridTarget = SPKHideMuseShareGridTargetClass();
-        if (gridTarget) {
-            SPKHideMuseHook(gridTarget, @"isHiddenFromDefaultList", (void *)replaced_museGridTargetIsHidden, (void **)&orig_museGridTargetIsHidden);
-            SPKHideMuseHook(gridTarget, @"matchesSearchQuery:", (void *)replaced_museGridTargetMatchesSearch, (void **)&orig_museGridTargetMatchesSearch);
-            SPKHideMuseHook(SPKHideMuseShareOptionsViewClass(), @"layoutSubviews", (void *)replaced_shareOptionsViewLayoutSubviews, (void **)&orig_shareOptionsViewLayoutSubviews);
-        }
-        if (SPKHideMuseProfileButtonIsAvailable()) {
-            SPKHideMuseHook(SPKHideMuseProfileItemsControllerClass(), @"generateBarButtonItems:placement:", (void *)replaced_profileNavGenerateBarButtonItems, (void **)&orig_profileNavGenerateBarButtonItems);
-            SPKHideMuseHook(SPKHideMuseBadgedButtonClass(), @"layoutSubviews", (void *)replaced_badgedButtonLayoutSubviews, (void **)&orig_badgedButtonLayoutSubviews);
-        }
+        NSString *gridTarget = @"IGExternalShareOptions.IGExternalShareHatchGridTarget";
+        SPKHideMuseHook(gridTarget, @selector(isHiddenFromDefaultList), (void *)replaced_museGridTargetIsHidden, (void **)&orig_museGridTargetIsHidden);
+        SPKHideMuseHook(gridTarget, @selector(matchesSearchQuery:), (void *)replaced_museGridTargetMatchesSearch, (void **)&orig_museGridTargetMatchesSearch);
+        SPKHideMuseHook(@"IGExternalShareOptions.IGExternalShareOptionsView", @selector(layoutSubviews), (void *)replaced_shareOptionsViewLayoutSubviews, (void **)&orig_shareOptionsViewLayoutSubviews);
+        SPKHideMuseHook(@"IGProfileNavigation.IGProfileNavigationItemsController", @selector(generateBarButtonItems:placement:), (void *)replaced_profileNavGenerateBarButtonItems, (void **)&orig_profileNavGenerateBarButtonItems);
+        SPKHideMuseHook(@"IGProfileNavigation.IGBadgedNavigationButton", @selector(layoutSubviews), (void *)replaced_badgedButtonLayoutSubviews, (void **)&orig_badgedButtonLayoutSubviews);
     });
 }

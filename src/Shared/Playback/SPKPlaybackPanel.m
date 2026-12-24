@@ -16,19 +16,17 @@ static CGFloat const kSPKPlaybackPanelHeight = kSPKPlaybackPanelPadding * 2.0 + 
 static CGFloat const kSPKPlaybackPanelCornerRadius = 22.0;
 static CGFloat const kSPKPlaybackPanelMargin = 12.0;
 static double const kSPKPlaybackSkipInterval = 5.0;
-// A seek whose completion never arrives must not lock the scrubber for good.
+// The bar works again after this time, even without an answer.
 static NSTimeInterval const kSPKPlaybackSeekTimeout = 2.0;
-// How long after landing a seek the video gets to buffer before it is nudged.
+// The time given to the video before it is started again.
 static NSTimeInterval const kSPKPlaybackSeekResumeGrace = 1.0;
 
 @implementation SPKPlaybackTarget
 @end
 
-// MARK: - Palette
+// MARK: - Colors
 
-// Liquid Glass on iOS 26 and later, otherwise a system blur; it follows the OS
-// rather than the Liquid Glass toggle, like the system context menus beside it.
-// Both adapt their legibility, so content uses the dynamic label colors.
+// Glass since iOS 26, a blur before, like the menus of iOS.
 typedef struct {
     BOOL glass;
 } SPKPlaybackPanelStyle;
@@ -59,9 +57,7 @@ static UIImage *SPKPlaybackSymbol(NSString *name, CGFloat pointSize, UIImageSymb
                                renderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
-/// Draws a template glyph a touch heavier by stamping it around a small ring.
-/// Instagram's outline glyphs have one fixed stroke, which reads thin once they
-/// are scaled below their native size.
+/// Makes an icon a little bolder, since a small one looks thin.
 static UIImage *SPKPlaybackEmboldenedGlyph(UIImage *image, CGFloat amount) {
     if (!image || amount <= 0.0)
         return image;
@@ -92,7 +88,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     return [NSString stringWithFormat:@"%ld:%@", (long)minutes, secondsText];
 }
 
-// MARK: - Scrubber
+// MARK: - Bar
 
 @interface SPKPlaybackScrubber : UIControl
 @property (nonatomic, assign) double progress;
@@ -229,8 +225,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
 
 // MARK: - Menu button
 
-/// Reports when its menu opens and closes, so a tap that only dismisses the menu
-/// is not also taken as a tap outside the panel.
+/// Says when its menu is open, so closing it does not close the panel too.
 @interface SPKPlaybackMenuButton : UIButton
 @property (nonatomic, copy) void (^onMenuVisibilityChange)(BOOL visible);
 @end
@@ -263,37 +258,34 @@ static NSString *SPKPlaybackTimeString(double seconds) {
 }
 @end
 
-// MARK: - Panel view
+// MARK: - Panel
 
 
 
 @interface SPKPlaybackPanelView : UIView
 @property (nonatomic, weak) UIView *anchor;
-/// The view the panel grows out of and covers. Usually the anchor itself.
+/// The view the panel comes out of.
 @property (nonatomic, weak) UIView *source;
 @property (nonatomic, assign) SPKPlaybackSurface surface;
 @property (nonatomic, strong) SPKPlaybackTarget *target;
 @property (nonatomic, copy) void (^onDismissRequest)(void);
-/// YES while one of the panel's menus is open or just closing.
+/// YES while a menu is open, or just closed.
 @property (nonatomic, assign, readonly) BOOL menuActive;
 - (instancetype)initWithSurface:(SPKPlaybackSurface)surface target:(SPKPlaybackTarget *)target;
 - (void)refresh;
-/// Grows the panel out of `sourceRect` (in the panel's own coordinates).
+/// Opens from this place.
 - (void)morphInFromRect:(CGRect)sourceRect;
-/// Collapses the panel back into `targetRect` (in the panel's own coordinates).
-/// `landing` runs as the shape reaches the button, the moment to show the button again.
+/// Closes into this place. `landing` runs when the button must show again.
 - (void)morphOutToRect:(CGRect)targetRect landing:(void (^)(void))landing completion:(void (^)(void))completion;
 @end
 
 @implementation SPKPlaybackPanelView {
     SPKPlaybackPanelStyle _style;
     UIView *_contentHost;
-    // The panel's shape. It is animated on its own, so the controls keep their
-    // full-size layout while the shape morphs between the button and the panel.
+    // The background, animated apart from the buttons.
     UIView *_backdropView;
     UIView *_contentMask;
-    // Soft shadow around the material panel, hollow inside so it never darkens
-    // what shows through the blur (glass casts its own).
+    // The shadow, empty in the middle so the glass stays clear.
     UIView *_shadowView;
     CAShapeLayer *_shadowCutout;
     NSArray<UIView *> *_rows;
@@ -349,7 +341,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
         }
     }
 
-    // The same material UIKit's own menus are built on.
+    // The same as the menus of iOS.
     if (!effect)
         effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
     UIVisualEffectView *effectView = [[UIVisualEffectView alloc] initWithEffect:effect];
@@ -415,8 +407,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
                            accessibilityLabel:@"Faster"
                                        action:@selector(fasterTapped)];
 
-    // A configuration-based button sizes title and indicator as one unit, so the
-    // iOS 26 menu morph animates its real bounds instead of clipping the ends.
+    // A button that iOS can animate with its menu.
     _speedButton = [SPKPlaybackMenuButton buttonWithType:UIButtonTypeSystem];
     _speedButton.showsMenuAsPrimaryAction = YES;
     _speedButton.tintColor = primary;
@@ -425,7 +416,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     [_speedButton setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_speedButton setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_speedButton.heightAnchor constraintEqualToConstant:40.0].active = YES;
-    // Fixed to the widest label so changing speed never shifts the - and + buttons.
+    // As wide as the longest text, so the other buttons never move.
     [self applySpeedTitle:SPKPlaybackSpeedLabel(1.0)];
     [_speedButton.widthAnchor constraintEqualToConstant:[self widestSpeedButtonWidth]].active = YES;
     __weak __typeof(self) weakSelf = self;
@@ -505,8 +496,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
 }
 
 - (BOOL)menuActive {
-    // The tap that dismisses a menu can reach the window a moment after the
-    // menu reports it is closing.
+    // The tap that closes a menu can arrive a little later.
     return _menuVisible || CACurrentMediaTime() - _menuClosedAt < 0.4;
 }
 
@@ -545,8 +535,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     [self layoutShadow];
 }
 
-/// The shadow is laid out for the settled panel only; during a morph it is faded
-/// out, since a static path could not follow the moving shape.
+/// Hidden during the animation.
 - (void)layoutShadow {
     if (!_shadowView)
         return;
@@ -554,11 +543,11 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     _shadowView.frame = bounds;
     UIBezierPath *shape = [UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:kSPKPlaybackPanelCornerRadius];
     _shadowView.layer.shadowPath = shape.CGPath;
-    // Darker in dark mode, where a light shadow would disappear into the video.
+    // Darker in dark mode.
     BOOL dark = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
     _shadowView.layer.shadowOpacity = dark ? 0.38 : 0.14;
 
-    // Everything around the panel, minus the panel itself.
+    // Everything around the panel.
     static CGFloat const spread = 150.0;
     UIBezierPath *cutout = [UIBezierPath bezierPathWithRect:CGRectInset(bounds, -spread, -spread)];
     [cutout appendPath:shape];
@@ -569,16 +558,14 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     [CATransaction commit];
 }
 
-// MARK: Morph
+// MARK: Animation
 
-// Property animators run on the render server, so a busy main thread can't drop
-// frames. Closing first freezes any running opening animation at its on-screen
-// value, and each blur cleanup is tied to the run that started it.
+// Closing stops the opening where it is.
 
 static CGFloat const kSPKPlaybackMorphBlur = 8.0;
 static NSString *const kSPKPlaybackBlurKeyPath = @"filters.gaussianBlur.inputRadius";
 
-/// The shape a button has before it becomes the panel: its own frame, as a capsule.
+/// The shape of the button.
 static CGRect SPKPlaybackMorphSourceRect(CGRect rect) {
     CGFloat side = MAX(36.0, MIN(CGRectGetWidth(rect), CGRectGetHeight(rect)));
     CGPoint center = CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
@@ -604,8 +591,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     _contentHost.maskView = _contentMask;
 }
 
-/// +1 when the button sits below the panel's middle, -1 when above. Motion
-/// travels away from the button, so the panel reads as coming out of it.
+/// Whether the panel opens up or down.
 - (CGFloat)directionFromRect:(CGRect)rect {
     return CGRectGetMidY(rect) >= CGRectGetMidY(self.bounds) ? 1.0 : -1.0;
 }
@@ -625,7 +611,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
         [animator startAnimation];
 }
 
-/// Stops every running animation where it currently is on screen.
+/// Stops everything where it is.
 - (void)freezeMorph {
     for (UIViewPropertyAnimator *animator in _morphAnimators) {
         if (animator.state == UIViewAnimatingStateActive)
@@ -644,8 +630,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     return [value respondsToSelector:@selector(doubleValue)] ? [value doubleValue] : 0.0;
 }
 
-/// Animates the content's gaussian blur. The filter is dropped once a run that
-/// ends at zero finishes, unless a newer run has started since.
+/// Blurs the content, then removes the blur at the end.
 - (void)animateBlurFrom:(CGFloat)from to:(CGFloat)to duration:(CFTimeInterval)duration {
     CALayer *layer = _contentHost.layer;
     Class filterClass = NSClassFromString(@"CAFilter");
@@ -702,7 +687,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     [self ensureContentMask];
     _morphing = YES;
 
-    // Starting state, committed before any animation begins.
+    // The start.
     [UIView performWithoutAnimation:^{
         [self setShapeFrame:start radius:CGRectGetHeight(start) / 2.0];
         self->_backdropView.alpha = 0.0;
@@ -711,7 +696,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
         self->_contentHost.transform = CGAffineTransformMakeScale(0.92, 0.92);
     }];
 
-    // Shape: out of the button on a firm spring, fading up over the first frames.
+    // The background grows from the button.
     UIViewPropertyAnimator *shape = SPKPlaybackSpringAnimator(0.34, 0.88, ^{
         [self setShapeFrame:bounds radius:kSPKPlaybackPanelCornerRadius];
         self->_contentHost.transform = CGAffineTransformIdentity;
@@ -730,7 +715,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
           }]
            afterDelay:0.0];
 
-    // The shadow settles in as the shape reaches its final size.
+    // The shadow comes at the end.
     if (_shadowView) {
         [self runAnimator:[[UIViewPropertyAnimator alloc] initWithDuration:0.2 curve:UIViewAnimationCurveEaseOut animations:^{
                   self->_shadowView.alpha = 1.0;
@@ -738,14 +723,14 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
                afterDelay:0.14];
     }
 
-    // Controls: quick fade and a short sharpen as the shape opens.
+    // The buttons appear.
     [self runAnimator:[[UIViewPropertyAnimator alloc] initWithDuration:0.16 curve:UIViewAnimationCurveEaseOut animations:^{
               self->_contentHost.alpha = 1.0;
           }]
            afterDelay:0.03];
     [self animateBlurFrom:kSPKPlaybackMorphBlur to:0.0 duration:0.22];
 
-    // Rows ripple out of the button, nearest first.
+    // One row after the other, the closest first.
     NSArray<UIView *> *rows = direction > 0 ? _rows.reverseObjectEnumerator.allObjects : _rows;
     [rows enumerateObjectsUsingBlock:^(UIView *row, NSUInteger index, __unused BOOL *stop) {
         [UIView performWithoutAnimation:^{
@@ -786,11 +771,11 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     CGFloat direction = [self directionFromRect:end];
     [self ensureContentMask];
     for (UIView *row in _rows) {
-        // Rows still mid-ripple join the content's exit instead of popping.
+        // They all leave together.
         row.transform = CGAffineTransformIdentity;
     }
 
-    // Controls and shadow leave first, then the shape drains back into the button.
+    // The buttons leave first, then the background.
     [self animateBlurFrom:blur to:kSPKPlaybackMorphBlur duration:0.1];
     [self runAnimator:[[UIViewPropertyAnimator alloc] initWithDuration:0.09 curve:UIViewAnimationCurveEaseIn animations:^{
               self->_shadowView.alpha = 0.0;
@@ -833,9 +818,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    // Every row has a fixed height, so the panel's size is known up front. Auto
-    // layout fitting ran before the glass content view had laid out on first
-    // presentation and returned an inflated height.
+    // The size is always the same.
     return CGSizeMake(kSPKPlaybackPanelWidth, kSPKPlaybackPanelHeight);
 }
 
@@ -896,8 +879,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     }
 
     double duration = [self duration];
-    // While a seek is landing the player still reports the old time; holding the
-    // thumb avoids a jump back to it.
+    // The position waits for the end of a move, or it would jump back.
     if (!_scrubber.isScrubbing && ![self isSeeking]) {
         double current = self.target.currentTime ? self.target.currentTime() : 0.0;
         current = isfinite(current) ? MIN(MAX(current, 0.0), duration) : 0.0;
@@ -920,7 +902,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 - (UIMenu *)speedMenuForSpeed:(double)speed {
     NSMutableArray<UIMenuElement *> *presets = [NSMutableArray array];
     __weak __typeof(self) weakSelf = self;
-    // Fastest first, so the list reads top to bottom like a dial above the button.
+    // The fastest first.
     for (NSNumber *preset in SPKPlaybackSpeedPresets().reverseObjectEnumerator) {
         double value = preset.doubleValue;
         UIAction *action = [UIAction actionWithTitle:SPKPlaybackSpeedLabel(value)
@@ -987,7 +969,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     if (self.target.togglePlayback)
         self.target.togglePlayback();
     [_selectionFeedback selectionChanged];
-    // Players report the new state a beat later; force a re-render then.
+    // The state is known a little later.
     _renderedPlaying = -1;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         self->_renderedPlaying = -1;
@@ -999,7 +981,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     double duration = [self duration];
     if (duration <= 0.0 || !self.target.seek)
         return;
-    // Repeated taps build on the position already requested, not the stale clock.
+    // Several taps add up.
     double current = [self isSeeking] ? (_hasPendingSeek ? _pendingSeekTime : _seekTargetTime)
                                       : (self.target.currentTime ? self.target.currentTime() : 0.0);
     double time = MIN(MAX(current + delta, 0.0), MAX(0.0, duration - 0.1));
@@ -1024,12 +1006,12 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
         return;
     double time = MIN(progress * duration, MAX(0.0, duration - 0.1));
     [self updateTimeLabelsWithCurrent:time duration:duration];
-    // Dragging only previews the position; the player seeks once on release.
+    // The video moves once, when the finger is up.
     if (finished)
         [self requestSeekToTime:time];
 }
 
-// MARK: Seeking
+// MARK: Moving
 
 - (BOOL)isSeeking {
     return _seekInFlight || _hasPendingSeek;
@@ -1060,7 +1042,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 }
 
 - (void)seekDidLandForGeneration:(NSUInteger)generation {
-    // Ignores the timeout of a seek that already landed, and vice versa.
+    // Only for the last move.
     if (!_seekInFlight || generation != _seekGeneration)
         return;
     _seekInFlight = NO;
@@ -1085,7 +1067,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 }
 @end
 
-// MARK: - Presentation
+// MARK: - Opening
 
 @interface SPKPlaybackPanelWindow : UIWindow
 @property (nonatomic, weak) SPKPlaybackPanelView *panel;
@@ -1095,11 +1077,9 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit && hit != self && hit != self.rootViewController.view)
-        return hit; // the panel, or a menu UIKit presented from it
+        return hit; // the panel or its menu
 
-    // A touch outside the panel closes it and is consumed, so it can't also
-    // pause, skip or scroll the content underneath. While a menu is open that
-    // touch only closes the menu.
+    // A touch outside only closes the panel.
     if (event.type == UIEventTypeTouches && !self.panel.menuActive) {
         dispatch_async(dispatch_get_main_queue(), ^{
             SPKPlaybackPanelDismiss(YES);
@@ -1128,7 +1108,6 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 @property (nonatomic, strong) SPKPlaybackPanelWindow *window;
 @property (nonatomic, strong) SPKPlaybackPanelView *panel;
 @property (nonatomic, strong) CADisplayLink *displayLink;
-@property (nonatomic, assign) BOOL dismissing;
 @property (nonatomic, strong) CALayer *concealMask;
 @property (nonatomic, weak) UIView *concealedAnchor;
 @property (nonatomic, strong) CALayer *previousAnchorMask;
@@ -1169,13 +1148,11 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     return host ? [panel convertRect:rect fromView:host] : rect;
 }
 
-/// Places the panel over the button, the way a system menu opens on top of its
-/// source: the panel's corner nearest the button lines up with the button's
-/// corner, so the button is covered and the panel reads as the button expanding.
+/// Placed over the button, like a menu of iOS.
 - (CGRect)panelFrameForSize:(CGSize)size anchor:(UIView *)anchor {
     CGRect bounds = self.window.bounds;
     UIEdgeInsets safe = self.window.safeAreaInsets;
-    // A little past the button, so the panel's rounded corner still covers it.
+    // A little further, so the round corner covers the button.
     static CGFloat const outset = 6.0;
     CGRect anchorFrame = CGRectInset([self anchorFrameInWindow:anchor], -outset, -outset);
 
@@ -1187,7 +1164,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 
     CGFloat minY = safe.top + kSPKPlaybackPanelMargin;
     CGFloat maxY = CGRectGetHeight(bounds) - safe.bottom - kSPKPlaybackPanelMargin - size.height;
-    // Grow upward from the button when there's room, otherwise downward.
+    // Up if there is room, else down.
     CGFloat y = CGRectGetMaxY(anchorFrame) - size.height;
     if (y < minY)
         y = CGRectGetMinY(anchorFrame);
@@ -1195,8 +1172,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     return CGRectMake(x, y, size.width, size.height);
 }
 
-/// Hides the button under the panel without touching its alpha or hidden state,
-/// which Instagram drives (and which the panel watches to close itself).
+/// Hides the button with a mask, since Instagram changes its visibility.
 - (void)setAnchor:(UIView *)anchor concealed:(BOOL)concealed {
     CALayer *layer = anchor.layer;
     if (concealed) {
@@ -1229,7 +1205,6 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
         return;
 
     [self dismissAnimated:NO];
-    self.dismissing = NO;
 
     SPKPlaybackPanelWindow *window = [[SPKPlaybackPanelWindow alloc] initWithWindowScene:scene];
     window.rootViewController = [SPKPlaybackPanelRootViewController new];
@@ -1237,9 +1212,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     window.opaque = NO;
     window.windowLevel = UIWindowLevelStatusBar - 1.0;
     window.frame = scene.coordinateSpace.bounds;
-    // Follow the button's own appearance rather than its window's: Instagram keeps
-    // some surfaces (Reels) dark regardless of the app theme, and the panel and its
-    // menus should match the surface they open over.
+    // Dark or light like the button: Reels are always dark.
     window.overrideUserInterfaceStyle = anchor.traitCollection.userInterfaceStyle;
     window.hidden = NO;
     self.window = window;
@@ -1263,7 +1236,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     [panel layoutIfNeeded];
 
     [panel morphInFromRect:[self anchorRectInPanel:panel anchor:source]];
-    // A panel still collapsing from a previous button hands that button back first.
+    // The previous button comes back first.
     [self setAnchor:self.concealedAnchor concealed:NO];
     [self setAnchor:source concealed:YES];
 
@@ -1299,7 +1272,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     UIView *concealedAnchor = self.concealedAnchor;
     CALayer *concealMask = self.concealMask;
     void (^reveal)(void) = ^{
-        // A newer panel may already have concealed a button of its own.
+        // A new panel can have hidden it since.
         if (weakSelf.concealMask == concealMask)
             [weakSelf setAnchor:concealedAnchor concealed:NO];
     };
@@ -1315,12 +1288,11 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     }
 
     window.userInteractionEnabled = NO;
-    // Collapse into the view the panel came from while it's still showing, else
-    // into the anchor (a source like a speed label can go away at normal speed).
+    // Closes into its button, if it is still there.
     UIView *home = panel.source;
     if (!home.window || home.hidden)
         home = panel.anchor;
-    // A home that has left the screen has nowhere to collapse into; shrink in place.
+    // Otherwise, it only gets smaller.
     CGRect targetRect = home.window ? [self anchorRectInPanel:panel anchor:home]
                                     : CGRectInset(panel.bounds, CGRectGetWidth(panel.bounds) * 0.3, CGRectGetHeight(panel.bounds) * 0.3);
     [panel morphOutToRect:targetRect landing:reveal completion:teardown];
@@ -1348,8 +1320,7 @@ void SPKPlaybackPanelAdoptSource(UIView *anchor, UIView *source) {
     SPKPlaybackPanelView *panel = presenter.panel;
     if (!panel || !source || panel.anchor != anchor || panel.source == source)
         return;
-    // Only replaces a source that went away. A panel growing out of the anchor
-    // itself keeps covering the anchor.
+    // Only when the first one is gone.
     UIView *current = panel.source;
     if (current == anchor || (current.window && !current.hidden))
         return;

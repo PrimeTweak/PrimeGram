@@ -2,7 +2,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-#import "../../App/SPKPerfMeter.h"
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Utils.h"
 
@@ -12,18 +11,13 @@ static BOOL SPKInstantsAllowScreenshotEnabled(void) {
     return [SPKUtils getBoolPref:kSPKInstantsAllowScreenshotPref];
 }
 
-// class_getName + strstr rather than NSStringFromClass + containsString:. This
-// runs once per view controller per walk, and the NSString version allocated and
-// did a locale-aware search every time.
+// A fast comparison, since it runs for every screen.
 static inline BOOL SPKInstantsClassIsQuickSnap(Class cls) {
     const char *name = cls ? class_getName(cls) : NULL;
     return name && strstr(name, "QuickSnap") != NULL;
 }
 
-// -presentedViewController returns the controller presented by the receiver *or
-// by any of its ancestors*, so recursing into it from every node re-walks the
-// same modal subtree once per node - exponential in nav depth. Follow it only
-// from the controller that actually presented it.
+// Asked once, or the same screens would be checked again and again.
 static BOOL SPKInstantsViewControllerTreeContainsQuickSnap(UIViewController *controller) {
     if (!controller)
         return NO;
@@ -39,17 +33,13 @@ static BOOL SPKInstantsViewControllerTreeContainsQuickSnap(UIViewController *con
     return SPKInstantsViewControllerTreeContainsQuickSnap(presented);
 }
 
-// The bypass check sits behind hooks on NSNotificationCenter and UIScreen, both
-// of which are hit thousands of times a second, so the answer is cached for a
-// fraction of a second. An Instant cannot appear and be screenshotted inside that
-// window, and the walk touches UIKit - which means it must not run off the main
-// thread at all, and notifications are posted from every thread there is.
+// The answer is kept for a fraction of a second, because these methods run thousands of times.
+// Screens are only read on the main thread.
 static const CFTimeInterval kSPKInstantsBypassTTL = 0.2;
 static BOOL spkInstantsBypassCached = NO;
 static CFTimeInterval spkInstantsBypassCachedAt = 0;
 
 static BOOL SPKInstantsScreenshotBypassComputeOnMain(void) {
-    SPK_PERF_SCOPE(@"InstantsAllowScreenshot.treeWalk");
     if (!SPKInstantsAllowScreenshotEnabled())
         return NO;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -104,8 +94,8 @@ static UITextField *SPKInstantsSecureTextFieldAncestor(UIView *view) {
     return nil;
 }
 
-// Instagram protects an Instant with the canvas it takes out of a secure text field, often
-// before the viewer is on screen. Those fields wait here, with their canvas.
+// Instagram hides Instants with password fields, often created before the viewer opens. They
+// wait here.
 static NSMapTable<UITextField *, UIView *> *SPKInstantsWaitingFields(void) {
     static NSMapTable *fields;
     static dispatch_once_t onceToken;
@@ -124,7 +114,7 @@ static void SPKInstantsRememberSecureField(UITextField *field) {
         [SPKInstantsWaitingFields() setObject:canvas forKey:field];
 }
 
-// Lifts the protection of the canvases shown in an Instants viewer.
+// Makes the Instants visible in screenshots.
 static void SPKInstantsLiftProtectionInViewer(UIViewController *viewer) {
     NSMapTable<UITextField *, UIView *> *fields = SPKInstantsWaitingFields();
     if (fields.count == 0 || !viewer.viewIfLoaded || !SPKInstantsAllowScreenshotEnabled())
@@ -149,10 +139,7 @@ static void SPKInstantsLiftProtectionInViewer(UIViewController *viewer) {
 
 %hook NSNotificationCenter
 
-// Name first, always. This hook sees every notification the app posts, and the
-// bypass check walks the view-controller tree - testing it first made every
-// notification in Instagram pay for a full tree walk, which is quadratic against
-// navigation depth and froze the app after a few screens.
+// The name first: every notification of the app comes here.
 - (void)postNotificationName:(NSNotificationName)name object:(id)object userInfo:(NSDictionary *)userInfo {
     if ([name isEqualToString:UIApplicationUserDidTakeScreenshotNotification] &&
         SPKInstantsScreenshotBypassActive())
@@ -208,7 +195,7 @@ static void SPKInstantsLiftProtectionInViewer(UIViewController *viewer) {
 }
 %end
 
-// The message Instagram leaves in a screenshot, whatever its language.
+// The text Instagram leaves in a screenshot, in any language.
 %hook IGScreenCaptureProtectionGenericBackgroundView
 - (void)layoutSubviews {
     %orig;
@@ -221,8 +208,7 @@ static void SPKInstantsLiftProtectionInViewer(UIViewController *viewer) {
 %hook UILabel
 - (void)setText:(NSString *)text {
     %orig;
-    // Text check first (cheap string scan, almost always false) — avoids the
-    // expensive pref read + VC-tree walk for every label in the app.
+    // The text first: every label of the app comes here.
     if (!SPKInstantsIsScreenshotCoverText(text) || !SPKInstantsScreenshotBypassActive())
         return;
     UILabel *label = (UILabel *)self;
@@ -246,11 +232,10 @@ extern "C" void SPKInstallInstantsAllowScreenshotHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKInstantsAllowScreenshotHooks,
-                       IGQuickSnapConsumptionViewController = SPKResolveIGClass(@"IGQuickSnapConsumptionCore.IGQuickSnapConsumptionViewController", nil),
-                       IGQuickSnapViewController = SPKResolveIGClass(@"IGQuickSnap.IGQuickSnapViewController", nil),
-                       IGQuickSnapHistoryViewController = SPKResolveIGClass(@"IGQuickSnapHistoryCore.IGQuickSnapHistoryViewController", nil),
-                       IGQuickSnapHistoryGridPreviewViewController = SPKResolveIGClass(@"IGQuicksnapHistoryUI.IGQuickSnapHistoryGridPreviewViewController", nil),
-                       IGScreenCaptureProtectionGenericBackgroundView = SPKResolveIGClass(@"IGScreenCaptureProtection.IGScreenCaptureProtectionGenericBackgroundView", nil));
-        SPKLog(@"Instants", @"[Sparkle] Instants allow screenshot hooks installed");
+                       IGQuickSnapConsumptionViewController = SPKResolveIGClass(@"IGQuickSnapConsumptionCore.IGQuickSnapConsumptionViewController"),
+                       IGQuickSnapViewController = SPKResolveIGClass(@"IGQuickSnap.IGQuickSnapViewController"),
+                       IGQuickSnapHistoryViewController = SPKResolveIGClass(@"IGQuickSnapHistoryCore.IGQuickSnapHistoryViewController"),
+                       IGQuickSnapHistoryGridPreviewViewController = SPKResolveIGClass(@"IGQuicksnapHistoryUI.IGQuickSnapHistoryGridPreviewViewController"),
+                       IGScreenCaptureProtectionGenericBackgroundView = SPKResolveIGClass(@"IGScreenCaptureProtection.IGScreenCaptureProtectionGenericBackgroundView"));
     });
 }

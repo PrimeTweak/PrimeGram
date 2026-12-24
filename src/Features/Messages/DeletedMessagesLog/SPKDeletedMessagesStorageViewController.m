@@ -52,7 +52,7 @@ static NSString *SPKDMStorageOwnerPK(void) {
 }
 
 - (instancetype)init {
-    return [super initWithTitle:@"Storage" sections:@[] reduceMargin:NO];
+    return [super initWithTitle:@"Storage" sections:@[]];
 }
 
 - (void)viewDidLoad {

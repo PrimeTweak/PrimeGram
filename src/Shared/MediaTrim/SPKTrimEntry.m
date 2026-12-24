@@ -31,7 +31,7 @@
 @property (nonatomic, assign) BOOL cancelled;
 @property (nonatomic, strong, nullable) SPKTrimEntry *selfRetain;
 
-// Sequential download queue state.
+// One download after the other.
 @property (nonatomic, strong) NSMutableArray<NSURL *> *pendingURLs;
 @property (nonatomic, strong) NSMutableArray<NSURL *> *downloadedURLs;
 @property (nonatomic, assign) BOOL ownsPrepPill;
@@ -75,11 +75,11 @@
         entry.localSourceURL = localSourceURL;
     }
     entry.tempPaths = [NSMutableArray array];
-    entry.selfRetain = entry; // keep alive across the async flow
+    entry.selfRetain = entry; // kept until the end
 
     NSString *quality = [SPKUtils getStringPref:@"downloads_video_quality"];
     if ([quality isEqualToString:@"always_ask"]) {
-        // Reuse the download flow's own quality picker (audio-only rows hidden).
+        // The usual question about the quality.
         [SPKMediaQualityManager presentTrimQualityPickerForMediaObject:mediaObject
                                                               photoURL:photoURL
                                                               videoURL:videoURL
@@ -88,7 +88,7 @@
                                                                 if (!plan) {
                                                                     [entry finish];
                                                                     return;
-                                                                } // dismissed
+                                                                } // closed
                                                                 entry.plan = plan;
                                                                 [entry startWithPlan];
                                                             }];
@@ -111,13 +111,10 @@
 #pragma mark - Start
 
 - (void)startWithPlan {
-    // Scrub on a small muxed preview (has audio — important for cutting to
-    // music). For progressive quality the chosen file is the final, so edit and
-    // final are the same download.
+    // The editor uses a small file with sound. Sometimes it is also the final one.
     NSURL *editURL = self.plan.needsHighQualityFetch ? self.plan.editURL : self.plan.finalVideoURL;
-    // A caller-supplied local copy stands in for the scrub preview, but only
-    // stands in for the final source when it is that exact file; otherwise the
-    // chosen quality is still fetched before rendering.
+    // The file of the phone is used for the editor, and for the result only when it is the
+    // same.
     if (self.localFileURL &&
         (self.plan.needsHighQualityFetch || [self.plan.finalVideoURL isEqual:self.localSourceURL])) {
         editURL = self.localFileURL;
@@ -139,9 +136,7 @@
 
 #pragma mark - Download queue
 
-// When `pill` is non-nil the queue continues that pill (a stage hand-off) and
-// does not dismiss it on completion — the next stage finalizes it. Otherwise a
-// fresh pill is created and dismissed when the queue finishes.
+// Continues the message `pill`, or shows its own.
 - (void)downloadURLs:(NSArray<NSURL *> *)urls
                title:(NSString *)title
                 pill:(SPKNotificationPillView *)pill
@@ -152,8 +147,7 @@
 
     __weak typeof(self) weakSelf = self;
     void (^onCancel)(void) = ^{
-        // Confirm first (mirrors the download cancel); the pill's close button
-        // calls onCancel without dismissing.
+        // Asks before cancelling.
         [SPKTrimSaveCoordinator confirmCancelThen:^{
             __strong typeof(weakSelf) self = weakSelf;
             self.cancelled = YES;
@@ -187,8 +181,7 @@
     if (self.cancelled)
         return;
     if (self.pendingURLs.count == 0) {
-        // Only dismiss a pill we own; a handed-off pill continues into the next
-        // stage (which finalizes it).
+        // A message that came from elsewhere continues.
         if (self.ownsPrepPill) {
             [self.prepPill dismiss];
         }
@@ -259,12 +252,11 @@
         return;
     }
     SPKTrimConfiguration *config = [SPKTrimConfiguration configurationWithVideoURL:localURL];
-    // A video-only DASH pick has no audio track — don't offer "Audio Only" in the
-    // editor even though the progressive preview (editURL) may contain one.
+    // Without a sound, "Audio only" is not offered.
     if (self.plan.sourceIsSilent) {
         config.allowsAudioOnly = NO;
     }
-    // Done becomes a menu of destinations (chosen without dismissing first).
+    // "Done" asks where to save.
     config.doneOptions = @[
         [SPKTrimDoneOption optionWithTitle:@"Save to Photos"
                                 identifier:@"photos"
@@ -296,21 +288,16 @@
 
 #pragma mark - Render
 
-// DASH needs its high-res video + audio fetched to local files first — the
-// bundled FFmpeg has no TLS, so it can't read the https stream URLs directly.
+// A separate picture and sound are downloaded first.
 - (void)renderResult:(SPKTrimResult *)result toDestination:(NSString *)destination {
     if (self.plan.needsHighQualityFetch && !result.renderVideoURL) {
-        // The editor scrubbed a progressive preview; render the final cut from
-        // the chosen DASH rep(s) instead. Merged picks fetch video + audio;
-        // video-only fetches just the silent video. (Bundled FFmpeg has no TLS,
-        // so it can't read the https stream URLs directly.)
+        // The result uses the chosen quality, downloaded now.
         NSMutableArray<NSURL *> *sources =
             [NSMutableArray arrayWithObject:self.plan.finalVideoURL];
         if (self.plan.finalAudioURL) {
             [sources addObject:self.plan.finalAudioURL];
         }
-        // One continuous pill spans the high-quality download and the render —
-        // hand it off rather than stacking a second notification.
+        // One message for the download and the rest.
         SPKNotificationPillView *pill =
             [[SPKNotificationCenter shared] beginUnmanagedProgressWithTitle:@"Downloading..."
                                                                    onCancel:nil];
@@ -360,7 +347,7 @@
 - (void)finish {
     [self.session finishTasksAndInvalidate];
     self.session = nil;
-    self.selfRetain = nil; // allow deallocation
+    self.selfRetain = nil; // can be freed
 }
 
 @end

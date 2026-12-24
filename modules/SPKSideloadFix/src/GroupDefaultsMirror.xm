@@ -2,9 +2,8 @@
 
 #import "Header.h"
 
-// Extensions read group defaults from the container SideloadFix.xm redirects. The
-// main app keeps its original suites and mirrors its writes there, so extensions
-// see the current account and session.
+// The app keeps its own settings and copies each change to the shared folder, so the
+// notification extension knows which account is signed in.
 
 @interface NSUserDefaults (SPKSideloadPrivate)
 - (NSString *)_identifier;

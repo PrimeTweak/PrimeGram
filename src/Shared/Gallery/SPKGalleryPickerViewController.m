@@ -19,15 +19,7 @@
 
 NSNotificationName const SPKGalleryPickerDidDismissNotification = @"SPKGalleryPickerDidDismissNotification";
 
-// The picker gets its own UIWindow rather than being presented into IG's. From
-// the story composer IG keeps its editor mounted behind the picker (it presents
-// the sticker tray overFullScreen), and sharing a window with it made the
-// picker's grid scroll several times slower than the same grid opened from
-// Direct. A separate window keeps the picker's view hierarchy to itself.
-//
-// Held in a global rather than on the picker: the window retains its root, which
-// retains the navigation controller, which retains the picker, so a back
-// reference from the picker would be a cycle.
+// The picker has its own window: over the story editor, it would scroll slowly otherwise.
 static UIWindow *sSPKGalleryPickerWindow = nil;
 static __weak UIWindow *sSPKGalleryPickerPreviousKeyWindow = nil;
 
@@ -45,7 +37,7 @@ static void SPKGalleryPickerTeardownWindow(void) {
 static NSString *const kSPKGalleryPickerListCellID = @"SPKGalleryPickerListCell";
 static NSString *const kSPKGalleryPickerGridCellID = @"SPKGalleryPickerGridCell";
 static NSString *const kSPKGalleryPickerFolderChipHeaderID = @"SPKGalleryPickerFolderChipHeader";
-static NSString *const kSPKGalleryPickerViewModeKey = @"gallery_picker_view_mode"; // 0 = grid, 1 = list
+static NSString *const kSPKGalleryPickerViewModeKey = @"gallery_picker_view_mode"; // 0 grid, 1 list
 static CGFloat const kSPKGalleryPickerGridSpacing = 2.0;
 
 typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
@@ -61,12 +53,8 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
                                               UISearchBarDelegate,
                                               SPKGallerySortViewControllerDelegate,
                                               SPKGalleryFilterViewControllerDelegate>
-// Folders are browsed in place (re-scoping this one controller) rather than by
-// pushing a picker per folder, matching the Gallery — the nav bar, search field
-// and toolbar are never recreated, so the chrome never flashes mid-transition.
-// `folderTrail` is the stack of folder paths from root to the current folder
-// (empty at root); `folderScrollOffsets` holds the parallel grid scroll position
-// to restore on the way back.
+// Folders open in the same page, so the bars never flash. `folderTrail` is the path to the
+// current one, and `folderScrollOffsets` where each list was.
 @property (nonatomic, copy, nullable) NSString *folderPath;
 @property (nonatomic, strong) NSMutableArray<NSString *> *folderTrail;
 @property (nonatomic, strong) NSMutableArray<NSValue *> *folderScrollOffsets;
@@ -80,9 +68,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 @property (nonatomic, strong) UILabel *emptyStateSubtitle;
 @property (nonatomic, strong) UISearchController *searchController;
 @property (nonatomic, copy) NSString *searchQuery;
-// When YES (and a query is active), search ignores the folder scope and matches
-// across all folders; the search bar scope buttons toggle it. Same affordance as
-// the Gallery, so a file you know is filed away is still findable from the root.
+// YES searches every folder.
 @property (nonatomic, assign) BOOL searchAllFolders;
 @property (nonatomic, strong) NSArray<NSString *> *subfolders;
 @property (nonatomic, strong) NSArray<SPKGalleryFile *> *files;
@@ -169,11 +155,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
         window = [[UIWindow alloc] initWithFrame:frame];
     }
 
-    // Just above whatever we were launched over, so IG's own chrome stays behind
-    // the picker without competing with system windows (alerts, status bar).
+    // Just above Instagram.
     window.windowLevel = (presenterWindow ? presenterWindow.windowLevel : UIWindowLevelNormal) + 1.0;
-    // Clear, so IG shows through during the present/dismiss transition exactly as
-    // it did when the picker was presented into IG's own window.
+    // Clear, so Instagram shows during the animation.
     window.backgroundColor = [UIColor clearColor];
     window.opaque = NO;
 
@@ -184,7 +168,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 
     sSPKGalleryPickerPreviousKeyWindow = presenterWindow.isKeyWindow ? presenterWindow : UIApplication.sharedApplication.keyWindow;
     sSPKGalleryPickerWindow = window;
-    // Key, or the search field would never get the keyboard.
+    // Needed for the keyboard.
     [window makeKeyAndVisible];
 
     [host presentViewController:nav animated:YES completion:nil];
@@ -282,8 +266,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     [self.searchController.searchBar setImage:[SPKAssetUtils instagramIconNamed:@"search" pointSize:18.0]
                              forSearchBarIcon:UISearchBarIconSearch
                                         state:UIControlStateNormal];
-    // Scope toggle: search the current folder, or across all folders. Let the
-    // search controller manage the scope bar's visibility (shown while searching).
+    // This folder, or all of them.
     self.searchController.searchBar.scopeButtonTitles = @[ @"This folder", @"All folders" ];
     self.searchController.automaticallyShowsScopeBar = YES;
     self.navigationItem.searchController = self.searchController;
@@ -314,7 +297,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 }
 
 - (void)hiddenSourcesChanged:(NSNotification *)notification {
-    (void)notification;
     [self reloadData];
 }
 
@@ -344,8 +326,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 }
 
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
-    // Interactive dismissal bypasses dismissPickerWithCompletion:, so the host
-    // window has to be released here too or it would linger above IG forever.
+    // Closed with a finger: the window goes too.
     SPKGalleryPickerTeardownWindow();
     if ([SPKGalleryManager sharedManager].isLockEnabled) {
         [[SPKGalleryManager sharedManager] lockGallery];
@@ -387,8 +368,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     return predicates.count > 0 ? [NSCompoundPredicate andPredicateWithSubpredicates:predicates] : nil;
 }
 
-/// The scope toggle is only meaningful while a query is active — with no query,
-/// "All Folders" would flatten the whole gallery into the folder you are in.
+/// Only during a search.
 - (BOOL)searchingAllFolders {
     if (!self.searchAllFolders)
         return NO;
@@ -400,9 +380,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     NSFetchRequest *request = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
     NSMutableArray<NSPredicate *> *predicates = [NSMutableArray array];
 
-    // "All Folders" only applies while actually searching; otherwise stay scoped
-    // to the folder being browsed. Passing a nil path with descendants included
-    // drops the folder predicate entirely, which is exactly "everywhere".
+    // Only during a search; otherwise, the current folder.
     NSPredicate *basePred = [self searchingAllFolders]
                                 ? [self filePredicateForFolderPath:nil includeDescendants:YES]
                                 : [self filePredicateForFolderPath:self.folderPath includeDescendants:NO];
@@ -725,8 +703,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 
 #pragma mark - Empty State
 
-/// Same icon + title + subtitle treatment as the Gallery, so an empty picker
-/// reads as a deliberate state rather than a blank sheet with one grey line.
+/// An icon and a text, like the Gallery.
 - (void)setupEmptyState {
     _emptyStateView = [[UIView alloc] initWithFrame:CGRectZero];
     _emptyStateView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -802,7 +779,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     NSString *subtitle;
     if (query.length > 0) {
         title = @"No results";
-        // Point at the scope toggle: the match may simply live in another folder.
+        // The file can be in another folder.
         subtitle = (!self.searchAllFolders && folderName.length > 0)
                        ? @"Nothing in this folder matches your search. Try All folders."
                        : @"No media matches your search.";
@@ -852,8 +829,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     UIViewController *controller = self.navigationController ?: self;
     [controller dismissViewControllerAnimated:YES
                                    completion:^{
-                                       // After the transition, so the window stays
-                                       // around to host it.
+                                       // After the animation, which needs the window.
                                        SPKGalleryPickerTeardownWindow();
                                        if (completion) {
                                            completion();
@@ -934,12 +910,11 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     return self.folderTrail.count > 0;
 }
 
-/// Descends into `subfolderPath` by re-scoping this screen's data instead of
-/// pushing another picker, so the chrome and the running selection stay intact.
+/// Opens a folder in the same page. The chosen files stay chosen.
 - (void)navigateIntoFolder:(NSString *)subfolderPath {
     if (subfolderPath.length == 0)
         return;
-    // Remember where we were so returning restores the grid position.
+    // Remembers where the list was.
     [self.folderScrollOffsets addObject:[NSValue valueWithCGPoint:self.collectionView.contentOffset]];
     [self.folderTrail addObject:subfolderPath];
     self.folderPath = subfolderPath;
@@ -954,12 +929,12 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     [self refreshLeadingNavItem];
 }
 
-/// Returns to the parent folder, restoring its previous scroll position.
+/// Goes back up, to the same place.
 - (void)navigateBackInFolders {
     if (![self canNavigateBackInFolders])
         return;
     [self.folderTrail removeLastObject];
-    self.folderPath = self.folderTrail.lastObject; // nil at root
+    self.folderPath = self.folderTrail.lastObject; // nil outside of any folder
 
     CGPoint restoreOffset = CGPointZero;
     BOOL hasRestoreOffset = NO;
@@ -983,8 +958,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     [self refreshLeadingNavItem];
 }
 
-/// A folder change starts fresh: a search scoped to the folder we just left
-/// would otherwise silently carry over and hide the new folder's contents.
+/// Clears the search.
 - (void)prepareForFolderChange {
     if (self.searchController.active) {
         self.searchController.active = NO;
@@ -1008,8 +982,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     [self.collectionView setContentOffset:CGPointMake(0.0, topY) animated:NO];
 }
 
-/// Cross-dissolves the grid's contents (no positional slide, so no layout jank)
-/// as a stand-in for the push animation we no longer perform.
+/// The files fade, instead of sliding.
 - (void)replaceGridContentWithCrossfade:(void (^)(void))contentUpdate {
     if (!contentUpdate)
         return;
@@ -1024,8 +997,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     self.title = self.folderPath.length > 0 ? self.folderPath.lastPathComponent : self.pickerTitle;
 }
 
-/// Close at the root, back while inside a folder — the only affordance for
-/// leaving a folder now that there is no navigation stack to pop.
+/// Close, or back inside a folder.
 - (void)refreshLeadingNavItem {
     UIBarButtonItem *leadingItem;
     if ([self canNavigateBackInFolders]) {

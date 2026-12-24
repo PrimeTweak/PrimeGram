@@ -28,8 +28,7 @@ static NSString *const kSPKAccountRosterDefaultsKey = @"spk_account_roster";
 
 - (instancetype)init {
     if ((self = [super init])) {
-        // In-app account switches usually round-trip through the background, and
-        // a fresh foreground is the cheapest reliable point to re-check.
+        // The account can change while the app is away, so it is checked on return.
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(applicationDidBecomeActive:)
                                                      name:UIApplicationDidBecomeActiveNotification
@@ -48,7 +47,7 @@ static NSString *const kSPKAccountRosterDefaultsKey = @"spk_account_roster";
 
 #pragma mark - Resolution
 
-// Resolves the active account's username from the live session user object.
+// The name of the active account.
 static NSString *SPKAccountUsernameFromSession(id session) {
     @try {
         id user = [session valueForKey:@"user"];
@@ -88,8 +87,7 @@ static BOOL SPKStringsEqual(NSString *a, NSString *b) {
         [[self class] recordAccountPK:pk username:self.cachedUsername];
     }
 
-    // Only notify on an actual change after the baseline is established (not on
-    // the first resolve).
+    // Not for the first answer after launch.
     if (!hadResolved || SPKStringsEqual(previousPK, pk))
         return;
 
@@ -115,8 +113,7 @@ static BOOL SPKStringsEqual(NSString *a, NSString *b) {
 
     NSString *previous = self.cachedPK;
     self.cachedPK = pk;
-    // The live session hasn't swapped yet at switch time, so fill the username
-    // from the roster now and refine it from the session once it settles.
+    // Instagram has not switched yet, so the saved name is used, then checked a moment later.
     NSString *rosterUsername = [[self class] usernameForPK:pk];
     self.cachedUsername = rosterUsername.length > 0 ? rosterUsername : nil;
     self.hasResolvedOnce = YES;
@@ -126,10 +123,10 @@ static BOOL SPKStringsEqual(NSString *a, NSString *b) {
         [self postAccountChanged];
     }
 
-    // Refine the username from the swapped-in session without overriding the PK.
+    // Only the name.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (![self.cachedPK isEqualToString:pk])
-            return; // switched again meanwhile
+            return; // switched again since
         NSString *liveUsername = SPKAccountUsernameFromSession([SPKUtils activeUserSession]);
         if (liveUsername.length > 0 && ![liveUsername isEqualToString:self.cachedUsername]) {
             self.cachedUsername = liveUsername;
@@ -150,9 +147,8 @@ static BOOL SPKStringsEqual(NSString *a, NSString *b) {
     if (pk.length > 0)
         return pk;
 
-    // Session not resolved (early launch) or logged out — fall back to the
-    // most-recently-seen account. Single pass over the roster, no sort/alloc,
-    // since this runs on the preference-read hot path during the nil window.
+    // Not known yet, or logged out: the last account used. This runs at each reading of a
+    // setting, so it stays simple.
     NSDictionary *stored = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kSPKAccountRosterDefaultsKey];
     if (![stored isKindOfClass:[NSDictionary class]])
         return nil;
@@ -192,9 +188,7 @@ static BOOL SPKStringsEqual(NSString *a, NSString *b) {
         @"username" : resolvedUsername,
         @"lastSeen" : @([[NSDate date] timeIntervalSince1970])
     };
-    // preferenceNamespacePK picks the account by lastSeen before the session resolves, so
-    // it moves on every account switch; the write is skipped only when this account is
-    // already the newest entry with an unchanged username.
+    // Nothing to save when this account is already the latest, with the same name.
     if (existing && [existing[@"username"] isEqualToString:resolvedUsername]) {
         double ownSeen = [existing[@"lastSeen"] doubleValue];
         __block BOOL isNewest = YES;

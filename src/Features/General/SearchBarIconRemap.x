@@ -1,16 +1,8 @@
 #import "../../AssetUtils.h"
 #import "../../Utils.h"
 
-// Replace the Meta-AI "gen AI" search glyph (e.g. ig_icon_search_gen_ai_pano_outline_20)
-// with the plain search icon when Meta AI in Explore & Search is hidden.
-//
-// The Explore search bar picks its icon by an IGDSIconAsset enum whose integer
-// value is a name-hash (not derivable from headers, with no live "normal" bar to
-// copy it from), so swapping the enum is a dead end. Instead we intercept icon
-// image loading by name: when a "*search*gen_ai*" asset is requested we drop the
-// "gen_ai" marker and load the matching plain variant (same pano/outline/size),
-// which we can resolve ourselves. No magic enum values, and reversible the moment
-// the pref is off.
+// Replaces the Meta AI search icon with the plain one of the same size, when Meta AI is hidden
+// in search. Icons are recognized by name while they load.
 
 static inline BOOL SPKSearchIconRemapActive(void) {
     return [SPKUtils getBoolPref:@"general_hide_meta_ai_explore"];
@@ -23,7 +15,8 @@ static BOOL SPKNameIsGenAISearchIcon(NSString *name) {
 }
 
 static NSString *SPKPlainSearchIconName(NSString *genAIName) {
-    // ig_icon_search_gen_ai_pano_outline_20 -> ig_icon_search_pano_outline_20
+    // For example "ig_icon_search_gen_ai_pano_outline_20" becomes
+    // "ig_icon_search_pano_outline_20".
     return [genAIName stringByReplacingOccurrencesOfString:@"_gen_ai" withString:@""];
 }
 
@@ -32,7 +25,7 @@ static NSString *SPKPlainSearchIconName(NSString *genAIName) {
 %hook UIImage
 
 + (UIImage *)imageNamed:(NSString *)name inBundle:(NSBundle *)bundle compatibleWithTraitCollection:(UITraitCollection *)traitCollection {
-    // Name check first (cheap string scan); pref read only for the rare match.
+    // The name first, since it rarely matches.
     if (SPKNameIsGenAISearchIcon(name) && SPKSearchIconRemapActive()) {
         NSString *plain = SPKPlainSearchIconName(name);
         UIImage *replacement = %orig(plain, bundle, traitCollection)

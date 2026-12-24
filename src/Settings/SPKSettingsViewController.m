@@ -19,31 +19,28 @@
 #import "SPKTopicSettingsSupport.h"
 
 #pragma mark - Layout metrics (measured; one line per setting)
-// Measured from Instagram's native settings via screenshot comparison.
-// Every layout adjustment belongs here and nowhere else.
-static CGFloat const SPKUI_RowHeight          = 44.0;  // standard row pitch
-static CGFloat const SPKUI_RowVMargin         = 9.0;   // vertical content margin
-static CGFloat const SPKUI_RowLeading         = 15.0;  // icon leading (renders ~17 on screen: glyphs carry ~2 pt of internal inset)
+// The sizes of Instagram's own settings.
+static CGFloat const SPKUI_RowHeight          = 44.0;  // row height
+static CGFloat const SPKUI_RowVMargin         = 9.0;   // space above and below the text
+static CGFloat const SPKUI_RowLeading         = 15.0;  // left margin of the icon
 static CGFloat const SPKUI_RowTrailing        = 16.0;
-static CGFloat const SPKUI_IconMax            = 26.0;  // glyph size cap
-static CGFloat const SPKUI_SubtitleIconRise   = 8.0;   // subtitle rows: glyph and accessory rise toward the title (matches the native Accounts Center)
+static CGFloat const SPKUI_IconMax            = 26.0;  // largest icon
+static CGFloat const SPKUI_SubtitleIconRise   = 8.0;   // with a subtitle, the icon and the arrow move up toward the title
 static CGFloat const SPKUI_IconTextGap        = 14.0;
 static CGFloat const SPKUI_BandHeight         = 6.0;   // band between groups
-static CGFloat const SPKUI_BandLast           = 6.0;   // same band as between groups
+static CGFloat const SPKUI_BandLast           = 6.0;   // band after the last group
 
-// Associates a menu row with its button so the tap can rebuild its picker.
+// Links a row to its button, so a tap can show its choices.
 static const void *kSPKMenuButtonRowKey = &kSPKMenuButtonRowKey;
 
 static CGFloat const SPKUI_HeaderTop          = 14.0;
 static CGFloat const SPKUI_HeaderBottom       = 14.0;
-static CGFloat const SPKUI_HeaderLeading      = 16.5;  // renders ~18 on screen
-static CGFloat const SPKUI_HeaderFontSize     = 14.0;  // full glyph height measured: 38 px native vs 44 px at 16 pt
-static CGFloat const SPKUI_FirstSectionTop    = 16.0;  // space between the top bar and the first row
-static CGFloat const SPKUI_ValueFontSize      = 14.0;  // "11 active", menu values — native measures 31 px vs 34 at 15 pt: one step smaller than the title
+static CGFloat const SPKUI_HeaderLeading      = 16.5;  // left margin of the section title
+static CGFloat const SPKUI_HeaderFontSize     = 14.0;
+static CGFloat const SPKUI_FirstSectionTop    = 16.0;  // space above the first row
+static CGFloat const SPKUI_ValueFontSize      = 14.0;  // value beside a title, one size smaller than it
 
-// Storage bar row: a view that lays itself out, so it is correct the first time
-// it appears — configuring frames from the cell's bounds only worked after a
-// scroll, when the cell had finally been sized.
+// The storage bar places its parts itself, so it is right the first time it appears.
 @interface SPKStorageBarView : UIView
 @property (nonatomic, copy) NSArray<NSNumber *> *fractions;
 @property (nonatomic, copy) NSAttributedString *value;
@@ -95,7 +92,7 @@ static CGFloat const SPKUI_ValueFontSize      = 14.0;  // "11 active", menu valu
     for (UIView *segment in _segments)
         [segment removeFromSuperview];
     [_segments removeAllObjects];
-    // Three greys, not black: the bar reports, it does not shout.
+    // Three grays.
     NSArray<UIColor *> *shades = @[ [[SPKUtils SPKColor_InstagramSecondaryText] colorWithAlphaComponent:0.85],
                                     [[SPKUtils SPKColor_InstagramSecondaryText] colorWithAlphaComponent:0.45],
                                     [[SPKUtils SPKColor_InstagramSecondaryText] colorWithAlphaComponent:0.22] ];
@@ -136,7 +133,7 @@ static CGFloat const SPKUI_ValueFontSize      = 14.0;  // "11 active", menu valu
 // Storage bar row: the strip is rebuilt on each configuration, found by tag.
 static NSInteger const kSPKStorageBarTag = 8801;
 
-// "78 KB · 1 file" — the size carries the weight, the rest stays quiet.
+// "78 KB · 1 file", with the size in bold.
 static NSAttributedString *SPKStorageValueText(NSString *value) {
     NSArray<NSString *> *parts = [value componentsSeparatedByString:@" · "];
     NSMutableAttributedString *text = [NSMutableAttributedString new];
@@ -200,7 +197,6 @@ static double SPKNormalizedStepperValue(SPKSetting *row, double value) {
 @property (nonatomic, strong) NSArray *originalSections;
 @property (nonatomic, strong) UISearchController *searchController;
 @property (nonatomic, strong, nullable) SPKSettingsPictureView *picture;
-@property (nonatomic) BOOL reduceMargin;
 @property (nonatomic) BOOL didAttemptOnboarding;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIView *> *footerViewCache;
 @property (nonatomic, strong) NSMapTable<NSNumber *, UIButton *> *helpButtons;
@@ -211,9 +207,7 @@ static double SPKNormalizedStepperValue(SPKSetting *row, double value) {
 
 ///
 
-// Multi-line rows: the native pattern lifts the glyph toward the title instead
-// of centering it on the whole block. The glyph is drawn at its final size in a
-// taller transparent box — the box stays centered, so the glyph rises by `rise`.
+// With a subtitle, the icon sits higher, beside the title: it is drawn in a taller empty image.
 static UIImage *SPKSettingsIconRaisedForSubtitle(UIImage *icon, CGFloat side, CGFloat rise) {
     if (!icon || rise <= 0.0 || side <= 0.0 || icon.size.width <= 0.0 || icon.size.height <= 0.0)
         return icon;
@@ -260,13 +254,11 @@ static NSMutableArray *SPKMutableSectionsCopy(NSArray *sections) {
     return mutableSections;
 }
 
-// Mutable copy with rows whose `hiddenProvider` returns YES dropped. Used to
-// derive the displayed `sections` from the full `originalSections`, so a row can
-// disappear/reappear live in response to another control (e.g. a passcode row
-// that only exists while a lock switch is on) without restructuring the tree.
+// The sections without their hidden rows. The full list is kept, so a row can come back at any
+// moment.
 static NSMutableArray *SPKVisibleSectionsCopy(NSArray *sections) {
     NSMutableArray *mutableSections = SPKMutableSectionsCopy(sections);
-    // The page's picture stands for these rows; search still reads them from the full list.
+    // The picture shows these rows; the search still finds them.
     [mutableSections filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *section, __unused NSDictionary *bindings) {
                          return section[SPKTopicSectionPictureKey] == nil;
                      }]];
@@ -285,9 +277,7 @@ static NSMutableArray *SPKVisibleSectionsCopy(NSArray *sections) {
     return mutableSections;
 }
 
-// A section hides rows when its displayed row count is short of the count in
-// `originalSections`, which keeps every row regardless of `hiddenProvider`.
-// The header's info glyph fills in to signal that options are waiting there.
+// YES when the section shows fewer rows than it has.
 static BOOL SPKSectionHidesRows(NSDictionary *displayedSection, NSArray *originalSections) {
     NSArray *displayedRows = displayedSection[@"rows"];
     if (![displayedRows isKindOfClass:[NSArray class]])
@@ -360,7 +350,7 @@ static BOOL SPKSettingsRowIsHidden(SPKSetting *row) {
     return row.hiddenProvider && row.hiddenProvider();
 }
 
-// A hidden row only reaches the table through search, where it shows what reveals it.
+// In a search, a hidden row says what to turn on.
 static BOOL SPKSettingsRowAwaitsRequirement(SPKSetting *row) {
     return row.requirementText.length > 0 &&
            (SPKSettingsRowIsHidden(row) || (row.enabledProvider && !row.enabledProvider()));
@@ -370,14 +360,14 @@ static NSString *SPKSettingsRowSubtitle(SPKSetting *row) {
     return SPKSettingsRowAwaitsRequirement(row) ? row.requirementText : row.subtitle;
 }
 
-// Search keeps a hidden row that names the setting revealing it, if this device offers it.
+// A hidden row is found when it says what to turn on and the phone supports it.
 static BOOL SPKSettingsRowIsSearchable(SPKSetting *row) {
     if (!SPKSettingsRowIsHidden(row))
         return YES;
     return row.requirementText.length > 0 && SPKPrefIsAvailable(row.defaultsKey);
 }
 
-// Filled while the section hides rows, to signal that options are waiting there.
+// Filled when the section hides rows.
 static UIImage *SPKSettingsHelpGlyph(BOOL hidesRows) {
     return [UIImage systemImageNamed:(hidesRows ? @"info.circle.fill" : @"info.circle")
                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17.0 weight:UIImageSymbolWeightRegular]];
@@ -415,8 +405,7 @@ NSString *SPKSettingsMenuRowValue(SPKSetting *row) {
 
 #pragma mark - Changes waiting for a restart
 
-// What each preference held before its first change, by effective key. Putting one back
-// to that value takes it off the list: nothing is left to restart for.
+// The value of each setting before its first change. Back to that value, no restart is needed.
 static NSMutableDictionary<NSString *, id> *SPKSettingsRestartValues(void) {
     static NSMutableDictionary<NSString *, id> *values;
     static dispatch_once_t onceToken;
@@ -538,11 +527,7 @@ static UIImage *SPKSettingsBreadcrumbChevronImage(void) {
     return image;
 }
 
-// The close mark, built from Apple's symbol rather than Instagram's asset.
-//
-// Measured side by side: the Instagram icon renders 13.3 pt wide with a 1.67 pt
-// stroke, the symbol 16.3 pt with a 3.0 pt stroke. The heavier one is the one
-// that reads as a control rather than a hairline.
+// Apple's close icon: Instagram's looks too thin.
 static UIBarButtonItem *SPKSettingsCloseBarButtonItem(id target, SEL action) {
     UIImage *mark =
         [UIImage systemImageNamed:@"xmark"
@@ -562,18 +547,17 @@ static UIBarButtonItem *SPKSettingsCloseBarButtonItem(id target, SEL action) {
 UIButton *SPKSettingsHelpButton(BOOL hidesRows) {
     UIButton *helpButton = [UIButton buttonWithType:UIButtonTypeSystem];
     helpButton.translatesAutoresizingMaskIntoConstraints = NO;
-    helpButton.tintColor = [UIColor colorWithRed:0.651 green:0.651 blue:0.675 alpha:1.0];  // #A6A6AC
+    helpButton.tintColor = [UIColor colorWithRed:0.651 green:0.651 blue:0.675 alpha:1.0];
     helpButton.accessibilityLabel = @"About these settings";
     [helpButton setImage:SPKSettingsHelpGlyph(hidesRows) forState:UIControlStateNormal];
     helpButton.contentEdgeInsets = UIEdgeInsetsMake(12.0, 12.0, 12.0, 12.0);
     return helpButton;
 }
 
-// A bare UIView, NOT a UITableViewHeaderFooterView: UIKit fills the built-in
-// textLabel of a HeaderFooterView with the section title, over the custom label.
+// A plain view: iOS would write the title a second time over a ready-made header.
 static UIView *SPKSettingsHeaderContainer(NSString *title, UIButton *_Nullable helpButton) {
     UIView *container = [UIView new];
-    // Opaque: with plain-style pinning, nothing shows through behind.
+    // Opaque, so nothing shows through.
     container.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
 
     UILabel *label = [UILabel new];
@@ -582,7 +566,7 @@ static UIView *SPKSettingsHeaderContainer(NSString *title, UIButton *_Nullable h
     UIFont *base = [UIFont systemFontOfSize:SPKUI_HeaderFontSize weight:UIFontWeightSemibold];
     label.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:base];
     label.adjustsFontForContentSizeCategory = YES;
-    label.textColor = [UIColor colorWithRed:0.396 green:0.404 blue:0.420 alpha:1.0];  // #65676B
+    label.textColor = [UIColor colorWithRed:0.396 green:0.404 blue:0.420 alpha:1.0];
     [container addSubview:label];
 
     NSMutableArray<NSLayoutConstraint *> *constraints = [@[
@@ -618,7 +602,7 @@ UIView *_Nullable SPKSettingsSectionHeaderView(NSString *_Nullable title, NSInte
 }
 
 CGFloat SPKSettingsSectionHeaderHeight(UIView *_Nullable header, NSInteger section, UITableView *tableView) {
-    // An untitled section: a little room under the title bar, then none.
+    // A little space above an untitled section.
     if (!header)
         return section == 0 ? SPKUI_FirstSectionTop : CGFLOAT_MIN;
     CGFloat width = CGRectGetWidth(tableView.bounds);
@@ -633,7 +617,7 @@ CGFloat SPKSettingsSectionHeaderHeight(UIView *_Nullable header, NSInteger secti
 
 UIView *SPKSettingsGroupBandView(void) {
     UIView *band = [UIView new];
-    band.backgroundColor = [UIColor colorWithRed:0.937 green:0.937 blue:0.945 alpha:1.0];  // #EFEFF1
+    band.backgroundColor = [UIColor colorWithRed:0.937 green:0.937 blue:0.945 alpha:1.0];
     return band;
 }
 
@@ -654,40 +638,21 @@ UIFont *SPKSettingsValueFont(void) {
     return view;
 }
 
-- (instancetype)initWithTitle:(NSString *)title sections:(NSArray *)sections reduceMargin:(BOOL)reduceMargin {
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray *)sections {
     self = [super init];
 
     if (self) {
         self.title = title;
-        self.reduceMargin = reduceMargin;
 
-        // Exclude development cells from release builds
-        NSMutableArray *mutableSections = SPKMutableSectionsCopy(sections);
-
-        [mutableSections enumerateObjectsWithOptions:NSEnumerationReverse
-                                          usingBlock:^(NSDictionary *section, NSUInteger index, BOOL *stop) {
-                                              if ([section[@"header"] hasPrefix:@"_"] && [section[@"footer"] hasPrefix:@"_"]) {
-                                                  if (![[SPKUtils IGVersionString] isEqualToString:@"0.0.0"]) {
-                                                      [mutableSections removeObjectAtIndex:index];
-                                                  }
-                                              }
-
-                                              else if ([section[@"header"] isEqualToString:@"Experimental"]) {
-                                                  if (![[SPKUtils IGVersionString] hasSuffix:@"-dev"]) {
-                                                      [mutableSections removeObjectAtIndex:index];
-                                                  }
-                                              }
-                                          }];
-
-        self.originalSections = [mutableSections copy];
-        self.sections = SPKVisibleSectionsCopy(mutableSections);
+        self.originalSections = [SPKMutableSectionsCopy(sections) copy];
+        self.sections = SPKVisibleSectionsCopy(self.originalSections);
     }
 
     return self;
 }
 
 - (instancetype)init {
-    self = [self initWithTitle:[SPKTweakSettings title] sections:[SPKTweakSettings sections] reduceMargin:YES];
+    self = [self initWithTitle:[SPKTweakSettings title] sections:[SPKTweakSettings sections]];
     if (self) {
         self.searchesAllSettings = YES;
     }
@@ -695,19 +660,13 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (UITableViewStyle)preferredTableViewStyle {
-    // Convention v1 (GO gate 0): native Instagram styling — full-width rows,
-    // no cards. The rest of the controller already keys off this style.
-    // Grouped (not inset): the same full-width rows as plain, but section
-    // headers SCROLL with the content instead of pinning to the top —
-    // the floating white bar artifact. Matches Instagram's behavior.
+    // Full-width rows, and section titles that scroll with the list, as in Instagram.
     return UITableViewStyleGrouped;
 }
 
 - (void)setSections:(NSMutableArray *)sections {
     _sections = sections;
-    // Footer views are indexed by section number: as soon as the list
-    // changes (search, hiddenProvider, replaceSections:), the indexes no
-    // longer point at the same sections.
+    // Kept by section number, so it is cleared when the sections change.
     [_footerViewCache removeAllObjects];
 }
 
@@ -734,24 +693,19 @@ UIFont *SPKSettingsValueFont(void) {
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
     self.tableView.tintColor = [SPKUtils SPKColor_InstagramBlue];
 
-    // Number pads (used by some text-field rows) have no return key; tap
-    // elsewhere to dismiss the keyboard.
+    // The number keyboard has no return key, so a tap elsewhere closes it.
     UITapGestureRecognizer *dismissTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(spk_dismissKeyboard)];
     dismissTap.cancelsTouchesInView = NO;
     [self.tableView addGestureRecognizer:dismissTap];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 72.0;
-    // Disable header/footer height estimation. The grouped footers are multi-line
-    // self-sizing labels; with a non-zero estimate UIKit lays them out short, then
-    // corrects to the real (taller) height as they scroll into view, which shifts
-    // the content offset and reads as the table "jumping" (most visible on pages
-    // with long footers like Storage). Computing the real heights up front removes it.
+    // Heights are measured right away. With estimates, the list would jump while scrolling.
     self.tableView.estimatedSectionHeaderHeight = 0.0;
     self.tableView.estimatedSectionFooterHeight = 0.0;
 
     self.footerViewCache = [NSMutableDictionary dictionary];
     self.helpButtons = [NSMapTable strongToWeakObjectsMapTable];
-    // Native IG: no hairline between rows (the group bands are enough).
+    // No line between rows: the bands are enough.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
 
     [self.view addSubview:self.tableView];
@@ -765,8 +719,7 @@ UIFont *SPKSettingsValueFont(void) {
                                                object:nil];
 }
 
-// No window check: the first change often lands while the page is still being
-// pushed, and skipping it left the row blank until the next reload.
+// Updates the row even while the page is still sliding in.
 - (void)spk_accessoryTextDidChange:(NSNotification *)notification {
     if (!self.isViewLoaded)
         return;
@@ -796,14 +749,8 @@ UIFont *SPKSettingsValueFont(void) {
     [self presentIntroSheetsIfNeeded];
 }
 
-// Intro sheets shown when the user opens Sparkle settings. Only the root settings
-// page presents them (sub-topic pages are also SPKSettingsViewControllers pushed
-// onto the same stack), and at most one flow per process:
-//   - First-ever run (`app_first_run` never stamped) → onboarding only. On finish
-//     it stamps both keys so a fresh install doesn't also get What's New.
-//   - Otherwise, already onboarded but a new version's notes are unseen (including
-//     upgraders who predate the feature) → What's New only.
-// Gating predicates live in SPKCore so the launch-time auto-open agrees.
+// The welcome screen on the first launch, or What's New after an update. Only on the main page,
+// once per launch.
 - (void)presentIntroSheetsIfNeeded {
     if (self.didAttemptOnboarding)
         return;
@@ -839,8 +786,7 @@ UIFont *SPKSettingsValueFont(void) {
                                                    : @[];
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, leadingItems);
 
-    // One Restart button while changes wait for it, on the main page and on the pages
-    // that do not ask at each change.
+    // One Restart button while a change needs it.
     NSArray<UIBarButtonItem *> *trailingItems = @[];
     if ([self showsRestartButton] && SPKSettingsRestartValues().count > 0) {
         UIBarButtonItem *restart = [[UIBarButtonItem alloc] initWithTitle:@"Restart"
@@ -863,14 +809,10 @@ UIFont *SPKSettingsValueFont(void) {
                                         state:UIControlStateNormal];
     self.searchController.searchBar.placeholder = self.searchesAllSettings ? @"Search" : [NSString stringWithFormat:@"Search %@", self.title ?: @"settings"];
     if (@available(iOS 16.0, *)) {
-        // Without this, recent iOS docks the search as a floating pill at the
-        // bottom of the screen — and the full-width table scrolls behind it
-        // (the ghost "Gallery" artifact). Stacked = under the title, matching
-        // Instagram's native settings.
+        // Keeps the search under the title. iOS would put it at the bottom of the screen.
         self.navigationItem.preferredSearchBarPlacement = UINavigationItemSearchBarPlacementStacked;
     }
-    // Flat grey field, like Instagram's own search. Without this, iOS 26 renders
-    // the bar as a floating glass pill that does not match the rest of the screen.
+    // A flat gray field, as in Instagram.
     self.searchController.searchBar.searchBarStyle = UISearchBarStyleMinimal;
     self.searchController.searchBar.backgroundImage = [UIImage new];
     UITextField *searchField = self.searchController.searchBar.searchTextField;
@@ -881,8 +823,7 @@ UIFont *SPKSettingsValueFont(void) {
     searchField.clipsToBounds = YES;
 
     self.navigationItem.searchController = self.searchController;
-    // Hidden until the list is pulled down, matching Instagram's "Settings
-    // and activity" screen.
+    // Appears when the list is pulled down.
     self.navigationItem.hidesSearchBarWhenScrolling = YES;
     self.definesPresentationContext = YES;
 }
@@ -894,22 +835,16 @@ UIFont *SPKSettingsValueFont(void) {
 // MARK: - UITableViewDataSource
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    // Screenshot measurements: the native pitch is 44 pt, and rows WITHOUT a
-    // value already sit there — rows with "N active" inflate to 52 because
-    // sizing reserves the stacked height of the side-by-side secondary text.
-    // 44 is locked for standard rows, automatic
-    // only when the content calls for it.
+    // A fixed height for a simple row. Rows with more text measure themselves.
     SPKSetting *row = self.sections[indexPath.section][@"rows"][indexPath.row];
     if (![row isKindOfClass:[SPKSetting class]])
         return UITableViewAutomaticDimension;
 
-    // A value row puts its figure on the trailing side, not under the title:
-    // it keeps the standard pitch even though it carries a subtitle.
+    // A value is beside the title, so the height stays the same.
     if (row.type == SPKTableCellValue)
         return SPKUI_RowHeight;
 
-    // The storage bar carries its legend inside the row, so it needs the extra
-    // line — without it, everything else keeps the measured 44 pt pitch.
+    // The storage bar has a line of text under it.
     if (row.type == SPKTableCellStorageBar)
         return row.barLegend.length > 0 ? SPKUI_RowHeight + 14.0 : SPKUI_RowHeight;
     BOOL needsAutomatic = SPKSettingsRowSubtitle(row).length > 0 ||
@@ -924,25 +859,18 @@ UIFont *SPKSettingsValueFont(void) {
     if (!row)
         return nil;
 
-    // Phase 0.2 — cell recycling. One identifier PER TYPE: a cell
-    // Switch never comes back as Navigation — each branch of the pool keeps its type,
-    // hence the accessory family it expects. The rest of the method already
-    // reconfigures every property on each pass (contentConfiguration
-    // restarts from a default config, accessories reassigned) — recycling
-    // changes the cost of scrolling, not the state of the rows.
+    // One kind of reused row per type of setting, so each keeps the control it needs.
     NSString *reuseIdentifier = [NSString stringWithFormat:@"SPKSettingsCell.%ld", (long)row.type];
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:reuseIdentifier];
     if (cell == nil) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:reuseIdentifier];
     }
-    // A recycled cell of the same type can carry an accessory from its previous life:
-    // a chevron, a switch or a value label left over from a previous row.
+    // A reused row can still have its previous control.
     cell.accessoryView = nil;
     cell.editingAccessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
     UIListContentConfiguration *cellContentConfig = cell.defaultContentConfiguration;
-    // Plain (flat) pages use the page background so rows sit edge-to-edge with no
-    // grouped-card tint; inset-grouped pages keep the elevated secondary color.
+    // A flat page uses the background of the screen.
     cell.backgroundColor = ([self preferredTableViewStyle] != UITableViewStyleInsetGrouped)
                                ? [SPKUtils SPKColor_InstagramBackground]
                                : [SPKUtils SPKColor_InstagramSecondaryBackground];
@@ -953,26 +881,20 @@ UIFont *SPKSettingsValueFont(void) {
     cellContentConfig.textProperties.numberOfLines = 0;
     cellContentConfig.secondaryTextProperties.numberOfLines = 0;
     cellContentConfig.secondaryTextProperties.lineBreakMode = NSLineBreakByWordWrapping;
-    // Native calibration, 2nd pass (side-by-side screenshot measurements):
-    // IG = large DENSE text — 17 pt title with a ~43-44 pt row pitch
-    // (center to center), not 60. Margins 9/9: icon 26 + 18 = 44.
+    // Same text size and margins as Instagram.
     cellContentConfig.textProperties.font =
         [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
     NSDirectionalEdgeInsets rowMargins = cellContentConfig.directionalLayoutMargins;
     rowMargins.top = SPKUI_RowVMargin;
     rowMargins.bottom = SPKUI_RowVMargin;
-    // Measured on native: icons sit 17 pt from the edge. The config PRESERVES
-    // container margins by default when they are larger
-    // (axesPreservingSuperviewLayoutMargins) — which is why 16 does not
-    // did not apply: it lost against the cell's ~22.
+    // The icon would otherwise start further right.
     rowMargins.leading = SPKUI_RowLeading;
     rowMargins.trailing = SPKUI_RowTrailing;
     cellContentConfig.directionalLayoutMargins = rowMargins;
-    cellContentConfig.axesPreservingSuperviewLayoutMargins = UIAxisNeither;  // "no axis" — not UIAxisBoth, which would re-preserve the margins
+    cellContentConfig.axesPreservingSuperviewLayoutMargins = UIAxisNeither;  // keeps the margin above
     cellContentConfig.imageToTextPadding = SPKUI_IconTextGap;
-    // IG bundle glyphs come out at ~34 pt and inflated the row to 52
-    // (34 + 9 + 9). A 26 pt cap → 44 pt row, the measured native pitch. Special
-    // cases (avatars, remote images) restore their own size afterwards.
+    // Instagram's icons are larger; this size keeps the row height. Pictures set their own
+    // size.
     cellContentConfig.imageProperties.maximumSize = CGSizeMake(SPKUI_IconMax, SPKUI_IconMax);
     cellContentConfig.imageProperties.reservedLayoutSize = CGSizeMake(SPKUI_IconMax, SPKUI_IconMax);
     BOOL rowEnabled = SPKSettingsRowEnabled(row) && !SPKSettingsRowIsHidden(row);
@@ -981,18 +903,16 @@ UIFont *SPKSettingsValueFont(void) {
 
     cellContentConfig.text = row.title;
 
-    // Subtitle
     if (subtitle.length) {
         cellContentConfig.secondaryText = subtitle;
         cellContentConfig.textToSecondaryTextVerticalPadding = 4.5;
     }
 
-    // Icon
     UIImage *rowIcon = row.iconProvider ? row.iconProvider() : row.icon;
     if (rowIcon != nil) {
         cellContentConfig.image = rowIcon;
         if ([row.userInfo[@"avatarIcon"] boolValue]) {
-            // Pre-rendered circular avatar image: apply the same sizing as remote imageUrl.
+            // A round picture keeps its own size.
             cellContentConfig.imageProperties.tintColor = nil;
             cellContentConfig.imageProperties.maximumSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
             cellContentConfig.imageProperties.reservedLayoutSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
@@ -1004,7 +924,7 @@ UIFont *SPKSettingsValueFont(void) {
                 if (raised != rowIcon) {
                     CGSize box = CGSizeMake(SPKUI_IconMax, SPKUI_IconMax + 2.0 * SPKUI_SubtitleIconRise);
                     cellContentConfig.image = raised;
-                    cellContentConfig.imageProperties.maximumSize = box;       // already at its final size: no resizing
+                    cellContentConfig.imageProperties.maximumSize = box;       // already the right size
                     cellContentConfig.imageProperties.reservedLayoutSize = box;
                 }
             }
@@ -1016,21 +936,20 @@ UIFont *SPKSettingsValueFont(void) {
         UIImage *composite = SPKSettingsReorderCompositeImage(rowIcon, iconTintColor);
         cellContentConfig.image = composite;
         cellContentConfig.imageProperties.tintColor = nil;
-        // Wider than a glyph: only the height keeps the icon cap, or the grabber
-        // and icon would shrink together.
+        // Wider than an icon, so only its height is limited.
         cellContentConfig.imageProperties.maximumSize = CGSizeMake(composite.size.width, SPKUI_IconMax);
         cellContentConfig.imageProperties.reservedLayoutSize = CGSizeMake(composite.size.width, SPKUI_IconMax);
         cellContentConfig.imageToTextPadding = 12.0;
     }
 
-    // Self-healing avatar (SPKAvatarCache, keyed by PK)
+    // The picture of an account.
     if (row.avatarPK.length > 0) {
         UIImage *warm = [[SPKAvatarCache shared] cachedImageForPK:row.avatarPK];
         if (warm) {
             cellContentConfig.image = SPKSettingsSizedRemoteImage(warm, YES);
             cellContentConfig.imageProperties.tintColor = nil;
         } else {
-            // Crisp native-size glyph placeholder (the asset is 24px — don't upscale).
+            // Shown until the picture arrives.
             NSString *glyphName = row.avatarIsGroup ? @"group" : @"user_circle";
             UIImage *placeholder = [SPKAssetUtils instagramIconNamed:glyphName pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate]
                                        ?: [SPKAssetUtils instagramIconNamed:@"user_circle" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -1043,7 +962,6 @@ UIFont *SPKSettingsValueFont(void) {
         cellContentConfig.imageToTextPadding = 14;
     }
 
-    // Image url
     if (row.avatarPK.length == 0 && row.imageUrl != nil) {
         BOOL circular = ![row.userInfo[@"remoteImageCircular"] isEqual:@NO];
         NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", row.imageUrl.absoluteString, circular ? @"circle" : @"square"];
@@ -1059,7 +977,6 @@ UIFont *SPKSettingsValueFont(void) {
         cellContentConfig.imageToTextPadding = 14;
     }
 
-    // Custom Tint Color
     if (row.tintColor != nil && rowEnabled) {
         cellContentConfig.textProperties.color = row.tintColor;
     }
@@ -1119,7 +1036,6 @@ UIFont *SPKSettingsValueFont(void) {
                       action:@selector(stepperChanged:)
             forControlEvents:UIControlEventValueChanged];
 
-        // Template subtitle
         if (row.subtitle.length && !awaitsRequirement) {
             cellContentConfig.secondaryText = [self formatString:row.subtitle withValue:stepper.value step:row.step label:row.label singularLabel:row.singularLabel];
         }
@@ -1145,8 +1061,7 @@ UIFont *SPKSettingsValueFont(void) {
                 [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:[UIFont systemFontOfSize:SPKUI_ValueFontSize
                                                                                                                      weight:UIFontWeightRegular]];
         }
-        // Avatar rows read as flat list entries (like Profile Analyzer), not
-        // settings nav rows — no disclosure chevron.
+        // No arrow on an account row.
         BOOL hidesChevron = row.avatarPK.length > 0 || [row.userInfo[@"hidesDisclosure"] boolValue];
         cell.accessoryType = (rowEnabled && !hidesChevron) ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
         if (!rowEnabled) {
@@ -1172,9 +1087,7 @@ UIFont *SPKSettingsValueFont(void) {
     case SPKTableCellNavigation: {
         NSString *accessoryText = SPKSettingsAccessoryText(row);
         if (rowEnabled && accessoryText.length > 0 && row.subtitle.length > 0) {
-            // Both a subtitle and an accessory ("General · 4 active"): keep
-            // the subtitle below the title, move the accessory into a
-            // trailing label + chevron so neither steals secondaryText.
+            // With a subtitle and a value, the value goes to the right with the arrow.
             UILabel *accessoryLabel = [[UILabel alloc] init];
             accessoryLabel.text = accessoryText;
             accessoryLabel.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
@@ -1188,13 +1101,11 @@ UIFont *SPKSettingsValueFont(void) {
             chevronView.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
             [accessoryLabel sizeToFit];
             [chevronView sizeToFit];
-            // Same trailing margin the native side-by-side layout uses, so the
-            // value column lines up with every single-line row above and below.
+            // Lines up with the values of the other rows.
             CGFloat gap = SPKUI_RowTrailing;
             CGFloat w = accessoryLabel.bounds.size.width + gap + chevronView.bounds.size.width;
             CGFloat h = MAX(accessoryLabel.bounds.size.height, chevronView.bounds.size.height);
-            // The box is taller than its content and stays centered by UIKit:
-            // value + chevron ride up to the title line, like the glyph.
+            // The value and the arrow sit beside the title.
             UIView *trailing = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, h + 2.0 * SPKUI_SubtitleIconRise)];
             accessoryLabel.frame = CGRectMake(0, (h - accessoryLabel.bounds.size.height) / 2.0,
                                               accessoryLabel.bounds.size.width, accessoryLabel.bounds.size.height);
@@ -1255,18 +1166,14 @@ UIFont *SPKSettingsValueFont(void) {
     }
 
     case SPKTableCellStorageBar: {
-        // A figure that is read, not set: no icon, nothing to tap.
+        // A number that is only read: nothing to tap.
         cellContentConfig.text = @"";
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         cell.accessoryType = UITableViewCellAccessoryNone;
 
-        // Attached as the accessory view, like every other custom control in
-        // this table: a subview of contentView is wiped when the content
-        // configuration is applied a few lines below. Sized from the table's
-        // width, which is known here — the cell's own bounds are not yet.
+        // The width comes from the table, since the row does not have its size yet.
         CGFloat barHeight = row.barLegend.length > 0 ? SPKUI_RowHeight + 14.0 : SPKUI_RowHeight;
-        // Left edge on the icon column: the accessory sits against the trailing
-        // margin, so the width is what places its start.
+        // The bar starts where the icons do.
         CGFloat barWidth = MAX(0.0, CGRectGetWidth(tableView.bounds) - SPKUI_RowLeading - 20.0);
         SPKStorageBarView *bar = [[SPKStorageBarView alloc] initWithFrame:CGRectMake(0, 0, barWidth, barHeight)];
         bar.tag = kSPKStorageBarTag;
@@ -1358,21 +1265,18 @@ UIFont *SPKSettingsValueFont(void) {
     if ([self isSearching] && [self.sections[section][@"breadcrumbComponents"] isKindOfClass:[NSArray class]] && [self.sections[section][@"breadcrumbComponents"] count] > 0) {
         return 34.0;
     }
-    // Flat pages: collapse the empty section header so rows meet the nav bar with
-    // no grey plain-header strip.
+    // No empty header on a flat page.
     NSString *header = self.sections[section][@"header"];
     NSArray<SPKSetting *> *helpRows = SPKSettingsHelpRowsInSection(self.sections[section]);
     if ([self preferredTableViewStyle] != UITableViewStyleInsetGrouped && header.length == 0 && helpRows.count == 0) {
-        // First untitled section (the root, flat pages): a
-        // touch of breathing room under the title bar instead of hugging the content.
+        // A little space above the first section.
         return (section == 0) ? SPKUI_FirstSectionTop : CGFLOAT_MIN;
     }
     UIView *native = [self spk_nativeHeaderForSection:section forSizing:YES];
     if (native == nil) {
         return UITableViewAutomaticDimension;
     }
-    // estimatedSectionHeaderHeight is 0: without an explicit measure, the custom
-    // view renders collapsed. Same pattern as the footers — the cache makes the call free.
+    // Measured by hand, or the title would have no height.
     return SPKSettingsSectionHeaderHeight(native, section, tableView);
 }
 
@@ -1381,13 +1285,12 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section {
-    // Convention: no footer text. A full-width band separates the groups,
-    // matching Instagram's native settings.
+    // The gray band that ends a group.
     return SPKSettingsGroupBandView();
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
-    // Native band measured: 6 pt (18 px), not 8.
+    // The height of that band.
     return (section == (NSInteger)self.sections.count - 1) ? SPKUI_BandLast : SPKUI_BandHeight;
 }
 
@@ -1398,10 +1301,8 @@ UIFont *SPKSettingsValueFont(void) {
         return nil;
     }
 
-    // The cache is a sizing template only (heightForHeader). Never
-    // displayed: handing UIKit an instance it already owns is tolerated in
-    // plain by luck, dangerous in grouped, where header lifecycles differ.
-    // Display always receives a fresh view.
+    // Only used to measure. A new view is shown each time, since iOS keeps the ones it is
+    // given.
     NSNumber *cacheKey = @(section);
     if (forSizing) {
         UIView *cached = self.footerViewCache[cacheKey];
@@ -1432,7 +1333,7 @@ UIFont *SPKSettingsValueFont(void) {
         return;
 
     NSArray<SPKSetting *> *helpRows = SPKSettingsHelpRowsInSection(self.sections[section]);
-    // Untitled sections (Meta AI, for example) borrow the page title.
+    // An untitled section uses the title of the page.
     NSString *header = self.sections[section][@"header"];
     [SPKSettingsHelpSheetViewController presentForSectionTitle:header.length > 0 ? header : self.title
                                                           rows:helpRows
@@ -1476,7 +1377,7 @@ UIFont *SPKSettingsValueFont(void) {
             if (!strongSelf)
                 return;
             if (row.navSections.count > 0) {
-                UIViewController *vc = [[SPKSettingsViewController alloc] initWithTitle:row.title sections:row.navSections reduceMargin:NO];
+                UIViewController *vc = [[SPKSettingsViewController alloc] initWithTitle:row.title sections:row.navSections];
                 [strongSelf.navigationController pushViewController:vc animated:YES];
             } else if (row.navViewController) {
                 [strongSelf.navigationController pushViewController:row.navViewController animated:YES];
@@ -1607,7 +1508,7 @@ UIFont *SPKSettingsValueFont(void) {
     }
     self.tableView.dragInteractionEnabled = ![self isSearching] && [self pageAllowsReordering];
     if (self.picture) {
-        // Results replace the picture; it comes back up to date.
+        // The search hides the picture, then brings it back up to date.
         [self.picture refreshAnimated:NO];
         self.tableView.tableHeaderView = [self isSearching] ? nil : self.picture;
     }
@@ -1725,23 +1626,21 @@ UIFont *SPKSettingsValueFont(void) {
         sender.on = NO;
         return;
     }
-    // Taken before the write so the refresh can tell which rows changed.
+    // Taken before the change, to know which rows it affects.
     self.pendingEnabledStates = row.reloadsTableOnSwitchChange ? [self dependentRowEnabledStates] : nil;
 
     [self setSwitchRow:row on:sender.isOn];
-    // Some rows of the list show what they do on the picture.
+    // Some rows also show their effect on the picture.
     [self.picture refreshAnimated:YES];
 
-    // Avoid reloading by default: rebuilding the cell swaps in a fresh switch set
-    // non-animated, which cuts the native (Liquid Glass) toggle animation short. A
-    // switch that gates other rows still has to refresh them, or their state is stale
-    // until the page is left and re-entered.
+    // Reloading the row would cut the switch's animation, so only the rows that depend on it
+    // reload.
     if (row.reloadsTableOnSwitchChange) {
         [self refreshDependentRowsAfterSwitchChange:sender];
     }
 }
 
-// Every way of flipping a switch row ends here: its switch, the picture and its menus.
+// Every way to flip a switch ends here.
 - (void)setSwitchRow:(SPKSetting *)row on:(BOOL)on {
     if (row.switchChangeHandler) {
         row.switchChangeHandler(on);
@@ -1758,7 +1657,6 @@ UIFont *SPKSettingsValueFont(void) {
         [[NSUserDefaults standardUserDefaults] setBool:NO forKey:SPKEffectivePreferenceKey(row.mutuallyExclusiveDefaultsKey)];
     }
 
-    SPKLog(@"General", @"Switch changed: %@ = %@", writeKey, value ? @"ON" : @"OFF");
     if (value && !row.requiresRestart) {
         SPKInstallEnabledFeatureHooks();
     }
@@ -1768,7 +1666,7 @@ UIFont *SPKSettingsValueFont(void) {
     }
 
     if (row.requiresRestart) {
-        // A restart may end the process before defaults flush on their own.
+        // The restart can come before iOS saves, so the values are saved now.
         [[NSUserDefaults standardUserDefaults] synchronize];
         [self noteRestartForKey:writeKey before:@(!value) after:@(value)];
     }
@@ -1817,13 +1715,13 @@ UIFont *SPKSettingsValueFont(void) {
     double normalizedValue = SPKNormalizedStepperValue(row, sender.value);
     sender.value = normalizedValue;
     [[NSUserDefaults standardUserDefaults] setDouble:normalizedValue forKey:SPKEffectivePreferenceKey(row.defaultsKey)];
-
-    SPKLog(@"General", @"Stepper changed: %f", normalizedValue);
+    if (row.action)
+        row.action();
 
     [self reloadCellForView:sender];
 }
 
-// Flattens the row's UIMenu — inline submenus included — into the picker items.
+// The choices of a row's menu, inner menus included.
 static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *out) {
     for (UIMenuElement *element in menu.children) {
         if ([element isKindOfClass:[UIMenu class]])
@@ -1833,7 +1731,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     }
 }
 
-// The choices of a menu row, as items of the glass menu.
+// The same choices, for the tweak's own menu.
 - (NSArray<SPKToggleMenuItem *> *)choiceItemsInMenu:(UIMenu *)menu {
     NSMutableArray<UICommand *> *commands = [NSMutableArray array];
     SPKCollectMenuCommands(menu, commands);
@@ -1872,7 +1770,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
 
     NSArray<SPKToggleMenuItem *> *items = [self choiceItemsInMenu:menu];
     if (items.count == 0) {
-        // Never leave a dead control: hand the row back to the system menu.
+        // Without choices, the iOS menu opens instead.
         sender.menu = menu;
         sender.showsMenuAsPrimaryAction = YES;
         return;
@@ -1891,8 +1789,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     NSString *writeKey = SPKEffectivePreferenceKey(defaultsKey);
     id valueBefore = SPKPreferenceObjectForKey(defaultsKey);
     [[NSUserDefaults standardUserDefaults] setValue:properties[@"value"] forKey:writeKey];
-    // Flush immediately: a requiresRestart change may kill the app before the
-    // automatic NSUserDefaults sync, losing the just-written value.
+    // The restart can come before iOS saves, so the values are saved now.
     [[NSUserDefaults standardUserDefaults] synchronize];
     if ([defaultsKey containsString:@"_action_btn"]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
@@ -1906,8 +1803,6 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     if ([defaultsKey isEqualToString:kSPKPrefInterfaceScrollEdgeStyle]) {
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKScrollEdgeStyleDidChangeNotification object:nil];
     }
-
-    SPKLog(@"General", @"Menu changed: %@ = %@", writeKey, properties[@"value"]);
 
     [self refreshAfterMenuChangeFromSender:(command.sender ?: self.presentedMenuButton) enabledBefore:enabledBefore];
 
@@ -1931,8 +1826,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     }
 }
 
-// Makes a change from the picture, then updates the picture itself and the rows below that
-// show the same setting or depend on it.
+// A change made on the picture: updates it, and the rows that show the same setting.
 - (void)changeFromPicture:(void (^)(void))change {
     NSMapTable<SPKSetting *, NSNumber *> *enabledBefore = [self dependentRowEnabledStates];
     change();
@@ -1971,14 +1865,14 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     return items;
 }
 
-// A picker opens on its choices. Anything else lists its switches.
+// A row with choices opens them. Any other shows its switches.
 - (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element {
     NSArray<SPKSetting *> *options = element.options;
     NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
     NSString *title = nil;
     if (options.firstObject.type == SPKTableCellMenu) {
         [items addObjectsFromArray:[self choiceItemsForRow:options.firstObject]];
-        // An element that is nothing but a picker says it itself.
+        // A part with only one menu needs no title.
         title = element.hidingRow ? options.firstObject.title : nil;
     } else {
         for (SPKSetting *row in options)
@@ -2013,22 +1907,19 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
 
 // MARK: - Helper
 
-// Builds a menu row's trailing button. Also swapped in after a pick, so the new
-// value is laid out exactly as on a freshly drawn row.
+// The button at the end of a menu row, also used after a choice.
 - (UIButton *)menuButtonForRow:(SPKSetting *)row enabled:(BOOL)rowEnabled {
     UIButton *menuButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    // Show the chosen value, like every other picker. The dots are only a
-    // placeholder for a row that provides no text at all.
+    // The current choice, or dots when the row has no text.
     NSString *menuValue = SPKSettingsAccessoryText(row);
     [menuButton setTitle:(menuValue.length > 0 ? menuValue : @"•••") forState:UIControlStateNormal];
-    // The tap opens SPKToggleMenu: a UIKit menu on the button would swallow it. The call
-    // still runs, for its side effect of putting the current value in the title.
+    // The tap opens the tweak's own menu. This call only puts the current choice in the title.
     (void)[row menuForButton:menuButton];
     menuButton.showsMenuAsPrimaryAction = NO;
     objc_setAssociatedObject(menuButton, kSPKMenuButtonRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [menuButton addTarget:self action:@selector(spk_menuButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
     menuButton.enabled = rowEnabled;
-    // Same weight as the other value labels (Regular, like IG).
+    // Same weight as the other values.
     menuButton.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:[UIFont systemFontOfSize:SPKUI_ValueFontSize
                                                                                                                                       weight:UIFontWeightRegular]];
     menuButton.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -2040,8 +1931,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     config.image = [UIImage systemImageNamed:@"chevron.up.chevron.down"];
     config.imagePlacement = NSDirectionalRectEdgeTrailing;
     config.imagePadding = 6.0;
-    // UIButtonConfiguration overrides titleLabel.font; the value label
-    // keeps the shared 14 pt state-text size through the transformer.
+    // The button's own style would change the text size.
     config.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *attrs) {
         NSMutableDictionary *withFont = [attrs mutableCopy];
         withFont[NSFontAttributeName] = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
@@ -2051,8 +1941,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:10.0 weight:UIImageSymbolWeightBold];
 
     menuButton.configuration = config;
-    // After the configuration, which resets titleLabel to multi-line: keeps a long
-    // value on one truncated line.
+    // Set last, so a long value stays on one line.
     menuButton.titleLabel.numberOfLines = 1;
     menuButton.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     menuButton.tintColor = rowEnabled ? [SPKUtils SPKColor_InstagramSecondaryText] : [SPKUtils SPKColor_InstagramTertiaryText];
@@ -2080,9 +1969,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     [self.tableView setContentOffset:offset animated:NO];
 }
 
-// Swaps in a fresh menu button (and the icon of a row whose icon follows its
-// value) instead of reloading the row, which would re-estimate heights and
-// scroll the page under the closing menu.
+// Replaces only the button after a choice. Reloading the row would make the page jump.
 - (void)updateMenuButtonInPlace:(id)sender {
     UIButton *button = [sender isKindOfClass:[UIButton class]] ? sender : nil;
     SPKSetting *row = button ? objc_getAssociatedObject(button, kSPKMenuButtonRowKey) : nil;
@@ -2106,8 +1993,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     }];
 }
 
-// Row inserts and deletes leave section headers in place, so their info glyph
-// is updated here.
+// Updates the ⓘ of each section.
 - (void)refreshHelpGlyphs {
     for (NSNumber *section in [[self.helpButtons keyEnumerator] allObjects]) {
         if (section.integerValue < (NSInteger)self.sections.count)
@@ -2116,9 +2002,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
     }
 }
 
-// Brings the table in line with the rows' hidden and enabled providers without
-// reloading what did not change: rows that appear or disappear fade, rows whose
-// enabled state flipped reload, and the row that made the change is left alone.
+// Shows, hides or refreshes the rows that depend on a change, and leaves the others alone.
 - (void)applyDependentRowChangesWithEnabledBefore:(NSMapTable<SPKSetting *, NSNumber *> *)enabledBefore skippingRow:(SPKSetting *)skippedRow {
     NSArray *oldSections = self.sections;
     NSMutableArray *newSections = SPKVisibleSectionsCopy(self.originalSections);
@@ -2217,15 +2101,15 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
 }
 
 - (NSString *)formatString:(NSString *)template withValue:(double)value step:(double)step label:(NSString *)label singularLabel:(NSString *)singularLabel {
-    // Singular or plural labels
+    // One or several
     NSString *applicableLabel = fabs(value - 1.0) < 0.00001 ? singularLabel : label;
 
-    // Force value to 0 to prevent it being -0
+    // Never show "-0".
     if (fabs(value) < 0.00001) {
         value = 0.0;
     }
 
-    // Get correct decimal value based on step value
+    // As many decimals as the step.
     NSNumberFormatter *formatter = [[NSNumberFormatter alloc] init];
     formatter.numberStyle = NSNumberFormatterDecimalStyle;
     formatter.minimumFractionDigits = 0;
@@ -2269,8 +2153,7 @@ static void SPKCollectMenuCommands(UIMenu *menu, NSMutableArray<UICommand *> *ou
 - (void)loadAvatarForPK:(NSString *)pk urlString:(NSString *)urlString atIndexPath:(NSIndexPath *)indexPath forTableView:(UITableView *)tableView {
     if (pk.length == 0)
         return;
-    // SPKAvatarCache self-heals: tries the stored URL, then re-resolves a fresh one
-    // for numeric user PKs when it has expired. Completion is on the main queue.
+    // Tries the saved address, then asks for a new one when it has expired.
     [[SPKAvatarCache shared] avatarForPK:pk
                                urlString:urlString
                               completion:^(UIImage *image) {

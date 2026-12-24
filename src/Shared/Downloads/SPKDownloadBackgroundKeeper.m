@@ -9,19 +9,16 @@
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
 
-// How often the keeper re-checks its remaining background time.
+// How often the remaining time is checked.
 static NSTimeInterval const kSPKKeeperWatchdogInterval = 5.0;
-// Escalate to the audio session with this much of the task window left. The
-// expiration handler fires too close to the deadline to start playback there.
+// The silence starts with this much time left.
 static NSTimeInterval const kSPKKeeperEscalationThreshold = 20.0;
 
 static NSString *const kSPKKeeperReasonDrained = @"queue drained";
-// Distinguishes Sparkle's request inside Instagram's notification delegate.
+// Recognizes this notification among Instagram's.
 NSString *const kSPKDownloadFinishedNotificationMarker = @"spk_downloads_finished";
 
-// Build a one second silent PCM file once per app run. Shipping this as a bundle
-// resource would mean the keeper stops working on any layout where the bundle
-// fails to resolve, and the file is smaller than its own path.
+// A silent sound of one second, created when needed.
 static NSString *_Nullable SPKSilentAudioFilePath(void) {
     static NSString *cached = nil;
     static dispatch_once_t once;
@@ -55,7 +52,7 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
         if ([wav writeToFile:path atomically:YES])
             cached = path;
         else
-            SPKLog(@"Downloads", @"background keeper could not stage its silence file");
+            SPKLog(@"Downloads", @"Could not write the silent sound file");
     });
     return cached;
 }
@@ -102,8 +99,7 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
-// Read at call time: the toggle takes effect on the next download without a
-// restart, and a user turning it off mid-download drops the keepalive.
+// Read each time, so the switch works right away.
 - (BOOL)isEnabled {
     return [SPKUtils getBoolPref:kSPKDownloadBackgroundKey];
 }
@@ -151,7 +147,6 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
 
 - (void)startKeepAlive {
     if (![self isEnabled]) {
-        SPKLog(@"Downloads", @"background keepalive disabled by preference, downloads will stop when Instagram suspends");
         return;
     }
     if (self.armedAt <= 0) {
@@ -159,7 +154,6 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
         self.succeededWhileArmed = 0;
         self.failedWhileArmed = 0;
         self.destinationIsUniform = YES;
-        SPKLog(@"Downloads", @"background keepalive armed with work in flight");
     }
     [self beginBackgroundTaskIfNeeded];
     [self startWatchdog];
@@ -167,19 +161,13 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
 
 - (void)stopKeepAliveWithReason:(NSString *)reason {
     BOOL wasArmed = self.armedAt > 0;
-    NSTimeInterval held = wasArmed ? NSDate.date.timeIntervalSince1970 - self.armedAt : 0;
-    BOOL usedAudio = self.silencePlayer != nil;
-    // Only a drain means the work actually finished while the user was away. A
-    // foreground return hands them the app itself, where the history is a tap
-    // away, so a notification there would be noise.
+    // Only when everything ended while the app was away.
     if (wasArmed && self.inBackground && [reason isEqualToString:kSPKKeeperReasonDrained])
         [self postFinishedNotification];
     self.armedAt = 0;
     [self stopWatchdog];
     [self stopSilentAudio];
     [self endBackgroundTask];
-    if (wasArmed)
-        SPKLog(@"Downloads", @"background keepalive released after %.1fs, %@ (silent audio: %@)", held, reason, usedAudio ? @"yes" : @"no");
 }
 
 - (void)beginBackgroundTaskIfNeeded {
@@ -191,9 +179,8 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
     __weak typeof(self) weakSelf = self;
     self.backgroundTask = [app beginBackgroundTaskWithName:@"com.sparkle.downloads.keepalive"
                                          expirationHandler:^{
-                                             // Only reclaims the assertion. If work is still running the
-                                             // watchdog has already started the audio session, which is
-                                             // what keeps the process alive past this point.
+                                             // By now, the silence keeps the app running if
+                                             // needed.
                                              [weakSelf endBackgroundTask];
                                          }];
 }
@@ -237,11 +224,9 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
     if (self.silencePlayer.isPlaying)
         return;
     NSTimeInterval remaining = UIApplication.sharedApplication.backgroundTimeRemaining;
-    // The system reports an effectively unbounded value when nothing is counting
-    // down, which is exactly when there is nothing to escalate for.
+    // iOS gives a huge number when there is no limit.
     if (!isfinite(remaining) || remaining > 1e6)
         return;
-    SPKLog(@"Downloads", @"background keepalive has %.0fs of task time left with work still running", remaining);
     if (remaining <= kSPKKeeperEscalationThreshold)
         [self startSilentAudio];
 }
@@ -309,26 +294,17 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
     UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:NSUUID.UUID.UUIDString
                                                                          content:content
                                                                          trigger:nil];
-    NSUInteger saved = self.succeededWhileArmed;
-    NSUInteger failed = self.failedWhileArmed;
     [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:request
                                                         withCompletionHandler:^(NSError *error) {
-                                                            if (!error) {
-                                                                SPKLog(@"Downloads", @"delivered background finish notification (%lu saved, %lu failed)",
-                                                                       (unsigned long)saved, (unsigned long)failed);
-                                                            } else if (error.domain == UNErrorDomain && error.code == UNErrorCodeNotificationsNotAllowed) {
-                                                                SPKLog(@"Downloads", @"background finish notification refused: Instagram is not allowed to send notifications");
-                                                            } else {
-                                                                SPKLog(@"Downloads", @"background finish notification failed: %@", error.localizedDescription);
-                                                            }
+                                                            if (error)
+                                                                SPKLog(@"Downloads", @"Finish notification failed: %@", error.localizedDescription);
                                                         }];
 }
 
 + (void)requestNotificationAuthorization {
     UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
     [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
-        // A denied app is never prompted again: the request would fail silently and
-        // the missing notification would only be noticed hours later.
+        // iOS never asks twice.
         if (settings.authorizationStatus == UNAuthorizationStatusDenied) {
             [self presentAuthorizationDeniedAlert];
             return;
@@ -337,7 +313,7 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
                               completionHandler:^(BOOL granted, NSError *error) {
                                   if (granted)
                                       return;
-                                  SPKLog(@"Downloads", @"background finish notification authorization denied: %@", error.localizedDescription);
+                                  SPKLog(@"Downloads", @"Notifications were refused: %@", error.localizedDescription);
                                   [self presentAuthorizationDeniedAlert];
                               }];
     }];
@@ -380,36 +356,34 @@ static NSString *_Nullable SPKSilentAudioFilePath(void) {
         self.restoreOptions = session.categoryOptions;
     }
     NSError *sessionError = nil;
-    // Mixing is what keeps this invisible: Instagram's own playback, and anything
-    // else already making sound, carries on untouched.
+    // Does not stop another sound.
     if (![session setCategory:AVAudioSessionCategoryPlayback
                          mode:AVAudioSessionModeDefault
                       options:AVAudioSessionCategoryOptionMixWithOthers
                         error:&sessionError]) {
-        SPKLog(@"Downloads", @"background keeper could not configure its audio session: %@", sessionError.localizedDescription);
+        SPKLog(@"Downloads", @"Could not configure the audio session: %@", sessionError.localizedDescription);
         return;
     }
     if (![session setActive:YES error:&sessionError]) {
-        SPKLog(@"Downloads", @"background keeper could not activate its audio session: %@", sessionError.localizedDescription);
+        SPKLog(@"Downloads", @"Could not activate the audio session: %@", sessionError.localizedDescription);
         return;
     }
 
     NSError *playerError = nil;
     AVAudioPlayer *player = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:path] error:&playerError];
     if (!player) {
-        SPKLog(@"Downloads", @"background keeper could not open its silence file: %@", playerError.localizedDescription);
+        SPKLog(@"Downloads", @"Could not open the silent sound file: %@", playerError.localizedDescription);
         [self restoreAudioSession];
         return;
     }
     player.numberOfLoops = -1;
     player.volume = 1.0;
     if (![player play]) {
-        SPKLog(@"Downloads", @"background keeper could not start silent playback");
+        SPKLog(@"Downloads", @"Could not start the silent sound");
         [self restoreAudioSession];
         return;
     }
     self.silencePlayer = player;
-    SPKLog(@"Downloads", @"background keeper escalated to a silent audio session");
 }
 
 - (void)stopSilentAudio {

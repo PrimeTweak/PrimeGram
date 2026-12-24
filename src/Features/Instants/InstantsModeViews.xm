@@ -1,5 +1,4 @@
 #import "InstantsModeViews.h"
-#import "../../App/SPKPerfMeter.h"
 #import "../../Utils.h"
 #import <objc/runtime.h>
 #import <substrate.h>
@@ -17,12 +16,9 @@ typedef NS_ENUM(NSInteger, SPKInstantsModeViewKind) {
 
 static Class sKindClasses[SPKInstantsModeViewKindCount];
 static NSHashTable<UIView *> *sKindViews[SPKInstantsModeViewKindCount];
-/// Windows whose existing views have been swept once. The hooks only see views that enter a
-/// window after they are installed, so each window is walked a single time to pick up anything
-/// that was already there.
+/// The windows already searched once, for views that were there first.
 static NSHashTable<UIWindow *> *sSeededWindows = nil;
-/// NO when any of the three classes could not be hooked (a rename in a future build). The
-/// registry would then miss views, so queries fall back to walking the window.
+/// NO when a class is missing: the screen is then searched each time.
 static BOOL sRegistryLive = NO;
 
 BOOL SPKInstantsModeViewIsVisible(UIView *view) {
@@ -39,8 +35,7 @@ static void SPKInstantsModeViewsRegister(UIView *view) {
     }
 }
 
-/// Breadth-first walk with an index cursor. Removing from the front of an NSMutableArray is
-/// O(n), which made the older walks quadratic in the window's view count.
+/// Searches a window, the nearest views first.
 static void SPKInstantsModeViewsWalk(UIWindow *window, BOOL (^visitor)(UIView *view)) {
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:window];
     for (NSUInteger idx = 0; idx < queue.count; idx++) {
@@ -54,7 +49,6 @@ static void SPKInstantsModeViewsWalk(UIWindow *window, BOOL (^visitor)(UIView *v
 static void SPKInstantsModeViewsSeedWindow(UIWindow *window) {
     if (!window || [sSeededWindows containsObject:window])
         return;
-    SPK_PERF_SCOPE(@"InstantsModeViews.seedWindow");
     [sSeededWindows addObject:window];
     SPKInstantsModeViewsWalk(window, ^BOOL(UIView *view) {
         SPKInstantsModeViewsRegister(view);
@@ -73,7 +67,6 @@ static UIView *SPKInstantsModeViewsFindVisible(SPKInstantsModeViewKind kind, UIW
         }
         return nil;
     }
-    SPK_PERF_SCOPE(@"InstantsModeViews.fallbackWalk");
     static NSString *const kFallbackNames[SPKInstantsModeViewKindCount] = {
         @"IGQuickSnapImmersiveViewerSingleSnapView",
         @"IGQuickSnapCreationView",
@@ -111,8 +104,7 @@ static SPKInstantsDidMoveToWindowIMP orig_didMoveToWindow[SPKInstantsModeViewKin
 static void SPKInstantsModeViewDidMoveToWindow(SPKInstantsModeViewKind kind, id self, SEL _cmd) {
     if (orig_didMoveToWindow[kind])
         orig_didMoveToWindow[kind](self, _cmd);
-    // Recorded whether the view arrived or left. A departed view simply fails the window match
-    // at query time, and the table holds it weakly, so nothing needs removing here.
+    // A view that left is simply not found in the window, so nothing has to be removed.
     [sKindViews[kind] addObject:(UIView *)self];
 }
 
@@ -147,7 +139,6 @@ void SPKInstallInstantsModeViewHooks(void) {
             sKindViews[kind] = [NSHashTable weakObjectsHashTable];
             Class cls = objc_getClass(names[kind]);
             if (!cls || !class_getInstanceMethod(cls, @selector(didMoveToWindow))) {
-                SPKLog(@"Instants", @"[Sparkle] Mode view class missing %s; header mode checks will walk the window", names[kind]);
                 allHooked = NO;
                 continue;
             }

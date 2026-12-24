@@ -10,8 +10,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryDeleteSection) {
     SPKGalleryDeleteSectionGlobal = 0,
     SPKGalleryDeleteSectionType,
     SPKGalleryDeleteSectionSource,
-    SPKGalleryDeleteSectionUser,
-    SPKGalleryDeleteSectionCount
+    SPKGalleryDeleteSectionUser
 };
 
 @interface SPKGalleryDeleteAction : NSObject
@@ -231,7 +230,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryDeleteSection) {
     return nil;
 }
 
-// The settings pages' template: their headers, and bands between groups.
+// Same look as the settings.
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
     return SPKSettingsSectionHeaderView([self tableView:tableView titleForHeaderInSection:section], section, nil, NULL);
 }

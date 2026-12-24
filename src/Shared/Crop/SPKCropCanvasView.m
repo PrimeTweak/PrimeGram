@@ -5,9 +5,7 @@
 
 #pragma mark - Aspect presets
 
-// Order of the aspect chips (freeform mode). Index in this array == chip index.
-// Original leads (it's the default selection); each ratio is paired with its
-// landscape counterpart.
+// The order of the shapes.
 static const SPKCropAspect kSPKCropAspectOrder[] = {
     SPKCropAspectOriginal, SPKCropAspectFreeform, SPKCropAspectSquare,
     SPKCropAspectPortrait23, SPKCropAspectLandscape32,
@@ -83,9 +81,7 @@ CGFloat SPKCropAspectRatio(SPKCropAspect aspect) {
 
 #pragma mark - Tool row
 
-// Mirrors a glyph horizontally and/or vertically, preserving scale and rendering
-// mode. The rotate-left/right tool icons share one base asset
-// (arrow_bottom_right_bend), flipped to point the right way.
+// The three buttons use the same arrow, flipped.
 static UIImage *SPKCropMirroredGlyph(UIImage *image, BOOL horizontal, BOOL vertical) {
     if (!image || (!horizontal && !vertical))
         return image;
@@ -112,7 +108,7 @@ static UIButton *SPKCropToolButton(UIImage *image, NSString *accessibility, id t
     button.tintColor = [SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor];
     button.accessibilityLabel = accessibility;
     [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
-    // A comfortable 44pt tap target around the 24pt glyph.
+    // Larger than its icon, to be easy to touch.
     [NSLayoutConstraint activateConstraints:@[
         [button.widthAnchor constraintGreaterThanOrEqualToConstant:44.0],
         [button.heightAnchor constraintEqualToConstant:44.0],
@@ -121,18 +117,12 @@ static UIButton *SPKCropToolButton(UIImage *image, NSString *accessibility, id t
 }
 
 UIView *SPKCropMakeToolRow(id target, SEL rotateLeft, SEL flip, SEL rotateRight) {
-    // rotate_left / rotate_right resolve to one shared base arrow asset, flipped
-    // into the two directions. The modern bend arrow needs a vertical flip to
-    // point upward; the IG 410 fallback (arrow_right_bend_filled) already points
-    // the right way, so it skips the vertical flip. "Left" is always the
-    // horizontal mirror of "right".
+    // Pointing up, then turned for "left".
     UIImage *rotBase = [SPKAssetUtils instagramIconNamed:@"rotate_right"
                                                pointSize:24.0
                                            renderingMode:UIImageRenderingModeAlwaysTemplate];
-    NSString *resolvedRotate = [SPKAssetUtils resolvedInstagramIconNameForName:@"rotate_right"];
-    BOOL verticalFlip = ![resolvedRotate isEqualToString:@"ig_icon_arrow_right_bend_filled_24"];
-    UIImage *rotateRightIcon = SPKCropMirroredGlyph(rotBase, NO, verticalFlip);
-    UIImage *rotateLeftIcon = SPKCropMirroredGlyph(rotBase, YES, verticalFlip);
+    UIImage *rotateRightIcon = SPKCropMirroredGlyph(rotBase, NO, YES);
+    UIImage *rotateLeftIcon = SPKCropMirroredGlyph(rotBase, YES, YES);
     UIImage *mirror = [SPKAssetUtils instagramIconNamed:@"mirror"
                                               pointSize:24.0
                                           renderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -179,9 +169,9 @@ static const CGFloat kSPKCropMinSide = 64.0;
     NSArray<UIView *> *_handles;
 
     CGSize _contentSize;
-    CGRect _cropRect; // in canvas coordinates
+    CGRect _cropRect; // in this view
     BOOL _configured;
-    CGRect _pendingRestore; // a restore requested before the first layout pass
+    CGRect _pendingRestore; // waits until the area shows
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -261,7 +251,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     for (NSInteger i = 0; i < 4; i++) {
         UIView *handle = [[UIView alloc] init];
         handle.backgroundColor = UIColor.clearColor;
-        handle.tag = i; // 0=TL 1=TR 2=BL 3=BR
+        handle.tag = i; // 0 top left, 1 top right, 2 bottom left, 3 bottom right
         handle.hidden = YES;
         CALayer *knob = [CALayer layer];
         knob.backgroundColor = UIColor.whiteColor.CGColor;
@@ -313,8 +303,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
         return;
     }
 
-    // Re-fit a crop rect with the restored selection's shape, then solve the zoom
-    // and offset that put exactly that part of the content inside it.
+    // Finds the zoom and the position that show the same part.
     CGRect area = self.bounds;
     CGFloat selectionW = r.size.width * _contentSize.width;
     CGFloat selectionH = r.size.height * _contentSize.height;
@@ -356,8 +345,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     [self layoutHandles];
 }
 
-// The effective ratio of the current selection: the locked ratio, the preset's,
-// or the content's own (Original / Freeform).
+// The shape in use.
 - (CGFloat)effectiveAspectRatio {
     if (_aspectMode == SPKCropAspectModeLocked)
         return _lockedAspectRatio > 0.0 ? _lockedAspectRatio : 1.0;
@@ -367,8 +355,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     return _contentSize.width / MAX(_contentSize.height, 1.0);
 }
 
-// The largest centred crop rect for the current aspect, fitted inside the canvas
-// with padding. Also the bound a ratio-locked grabber can grow back to.
+// The largest frame of this shape, with space around it.
 - (CGRect)maxCropRectForCurrentAspect {
     CGRect area = self.bounds;
     CGFloat maxW = area.size.width - kSPKCropInsetH * 2.0;
@@ -387,14 +374,12 @@ static const CGFloat kSPKCropMinSide = 64.0;
                       area.size.height / 2.0 - h / 2.0, w, h);
 }
 
-// Sets zoom + inset so the content can pan to fill the current crop rect.
+// The content can move until it fills the frame.
 - (void)configureScrollForCropRect {
     CGRect area = self.bounds;
     if (_contentSize.width <= 0.0 || _contentSize.height <= 0.0)
         return;
-    // Reset to an unzoomed baseline first. Reconfiguring (aspect change / rotate /
-    // flip) while the scroll view still holds the previous zoomScale makes each
-    // call re-scale the already-scaled content view, zooming in without bound.
+    // Zoom back to 1 first, or it would grow each time.
     _scrollView.minimumZoomScale = 1.0;
     _scrollView.maximumZoomScale = 1.0;
     _scrollView.zoomScale = 1.0;
@@ -416,8 +401,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
                                             MAX(-_scrollView.contentInset.top, offsetY));
 }
 
-// Keeps scroll insets in sync when the crop rect is resized by a grabber, without
-// changing zoom, so the content can still pan under the new rect.
+// Another frame, same zoom.
 - (void)syncScrollInsetForCropRect {
     CGRect area = self.bounds;
     _scrollView.contentInset = UIEdgeInsetsMake(CGRectGetMinY(_cropRect),
@@ -440,7 +424,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
 - (void)layoutHandles {
     if (_handles.count != 4)
         return;
-    CGRect r = _cropRect; // already in canvas coordinates
+    CGRect r = _cropRect; // in this view
     CGPoint corners[4] = {
         CGPointMake(CGRectGetMinX(r), CGRectGetMinY(r)),
         CGPointMake(CGRectGetMaxX(r), CGRectGetMinY(r)),
@@ -449,7 +433,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     };
     for (NSInteger i = 0; i < 4; i++) {
         UIView *handle = _handles[i];
-        handle.hidden = NO; // grabbers show for every aspect (ratio-locked resize)
+        handle.hidden = NO; // shown for every shape
         handle.frame = CGRectMake(corners[i].x - kSPKCropHandleTouch / 2.0,
                                   corners[i].y - kSPKCropHandleTouch / 2.0,
                                   kSPKCropHandleTouch, kSPKCropHandleTouch);
@@ -460,7 +444,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
 
 - (void)handlePan:(UIPanGestureRecognizer *)pan {
     CGPoint p = [pan locationInView:self];
-    NSInteger corner = pan.view.tag; // 0=TL 1=TR 2=BL 3=BR
+    NSInteger corner = pan.view.tag; // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     if (_aspectMode == SPKCropAspectModeFreeform && _aspect == SPKCropAspectFreeform) {
         [self freeformResizeToPoint:p corner:corner];
     } else {
@@ -471,8 +455,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     [self layoutHandles];
 }
 
-// Freeform: each corner moves independently, clamped to the content's on-screen
-// frame so the selection can't drag into empty/letterboxed area.
+// Free: the corner moves alone, inside the content.
 - (void)freeformResizeToPoint:(CGPoint)p corner:(NSInteger)corner {
     CGRect contentRect = [_contentView convertRect:_contentView.bounds toView:self];
     CGRect area = CGRectIntersection(contentRect, self.bounds);
@@ -496,9 +479,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     _cropRect = CGRectMake(left, top, right - left, bottom - top);
 }
 
-// Fixed ratios (and Original): the grabber shrinks/grows the crop while keeping
-// its aspect ratio, anchored at the opposite corner and bounded by the aspect's
-// max-fit rect (so the content always covers it — only shrink/regrow, no reshape).
+// Fixed shape: the opposite corner stays in place.
 - (void)ratioLockedResizeToPoint:(CGPoint)p corner:(NSInteger)corner {
     CGRect bounds = [self maxCropRectForCurrentAspect];
     CGFloat ratio = [self effectiveAspectRatio];
@@ -513,14 +494,14 @@ static const CGFloat kSPKCropMinSide = 64.0;
     CGFloat anchorX = isLeft ? CGRectGetMaxX(_cropRect) : CGRectGetMinX(_cropRect);
     CGFloat anchorY = isTop ? CGRectGetMaxY(_cropRect) : CGRectGetMinY(_cropRect);
 
-    // Largest ratio-correct box that fits between the anchor and the drag point.
+    // The largest frame up to the finger.
     CGFloat w = fabs(p.x - anchorX);
     CGFloat h = w / ratio;
     if (h > fabs(p.y - anchorY)) {
         h = fabs(p.y - anchorY);
         w = h * ratio;
     }
-    // Enforce a minimum, keeping the ratio.
+    // Not too small.
     if (h < kSPKCropMinSide) {
         h = kSPKCropMinSide;
         w = h * ratio;
@@ -550,7 +531,7 @@ static const CGFloat kSPKCropMinSide = 64.0;
     if (zoom <= 0.0)
         return CGRectZero;
     CGPoint offset = _scrollView.contentOffset;
-    // The crop rect, expressed in unzoomed content points.
+    // The frame, at zoom 1.
     CGRect visible = CGRectMake((CGRectGetMinX(_cropRect) + offset.x) / zoom,
                                 (CGRectGetMinY(_cropRect) + offset.y) / zoom,
                                 CGRectGetWidth(_cropRect) / zoom,

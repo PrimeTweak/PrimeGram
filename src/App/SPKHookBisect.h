@@ -1,21 +1,8 @@
-// Runtime bisect harness for hook installation.
-//
-// Feature toggles are a poor way to isolate a performance regression: most
-// installers in SPKStartupHooks.m ignore their pref and install unconditionally
-// (only the hook bodies consult the pref), so turning a feature "off" leaves its
-// swizzles and its per-layout work in place. The only existing control that
-// actually skips installation is the `tools_disable_all` master switch, which is
-// all-or-nothing.
-//
-// This harness sits between the surface registry and the individual installers:
-// every installer call runs through SPK_INSTALL(), which records the installer
-// and skips it when its bisect key is set. That turns "which of ~130 installers
-// is responsible" into a binary search driven from Settings > Tools > Hook
-// Bisect, one relaunch per round, with no rebuild.
+// Finds which part of the tweak causes a problem. Settings > Tools > Hook Bisect turns
+// installers off by halves, one relaunch at a time, because most hooks stay installed when
+// their option is off.
 
-// Developer-only: compiled out unless SPK_DEV is defined (see Makefile).
-// In a release build the fallbacks at the bottom reduce SPK_INSTALL back to a
-// plain installer call, so the registry in SPKStartupHooks.m needs no #ifdefs.
+// Built only when SPK_DEV is defined. In a release build, SPK_INSTALL just calls the installer.
 
 #import <Foundation/Foundation.h>
 
@@ -23,26 +10,21 @@ NS_ASSUME_NONNULL_BEGIN
 
 #if SPK_DEV
 
-/// Records `installerName` in the session registry and reports whether it should
-/// be skipped. Called by SPK_INSTALL for every installer, so registration happens
-/// even for skipped ones (the Settings page lists what the session knows about).
+/// Records an installer and says whether to skip it. Skipped installers are recorded too, so
+/// the page can list them.
 FOUNDATION_EXPORT BOOL SPKHookBisectShouldSkipInstaller(const char *installerName);
 
-/// Tags installers registered from here on, so the Settings page can group them.
-/// Set at the top of each SPKInstall<Surface>SurfaceHooksIfNeeded() function.
+/// Names the screen the next installers belong to, so the page can group them.
 FOUNDATION_EXPORT void SPKHookBisectSetCurrentSurface(NSString *surface);
 
-/// Ordered [{ @"surface": NSString, @"installers": NSArray<NSString *> }], in
-/// registration order. An installer shared by several surfaces is listed once,
-/// under the first surface that reached it — its skip key still covers every
-/// call site, since skipping is keyed by name.
+/// Groups of { surface, installers } in install order. An installer used by several screens is
+/// listed under the first one; skipping it applies everywhere.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *SPKHookBisectRegisteredGroups(void);
 
-/// Installers that stay installed no matter what, so Settings remains reachable
-/// to undo a bisect round (navigation + the settings shortcut gesture).
+/// Installers that are never skipped, so the settings always stay reachable.
 FOUNDATION_EXPORT BOOL SPKHookBisectInstallerIsEssential(NSString *installerName);
 
-/// "SPKInstallShareLongPressCopyHooksIfNeeded" -> "ShareLongPressCopy".
+/// The installer's name without its prefix and suffix, for display.
 FOUNDATION_EXPORT NSString *SPKHookBisectDisplayName(NSString *installerName);
 
 FOUNDATION_EXPORT BOOL SPKHookBisectInstallerIsSkipped(NSString *installerName);
@@ -57,14 +39,13 @@ FOUNDATION_EXPORT NSUInteger SPKHookBisectRegisteredInstallerCount(void);
 /// Marks every registered non-essential installer skipped / unskipped.
 FOUNDATION_EXPORT void SPKHookBisectSetAll(BOOL skipped);
 
-/// One bisect step: skips the first half of the installers that are still
-/// running. Returns how many were newly skipped (0 when one candidate is left).
+/// Skips the first half of the installers still running. Returns how many were skipped, 0 when
+/// one is left.
 FOUNDATION_EXPORT NSUInteger SPKHookBisectSkipHalfOfRemaining(void);
 
 #else // SPK_DEV
 
-// Release build: nothing is skippable and nothing is recorded, so every
-// installer runs exactly as it would have without the harness.
+// Release build: nothing is skipped or recorded.
 #define SPKHookBisectShouldSkipInstaller(installerName) (NO)
 #define SPKHookBisectSetCurrentSurface(surface) ((void)0)
 

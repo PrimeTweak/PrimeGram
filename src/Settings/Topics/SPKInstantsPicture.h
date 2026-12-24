@@ -9,7 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *actionButton;
 @end
 
-/// The Instants card of the inbox, the viewer and the camera.
+/// The Instants in the inbox, the viewer and the camera.
 @interface SPKInstantsPicture : SPKSettingsPictureView
 - (instancetype)initWithRows:(SPKInstantsPictureRows *)rows;
 @end

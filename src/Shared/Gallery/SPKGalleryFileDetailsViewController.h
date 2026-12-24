@@ -4,14 +4,13 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Edit-details form for a Gallery file (replaces the old single-field "Rename"): editable display
-/// name, source username and date, plus read-only context (type, dimensions, size, folder, media
-/// code, and the original link, which copies itself when tapped).
+/// The details of a file: name, username, date and account can be changed. The link is copied
+/// by a tap.
 @interface SPKGalleryFileDetailsViewController : UITableViewController
 
 - (instancetype)initWithFile:(SPKGalleryFile *)file;
 
-/// Called after the user saves changes (so the presenter can refetch/reload).
+/// Called after a change.
 @property (nonatomic, copy, nullable) void (^onSaved)(void);
 
 @end

@@ -17,7 +17,6 @@
 #import "SPKGalleryFile.h"
 #import "SPKGalleryFileDetailsViewController.h"
 #import "SPKGalleryFilterViewController.h"
-#import "SPKGalleryFolderCell.h"
 #import "SPKGalleryFolderChipBar.h"
 #import "SPKGalleryGridCell.h"
 #import "SPKGalleryGridDensity.h"
@@ -32,27 +31,23 @@
 
 static NSString *const kGridCellID = @"SPKGalleryGridCell";
 static NSString *const kListCellID = @"SPKGalleryListCell";
-static NSString *const kFolderCellID = @"SPKGalleryFolderCell";
 static NSString *const kFolderChipHeaderID = @"SPKGalleryFolderChipHeader";
 
 static NSString *const kSortModeKey = @"gallery_sort_mode";
 static NSString *const kSortGroupByTypeKey = @"gallery_sort_group_by_type";
-static NSString *const kViewModeKey = @"gallery_view_mode"; // 0 = grid, 1 = list
+static NSString *const kViewModeKey = @"gallery_view_mode"; // 0 grid, 1 list
 static NSString *const kFavoritesAtTopKey = @"gallery_show_favorites_top";
 
 static CGFloat const kGridSpacing = 2.0;
 static NSInteger const kSPKUINavigationItemSearchBarPlacementIntegratedButton = 4;
 
 static UIImage *SPKGalleryMenuActionIcon(NSString *resourceName) {
-    // menuIconNamed: avoids the UIGraphicsImageRenderer downscale that iOS 16's
-    // UIMenu renders blank for vector-backed (.svg) glyphs. See SPKAssetUtils.
+    // Shown smaller by iOS itself, or it would be empty on iOS 16.
     return [SPKAssetUtils menuIconNamed:(resourceName.length > 0 ? resourceName : @"more")];
 }
 
-// Counts items in `folderPath` (including descendants). When `extraFilter` is
-// non-nil (the active media-type/source/favorites/username filter), it's ANDed
-// in so the count reflects what the folder actually shows under the current
-// filter rather than its raw total.
+// How many files a folder has, inner folders included. `extraFilter` counts only what the
+// filters show.
 static NSInteger SPKGalleryItemCountForFolderPath(NSManagedObjectContext *context, NSString *folderPath, NSPredicate *extraFilter) {
     if (folderPath.length == 0)
         return 0;
@@ -90,70 +85,50 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 @property (nonatomic, strong) UIView *emptyStateView;
 @property (nonatomic, strong) UILabel *emptyStateLabel;
 @property (nonatomic, strong) UILabel *emptyStateSubtitle;
-// Bottom toolbar is the hosting navigation controller's native UIToolbar.
-// iOS 26 renders it as a Liquid Glass pill; earlier systems show a standard bar.
+// The bottom bar belongs to the navigation, so iOS 26 draws it in glass.
 
-// Folder navigation. Folders are browsed in place (one shared-chrome view
-// controller) rather than by pushing a new view controller per folder, so the
-// nav bar / search / toolbar are never recreated or cross-faded — which is what
-// produced the Liquid Glass transition flashes. `folderTrail` is the stack of
-// folder paths from root to the current folder (empty at root); `folderScrollOffsets`
-// holds the parallel grid scroll position to restore when navigating back.
+// Folders open in the same page, so the bars never flash. `folderTrail` is the path to the
+// current one, and `folderScrollOffsets` where each list was.
 @property (nonatomic, copy, nullable) NSString *currentFolderPath;
 @property (nonatomic, strong) NSMutableArray<NSString *> *folderTrail;
 @property (nonatomic, strong) NSMutableArray<NSValue *> *folderScrollOffsets;
 @property (nonatomic, strong) NSArray<NSString *> *subfolders;
 
-// View mode
+// Grid or list
 @property (nonatomic, assign) SPKGalleryViewMode viewMode;
-/// Number of columns in grid mode (clamped to kGridColumnsMin...kGridColumnsMax).
+/// The number of columns.
 @property (nonatomic, assign) NSInteger gridColumns;
 
-// Sort
 @property (nonatomic, assign) SPKGallerySortMode sortMode;
 @property (nonatomic, assign) BOOL sortGroupByMediaType;
 
-// Filter
 @property (nonatomic, strong) NSMutableSet<NSNumber *> *filterTypes;
 @property (nonatomic, strong) NSMutableSet<NSNumber *> *filterSources;
 @property (nonatomic, assign) BOOL filterFavoritesOnly;
 @property (nonatomic, strong) NSMutableSet<NSString *> *filterUsernames;
 @property (nonatomic, assign) BOOL selectionMode;
 @property (nonatomic, strong) NSMutableSet<NSString *> *selectedFileIDs;
-// Two-finger multiple-selection drag: while it runs, selection lives in the collection view's own
-// selected state, so the tap path stops clearing it.
+// YES during a selection with two fingers.
 @property (nonatomic, weak, nullable) UIPinchGestureRecognizer *gridDensityPinch;
 @property (nonatomic, weak, nullable) UIGestureRecognizer *multiSelectOneFingerPan;
 @property (nonatomic, assign) BOOL multiSelectDragActive;
 @property (nonatomic, assign) BOOL multiSelectDragOpenedSelection;
 @property (nonatomic, strong, nullable) UISelectionFeedbackGenerator *multiSelectDragFeedback;
-// Signatures of the last-applied nav bar items, tracked separately for the
-// leading and trailing groups. The leading button changes as you browse folders
-// (close ⇄ back), but the trailing group does not — so reassigning trailing on
-// every folder change just re-lays-out its Liquid Glass pill (a visible jump).
+// What the top bar shows, on each side. A side changes only when needed, or it would jump.
 @property (nonatomic, copy) NSString *lastLeadingNavSignature;
 @property (nonatomic, copy) NSString *lastTrailingNavSignature;
 @property (nonatomic, strong) UISearchController *searchController;
-// The iOS 26 integrated search button, vended and cached once at load so the
-// bottom toolbar always installs the same fully-materialized instance. If we let
-// each refresh re-vend it lazily, the nav bar wins the first transition layout
-// and briefly renders it in its top-right home (the flash) before we relocate it.
+// The search button, created once, or it would flash at the top.
 @property (nonatomic, strong) UIBarButtonItem *cachedSearchToolbarItem;
 @property (nonatomic, copy) NSString *searchQuery;
 @property (nonatomic, assign) BOOL preservingSearchQuery;
-// When YES (and a query is active), search ignores the folder scope and matches
-// across all folders; the search bar scope buttons toggle it.
+// YES searches every folder.
 @property (nonatomic, assign) BOOL searchAllFolders;
-// Set when the gallery is opened on a seeded filter (e.g. "instants from @user"): that
-// entry point means "everything matching", so it spans folders whatever the browsing
-// pref says -- otherwise a match filed inside a folder would look like it doesn't exist.
+// YES when it opens with filters: every folder is shown, or a file could seem missing.
 @property (nonatomic, assign) BOOL forcesFlatBrowsing;
-// Title for a gallery opened on a seeded filter ("@user" rather than "Gallery"). Only
-// used at the root of the browse trail -- inside a folder the folder name still wins.
+// The title for these filters, such as "@user".
 @property (nonatomic, copy, nullable) NSString *seededFilterTitle;
-// A gallery opened on a seeded filter *is* the answer to a question already asked ("this
-// user's Instants"), so it drops the filter and search affordances: re-filtering would
-// fight the seed, and searching one person's saved media has nothing to narrow.
+// YES hides the filters and the search, since the page already answers the question.
 @property (nonatomic, assign) BOOL locksSeededFilter;
 
 @end
@@ -167,8 +142,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                    title:(NSString *)title {
     SPKGalleryViewController *vc = [[SPKGalleryViewController alloc] init];
     vc.seededFilterTitle = [title copy];
-    // Seeded before the view loads, so the very first fetch is already filtered -- no
-    // flash of the full gallery.
+    // Set before the page loads, so the right files show from the start.
     if (sources.count > 0)
         vc.filterSources = [sources mutableCopy];
     if (usernames.count > 0)
@@ -179,7 +153,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 + (void)presentGallery {
-    // Only the full Gallery opened here is reused; filtered browsers are separate screens.
+    // An open Gallery is used again, unless it has filters.
     static NSString *const kRevealKey = @"gallery.full";
     if ([SPKUtils revealViewControllerWithKey:kRevealKey])
         return;
@@ -196,8 +170,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         [presenter presentViewController:nav animated:YES completion:nil];
     };
 
-    // Authenticate on the presenter (Instagram / settings) before any gallery UI is shown,
-    // so Face ID / passcode runs first with no flash of gallery content.
+    // Asks for the lock first, so nothing shows before.
     if (mgr.isLockEnabled && !mgr.isUnlocked) {
         [SPKGalleryLockViewController presentUnlockFromViewController:presenter
                                                            completion:^(BOOL success) {
@@ -221,7 +194,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         _currentFolderPath = [folderPath copy];
         _folderTrail = [NSMutableArray array];
         _folderScrollOffsets = [NSMutableArray array];
-        // Seed the trail if we were opened directly inside a folder (root is empty).
+        // The path starts at this folder.
         if (_currentFolderPath.length > 0) {
             [_folderTrail addObject:_currentFolderPath];
         }
@@ -268,7 +241,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                              selector:@selector(handleGalleryPreferencesChanged:)
                                                  name:kSPKGalleryBrowsingScopeChangedNotification
                                                object:nil];
-    // Re-scope when the active account changes (per-account filter).
+    // Another account can have other files.
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(handleGalleryPreferencesChanged:)
                                                  name:SPKAccountDidChangeNotification
@@ -296,8 +269,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // Pick up an in-app account switch that didn't round-trip through the
-    // background; posts SPKAccountDidChangeNotification (→ refetch) if it moved.
+    // The account can have changed without leaving the app.
     [[SPKAccountManager shared] refreshCurrentAccount];
     [self applyGalleryNavigationChrome];
     [self refreshNavigationItems];
@@ -309,16 +281,13 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
-    // UIKit adds and re-enables its selection recognizers lazily, so the one-finger pan is caught
-    // on every layout rather than once at setup.
+    // iOS adds this gesture later, so it is checked at each layout.
     [self disableOneFingerMultiSelectPan];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    // Hide the shared toolbar when navigating to a child that shouldn't show it
-    // (e.g. settings). Keep it visible when pushing another gallery screen so it
-    // doesn't flicker during the push animation; that screen manages its own.
+    // The bottom bar hides for a page that does not use it. Another Gallery keeps it.
     UIViewController *incoming = self.navigationController.topViewController;
     if (incoming && incoming != self && ![incoming isKindOfClass:[SPKGalleryViewController class]]) {
         [self.navigationController setToolbarHidden:YES animated:animated];
@@ -350,7 +319,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 #pragma mark - Navigation & chrome
 
-/// Shared neutral chrome matching the Instagram-inspired custom palette.
+/// The same bars as the rest of the tweak.
 - (void)applyGalleryNavigationChrome {
     UINavigationController *nav = self.navigationController;
     if (!nav) {
@@ -379,8 +348,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (void)setupSearchController {
-    // A seeded filter answers the only question this screen exists to answer, so it gets
-    // no search bar and no iOS 26 integrated search button (which is vended from here).
+    // No search with these filters.
     if (self.locksSeededFilter)
         return;
 
@@ -394,26 +362,17 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                   forSearchBarIcon:UISearchBarIconSearch
                              state:UIControlStateNormal];
     controller.searchBar.placeholder = @"Search Gallery";
-    // Scope toggle: search the current folder, or across all folders. Let the
-    // search controller manage the scope bar's visibility (shown while searching).
+    // This folder, or all of them.
     controller.searchBar.scopeButtonTitles = @[ @"This folder", @"All folders" ];
     controller.automaticallyShowsScopeBar = YES;
     self.searchController = controller;
     self.navigationItem.searchController = controller;
     self.navigationItem.hidesSearchBarWhenScrolling = YES;
-    // iOS 26 integrated search button: collapses search into a single button (the
-    // vended `searchBarPlacementBarButtonItem`) instead of an always-visible bar.
-    // That item is toolbar-only, so it lives in the bottom toolbar.
+    // On iOS 26, the search is a button in the bottom bar.
     if (@available(iOS 26.0, *)) {
         @try {
             [self.navigationItem setValue:@(kSPKUINavigationItemSearchBarPlacementIntegratedButton) forKey:@"preferredSearchBarPlacement"];
-            // Force the integrated button to fully materialize now (and cache it), so
-            // the bottom toolbar claims a ready instance on its very first build. If
-            // it's vended lazily later, the nav bar renders it in its top-right home
-            // for a frame during the first transition — the flash the user sees, which
-            // only stops once search has been activated (which forces this same
-            // materialization). Loading the controller's view commits that state up
-            // front, the way a real activation does.
+            // Creates the button now, or it would flash at the top the first time.
             [self.searchController loadViewIfNeeded];
             UIBarButtonItem *vended = [self.navigationItem valueForKey:@"searchBarPlacementBarButtonItem"];
             if ([vended isKindOfClass:[UIBarButtonItem class]]) {
@@ -426,7 +385,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (void)refreshNavigationItems {
-    // Selection-mode select-all icon reflects current selection.
+    // The icon follows the selection.
     NSString *selectionIcon = @"circle";
     NSString *selectionAccessibilityLabel = @"Select all";
     if (self.selectionMode) {
@@ -441,10 +400,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         }
     }
 
-    // Leading group changes as you browse (close ⇄ back) or enter selection
-    // (Cancel). Apply only when it actually changes.
-    // A pushed gallery (e.g. opened from the saved-instants list) goes back to whatever
-    // pushed it rather than dismissing the whole stack.
+    // Close, back or cancel. An opened page goes back instead of closing everything.
     BOOL isPushed = self.navigationController && self.navigationController.viewControllers.firstObject != self;
     NSString *leadingSignature = self.selectionMode
                                      ? @"cancel"
@@ -466,9 +422,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ leadingItem ]);
     }
 
-    // Trailing group only changes between browse (Select + Settings) and selection
-    // (Select-all, whose icon tracks the count) — never on folder navigation. Apply
-    // only on change so the Liquid Glass pill doesn't re-lay-out (a visible jump).
+    // Changes only with the selection, or it would jump.
     NSString *trailingSignature = self.selectionMode
                                       ? [@"selectAll:" stringByAppendingString:selectionIcon]
                                       : @"browse";
@@ -479,8 +433,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
             selectAllItem.accessibilityLabel = selectionAccessibilityLabel;
             SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ selectAllItem ]);
         } else {
-            // Search is the native iOS 26 integrated button (toolbar-only), so it
-            // lives in the bottom toolbar, not here.
+            // The search is in the bottom bar.
             NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
             [items addObject:SPKMediaChromeTopBarButtonItem(@"circle_check", self, @selector(enterSelectionMode))];
             [items addObject:SPKMediaChromeTopBarButtonItem(@"settings", self, @selector(pushSettings))];
@@ -528,14 +481,11 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         return;
     }
 
-    // Search lives in its own trailing capsule in both browse and selection modes
-    // (you can search to find more items to select).
+    // The search has its own place, also during a selection.
     self.toolbarItems = SPKMediaChromeBottomToolbarItemsWithTrailingGroup(primary, @[ [self bottomToolbarSearchItem] ]);
 }
 
-// The bottom toolbar's search item: the native iOS 26 integrated search button
-// (toolbar-only, materialized + cached at load), falling back to a custom button
-// that reveals the nav bar search on older systems.
+// The search button of iOS 26, or a button that shows the search field before.
 - (UIBarButtonItem *)bottomToolbarSearchItem {
     UIBarButtonItem *searchItem = self.cachedSearchToolbarItem;
     if (!searchItem) {
@@ -570,7 +520,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     _collectionView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     [_collectionView registerClass:[SPKGalleryGridCell class] forCellWithReuseIdentifier:kGridCellID];
     [_collectionView registerClass:[SPKGalleryListCollectionCell class] forCellWithReuseIdentifier:kListCellID];
-    [_collectionView registerClass:[SPKGalleryFolderCell class] forCellWithReuseIdentifier:kFolderCellID];
     [_collectionView registerClass:[SPKGalleryFolderChipBar class]
         forSupplementaryViewOfKind:UICollectionElementKindSectionHeader
                withReuseIdentifier:kFolderChipHeaderID];
@@ -595,10 +544,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (void)updateCollectionInsets {
-    // The hosting navigation controller folds the visible bottom toolbar into
-    // this view controller's safe area, and the collection view's automatic
-    // content-inset adjustment already accounts for it. Keep our manual bottom
-    // inset at zero so we don't double-count the toolbar height.
+    // iOS already keeps room for the bar.
     UIEdgeInsets contentInsets = self.collectionView.contentInset;
     contentInsets.bottom = 0.0;
     self.collectionView.contentInset = contentInsets;
@@ -637,9 +583,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self updateTwoFingerGestureConfiguration];
 }
 
-/// Two-finger touches go to one owner per mode: the multiple-selection drag in list, the density
-/// pinch in grid. UIKit enables its two-finger pan only when the collection view allows multiple
-/// selection; taps deselect at once, so its selected state is only borrowed during a sweep.
+/// Two fingers select in the list, and zoom in the grid.
 - (void)updateTwoFingerGestureConfiguration {
     BOOL listMode = (self.viewMode == SPKGalleryViewModeList);
     self.gridDensityPinch.enabled = !listMode;
@@ -648,9 +592,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self disableOneFingerMultiSelectPan];
 }
 
-/// Multiple selection also brings a one-finger pan that turns a horizontal swipe into a selection,
-/// so only the two-finger drag stays on. Found by its private class name: a release without it
-/// is left as it ships.
+/// With several files selected, one finger would select too: this is turned off.
 - (void)disableOneFingerMultiSelectPan {
     if (self.multiSelectOneFingerPan) {
         self.multiSelectOneFingerPan.enabled = NO;
@@ -680,7 +622,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     SPKGalleryGridSetColumns(clamped);
 }
 
-/// Applies a new column count with a smooth relayout. No-op outside grid mode.
+/// Changes the number of columns.
 - (void)applyGridColumns:(NSInteger)columns animated:(BOOL)animated {
     if (self.viewMode != SPKGalleryViewModeGrid)
         return;
@@ -699,7 +641,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                 [self.collectionView layoutIfNeeded];
             }
             completion:^(__unused BOOL finished) {
-                // Username overlay visibility depends on density; refresh cells.
+                // The username needs large tiles.
                 [self reconfigureVisibleGridCells];
             }];
     } else {
@@ -709,8 +651,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refreshBottomToolbarItems];
 }
 
-/// Re-runs grid cell configuration for visible items (e.g. after a density
-/// change that toggles the username overlay) without a full reload.
+/// Updates the tiles on screen.
 - (void)reconfigureVisibleGridCells {
     if (self.viewMode != SPKGalleryViewModeGrid)
         return;
@@ -740,7 +681,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         return;
     if (pinch.state != UIGestureRecognizerStateChanged)
         return;
-    // Pinch out (scale > 1) -> fewer columns (bigger cells); pinch in -> more.
+    // Fingers apart, larger tiles; together, smaller ones.
     CGFloat threshold = 0.30;
     if (pinch.scale > 1.0 + threshold && self.gridColumns > kSPKGalleryGridColumnsMin) {
         [self applyGridColumns:SPKGalleryGridColumnsAdjacent(self.gridColumns, YES) animated:YES];
@@ -849,8 +790,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 #pragma mark - Fetched Results Controller
 
-/// Whether the grid lists the files inside subfolders alongside the current
-/// folder's own ones. Read on every fetch, so the settings toggle applies live.
+/// Whether the files of the inner folders show too. Read each time.
 - (BOOL)flatBrowsingEnabled {
     return self.forcesFlatBrowsing || [SPKUtils getBoolPref:kSPKGalleryFlatBrowsingKey];
 }
@@ -867,7 +807,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
     NSError *error;
     if (![_fetchedResultsController performFetch:&error]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Fetch failed: %@", error);
+        SPKLog(@"Gallery", @"Fetch failed: %@", error);
     }
 }
 
@@ -879,14 +819,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
     request.sortDescriptors = sortDescriptors;
     NSString *query = [self.searchQuery stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    // "Search all folders" only applies while actually searching; otherwise stay
-    // scoped to the current folder.
+    // Only during a search; otherwise, the current folder.
     BOOL searchingAllFolders = self.searchAllFolders && query.length > 0;
-    // Flat browsing widens the folder scope from "this folder" to "this folder and
-    // everything under it" (so the root lists the whole gallery). The exact-folder
-    // predicate the filter builds can't express that, so ask it not to scope and add
-    // the subtree predicate here. Folders stay browsable: descending still narrows
-    // the subtree, and searching all folders still drops the scope entirely.
+    // Also shows the inner folders. Opening one still shows only its files.
     BOOL flatBrowsing = [self flatBrowsingEnabled];
     NSPredicate *basePredicate = [SPKGalleryFilterViewController predicateForTypes:self.filterTypes
                                                                            sources:self.filterSources
@@ -915,8 +850,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
     NSPredicate *searchPredicate = [NSPredicate predicateWithFormat:@"(sourceUsername CONTAINS[cd] %@) OR (customName CONTAINS[cd] %@) OR (relativePath CONTAINS[cd] %@)",
                                                                     query, query, query];
-    // basePredicate can be nil when searching all folders with no other filters
-    // active (no folder scope, no filters) — don't put nil into the AND array.
+    // There can be nothing to filter.
     request.predicate = basePredicate
                             ? [NSCompoundPredicate andPredicateWithSubpredicates:@[ basePredicate, searchPredicate ]]
                             : searchPredicate;
@@ -933,7 +867,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
     NSError *error;
     if (![_fetchedResultsController performFetch:&error]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Refetch failed: %@", error);
+        SPKLog(@"Gallery", @"Refetch failed: %@", error);
     }
     [self reloadSubfolders];
     [self.collectionView reloadData];
@@ -944,9 +878,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 #pragma mark - Subfolders
 
-// The active content filter (media types / sources / favorites / usernames) with
-// no folder scoping, so it can be ANDed into per-folder counts. Nil when no
-// filter is active, which keeps folder counts at their raw totals.
+// The filters without the folder, to count files. nil without any filter.
 - (NSPredicate *)activeContentFilterPredicate {
     if (self.filterTypes.count == 0 && self.filterSources.count == 0 &&
         !self.filterFavoritesOnly && self.filterUsernames.count == 0) {
@@ -965,8 +897,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         self.subfolders = @[];
         return;
     }
-    // Subfolders are derived from distinct `folderPath` values on files whose path
-    // is a descendant of the current path.
+    // The inner folders are found from the files.
     NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
     NSFetchRequest *req = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
     req.resultType = NSDictionaryResultType;
@@ -998,9 +929,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
     NSArray<NSString *> *sorted = [[immediate allObjects] sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
 
-    // When a filter is active, drop subfolders that (including their descendants)
-    // have no items matching it, so the chip strip only shows folders the user can
-    // actually reach results in.
+    // With filters, only the folders that have a result.
     NSPredicate *contentFilter = [self activeContentFilterPredicate];
     if (contentFilter) {
         NSMutableArray<NSString *> *nonEmpty = [NSMutableArray arrayWithCapacity:sorted.count];
@@ -1013,8 +942,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
 
     self.subfolders = sorted;
-    // Placeholder folders are empty by definition, so they'd match no filter —
-    // only surface them while browsing unfiltered.
+    // An empty folder shows only without filters.
     if (!contentFilter) {
         [self mergePlaceholderSubfolders];
     }
@@ -1023,8 +951,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 #pragma mark - NSFetchedResultsControllerDelegate
 
 - (void)controllerDidChangeContent:(NSFetchedResultsController *)controller {
-    // If the last media from a filtered user was removed, drop that username from
-    // the active filter so the user isn't left staring at an empty filtered view.
+    // A username without files leaves the filters, or the page would stay empty.
     if ([self pruneStaleUsernameFilters]) {
         [self refetch];
         return;
@@ -1037,30 +964,12 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 #pragma mark - UICollectionViewDataSource
 
-- (BOOL)showsFolderSection {
-    // Folders are now presented as a horizontal chip strip in the section
-    // header (see showsFolderChips), not as full-width rows. Retiring the row
-    // section collapses the layout to a single files section in both modes.
-    return NO;
-}
-
-/// Folder chips show above the media in both grid and list modes, whenever the
-/// current folder has subfolders and the user isn't searching or selecting.
+/// The folders show above the files, except during a search or a selection.
 - (BOOL)showsFolderChips {
     return self.subfolders.count > 0 && self.searchQuery.length == 0 && !self.selectionMode;
 }
 
-- (BOOL)isFolderIndexPath:(NSIndexPath *)indexPath {
-    return [self showsFolderSection] && indexPath.section == 0;
-}
-
-- (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)cv {
-    return [self showsFolderSection] ? 2 : 1;
-}
-
 - (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)section {
-    if ([self showsFolderSection] && section == 0)
-        return self.subfolders.count;
     NSArray *sections = self.fetchedResultsController.sections;
     if (sections.count == 0)
         return 0;
@@ -1069,21 +978,13 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 - (__kindof UICollectionViewCell *)collectionView:(UICollectionView *)cv
                            cellForItemAtIndexPath:(NSIndexPath *)indexPath {
-    if ([self isFolderIndexPath:indexPath]) {
-        SPKGalleryFolderCell *cell = [cv dequeueReusableCellWithReuseIdentifier:kFolderCellID forIndexPath:indexPath];
-        NSString *path = self.subfolders[indexPath.item];
-        NSInteger itemCount = SPKGalleryItemCountForFolderPath([SPKGalleryCoreDataStack shared].viewContext, path, [self activeContentFilterPredicate]);
-        [cell configureWithFolderName:[path lastPathComponent] itemCount:itemCount];
-        return cell;
-    }
-
     NSIndexPath *filePath = [NSIndexPath indexPathForItem:indexPath.item inSection:0];
     SPKGalleryFile *file = [self.fetchedResultsController objectAtIndexPath:filePath];
 
     if (self.viewMode == SPKGalleryViewModeGrid) {
         SPKGalleryGridCell *cell = [cv dequeueReusableCellWithReuseIdentifier:kGridCellID forIndexPath:indexPath];
         BOOL showsMeta = ![[NSUserDefaults standardUserDefaults] boolForKey:kSPKGalleryGridShowSourceUsernameDisabledKey];
-        // Username caption only fits at roomy densities (2-3 columns).
+        // The username needs large tiles.
         BOOL showsUsername = showsMeta && self.gridColumns <= 3;
         NSString *folderName = [self folderBadgeNameForFile:file];
         [cell configureWithGalleryFile:file
@@ -1104,9 +1005,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     return cell;
 }
 
-// The folder a listed file lives in, shown on the cell only when the list can
-// span folders (searching across all folders, or flat browsing) and the file is
-// in a different, non-root folder — otherwise the label is noise.
+// The folder of a file, shown only when several folders are listed.
 - (NSString *)folderBadgeNameForFile:(SPKGalleryFile *)file {
     BOOL listSpansFolders = [self flatBrowsingEnabled] || (self.searchAllFolders && self.searchQuery.length > 0);
     if (!listSpansFolders) {
@@ -1114,10 +1013,10 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
     NSString *folderPath = file.folderPath;
     if (folderPath.length == 0) {
-        return nil; // root
+        return nil; // not in a folder
     }
     if ([folderPath isEqualToString:self.currentFolderPath ?: @""]) {
-        return nil; // already the folder we're in
+        return nil; // the current folder
     }
     return [folderPath lastPathComponent];
 }
@@ -1160,7 +1059,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     return header;
 }
 
-/// Opens the subfolder at `index` in place (no pushed view controller).
+/// Opens a folder in the same page.
 - (void)openSubfolderAtIndex:(NSInteger)index {
     if (self.selectionMode)
         return;
@@ -1171,8 +1070,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 #pragma mark - In-place folder navigation
 
-// Left-edge swipe to go up a folder, mirroring the native pop gesture (we no
-// longer push view controllers, so the system one doesn't apply).
+// A swipe from the left edge goes back up.
 - (void)setupFolderBackGesture {
     UIScreenEdgePanGestureRecognizer *edgePan = [[UIScreenEdgePanGestureRecognizer alloc] initWithTarget:self action:@selector(handleFolderBackEdgePan:)];
     edgePan.edges = UIRectEdgeLeft;
@@ -1189,13 +1087,12 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     return self.folderTrail.count > 0;
 }
 
-/// Descends into `subfolderPath` by re-scoping the current screen's data, instead
-/// of pushing a new view controller — keeping the shared chrome intact.
+/// Opens a folder in the same page.
 - (void)navigateIntoFolder:(NSString *)subfolderPath {
     if (subfolderPath.length == 0) {
         return;
     }
-    // Remember where we were so returning restores the grid position.
+    // Remembers where the list was.
     [self.folderScrollOffsets addObject:[NSValue valueWithCGPoint:self.collectionView.contentOffset]];
     [self.folderTrail addObject:subfolderPath];
     self.currentFolderPath = subfolderPath;
@@ -1210,13 +1107,13 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refreshNavigationItems];
 }
 
-/// Returns to the parent folder, restoring its previous scroll position.
+/// Goes back up, to the same place.
 - (void)navigateBackInFolders {
     if (![self canNavigateBackInFolders]) {
         return;
     }
     [self.folderTrail removeLastObject];
-    self.currentFolderPath = self.folderTrail.lastObject; // nil at root
+    self.currentFolderPath = self.folderTrail.lastObject; // nil outside of any folder
 
     CGPoint restoreOffset = CGPointZero;
     BOOL hasRestoreOffset = NO;
@@ -1240,8 +1137,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refreshNavigationItems];
 }
 
-/// Shared cleanup when changing folders: exit selection and clear any active search
-/// so each folder opens in a clean browse state.
+/// Ends the selection and the search.
 - (void)prepareForFolderChange {
     if (self.selectionMode) {
         [self exitSelectionMode];
@@ -1260,9 +1156,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self.collectionView setContentOffset:CGPointMake(0.0, topY) animated:NO];
 }
 
-/// Smoothly swaps the grid's contents with a cross-dissolve (no positional slide,
-/// so no layout jank). `contentUpdate` should apply the new data/scroll; the
-/// transition dissolves the old contents into the new.
+/// The files fade, instead of sliding.
 - (void)replaceGridContentWithCrossfade:(void (^)(void))contentUpdate {
     if (!contentUpdate) {
         return;
@@ -1274,8 +1168,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                     completion:nil];
 }
 
-/// Context menu (rename/delete/etc.) for the folder chip at `index`, reusing the
-/// same actions as the legacy folder rows.
+/// The menu of a folder.
 - (UIMenu *)folderChipMenuForIndex:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)self.subfolders.count)
         return nil;
@@ -1289,9 +1182,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                     layout:(UICollectionViewLayout *)layout
     sizeForItemAtIndexPath:(NSIndexPath *)indexPath {
     CGFloat width = cv.bounds.size.width;
-    if ([self isFolderIndexPath:indexPath]) {
-        return CGSizeMake(width, 88);
-    }
     if (self.viewMode == SPKGalleryViewModeGrid) {
         NSInteger columns = MAX(kSPKGalleryGridColumnsMin, MIN(kSPKGalleryGridColumnsMax, self.gridColumns));
         CGFloat totalSpacing = kGridSpacing * (columns - 1);
@@ -1299,15 +1189,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         return CGSizeMake(side, side);
     }
     return CGSizeMake(width, 72);
-}
-
-- (UIEdgeInsets)collectionView:(UICollectionView *)cv
-                        layout:(UICollectionViewLayout *)layout
-        insetForSectionAtIndex:(NSInteger)section {
-    if ([self showsFolderSection] && section == 0 && self.subfolders.count > 0) {
-        return UIEdgeInsetsMake(10, 0, 6, 0);
-    }
-    return UIEdgeInsetsZero;
 }
 
 - (CGSize)collectionView:(UICollectionView *)cv
@@ -1322,41 +1203,25 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (CGFloat)collectionView:(UICollectionView *)cv
                                       layout:(UICollectionViewLayout *)layout
     minimumInteritemSpacingForSectionAtIndex:(NSInteger)section {
-    if ([self showsFolderSection] && section == 0) {
-        return 0;
-    }
     return self.viewMode == SPKGalleryViewModeGrid ? kGridSpacing : 0;
 }
 
 - (CGFloat)collectionView:(UICollectionView *)cv
                                  layout:(UICollectionViewLayout *)layout
     minimumLineSpacingForSectionAtIndex:(NSInteger)section {
-    if ([self showsFolderSection] && section == 0) {
-        return 0;
-    }
     return self.viewMode == SPKGalleryViewModeGrid ? kGridSpacing : 0;
 }
 
 #pragma mark - UICollectionViewDelegate
 
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
-    // During the two-finger drag the collection view owns the selected state and
-    // decides the direction of the sweep, so mirror it instead of toggling, and
-    // leave the item selected so a reversed drag reports a matching deselect.
+    // With two fingers, iOS decides what is selected: it is only copied here.
     if (self.multiSelectDragActive) {
         [self applyDragSelection:YES atIndexPath:indexPath];
         return;
     }
 
     [cv deselectItemAtIndexPath:indexPath animated:YES];
-
-    if ([self isFolderIndexPath:indexPath]) {
-        if (self.selectionMode) {
-            return;
-        }
-        [self navigateIntoFolder:self.subfolders[indexPath.item]];
-        return;
-    }
 
     NSIndexPath *filePath = [NSIndexPath indexPathForItem:indexPath.item inSection:0];
     SPKGalleryFile *selectedFile = [self.fetchedResultsController objectAtIndexPath:filePath];
@@ -1366,8 +1231,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
 
     NSArray *allFiles = self.fetchedResultsController.fetchedObjects;
-    // filePath.item is already the index into fetchedObjects -- objectAtIndexPath:
-    // above resolved the file from it -- so there is no need to search the array.
+    // The same number in both lists.
     NSInteger idx = filePath.item;
     if (idx < 0 || idx >= (NSInteger)allFiles.count)
         idx = 0;
@@ -1377,8 +1241,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (void)collectionView:(UICollectionView *)cv didDeselectItemAtIndexPath:(NSIndexPath *)indexPath {
-    // Only the drag deselects meaningfully. Programmatic deselection does not
-    // reach the delegate, so the tap path never lands here.
+    // Only two fingers can unselect here.
     if (!self.multiSelectDragActive) {
         return;
     }
@@ -1389,18 +1252,15 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 - (BOOL)collectionView:(UICollectionView *)cv
     shouldBeginMultipleSelectionInteractionAtIndexPath:(NSIndexPath *)indexPath {
-    // List rows only: the grid already answers a two-finger gesture with the
-    // column-density pinch, and the two would fight over the same touches.
+    // Only in the list: in the grid, two fingers zoom.
     if (self.viewMode != SPKGalleryViewModeList) {
         return NO;
     }
-    if ([self isFolderIndexPath:indexPath] || ![self galleryFileForCollectionIndexPath:indexPath]) {
+    if (![self galleryFileForCollectionIndexPath:indexPath]) {
         return NO;
     }
 
-    // The collection view reads its own selected state to decide whether this
-    // sweep selects or deselects, so publish our set into it before it begins.
-    // Starting on an already-picked row then unpicks along the drag.
+    // Gives iOS the current selection, so it knows whether to select or unselect.
     [self syncCollectionSelectionFromSelectedFiles];
     return YES;
 }
@@ -1411,16 +1271,14 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     self.multiSelectDragFeedback = [[UISelectionFeedbackGenerator alloc] init];
     [self.multiSelectDragFeedback prepare];
 
-    // Only a drag that opened selection mode itself is allowed to close it again
-    // when it ends up picking nothing. A drag inside an existing selection stays.
+    // A selection started this way ends if nothing is chosen.
     self.multiSelectDragOpenedSelection = !self.selectionMode;
     if (!self.selectionMode) {
         CGFloat chipHeight =
             [self showsFolderChips] ? [SPKGalleryFolderChipBar preferredHeight] : 0.0;
         [self enterSelectionMode];
 
-        // Selection mode retires the chip header, pulling every row up under the fingers; scrolling
-        // back by its height keeps the media where it was.
+        // The folders hide, so the list moves to keep the files under the fingers.
         if (chipHeight > 0.0 && ![self showsFolderChips]) {
             [cv layoutIfNeeded];
             CGPoint offset = cv.contentOffset;
@@ -1434,8 +1292,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     self.multiSelectDragActive = NO;
     self.multiSelectDragFeedback = nil;
 
-    // Hand ownership of the selection back to selectedFileIDs, which drives the
-    // badges from here on.
+    // The tweak keeps the selection again.
     for (NSIndexPath *indexPath in [cv.indexPathsForSelectedItems copy]) {
         [cv deselectItemAtIndexPath:indexPath animated:NO];
     }
@@ -1446,7 +1303,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     self.multiSelectDragOpenedSelection = NO;
 }
 
-/// Mirrors one drag-reported item into `selectedFileIDs` and its cell badge.
+/// Copies one file into the selection.
 - (void)applyDragSelection:(BOOL)selected atIndexPath:(NSIndexPath *)indexPath {
     SPKGalleryFile *file = [self galleryFileForCollectionIndexPath:indexPath];
     if (file.identifier.length == 0) {
@@ -1469,8 +1326,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self updateSelectionBadgeForFile:file selected:selected];
 }
 
-/// Publishes `selectedFileIDs` into the collection view's own selected state,
-/// which is otherwise kept empty because taps deselect immediately.
+/// Gives the selection to iOS.
 - (void)syncCollectionSelectionFromSelectedFiles {
     if (self.selectedFileIDs.count == 0) {
         return;
@@ -1510,9 +1366,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                          : @"original post";
     NSString *lowerNoun = noun.lowercaseString;
     __weak __typeof(self) weakSelf = self;
-    // The Gallery stays up: the post is pushed over it, so it is still here when
-    // the post is closed. Dismissing is only the fallback for a build where the
-    // push cannot be redirected.
+    // The post opens over the Gallery. If that is not possible, the Gallery closes.
     if ([SPKGalleryOriginController openOriginalPostForGalleryFile:file
                                                fromViewController:self
                                                    legacyFallback:^{
@@ -1521,22 +1375,20 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                        }];
                                                    }
                                                         onDismiss:nil]) {
-        // Nothing to announce: the post is on screen.
+        // The post is on screen.
     } else {
         [self showGalleryOpenFailureMessage:[NSString stringWithFormat:@"Unable to open %@", lowerNoun] actionIdentifier:kSPKNotificationGalleryOpenOriginal];
     }
 }
 
 - (void)openProfileForFile:(SPKGalleryFile *)file {
-    // Via the completion so the toast lands when the profile actually opens: an
-    // item with no stored pk looks one up first, and announcing "Opened profile"
-    // at call time put this on screen next to the still-spinning progress pill.
+    // The message shows once the profile is open, since the account can have to be looked for.
     __weak __typeof(self) weakSelf = self;
     [SPKGalleryOriginController openProfileForGalleryFile:file
                                       fromViewController:self
                                               completion:^(BOOL success, BOOL didLink) {
                                                   if (success) {
-                                                      // Quiet when a link was just made: that toast already said it.
+                                                      // Another message says it already.
                                                       if (!didLink)
                                                           SPKNotify(kSPKNotificationGalleryOpenProfile, @"Opened profile", nil, @"user_circle", SPKNotificationToneForIconResource(@"user_circle"));
                                                   } else {
@@ -1550,9 +1402,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (SPKGalleryFile *)galleryFileForCollectionIndexPath:(NSIndexPath *)indexPath {
-    if ([self isFolderIndexPath:indexPath]) {
-        return nil;
-    }
     NSIndexPath *filePath = [NSIndexPath indexPathForItem:indexPath.item inSection:0];
     return [self.fetchedResultsController objectAtIndexPath:filePath];
 }
@@ -1600,7 +1449,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refreshNavigationItems];
     [self refreshBottomToolbarItems];
     [self animateSelectionModeTransition];
-    // Folder chips hide during selection; reflect the header change.
+    // The folders hide.
     [self.collectionView.collectionViewLayout invalidateLayout];
 }
 
@@ -1618,7 +1467,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refreshNavigationItems];
     [self refreshBottomToolbarItems];
     [self animateSelectionModeTransition];
-    // Folder chips return after leaving selection mode.
+    // The folders come back.
     [self.collectionView.collectionViewLayout invalidateLayout];
 }
 
@@ -1636,9 +1485,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
     [self setupCenteredTitle];
     [self refreshNavigationItems];
-    // Update just the tapped cell's selection badge. A full reloadData here
-    // reconfigures every visible cell, which re-toggles their gradient scrims and
-    // makes them flash.
+    // Only this tile, or the others would flash.
     [self updateSelectionBadgeForFile:file selected:nowSelected];
 }
 
@@ -1813,11 +1660,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     if (self.selectionMode) {
         return nil;
     }
-    if ([self isFolderIndexPath:indexPath]) {
-        NSString *folder = self.subfolders[indexPath.item];
-        return [self contextMenuForFolder:folder];
-    }
-
     NSIndexPath *filePath = [NSIndexPath indexPathForItem:indexPath.item inSection:0];
     SPKGalleryFile *file = [self.fetchedResultsController objectAtIndexPath:filePath];
     return [self contextMenuForFile:file];
@@ -1837,10 +1679,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                  handler:^(UIAction *a) {
                                                      file.isFavorite = !file.isFavorite;
                                                      [[SPKGalleryCoreDataStack shared] saveContext];
-                                                     // Re-sort/reload so the item visibly moves (e.g. up to the top when
-                                                     // "favorites at top" is on) and its badge updates — the FRC's implicit
-                                                     // re-sort on an in-place property change isn't reliable. Matches the bulk
-                                                     // favorite path.
+                                                     // Loaded again, since the order can change.
                                                      [weakSelf refetch];
                                                  }];
 
@@ -1935,7 +1774,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                                                                                              }],
                                                                                                ]];
                                                }];
-    /// A native UIMenu's destructive tint is not customizable: UIMenuElement exposes no supported color API.
+    /// iOS chooses this red.
     deleteAction.attributes = UIMenuElementAttributesDestructive;
 
     UIAction *usernameAction = nil;
@@ -1950,9 +1789,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                            }];
     }
 
-    // Grouped into inline sections so related actions read together and the
-    // destructive delete is isolated at the bottom: open/navigate • edit • share •
-    // delete.
+    // In groups: open, edit, share, then delete.
     NSMutableArray<UIMenuElement *> *openSection = [NSMutableArray array];
     if (openOriginalAction)
         [openSection addObject:openOriginalAction];
@@ -1989,14 +1826,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                     }];
 }
 
-- (UIContextMenuConfiguration *)contextMenuForFolder:(NSString *)folderPath {
-    __weak typeof(self) weakSelf = self;
-    return [UIContextMenuConfiguration configurationWithIdentifier:nil
-                                                   previewProvider:nil
-                                                    actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
-                                                        return [weakSelf folderActionsMenuForFolderPath:folderPath];
-                                                    }];
-}
 
 - (UIMenu *)folderActionsMenuForFolderPath:(NSString *)folderPath {
     __weak typeof(self) weakSelf = self;
@@ -2015,7 +1844,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                handler:^(UIAction *a) {
                                                    [weakSelf deleteFolder:folderPath];
                                                }];
-    /// A native UIMenu's destructive tint is not customizable: UIMenuElement exposes no supported color API.
+    /// iOS chooses this red.
     deleteAction.attributes = UIMenuElementAttributesDestructive;
 
     return [UIMenu menuWithTitle:@"" children:@[ renameAction, deleteAction ]];
@@ -2045,8 +1874,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)createFolderNamed:(NSString *)name {
     NSString *newPath = [self folderPathByAppendingComponent:name toBase:self.currentFolderPath];
 
-    // Folders materialize when any file references them. To make empty folders
-    // discoverable, we store a placeholder record in NSUserDefaults.
+    // A folder exists through its files, so an empty one is saved apart.
     NSString *key = @"gallery_folders";
     NSMutableArray<NSString *> *placeholders = [[[NSUserDefaults standardUserDefaults] arrayForKey:key] mutableCopy] ?: [NSMutableArray array];
     if (![placeholders containsObject:newPath]) {
@@ -2128,7 +1956,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
     [ctx save:nil];
 
-    // Update placeholders.
     NSString *key = @"gallery_folders";
     NSMutableArray<NSString *> *placeholders = [[[NSUserDefaults standardUserDefaults] arrayForKey:key] mutableCopy] ?: [NSMutableArray array];
     NSMutableArray<NSString *> *updated = [NSMutableArray array];
@@ -2176,7 +2003,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)performDeleteFolder:(NSString *)folderPath {
     NSString *parent = [folderPath stringByDeletingLastPathComponent];
     if (parent.length == 0 || [parent isEqualToString:@"/"])
-        parent = nil; // move to root
+        parent = nil; // out of the folder
 
     NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
     NSFetchRequest *req = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
@@ -2188,7 +2015,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     }
     [ctx save:nil];
 
-    // Remove placeholders beneath the folder path.
+    // Removes the empty folders inside.
     NSString *key = @"gallery_folders";
     NSMutableArray<NSString *> *placeholders = [[[NSUserDefaults standardUserDefaults] arrayForKey:key] mutableCopy] ?: [NSMutableArray array];
     NSString *prefix = [folderPath stringByAppendingString:@"/"];
@@ -2236,7 +2063,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                      from:self
                                                completion:^(SPKTrimResult *result) {
                                                    if (!result)
-                                                       return; // Cancelled.
+                                                       return; // cancelled
                                                    [weakSelf saveTrimResult:result fromFile:file];
                                                }];
 }
@@ -2256,7 +2083,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                     from:self
                                               completion:^(UIImage *edited) {
                                                   if (!edited)
-                                                      return; // Cancelled.
+                                                      return; // cancelled
                                                   [weakSelf saveEditedImage:edited fromFile:file];
                                               }];
 }
@@ -2300,9 +2127,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)presentMoveSheetForFiles:(NSArray<SPKGalleryFile *> *)files {
     NSArray<NSString *> *allFolders = [self allFolderPaths];
 
-    // The files' shared current folder (nil = Root). When every selected file
-    // already lives in the same folder, that folder is omitted as a destination —
-    // moving them there would be a no-op. With a mixed selection nothing is omitted.
+    // The folder they are all in, left out of the choices.
     NSString *currentFolder = nil;
     BOOL sharesCurrentFolder = files.count > 0;
     for (NSUInteger i = 0; i < files.count; i++) {
@@ -2385,7 +2210,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
     NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
 
-    // Fetch distinct folder paths for files matching current account / visible filters.
+    // The folders of this account.
     NSFetchRequest *req = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
     req.resultType = NSDictionaryResultType;
     req.propertiesToFetch = @[ @"folderPath" ];
@@ -2402,7 +2227,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
             [currentAccountFolders addObject:p];
     }
 
-    // Fetch all distinct folder paths in the database (regardless of account filter).
+    // The folders of all accounts.
     NSFetchRequest *allReq = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
     allReq.resultType = NSDictionaryResultType;
     allReq.propertiesToFetch = @[ @"folderPath" ];
@@ -2420,7 +2245,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     for (NSString *p in placeholders) {
         if (p.length == 0)
             continue;
-        // Skip placeholders that are associated with other accounts, but not the current account.
+        // Leaves out the folders of other accounts.
         if ([allFileFolders containsObject:p] && ![currentAccountFolders containsObject:p]) {
             continue;
         }
@@ -2528,14 +2353,8 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refetch];
 }
 
-/// Drops any active username filters that no longer have matching media (e.g. after
-/// the last item from that user was deleted). Returns YES if the filter set changed.
-///
-/// Uses a per-username count fetch with `includesPendingChanges = YES` rather than the
-/// store-only distinct fetch in `availableSourceUsernamesForCurrentFilterContext`. This
-/// matters because the FRC fires `controllerDidChangeContent:` during `processPendingChanges`,
-/// *before* the deletes are flushed to SQLite — a store-only (NSDictionaryResultType) fetch
-/// would still see the just-deleted rows and never prune the filter.
+/// Removes from the filters the usernames without files. YES when something changed. Counted in
+/// memory, since the files may not be deleted from the disk yet.
 - (BOOL)pruneStaleUsernameFilters {
     if (self.filterUsernames.count == 0)
         return NO;
@@ -2553,8 +2372,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     return YES;
 }
 
-/// Counts media for a username within the current (non-username) filter context, honoring
-/// unsaved in-memory deletions so prune works mid-save from the FRC delegate.
+/// How many files a username has with these filters.
 - (NSUInteger)countOfMediaForUsername:(NSString *)username inContext:(NSManagedObjectContext *)ctx {
     if (username.length == 0)
         return 0;
@@ -2621,13 +2439,10 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self presentViewController:nav animated:YES completion:nil];
 }
 
-// Single fixed sheet height for the sort/filter sheets: the controller's content
-// height plus the sheet nav bar and the device's bottom safe area. Computed once
-// at present time so there's no layout-time detent invalidation (which deadlocks
-// iOS 26 via an observation feedback loop).
+// The height of the sheet, bars included.
 - (CGFloat)sheetFitHeightForContentHeight:(CGFloat)contentHeight {
     CGFloat bottomSafe = self.view.window.safeAreaInsets.bottom;
-    CGFloat navBar = 56.0; // grabber + nav bar in a sheet
+    CGFloat navBar = 56.0; // the top of a sheet
     return navBar + contentHeight + bottomSafe + 8.0;
 }
 
@@ -2697,12 +2512,10 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (void)handleGalleryPreferencesChanged:(NSNotification *)note {
-    (void)note;
     [self refetch];
 }
 
 - (void)handleGridControlsPreferenceChanged:(NSNotification *)note {
-    (void)note;
     [self refreshBottomToolbarItems];
     [self reconfigureVisibleGridCells];
     if ([self.collectionView.collectionViewLayout isKindOfClass:[UICollectionViewFlowLayout class]]) {

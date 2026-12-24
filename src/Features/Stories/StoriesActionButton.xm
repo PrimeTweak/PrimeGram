@@ -7,7 +7,6 @@
 #import "../../Shared/Stories/SPKStoryContext.h"
 #import "../../Shared/Stories/SPKStoryDynamicRange.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 static NSInteger const kSPKStoriesActionButtonTag = 921343;
 
@@ -82,7 +81,7 @@ static NSArray *SPKStoryItemsFromCandidate(id candidate) {
         }
     }
 
-    // Dynamic ivar fallback scanning
+    // Searches everything the view holds.
     for (Class cls = [candidate class]; cls && cls != [NSObject class]; cls = class_getSuperclass(cls)) {
         unsigned int ivarCount = 0;
         Ivar *ivars = class_copyIvarList(cls, &ivarCount);
@@ -179,8 +178,8 @@ static SPKActionButtonContext *SPKStoriesActionContext(UIView *overlayView) {
     return context;
 }
 
-// Ignores hidden and alpha: during the iOS 26 menu morph UIKit hides the real button,
-// and that transient state must not read as "needs placing".
+// Compares places only. While its menu opens, iOS hides the button for a moment, which is
+// normal.
 static BOOL SPKStoriesActionFrameMatches(UIButton *button, CGRect frame) {
     if (![button isKindOfClass:[UIButton class]] || !button.superview)
         return NO;
@@ -203,8 +202,8 @@ static void SPKInstallStoriesActionButton(UIView *overlayView) {
     }
 
     UIButton *button = (UIButton *)[overlayView viewWithTag:kSPKStoriesActionButtonTag];
-    // While the menu opens or closes, touching the real button makes it vanish until the
-    // animation ends; the dismissal completion asks for a fresh layout pass.
+    // Touching the button while its menu moves would make it vanish. It is updated when the
+    // menu has closed.
     if (SPKActionButtonMenuIsTransitioning(button))
         return;
     if (![SPKUtils getBoolPref:@"stories_action_btn"]) {
@@ -222,9 +221,8 @@ static void SPKInstallStoriesActionButton(UIView *overlayView) {
     id currentMedia = SPKStoryMediaFromOverlay(overlayView);
     id lastMedia = button ? objc_getAssociatedObject(button, kSPKStoriesActionButtonMediaKey) : nil;
 
-    // A placed, configured button showing the same media is left alone (the Sparkle menu leaves
-    // `menu` nil, so a visible button counts as configured). Instagram re-adds its bottom
-    // gradient when it rebuilds the footer, so the button is brought back on top.
+    // Already in place for this story: only brought back to the front, since Instagram adds
+    // views over it.
     BOOL configured = button.menu != nil || !button.hidden;
     if (button && configured && button.superview == overlayView &&
         SPKStoriesActionFrameMatches(button, expectedFrame) && lastMedia == currentMedia) {
@@ -251,7 +249,6 @@ static void SPKInstallStoriesActionButton(UIView *overlayView) {
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoriesActionButton.layoutSubviews");
     SPKStorySetActiveOverlay((UIView *)self);
     SPKInstallStoriesActionButton((UIView *)self);
 }
@@ -260,7 +257,6 @@ static void SPKInstallStoriesActionButton(UIView *overlayView) {
 %hook IGStoryFullscreenHeaderView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoriesActionButton.layoutSubviews2");
     UIView *overlay = [(UIView *)self superview];
     if ([NSStringFromClass(overlay.class) containsString:@"IGStoryFullscreenOverlayView"]) {
         SPKInstallStoriesActionButton(overlay);

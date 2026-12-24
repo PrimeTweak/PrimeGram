@@ -5,7 +5,6 @@ static UIBezierPath *SPKCreateSparkleLogoPath(CGRect rect) {
     CGPoint center = CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
     CGFloat S = MIN(rect.size.width, rect.size.height) / 2.0;
 
-    // Subpath 1
     [path moveToPoint:CGPointMake(center.x + (-0.0242) * S, center.y + (-0.9941) * S)];
     [path addCurveToPoint:CGPointMake(center.x + (-0.1029) * S, center.y + (-0.9650) * S)
             controlPoint1:CGPointMake(center.x + (-0.0515) * S, center.y + (-0.9912) * S)
@@ -123,7 +122,6 @@ static UIBezierPath *SPKCreateSparkleLogoPath(CGRect rect) {
             controlPoint2:CGPointMake(center.x + (0.0118) * S, center.y + (-0.9979) * S)];
     [path closePath];
 
-    // Subpath 2
     [path moveToPoint:CGPointMake(center.x + (-0.0017) * S, center.y + (-0.8140) * S)];
     [path addCurveToPoint:CGPointMake(center.x + (0.0067) * S, center.y + (-0.7869) * S)
             controlPoint1:CGPointMake(center.x + (-0.0004) * S, center.y + (-0.8130) * S)
@@ -404,14 +402,14 @@ static UIBezierPath *SPKCreateSparkleSolidPath(CGRect rect) {
     CGPoint center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
     CGFloat S = MIN(self.bounds.size.width, self.bounds.size.height) / 2.0;
 
-    // 80pt size for 116pt bounds (68.96%). Let's use 80pt!
+    // The large star
     CGFloat mainStarRadius = S * (78.0 / 116.0);
 
     CGRect mainRect = CGRectMake(center.x - mainStarRadius, center.y - mainStarRadius, mainStarRadius * 2.0, mainStarRadius * 2.0);
     self.mainStarLayer.path = SPKCreateSparkleLogoPath(mainRect).CGPath;
     self.mainStarLayer.frame = self.bounds;
 
-    // Center Left Twinkle at dx = -35, dy = 35 relative to main star center (diagonal)
+    // The small star at the bottom left
     CGFloat leftSize = S * (16.0 / 58.0);
     CGFloat leftDx = -S * (35.0 / 58.0);
     CGFloat leftDy = S * (35.0 / 58.0);
@@ -419,7 +417,7 @@ static UIBezierPath *SPKCreateSparkleSolidPath(CGRect rect) {
     self.smallStarLeftLayer.path = SPKCreateSparkleSolidPath(leftRect).CGPath;
     self.smallStarLeftLayer.frame = self.bounds;
 
-    // Center Right Twinkle at dx = 35, dy = -35 relative to main star center (diagonal)
+    // The small star at the top right
     CGFloat rightSize = S * (20.0 / 58.0);
     CGFloat rightDx = S * (35.0 / 58.0);
     CGFloat rightDy = -S * (35.0 / 58.0);

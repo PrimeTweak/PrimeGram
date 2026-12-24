@@ -18,9 +18,6 @@ $(TWEAK_NAME)_LIBRARIES = sqlite3
 $(TWEAK_NAME)_CFLAGS = -fobjc-arc -Wno-unsupported-availability-guard -Wno-unused-value -Wno-deprecated-declarations -Wno-nullability-completeness -Wno-unused-function -Wno-incompatible-pointer-types
 $(TWEAK_NAME)_LOGOSFLAGS = --c warnings=none
 
-STARTUP_PROFILING ?= 0
-$(TWEAK_NAME)_CFLAGS += -DSTARTUP_PROFILING=$(STARTUP_PROFILING)
-
 ifeq ($(SIDELOAD),1)
 $(TWEAK_NAME)_CFLAGS += -DSPK_SIDELOAD=1
 endif

@@ -4,16 +4,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The "what does this do?" sheet behind a section's ⓘ button.
-///
-/// Built from the section's own rows: every row carrying a `helpText` contributes
-/// one entry, rendered with that row's icon and title. Because the entries are
-/// keyed by the row object, a hidden or reordered row can't desync the
-/// explanations the way a numbered footer does.
-///
-/// The row title is already shown above its text here, so a `helpText` that only
-/// restates the title reads twice. Leave `helpText` nil on those rows — they're
-/// simply absent from the sheet.
+/// The explanations behind the ⓘ of a section: the icon, title and text of each row that has
+/// one.
 @interface SPKSettingsHelpSheetViewController : UIViewController
 
 + (void)presentForSectionTitle:(nullable NSString *)sectionTitle
@@ -22,12 +14,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-/// The rows of `section` that carry help text, in display order. Rows currently
-/// removed by their `hiddenProvider` are skipped.
+/// The visible rows of a section that have an explanation.
 FOUNDATION_EXPORT NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section);
 
-/// Section dictionary key for help about the section as a whole, shown first in
-/// its sheet without a title. For sections whose rows are items, not settings.
+/// The explanation of the whole section, shown first and without a title.
 FOUNDATION_EXPORT NSString *const SPKTopicSectionHelpKey;
 
 NS_ASSUME_NONNULL_END

@@ -12,16 +12,14 @@ typedef void (^SPKDownloadSubmissionCompletion)(NSString *_Nullable jobID, NSErr
 
 + (instancetype)shared;
 
-/// Same sheet UI used by queue pill "Tap to open Downloads" and in-app entry points.
+/// Opens the history.
 + (void)presentDownloadsHistorySheet;
 + (void)confirmCancelAllActive;
 
 - (void)submitRequest:(SPKDownloadRequest *)request
            completion:(nullable SPKDownloadSubmissionCompletion)completion;
 
-/// Post-hoc history entry for an already-saved local file (trim / crop /
-/// photo edit). Quiet: no pill, no transfer, no duplicate preflight.
-/// See SPKDownloadScheduler for semantics.
+/// Adds a saved file to the history, without a message.
 - (nullable NSString *)recordCompletedFileAtURL:(nullable NSURL *)fileURL
                                       mediaKind:(SPKDownloadMediaKind)kind
                                     destination:(SPKDownloadDestination)destination

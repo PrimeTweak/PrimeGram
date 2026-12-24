@@ -3,23 +3,18 @@
 
 @class SPKInstantsResolvedSnap, SPKInstantsResolverResult;
 
-/// Primary resolution entry point. Called at action execution time only.
-/// @param header The QuickSnap header view (used to locate stack view for active index).
-/// @param reason Debug string: "media", "bulk", or "index".
-SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString *reason);
+/// Finds the Instant on screen and the ones of this visit. `header` is any view at the top of
+/// the viewer.
+SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header);
 
-/// Installs service/listener hooks. Called once at startup.
+/// Called once at launch.
 void SPKInstallInstantsResolverHooks(void);
 
-/// The snap currently on screen, resolved purely from the view hierarchy -- no snap
-/// store, no tracked index. IG pops the displayed snap off the store, so the store
-/// never contains the item being viewed; only the view knows. Pass any view in the
-/// viewer's window. Returns nil when no snap is displayed or its media hasn't loaded
-/// yet (callers should retry rather than treat it as "nothing to save").
+/// The Instant on screen, read from the screen itself. nil when none is ready yet, so callers
+/// can try again.
 SPKInstantsResolvedSnap *SPKInstantsResolveActiveSnapInView(UIView *viewInHierarchy);
 
-/// Username of the instant on screen, read off its author label. Touches no media, so it is
-/// cheap enough for menu building, unlike the full snap resolution above.
+/// The author of the Instant on screen, read from its label. Fast enough for a menu.
 NSString *SPKInstantsResolveCurrentAuthorUsername(UIView *viewInHierarchy);
 
 @interface SPKInstantsResolvedSnap : NSObject
@@ -32,16 +27,11 @@ NSString *SPKInstantsResolveCurrentAuthorUsername(UIView *viewInHierarchy);
 @property (nonatomic, copy) NSString *sourceMediaURLString;
 @property (nonatomic, strong) NSDate *importPostedDate;
 @property (nonatomic, strong) id backingMedia;
-@property (nonatomic, copy) NSString *resolverPath;
-@property (nonatomic, copy) NSString *authorResolverPath;
 @end
 
 @interface SPKInstantsResolverResult : NSObject
 @property (nonatomic, copy) NSArray<SPKInstantsResolvedSnap *> *snaps;
 @property (nonatomic, assign) NSInteger activeIndex;
-@property (nonatomic, copy) NSString *path;
-/// The currently-displayed snap, resolved directly from the active view. This is the
-/// source of truth for single-tap downloads and is always correct regardless of whether
-/// it could be matched into the bulk `snaps` list (which comes from the full store list).
+/// The Instant on screen, even when it is missing from `snaps`.
 @property (nonatomic, strong) SPKInstantsResolvedSnap *activeSnap;
 @end

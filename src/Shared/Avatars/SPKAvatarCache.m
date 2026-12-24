@@ -2,13 +2,11 @@
 #import "../../Networking/SPKInstagramAPI.h"
 #import "../SPKStoragePaths.h"
 
-static NSTimeInterval const kSPKAvatarTTL = 24 * 60 * 60; // refresh at most once per day
-static CGFloat const kSPKAvatarPixelSize = 120.0;         // stored square size (pre-scale)
+static NSTimeInterval const kSPKAvatarTTL = 24 * 60 * 60; // once a day
+static CGFloat const kSPKAvatarPixelSize = 120.0;         // size of a saved picture
 static NSString *const kSPKAvatarMigrationKey = @"spk_avatar_cache_migrated_v1";
 
-// Fresh-URL resolution hits IG's private API (users/<pk>/info/), which is
-// rate-limited — so cap concurrency and space the calls out. CDN image GETs are
-// unthrottled (a different host that tolerates bursts).
+// Asking Instagram for a new address is limited, so only a few at once. Downloads are not.
 static NSUInteger const kSPKMaxConcurrentResolves = 3;
 static NSTimeInterval const kSPKResolveSpacing = 0.35;
 
@@ -19,10 +17,9 @@ static UIImage *SPKAvatarSquareImage(UIImage *image);
 @property (nonatomic, strong) dispatch_queue_t ioQueue;
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) NSMutableSet<NSString *> *inflight;
-// PKs whose fresh-URL resolution already failed this session — avoids hammering
-// users/<pk>/info/ for private/deleted/unresolvable users. Cleared on purge.
+// The accounts whose picture could not be found, so they are not asked again.
 @property (nonatomic, strong) NSMutableSet<NSString *> *resolveFailed;
-// Throttle state for API resolutions (all touched only on ioQueue).
+// For the limit above.
 @property (nonatomic, strong) NSMutableArray *pendingResolves;
 @property (nonatomic, assign) NSUInteger activeResolveCount;
 @property (nonatomic, assign) NSTimeInterval lastResolveFire;
@@ -42,8 +39,7 @@ static UIImage *SPKAvatarSquareImage(UIImage *image);
 - (instancetype)init {
     if ((self = [super init])) {
         _memoryCache = [NSCache new];
-        // Tuned for long analyzer lists — smaller limits evict visible rows
-        // mid-scroll so revisits show grey placeholders.
+        // Large enough for a long list.
         _memoryCache.countLimit = 512;
         _ioQueue = dispatch_queue_create("com.sparkle.avatars", DISPATCH_QUEUE_SERIAL);
         _inflight = [NSMutableSet set];
@@ -58,13 +54,9 @@ static UIImage *SPKAvatarSquareImage(UIImage *image);
     return self;
 }
 
-#pragma mark - Legacy cleanup
+#pragma mark - Older folders
 
-// The avatar cache used to live per-feature under ProfileAnalyzer/avatars and
-// DeletedMessages/avatars, keyed the same way (<pk>.jpg, grp_<id>.jpg). Migrate
-// those files into the shared store on first launch so already-cached avatars —
-// especially group photos, whose CDN URLs can't be re-resolved — survive the
-// move, then remove the now-empty legacy dirs.
+// Pictures saved in two older folders are moved here once.
 - (void)migrateLegacyDirectoriesIfNeeded {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     if ([defaults boolForKey:kSPKAvatarMigrationKey])
@@ -157,8 +149,7 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
             });
         }
 
-        // We can obtain a fresh, unexpired URL for real user PKs via the IG API,
-        // so a fetch is worthwhile even when the stored URL is empty/expired.
+        // A new address can be asked for.
         BOOL canResolve = [self canResolvePK:pk];
         BOOL needsFetch = (forceRefresh || !diskImage || stale) && (urlString.length > 0 || canResolve);
         if (!needsFetch) {
@@ -173,13 +164,11 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
 
         @synchronized(self.inflight) {
             if ([self.inflight containsObject:pk])
-                return; // a refresh is already running
+                return; // already downloading
             [self.inflight addObject:pk];
         }
 
-        // Only call back with the network image if we didn't already serve a disk
-        // copy (avoids a flicker when the stale image was good); a forced refresh
-        // always delivers so the fresh image is applied.
+        // The saved picture is enough, unless a new one was asked for.
         BOOL deliver = forceRefresh || (diskImage == nil);
         __weak typeof(self) weakSelf = self;
         [self networkFetchForPK:pk
@@ -202,8 +191,7 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
     });
 }
 
-// Group thread keys ("grp_...") aren't resolvable via users/<pk>/info/; only
-// numeric user PKs are.
+// Only for a person, not for a group.
 - (BOOL)canResolvePK:(NSString *)pk {
     if (pk.length == 0)
         return NO;
@@ -215,9 +203,7 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
     return YES;
 }
 
-// Downloads `urlString` and stores it. On failure (expired/blocked URL, or no
-// URL at all), re-resolves a fresh CDN URL for the PK and retries once. Calls
-// `done` exactly once with the final image (or nil).
+// Downloads the picture. If its address has expired, asks for a new one and tries again once.
 - (void)networkFetchForPK:(NSString *)pk
                 urlString:(NSString *)urlString
              allowResolve:(BOOL)allowResolve
@@ -258,7 +244,7 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
                          if (done)
                              done(square);
                      } else if (allowResolve) {
-                         // Stored URL is dead — get a fresh one and try again (once).
+                         // The address has expired: a new one, once.
                          [strongSelf resolveThenFetchForPK:pk completion:done];
                      } else if (done) {
                          done(nil);
@@ -274,10 +260,8 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
             return;
         }
     }
-    // Funnel through the throttled scheduler so a screenful of expired avatars
-    // doesn't burst-hit the rate-limited users/info endpoint.
+    // One after the other, since Instagram limits them.
     void (^storedDone)(UIImage *) = done ?: ^(UIImage *img) {
-        (void)img;
     };
     dispatch_async(self.ioQueue, ^{
         [self.pendingResolves addObject:@[ pk, [storedDone copy] ]];
@@ -285,7 +269,7 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
     });
 }
 
-// Must run on ioQueue.
+// Only on this queue.
 - (void)drainResolveQueue {
     while (self.activeResolveCount < kSPKMaxConcurrentResolves && self.pendingResolves.count > 0) {
         NSArray *pair = self.pendingResolves.firstObject;
@@ -358,13 +342,9 @@ static NSString *SPKAvatarPathForPK(NSString *pk) {
     });
 }
 
-- (unsigned long long)diskSizeBytes {
-    return [SPKStoragePaths sizeOfDirectory:SPKAvatarDir()];
-}
-
 #pragma mark - Helpers
 
-// Center-crop to a square and downscale so we don't store full-res CDN images.
+// A small square.
 static UIImage *SPKAvatarSquareImage(UIImage *image) {
     if (!image)
         return nil;

@@ -1,11 +1,7 @@
 #import "../../Utils.h"
 #import "../../InstagramHeaders.h"
 
-// Asks before Instagram opens a link in its in-app browser.
-//
-// The confirmation shows the resolved address rather than the text that was
-// tapped: a shortened link says nothing about where it leads, which is the
-// whole reason for asking.
+// Asks before a link opens, and shows the real address rather than the text that was tapped.
 
 static NSString *const kSPKConfirmOpenLinkKey = @"general_confirm_open_link";
 
@@ -13,8 +9,7 @@ static BOOL SPKConfirmOpenLinkEnabled(void) {
     return [SPKUtils getBoolPref:kSPKConfirmOpenLinkKey];
 }
 
-// Set while the confirmed call is replayed, so the hook lets it through instead
-// of asking a second time.
+// YES while the confirmed link opens, so it is not asked again.
 static BOOL SPKOpenLinkConfirmed = NO;
 
 static NSURL *SPKURLFromLinkArgument(id url) {
@@ -25,8 +20,7 @@ static NSURL *SPKURLFromLinkArgument(id url) {
     return nil;
 }
 
-// Only external destinations are worth a prompt. Instagram routes its own
-// screens through the same handler, and asking there would be noise.
+// Links to Instagram itself open without asking.
 static BOOL SPKLinkNeedsConfirmation(NSURL *url) {
     if (!url)
         return NO;

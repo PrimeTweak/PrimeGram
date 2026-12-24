@@ -7,19 +7,11 @@
 #import <objc/runtime.h>
 #import <substrate.h>
 
-///////////////////////////////////////////////////////////
-
-// Screenshot handlers
-
 #define VOID_HANDLESCREENSHOT(orig) [SPKUtils getBoolPref:@"msgs_disable_screenshot_detection"] ? nil : orig;
 #define NONVOID_HANDLESCREENSHOT(orig) return VOID_HANDLESCREENSHOT(orig)
 
-///////////////////////////////////////////////////////////
-
-// * Tweak version *
 NSString *SPKVersionString = @"v1.2.0";
 
-// Variables that work across features
 __weak id SPKPendingDirectVisualMessageToMarkSeen = nil;
 NSString *SPKForcedStorySeenMediaPK = nil;
 BOOL SPKForceMarkStoryAsSeen = NO;
@@ -62,10 +54,8 @@ static BOOL SPKObjectIsKindOfClassNamed(id object, NSString *className) {
     if (cls && [object isKindOfClass:cls])
         return YES;
 
-    // IG 436+ : several of these view models became Swift classes whose runtime
-    // name is mangled (_TtC<len><Module><len><Class>) or dotted (Module.Class), so
-    // NSClassFromString(bareName) returns nil. Walk the class chain and compare the
-    // simple (last dotted component) name, with a mangled-suffix backstop.
+    // YES when the object is of the named class or a subclass. Instagram's Swift classes carry
+    // their module in their name, so only the last part is compared.
     for (Class c = [object class]; c; c = class_getSuperclass(c)) {
         NSString *name = NSStringFromClass(c);
         if (name.length == 0)
@@ -75,7 +65,7 @@ static BOOL SPKObjectIsKindOfClassNamed(id object, NSString *className) {
         NSString *simple = [[name componentsSeparatedByString:@"."] lastObject];
         if ([simple isEqualToString:className])
             return YES;
-        // Mangled form ".._TtC..NN<ClassName>" ends with the digit-length-prefixed name.
+        // A Swift name ends with the length of the class name followed by the name itself.
         NSString *mangledSuffix = [NSString stringWithFormat:@"%lu%@", (unsigned long)className.length, className];
         if ([name hasSuffix:mangledSuffix])
             return YES;
@@ -99,7 +89,6 @@ static NSArray *SPKFilterDirectInboxObjects(NSArray *originalObjs) {
             // "Suggestions" header
             if ([title isEqualToString:@"Suggestions"]) {
                 if ([SPKUtils getBoolPref:@"general_hide_suggested_users_msgs"]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding suggested chats (header: messages tab)");
                     shouldHide = YES;
                 }
             }
@@ -107,7 +96,6 @@ static NSArray *SPKFilterDirectInboxObjects(NSArray *originalObjs) {
             // "Accounts to follow/message" header
             else if ([title hasPrefix:@"Accounts to"]) {
                 if ([SPKUtils getBoolPref:@"general_hide_suggested_users_msgs"]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding suggested users: (header: inbox view)");
                     shouldHide = YES;
                 }
             }
@@ -116,7 +104,6 @@ static NSArray *SPKFilterDirectInboxObjects(NSArray *originalObjs) {
         // Suggested recipients
         else if (SPKObjectIsKindOfClassNamed(obj, @"IGDirectInboxSuggestedThreadCellViewModel")) {
             if ([SPKUtils getBoolPref:@"general_hide_suggested_users_msgs"]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested chats (recipients: channels tab)");
                 shouldHide = YES;
             }
         }
@@ -125,7 +112,6 @@ static NSArray *SPKFilterDirectInboxObjects(NSArray *originalObjs) {
         else if (SPKObjectIsKindOfClassNamed(obj, @"IGDiscoverPeopleItemConfiguration") ||
                  SPKObjectIsKindOfClassNamed(obj, @"IGDiscoverPeopleConnectionItemConfiguration")) {
             if ([SPKUtils getBoolPref:@"general_hide_suggested_users_msgs"]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested chats: (recipients: inbox view)");
                 shouldHide = YES;
             }
         }
@@ -133,7 +119,6 @@ static NSArray *SPKFilterDirectInboxObjects(NSArray *originalObjs) {
         // Hide notes tray
         else if (SPKObjectIsKindOfClassNamed(obj, @"IGDirectNotesTrayRowViewModel")) {
             if ([SPKUtils getBoolPref:@"msgs_hide_notes_tray"]) {
-                SPKLog(@"General", @"[Sparkle] Hiding notes tray");
                 shouldHide = YES;
             }
         }
@@ -203,40 +188,49 @@ static const void *kSPKFlexThreeFingerGestureKey = &kSPKFlexThreeFingerGestureKe
 - (_Bool)isLiquidGlassInAppNotificationEnabled {
     return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
 }
-- (_Bool)isLiquidGlassContextMenuEnabled {
-    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
-}
-- (_Bool)isLiquidGlassToastEnabled {
-    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
-}
-- (_Bool)isLiquidGlassToastPeekEnabled {
-    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
-}
-- (_Bool)isLiquidGlassAlertDialogEnabled {
-    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
-}
 - (_Bool)isLiquidGlassIconBarButtonEnabled {
+    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
+}
+// The blur behind the top bars
+- (_Bool)isLiquidGlassEaseInOutBlurEnabled {
+    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
+}
+- (_Bool)isLiquidGlassCGContextBlurEnabled {
+    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
+}
+%end
+
+// Small messages at the bottom of the screen
+%hook _TtC20IGDSToastLiquidGlass20IGDSToastLiquidGlass
++ (BOOL)isEnabled {
+    return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
+}
+%end
+
+// Alerts
+%hook _TtC26IGDSAlertDialogLiquidGlass26IGDSAlertDialogLiquidGlass
++ (BOOL)isEnabled {
     return [SPKUtils spk_liquidGlassLauncherPrefKey:@"interface_disable_liquid_glass" orig:%orig];
 }
 %end
 
 // MARK: Bug reports
 
-// Disable sending modded insta bug reports
+// Stops Instagram's bug report form from opening when the phone is shaken.
 %hook IGWindow
 - (void)showDebugMenu {
     return;
 }
 %end
 
+// Keeps bug reports from being sent to Instagram.
 %hook IGBugReportUploader
-- (id)initWithNetworker:(id)arg1
-             pandoGraphQLService:(id)arg2
-                 analyticsLogger:(id)arg3
-                    userDefaults:(id)arg4
-             launcherSetProvider:(id)arg5
-    shouldPersistLastBugReportId:(id)arg6 {
-    return nil;
+- (void)_submitBugReport:(id)report bugReportUploadTimeout:(long long)timeout attachments:(id)attachments retryCount:(long long)retryCount maxRetryAttempts:(long long)maxRetries uploadResultPresenter:(id)presenter reliabilityLogger:(id)logger entryIdHolder:(id)holder {
+    return;
+}
+
+- (void)_submitBugReport:(id)report bugReportUploadTimeout:(long long)timeout attachments:(id)attachments maxRetryAttempts:(long long)maxRetries reliabilityLogger:(id)logger bugUploadSuccessBlock:(id)success bugUploadFailedBlock:(id)failure allAttachmentsDoneBlock:(id)done attachmentProgressBlock:(id)progress {
+    return;
 }
 %end
 
@@ -266,16 +260,9 @@ static const void *kSPKFlexThreeFingerGestureKey = &kSPKFlexThreeFingerGestureKe
 }
 %end
 
-%hook IGDirectVisualMessageReportService
-- (id)visualMessageViewerController:(id)arg1 didDetectScreenshotForVisualMessage:(id)arg2 atIndex:(NSInteger)arg3 {
-    NONVOID_HANDLESCREENSHOT(%orig);
-}
-%end
-
 %hook IGDirectVisualMessageScreenshotSafetyLogger
 - (id)initWithUserSession:(id)arg1 entryPoint:(NSInteger)arg2 {
     if ([SPKUtils getBoolPref:@"msgs_disable_screenshot_detection"]) {
-        SPKLog(@"General", @"[Sparkle] Disable visual message screenshot safety logger");
         return nil;
     }
 
@@ -289,15 +276,6 @@ static const void *kSPKFlexThreeFingerGestureKey = &kSPKFlexThreeFingerGestureKe
 }
 %end
 
-%hook IGScreenshotObserverDelegate
-- (void)screenshotObserverDidSeeScreenshotTaken:(id)arg1 {
-    VOID_HANDLESCREENSHOT(%orig);
-}
-- (void)screenshotObserverDidSeeActiveScreenCapture:(id)arg1 event:(NSInteger)arg2 {
-    VOID_HANDLESCREENSHOT(%orig);
-}
-%end
-
 %hook IGDirectMediaViewerViewController
 - (void)screenshotObserverDidSeeScreenshotTaken:(id)arg1 {
     VOID_HANDLESCREENSHOT(%orig);
@@ -307,17 +285,6 @@ static const void *kSPKFlexThreeFingerGestureKey = &kSPKFlexThreeFingerGestureKe
 }
 %end
 
-%hook IGStoryViewerViewController
-- (void)screenshotObserverDidSeeScreenshotTaken:(id)arg1 {
-    VOID_HANDLESCREENSHOT(%orig);
-}
-- (void)screenshotObserverDidSeeActiveScreenCapture:(id)arg1 event:(NSInteger)arg2 {
-    VOID_HANDLESCREENSHOT(%orig);
-}
-%end
-
-// IG 451+ moved the story viewer's screenshot callbacks into this handler.
-// Demangled: IGStoryViewerScreenshotHandler.IGStoryViewerScreenshotHandler
 %hook _TtC30IGStoryViewerScreenshotHandler30IGStoryViewerScreenshotHandler
 - (void)screenshotObserverDidSeeScreenshotTaken:(id)arg1 {
     VOID_HANDLESCREENSHOT(%orig);
@@ -347,13 +314,10 @@ static const void *kSPKFlexThreeFingerGestureKey = &kSPKFlexThreeFingerGestureKe
 
 %end
 
-/////////////////////////////////////////////////////////////////////////////
-
 // MARK: Hide items
 
-// Direct suggested chats (in search bar)
-// The recipient's own bot flags identify Meta AI, Support AI and AI agents
-// without matching their localized display names.
+// Meta AI, Support AI and AI agents, recognized by Instagram's own markers rather than by their
+// translated names.
 static BOOL SPKDirectRecipientIsAIBot(id recipient) {
     if (!recipient)
         return NO;
@@ -402,8 +366,7 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
     BOOL hideMetaAI = [SPKUtils getBoolPref:@"general_hide_meta_ai_msgs"];
 
-    // Section tags shift between IG versions, so a header is also dropped when this pass
-    // filtered out every row under it.
+    // A header is dropped when every row under it was removed.
     id currentHeader = nil;
     BOOL currentSectionKeptRow = NO;
     BOOL currentSectionDroppedRow = NO;
@@ -430,11 +393,9 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 
         // AI agents section
         else if (
-            [obj isKindOfClass:%c(IGDirectInboxSearchAIAgentsPillsSectionViewModel)] || [obj isKindOfClass:%c(IGDirectInboxSearchAIAgentsSuggestedPromptViewModel)] || [obj isKindOfClass:%c(IGDirectInboxSearchAIAgentsSuggestedPromptLoggingViewModel)]) {
+            [obj isKindOfClass:%c(IGDirectInboxSearchAIAgentsPillsSectionViewModel)] || [obj isKindOfClass:%c(IGDirectInboxSearchAIAgentsSuggestedPromptViewModel)]) {
 
             if (hideMetaAI) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested chats (ai agents)");
-
                 shouldHide = YES;
             }
 
@@ -446,33 +407,25 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
             // Broadcast channels
             if ([[obj recipient] isBroadcastChannel]) {
                 if ([SPKUtils getBoolPref:@"msgs_hide_suggested_chats"]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding suggested chats (broadcast channels recipient)");
-
                     shouldHide = YES;
                 }
             }
 
-            // Meta AI (special section types)
+            // Meta AI sections.
             else if (([obj sectionType] == 20) || [obj sectionType] == 18) {
                 if (hideMetaAI) {
-                    SPKLog(@"General", @"[Sparkle] Hiding meta ai suggested chats (meta ai recipient)");
-
                     shouldHide = YES;
                 }
             }
 
             // Meta AI and other AI bots (Support AI, AI agents)
             else if (hideMetaAI && SPKDirectRecipientIsAIBot([obj recipient])) {
-                SPKLog(@"General", @"[Sparkle] Hiding meta ai suggested chats (ai bot recipient)");
-
                 shouldHide = YES;
             }
 
             // Meta AI (catch-all)
             else if ([[[obj recipient] threadName] isEqualToString:@"Meta AI"]) {
                 if (hideMetaAI) {
-                    SPKLog(@"General", @"[Sparkle] Hiding meta ai suggested chats (meta ai recipient)");
-
                     shouldHide = YES;
                 }
             }
@@ -486,7 +439,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -507,7 +459,7 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 }
 %end
 
-// Direct suggested chats (thread creation view)
+// Suggested chats on the new message screen.
 %hook IGDirectThreadCreationViewController
 - (id)objectsForListAdapter:(id)arg1 {
     NSArray *originalObjs = %orig();
@@ -523,8 +475,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 
                 // "AI Chats"
                 if ([[obj valueForKey:@"title"] isEqualToString:@"AI chats"]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct thread creation ai chats section");
-
                     shouldHide = YES;
                 }
 
@@ -534,8 +484,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 
                 // Meta AI suggested user
                 if ([[[obj recipient] threadName] isEqualToString:@"Meta AI"]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct thread creation ai suggestion");
-
                     shouldHide = YES;
                 }
             }
@@ -544,13 +492,10 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
         // Invite friends to insta contacts upsell
         if ([SPKUtils getBoolPref:@"general_hide_suggested_users_msgs"]) {
             if ([obj isKindOfClass:%c(IGContactInvitesSearchUpsellViewModel)]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: invite contacts upsell");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -560,14 +505,7 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 }
 %end
 
-// Direct suggested chats (inbox view)
-%hook IGDirectInboxListAdapterDataSource
-- (id)objectsForListAdapter:(id)arg1 {
-    return SPKFilterDirectInboxObjects(%orig());
-}
-%end
-
-// Direct suggested chats (inbox view, latest Swift data source)
+// Suggested chats in the inbox.
 %hook _TtC34IGDirectInboxListAdapterDataSource34IGDirectInboxListAdapterDataSource
 - (id)objectsForListAdapter:(id)arg1 {
     return SPKFilterDirectInboxObjects(%orig());
@@ -605,13 +543,8 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
                 shouldHide = YES;
             }
 
-            // Meta AI search suggestions
-            else if ([obj isKindOfClass:%c(IGSearchResultNestedGroupViewModel)]) {
-                shouldHide = YES;
-            }
-
             // Meta AI suggested search results
-            else if ([obj isKindOfClass:SPKResolveIGClass(@"IGSearchViewModels.IGSearchResultViewModel", @"IGSearchResultViewModel")]) {
+            else if ([obj isKindOfClass:SPKResolveIGClass(@"IGSearchViewModels.IGSearchResultViewModel")]) {
 
                 // itemType 6 is meta ai suggestions
                 if ([obj itemType] == 6) {
@@ -654,7 +587,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -682,13 +614,10 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
         if ([SPKUtils getBoolPref:@"general_hide_ads_feed"]) {
             // "New!" account id is 3538572169
             if ([obj isKindOfClass:%c(IGStoryTrayViewModel)] && (obj.isUnseenNux == YES || [obj.pk isEqualToString:@"3538572169"])) {
-                SPKLog(@"General", @"[Sparkle] Removing ads: story tray");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -725,13 +654,10 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
             [[obj valueForKey:@"title"] isEqualToString:@"AI images"] || [[obj valueForKey:@"title"] isEqualToString:@"Meta AI"]) {
 
             if ([SPKUtils getBoolPref:@"general_hide_meta_ai_global"]) {
-                SPKLog(@"General", @"[Sparkle] Hiding meta ai from IGDS menu");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -742,8 +668,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 %end
 
 %end
-
-/////////////////////////////////////////////////////////////////////////////
 
 // MARK: Confirm buttons
 
@@ -756,8 +680,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 
 - (void)UFIButtonBarDidTapOnRepost:(id)arg1 {
     if ([SPKUtils getBoolPref:@"feed_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -776,18 +698,12 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 }
 
 - (void)UFIButtonBarDidLongPressOnRepost:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"feed_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered (long press ignored)");
-    } else {
-        return %orig;
-    }
+    if (![SPKUtils getBoolPref:@"feed_confirm_repost"])
+        %orig;
 }
 - (void)UFIButtonBarDidLongPressOnRepost:(id)arg1 withGestureRecognizer:(id)arg2 {
-    if ([SPKUtils getBoolPref:@"feed_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered (long press ignored)");
-    } else {
-        return %orig;
-    }
+    if (![SPKUtils getBoolPref:@"feed_confirm_repost"])
+        %orig;
 }
 %end
 
@@ -796,11 +712,8 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 %group SPKTweakReelsConfirmHooks
 
 %hook IGSundialViewerVerticalUFI
-// IG 436+ variant: handler renamed to `didTapRepostButton` (no underscore, no arg).
 - (void)didTapRepostButton {
     if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -818,69 +731,13 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
     }
 }
 
-- (void)_didTapRepostButton {
-    if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-                SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
-            }
-            cancelHandler:^{
-                SPKConsumePendingRepostFeedback(SPKActionButtonSourceReels);
-            }
-            title:@"Confirm reel repost"
-            message:@"The reel goes out to your followers."];
-    } else {
-        %orig;
-        SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
-        return;
-    }
-}
-
-- (void)_didTapRepostButton:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-                SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
-            }
-            cancelHandler:^{
-                SPKConsumePendingRepostFeedback(SPKActionButtonSourceReels);
-            }
-            title:@"Confirm reel repost"
-            message:@"The reel goes out to your followers."];
-    } else {
-        %orig;
-        SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSourceReels);
-        return;
-    }
-}
-
-- (void)_didLongPressRepostButton:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered (long press ignored)");
-    } else {
-        return %orig;
-    }
-}
-
-// IG 436+ renamed this handler to drop the leading underscore.
 - (void)didLongPressRepostButton:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"reels_confirm_repost"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm repost triggered (long press ignored)");
-    } else {
-        return %orig;
-    }
+    if (![SPKUtils getBoolPref:@"reels_confirm_repost"])
+        %orig;
 }
 %end
 
 %end
-
-/////////////////////////////////////////////////////////////////////////////
 
 %group SPKTweakFlexEarlyCompatibilityHooks
 
@@ -955,7 +812,7 @@ if ([SPKUtils getBoolPref:@"tools_flex_instagram"]) {
 
 %end
 
-// Disable safe mode (defaults reset upon subsequent crashes)
+// Reads a switch directly from the stored settings, for the hooks installed at launch.
 static BOOL SPKPrefEnabled(NSString *key) {
     return [SPKUtils getBoolPref:key];
 }
@@ -978,9 +835,9 @@ static void SPKInstallTweakPrivacyHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKTweakPrivacyHooks,
-                       IGDirectVisualMessageViewerSession = SPKResolveIGClass(@"IGDirectVisualMessageViewerSession.IGDirectVisualMessageViewerSession", @"IGDirectVisualMessageViewerSession"),
-                       IGDirectVisualMessageReplayService = SPKResolveIGClass(@"IGDirectVisualMessageServiceKit.IGDirectVisualMessageReplayService", @"IGDirectVisualMessageReplayService"),
-                       IGDirectMediaViewerViewController = SPKResolveIGClass(@"IGDirectMediaViewerKitSwift.IGDirectMediaViewerViewController", @"IGDirectMediaViewerViewController"));
+                       IGDirectVisualMessageViewerSession = SPKResolveIGClass(@"IGDirectVisualMessageViewerSession.IGDirectVisualMessageViewerSession"),
+                       IGDirectVisualMessageReplayService = SPKResolveIGClass(@"IGDirectVisualMessageServiceKit.IGDirectVisualMessageReplayService"),
+                       IGDirectMediaViewerViewController = SPKResolveIGClass(@"IGDirectMediaViewerKitSwift.IGDirectMediaViewerViewController"));
     });
 }
 
@@ -1019,7 +876,7 @@ void SPKInstallTweakFeedHooksIfNeeded(void) {
         static dispatch_once_t feedOnceToken;
         dispatch_once(&feedOnceToken, ^{
             %init(SPKTweakFeedHooks,
-                           IGMainStoryTrayDataSource = SPKResolveIGClass(@"IGMainStoryTrayDataSource.IGMainStoryTrayDataSource", @"IGMainStoryTrayDataSource"));
+                           IGMainStoryTrayDataSource = SPKResolveIGClass(@"IGMainStoryTrayDataSource.IGMainStoryTrayDataSource"));
         });
     }
 
@@ -1079,7 +936,7 @@ void SPKInstallTweakGeneralUIHooksIfNeeded(void) {
         static dispatch_once_t generalOnceToken;
         dispatch_once(&generalOnceToken, ^{
             %init(SPKTweakGeneralUIHooks,
-                           IGSearchListKitDataSource = SPKResolveIGClass(@"IGGenericSearch.IGSearchListKitDataSource", @"IGSearchListKitDataSource"));
+                           IGSearchListKitDataSource = SPKResolveIGClass(@"IGGenericSearch.IGSearchListKitDataSource"));
         });
     }
 

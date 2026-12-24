@@ -135,9 +135,7 @@ static void SPKStabilizeReelsActionButtonIcon(UIButton *button) {
         return;
 
     SPKChromeButton *chromeButton = (SPKChromeButton *)button;
-    // Do not reset the tint here. ReelsActionButton.xm mirrors Instagram's
-    // native UFI tint (including HDR/EDR) and this helper runs during every
-    // iOS 26 context-menu preview/open/close transition.
+    // The color stays: in Reels, it follows Instagram's buttons.
     chromeButton.iconView.hidden = NO;
     chromeButton.iconView.alpha = 1.0;
     chromeButton.iconView.layer.opacity = 1.0;
@@ -163,7 +161,7 @@ static void SPKSetReelsActionButtonMenuHidden(UIButton *button, BOOL hidden) {
     }
 
     NSNumber *storedAlpha = objc_getAssociatedObject(button, kSPKActionButtonMenuHiddenAlphaAssocKey);
-    // Cleared first so -setAlpha: follows the alpha source again when there is one.
+    // Emptied first, so the visibility follows the view again.
     objc_setAssociatedObject(button, kSPKActionButtonMenuHiddenAlphaAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     button.alpha = storedAlpha ? storedAlpha.doubleValue : 1.0;
     button.layer.opacity = (float)button.alpha;
@@ -174,9 +172,8 @@ static BOOL SPKActionMenuButtonIsStories(UIButton *button) {
     return context.source == SPKActionButtonSourceStories;
 }
 
-// Reapply the story header's EDR tint around a context-menu transition: UIKit resets
-// layer compositing while it animates, so the button would drop out of extended
-// dynamic range and stop matching IG's native header buttons.
+// iOS resets the brightness of the button when its menu moves, so it is set again over an HDR
+// story.
 static void SPKReapplyStoriesActionButtonDynamicRange(UIButton *button) {
     if (!SPKActionMenuButtonIsStories(button))
         return;
@@ -223,8 +220,7 @@ static UITargetedPreview *SPKActionMenuButtonMenuPreview(UIButton *button) {
 @implementation SPKResolvedMediaEntry
 @end
 
-// The menu state is a deadline, so a missing dismissal callback cannot freeze the button.
-// The close animation ends about 1.2 s after it starts, so the close hold must outlast it.
+// A time limit, so the button never stays blocked. The closing takes about 1.2 s.
 static const CFTimeInterval kSPKActionMenuOpenHold = 30.0;
 static const CFTimeInterval kSPKActionMenuCloseHold = 2.5;
 
@@ -248,7 +244,7 @@ static void SPKActionButtonSetMenuTransitionHold(UIView *button, CFTimeInterval 
 @implementation SPKActionMenuButton
 
 - (void)setAlpha:(CGFloat)alpha {
-    // While its menu hides the button, every alpha write keeps it at zero, the alpha source's included.
+    // Hidden by its menu: nothing can show it.
     UIView *source = self.spk_alphaSource;
     if (objc_getAssociatedObject(self, kSPKActionButtonMenuHiddenAlphaAssocKey))
         alpha = 0.0;
@@ -257,8 +253,7 @@ static void SPKActionButtonSetMenuTransitionHold(UIView *button, CFTimeInterval 
     [super setAlpha:alpha];
 }
 
-// The Instants button keeps one menu while the snap under it changes, so the posted
-// date in its title is read again for the snap on screen, before UIKit builds the menu.
+// The Instant changes under the same button, so the date is read again before the menu opens.
 - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
                         configurationForMenuAtLocation:(CGPoint)location {
     SPKActionButtonContext *context = SPKActionButtonContextFromButton(self);
@@ -273,15 +268,11 @@ static void SPKActionButtonSetMenuTransitionHold(UIView *button, CFTimeInterval 
 
 - (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
     previewForHighlightingMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
-    (void)interaction;
-    (void)configuration;
     return SPKActionMenuButtonMenuPreview(self);
 }
 
 - (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
     previewForDismissingMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
-    (void)interaction;
-    (void)configuration;
     return SPKActionMenuButtonMenuPreview(self);
 }
 
@@ -289,15 +280,9 @@ static void SPKActionButtonSetMenuTransitionHold(UIView *button, CFTimeInterval 
     willDisplayMenuForConfiguration:(id)configuration
                            animator:(id<UIContextMenuInteractionAnimating>)animator {
     [super contextMenuInteraction:interaction willDisplayMenuForConfiguration:configuration animator:animator];
-    (void)interaction;
-    (void)configuration;
-    (void)animator;
     SPKActionButtonSetMenuTransitionHold(self, kSPKActionMenuOpenHold);
 
-    // Menu-open haptic (long-press, or tap when the button opens the menu as its primary
-    // action). Lives here rather than on touch-down so it fires only when the menu actually
-    // appears — a touch-down tick stacked a second haptic on top of the action's own
-    // completion feedback for plain action taps.
+    // Only when the menu opens, since an action has its own vibration.
     if (![SPKUtils getBoolPref:@"general_disable_haptics"]) {
         UISelectionFeedbackGenerator *feedback = [UISelectionFeedbackGenerator new];
         [feedback selectionChanged];
@@ -327,8 +312,6 @@ static void SPKActionButtonSetMenuTransitionHold(UIView *button, CFTimeInterval 
        willEndForConfiguration:(id)configuration
                       animator:(id<UIContextMenuInteractionAnimating>)animator {
     [super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
-    (void)interaction;
-    (void)configuration;
     SPKActionButtonSetMenuTransitionHold(self, kSPKActionMenuCloseHold);
 
     SPKStabilizeReelsActionButtonIcon(self);
@@ -346,7 +329,7 @@ static void SPKActionButtonSetMenuTransitionHold(UIView *button, CFTimeInterval 
         SPKActionButtonSetMenuTransitionHold(strongSelf, 0.0);
         SPKStabilizeReelsActionButtonIcon(strongSelf);
         SPKReapplyStoriesActionButtonDynamicRange(strongSelf);
-        // Layout passes skipped during the morph: place the button again now.
+        // Placed again, since layouts were skipped.
         [strongSelf.superview setNeedsLayout];
 
         SPKActionButtonContext *context = SPKActionButtonContextFromButton(strongSelf);
@@ -672,8 +655,6 @@ static NSString *SPKProfilePrivacyText(id user) {
 
     id privateValue = SPKKVCObject(user, @"isPrivate");
     if (!privateValue)
-        privateValue = SPKKVCObject(user, @"privateAccount");
-    if (!privateValue)
         privateValue = SPKKVCObject(user, @"isPrivateAccount");
     if ([privateValue respondsToSelector:@selector(boolValue)]) {
         return [privateValue boolValue] ? @"Private profile" : @"Public profile";
@@ -725,10 +706,9 @@ static NSArray *SPKProfileCountCandidates(id user) {
     NSMutableArray *candidates = [NSMutableArray arrayWithObject:user];
     NSMutableSet<NSValue *> *seen = [NSMutableSet setWithObject:[NSValue valueWithNonretainedObject:user]];
     NSArray<NSString *> *keys = @[
-        @"userGQL", @"profileUser", @"user", @"wrappedUser", @"baseUser",
-        @"profile", @"profileModel", @"profileContext", @"profileHeader",
-        @"header", @"model", @"viewModel", @"userInfo", @"data", @"fieldCache",
-        @"additionalData", @"additionalUserData", @"profileData", @"graphqlUser"
+        @"userGQL", @"profileUser", @"user", @"profile", @"profileContext", @"profileHeader",
+        @"header", @"model", @"viewModel", @"userInfo", @"data", @"fieldCache", @"additionalData",
+        @"profileData"
     ];
 
     for (NSUInteger depth = 0; depth < 2; depth++) {
@@ -813,9 +793,7 @@ static NSNumber *SPKProfileFollowerCount(id user) {
         @"followersCount",
         @"follower_count",
         @"followers_count",
-        @"edgeFollowedBy",
         @"edge_followed_by",
-        @"followedByCount",
         @"followed_by_count"
     ]);
     return value ?: SPKProfileRuntimeCountForUser(user, YES);
@@ -824,10 +802,8 @@ static NSNumber *SPKProfileFollowerCount(id user) {
 static NSNumber *SPKProfileFollowingCount(id user) {
     NSNumber *value = SPKProfileCountForUser(user, @[
         @"followingCount",
-        @"followingsCount",
         @"following_count",
         @"followings_count",
-        @"edgeFollow",
         @"edge_follow",
         @"followCount"
     ]);
@@ -923,12 +899,12 @@ static BOOL SPKExecuteProfileCopyAction(NSString *identifier, SPKActionButtonCon
 static BOOL SPKActionMediaLooksLikeReel(id media) {
     if (!media)
         return NO;
-    for (NSString *selectorName in @[ @"isReelMedia", @"isClipsMedia", @"isClipsItem", @"isReel", @"isInstagramReel" ]) {
+    for (NSString *selectorName in @[ @"isReelMedia", @"isClipsMedia" ]) {
         NSNumber *value = [SPKUtils numericValueForObj:media selectorName:selectorName];
         if (value.boolValue)
             return YES;
     }
-    for (NSString *key in @[ @"productType", @"mediaType", @"mediaSource", @"inventorySource", @"clipsTabEntryPoint" ]) {
+    for (NSString *key in @[ @"productType", @"mediaType", @"mediaSource", @"inventorySource" ]) {
         NSString *value = SPKStringFromValue(SPKObjectForSelector(media, key));
         if (value.length == 0)
             value = SPKStringFromValue(SPKKVCObject(media, key));
@@ -1058,9 +1034,8 @@ static SPKStoryContext *SPKStoryContextForActionButtonContext(SPKActionButtonCon
     return SPKStoryContextFromOverlay(SPKStoryActiveOverlay());
 }
 
-// Author of the instant on screen, read from its label only (resolving the snap is too slow
-// for menu building). One menu build asks four times, so the answer is kept for 0.2 s; the
-// author only changes on a tap, which cannot fall inside that window.
+// The author of the Instant on screen. Asked four times for one menu, so the answer is kept for
+// a moment.
 static NSString *SPKInstantsAutoSaveUsernameForContext(SPKActionButtonContext *context) {
     if (!context || context.source != SPKActionButtonSourceInstants)
         return nil;
@@ -1312,18 +1287,13 @@ static SPKMediaPreviewPlaybackBlock SPKResumePlaybackBlockForContext(SPKActionBu
     } copy];
 }
 
-// Load at native size (0 = no downscale) and reinterpret to 22pt via
-// menuSizedIcon:. Requesting a sub-native size here would send the icon through
-// SPKAssetScaleImage's UIGraphicsImageRenderer pass, which iOS 16's UIMenu
-// renders blank for vector-backed (.svg) glyphs. `size` is kept for API compat.
-UIImage *SPKActionButtonMenuIconForIdentifier(NSString *identifier, CGFloat size) {
-    (void)size;
+// The icon keeps its own size, then is shown smaller, or it would be empty on iOS 16.
+UIImage *SPKActionButtonMenuIconForIdentifier(NSString *identifier) {
     UIImage *icon = SPKIconForActionIdentifier(identifier, SPKActionButtonSourceFeed, 0, nil);
     return [SPKAssetUtils menuSizedIcon:icon];
 }
 
-static UIImage *SPKActionButtonMenuIconForContext(NSString *identifier, SPKActionButtonContext *context, CGFloat size) {
-    (void)size;
+static UIImage *SPKActionButtonMenuIconForContext(NSString *identifier, SPKActionButtonContext *context) {
     SPKActionButtonSource menuSource = (context.source == SPKActionButtonSourceReels)
                                            ? SPKActionButtonSourceFeed
                                            : context.source;
@@ -1385,7 +1355,7 @@ static NSURL *SPKURLFromAssetLikeObject(id object, BOOL videoHint) {
     }
 
     if (videoHint) {
-        for (NSString *selectorName in @[ @"allVideoURLs", @"sortedVideoURLsBySize", @"videoURLs", @"videoUrls" ]) {
+        for (NSString *selectorName in @[ @"allVideoURLs", @"videoURLs", @"videoUrls" ]) {
             NSURL *url = SPKURLFromURLCollectionValue(SPKObjectForSelector(object, selectorName));
             if (!url)
                 url = SPKURLFromURLCollectionValue(SPKKVCObject(object, selectorName));
@@ -1453,7 +1423,7 @@ static id SPKUnderlyingMediaObjectForAction(id object) {
         }
     }
 
-    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"rootItem", @"clipsItem", @"clipsMedia", @"post" ]) {
+    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"clipsMedia", @"post" ]) {
         id nested = SPKObjectForSelector(object, selectorName);
         if (!nested)
             nested = SPKKVCObject(object, selectorName);
@@ -1739,7 +1709,7 @@ NSArray *SPKActionButtonCarouselChildren(id media) {
     if (!media)
         return @[];
 
-    for (NSString *selectorName in @[ @"items", @"carouselMedia", @"carouselChildren", @"children", @"carousel_media" ]) {
+    for (NSString *selectorName in @[ @"items", @"carouselMedia", @"children", @"carousel_media" ]) {
         id value = SPKObjectForSelector(media, selectorName);
         if (!value)
             value = SPKKVCObject(media, selectorName);
@@ -1873,8 +1843,7 @@ static NSArray<SPKMediaItem *> *SPKPlayerItemsFromEntries(NSArray<SPKResolvedMed
             }
         }
         item.sourceMediaObject = metadataObject;
-        // The post itself, so the preview's bulk saves resolve exactly like this
-        // button's (post-level metadata, 4K lookup).
+        // The whole post, so several downloads get the same details.
         item.parentMediaObject = media;
         if (itemUsername.length > 0)
             item.title = itemUsername;
@@ -1979,7 +1948,7 @@ static CGSize SPKCustomButtonIconDisplaySize(NSString *identifier, SPKActionButt
                    [identifier isEqualToString:kSPKActionDownloadAudioGallery] ||
                    [identifier isEqualToString:kSPKActionPlayAudio] ||
                    [identifier isEqualToString:kSPKActionCopyCaption]) {
-            // Actions without a dedicated 44pt _reels asset render at 28pt.
+            // Icons without a large version are shown at 28 points.
             width = height = 28.0;
         }
     }
@@ -1988,35 +1957,6 @@ static CGSize SPKCustomButtonIconDisplaySize(NSString *identifier, SPKActionButt
     CGFloat maxHeight = CGRectGetHeight(button.bounds) > 0.0 ? CGRectGetHeight(button.bounds) : 44.0;
 
     return CGSizeMake(MAX(1.0, MIN(maxWidth, width)), MAX(1.0, MIN(maxHeight, height)));
-}
-
-static UIImageView *SPKEnsureCustomIconImageView(UIButton *button) {
-    UIImageView *imageView = objc_getAssociatedObject(button, kSPKActionButtonIconImageViewAssocKey);
-    if ([imageView isKindOfClass:[UIImageView class]])
-        return imageView;
-
-    imageView = [[UIImageView alloc] initWithFrame:CGRectZero];
-    imageView.translatesAutoresizingMaskIntoConstraints = NO;
-    imageView.contentMode = UIViewContentModeScaleAspectFit;
-    imageView.userInteractionEnabled = NO;
-    [button addSubview:imageView];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [imageView.centerXAnchor constraintEqualToAnchor:button.centerXAnchor],
-        [imageView.centerYAnchor constraintEqualToAnchor:button.centerYAnchor],
-        [imageView.widthAnchor constraintLessThanOrEqualToAnchor:button.widthAnchor],
-        [imageView.heightAnchor constraintLessThanOrEqualToAnchor:button.heightAnchor],
-    ]];
-
-    NSLayoutConstraint *widthConstraint = [imageView.widthAnchor constraintEqualToConstant:24.0];
-    NSLayoutConstraint *heightConstraint = [imageView.heightAnchor constraintEqualToConstant:24.0];
-    widthConstraint.active = YES;
-    heightConstraint.active = YES;
-
-    objc_setAssociatedObject(button, kSPKActionButtonIconImageViewAssocKey, imageView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(button, kSPKActionButtonIconWidthConstraintAssocKey, widthConstraint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(button, kSPKActionButtonIconHeightConstraintAssocKey, heightConstraint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return imageView;
 }
 
 static void SPKSetButtonVisualImage(UIButton *button, UIImage *image, SPKActionButtonSource source, NSString *identifier) {
@@ -2051,9 +1991,7 @@ static void SPKSetButtonVisualImage(UIButton *button, UIImage *image, SPKActionB
             chromeButton.iconView.contentMode = UIViewContentModeCenter;
         }
         chromeButton.iconView.image = templatedImage;
-        // ReelsActionButton mirrors Instagram's live UFI tint, including HDR/EDR.
-        // Preserve it when settings rebuild the default-action image; other
-        // surfaces continue to receive their normal source tint here.
+        // In Reels, the color follows Instagram's buttons.
         if (source != SPKActionButtonSourceReels)
             chromeButton.iconTint = SPKActionButtonTintForSource(source);
         [button setImage:nil forState:UIControlStateNormal];
@@ -2111,11 +2049,8 @@ static NSArray<SPKResolvedMediaEntry *> *SPKDownloadableEntries(NSArray<SPKResol
     return filtered;
 }
 
-// Where does the item on screen sit in the list we are about to hand the preview player?
-// Not necessarily at the resolved index: that index counts the surface's own item list,
-// while the preview list is a URL-filtered (and for stories, user-filtered) copy of it, so
-// one item dropped for having no resolvable URL shifts everything after it and the viewer
-// opens on a neighbour. Match the entry itself instead, and keep the number as a fallback.
+// Finds the same item in the list of the preview. The number alone can be wrong, since items
+// without a file are left out.
 static NSInteger SPKPreviewIndexForEntry(SPKResolvedMediaEntry *currentEntry,
                                          NSArray<SPKResolvedMediaEntry *> *previewEntries,
                                          NSInteger fallbackIndex) {
@@ -2123,13 +2058,12 @@ static NSInteger SPKPreviewIndexForEntry(SPKResolvedMediaEntry *currentEntry,
     if (!currentEntry || previewEntries.count == 0)
         return clampedFallback;
 
-    // Same surface, same entry objects (a non-bulk carousel): settled immediately.
+    // The same item.
     NSUInteger identical = [previewEntries indexOfObjectIdenticalTo:currentEntry];
     if (identical != NSNotFound)
         return (NSInteger)identical;
 
-    // Bulk lists are resolved separately, so compare by URL — the one signal that stays
-    // distinct across carousel slides of a single media object.
+    // The same address.
     NSString *currentURLString = (currentEntry.videoURL ?: currentEntry.photoURL).absoluteString;
     if (currentURLString.length > 0) {
         for (NSUInteger i = 0; i < previewEntries.count; i++) {
@@ -2140,8 +2074,7 @@ static NSInteger SPKPreviewIndexForEntry(SPKResolvedMediaEntry *currentEntry,
         }
     }
 
-    // Last signal: the media object behind the entry. Only trustworthy when exactly one
-    // entry carries it, since every slide of a carousel shares the same parent object.
+    // The same object, only when one item has it: the pages of a carousel share theirs.
     id currentMedia = currentEntry.metadataObject ?: currentEntry.mediaObject;
     if (currentMedia) {
         NSInteger match = NSNotFound;
@@ -2252,7 +2185,7 @@ static NSArray<UIMenuElement *> *SPKBulkActionMenuElementsForIdentifiers(NSArray
                                                                          void (^selectionHandler)(NSString *identifier)) {
     NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
     for (NSString *identifier in identifiers) {
-        UIImage *image = SPKActionButtonMenuIconForIdentifier(identifier, 22.0);
+        UIImage *image = SPKActionButtonMenuIconForIdentifier(identifier);
         NSString *title = SPKActionButtonTitleForIdentifier(identifier);
         [elements addObject:[UIAction actionWithTitle:title
                                                 image:image
@@ -2264,21 +2197,8 @@ static NSArray<UIMenuElement *> *SPKBulkActionMenuElementsForIdentifiers(NSArray
     return elements;
 }
 
-static NSArray<NSString *> *SPKFilterBulkActionIdentifiers(NSArray<NSString *> *identifiers,
-                                                           BOOL (^predicate)(NSString *identifier)) {
-    NSMutableArray<NSString *> *filtered = [NSMutableArray array];
-    for (NSString *identifier in identifiers) {
-        if (predicate && predicate(identifier)) {
-            [filtered addObject:identifier];
-        }
-    }
-    return filtered;
-}
-
 static UIMenu *SPKBulkActionMenuForContext(SPKActionButtonContext *context,
                                            NSArray<SPKResolvedMediaEntry *> *entries,
-                                           NSString *username,
-                                           id media,
                                            NSArray<NSString *> *configuredIdentifiers) {
     NSArray<SPKResolvedMediaEntry *> *downloadableEntries = SPKDownloadableEntries(entries);
     if (downloadableEntries.count < 2) {
@@ -2297,20 +2217,7 @@ static UIMenu *SPKBulkActionMenuForContext(SPKActionButtonContext *context,
     return [UIMenu menuWithTitle:@"" children:children];
 }
 
-static void SPKPresentBulkActionChooser(SPKActionButtonContext *context,
-                                        NSArray<SPKResolvedMediaEntry *> *entries,
-                                        NSString *username,
-                                        id media) {
-    UIMenu *menu = SPKBulkActionMenuForContext(context, entries, username, media, SPKConfiguredBulkActionIdentifiersForSource(context.source));
-    if (!menu) {
-        SPKNotify(kSPKActionDownloadAllLibrary, @"No bulk media available", nil, @"error_filled", SPKNotificationToneError);
-    }
-}
-
-// Renders `children` as a labeled, collapsible submenu — but when there is only
-// one child, returns that child inline instead, so single-element submenus never
-// add a redundant nesting level. Used everywhere a submenu/section is built so
-// the behavior is uniform across built-in and custom sections.
+// A submenu, or the action itself when there is only one.
 static UIMenuElement *SPKSubmenuOrSingleElement(NSString *title, UIImage *image, NSArray<UIMenuElement *> *children) {
     if (children.count == 0)
         return nil;
@@ -2337,13 +2244,7 @@ static NSString *SPKResolvedBulkUsernameForContext(SPKActionButtonContext *conte
     return nil;
 }
 
-// Audio is downloadable when the item is a video — its dash manifest carries an
-// audio track. Reels are always videos (their videoURL resolves lazily and may be
-// nil at menu-build), so the Reels tab always qualifies. Every other source keys
-// off the already-resolved `videoURL` — the exact signal the video-download action
-// uses — so audio appears wherever video download does, with no deep/expensive
-// media traversal at menu-build time. Photos have no audio (no reliable cheap way
-// to detect a rare photo-with-song, and guessing caused false positives → errors).
+// YES for a video, which has a sound. Reels are always videos.
 static BOOL SPKEntryHasDownloadableAudio(SPKActionButtonSource source, SPKResolvedMediaEntry *entry) {
     if (source == SPKActionButtonSourceReels)
         return YES;
@@ -2412,18 +2313,14 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
     if ([identifier isEqualToString:kSPKActionViewThumbnail]) {
         if (!currentEntry.videoURL)
             return NO;
-        // For stories, photo items may falsely expose a videoURL.
-        // Only show thumbnail if no photoURL exists (pure video),
-        // or if both exist but are distinct URLs.
+        // A photo in a story can also look like a video, so both addresses are compared.
         if (context.source == SPKActionButtonSourceStories && currentEntry.photoURL) {
             return ![currentEntry.videoURL isEqual:currentEntry.photoURL];
         }
         return YES;
     }
     if ([identifier isEqualToString:kSPKActionTrimSave]) {
-        // Video-only, but unlike thumbnail/download we can't rely on a resolved
-        // videoURL — feed-inline reels resolve it lazily. Fall back to a cheap
-        // media-object video check (duration / resolvable URL).
+        // Videos only. In the feed, the address can be missing, so the media itself is asked.
         if (currentEntry.videoURL) {
             if (context.source == SPKActionButtonSourceStories && currentEntry.photoURL) {
                 return ![currentEntry.videoURL isEqual:currentEntry.photoURL];
@@ -2434,12 +2331,10 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
         return [SPKMediaQualityManager mediaObjectIsVideo:mediaObj];
     }
     if ([identifier isEqualToString:kSPKActionEditSave]) {
-        // Photo-only (crop/rotate/flip editor) — the inverse of Trim & Save.
-        // Needs a still image: a photoURL present and not a video.
+        // Photos only.
         if (!currentEntry.photoURL)
             return NO;
-        // A video item may also carry a photoURL (poster frame); treat any
-        // distinct videoURL as video and hide edit.
+        // A video has a photo too, its cover.
         if (currentEntry.videoURL && ![currentEntry.videoURL isEqual:currentEntry.photoURL])
             return NO;
         id mediaObj = currentEntry.mediaObject ?: media;
@@ -2467,7 +2362,7 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
         return context.captionResolver != nil && [context.captionResolver(context, media, entries, idx) length] > 0;
     }
     if ([identifier isEqualToString:kSPKActionCopyLink]) {
-        // The link is built at tap time from the Gallery save metadata: a story on screen is enough.
+        // The same link as a saved file.
         return context.source == SPKActionButtonSourceStories && media != nil;
     }
     if ([identifier isEqualToString:kSPKActionOpenTopicSettings]) {
@@ -2613,12 +2508,8 @@ NSDictionary<NSString *, NSString *> *SPKConsumePendingRepostFeedback(SPKActionB
     return feedback;
 }
 
-// A cover is a separate artifact from the video it belongs to, but it shares the post's
-// identity — and without any identity, `SPKDuplicateKey` has nothing to hash, so
-// duplicate detection waves every cover save through no matter how often the same one was
-// already downloaded. Carry the identity fields over (the media type already keeps the
-// cover's key apart from the video's) and leave the measurements behind: the entry's pixel
-// size and duration describe the video, not its cover.
+// The details of a cover: who and which post, so duplicates are found, but not the size and
+// duration of the video.
 static SPKGallerySaveMetadata *SPKThumbnailMetadataFromEntryMetadata(SPKGallerySaveMetadata *meta) {
     SPKGallerySaveMetadata *thumbnailMeta = [[SPKGallerySaveMetadata alloc] init];
     thumbnailMeta.source = (int16_t)SPKGallerySourceThumbnail;
@@ -2627,7 +2518,7 @@ static SPKGallerySaveMetadata *SPKThumbnailMetadataFromEntryMetadata(SPKGalleryS
     thumbnailMeta.sourceProfileURLString = meta.sourceProfileURLString;
     thumbnailMeta.sourceMediaPK = meta.sourceMediaPK;
     thumbnailMeta.sourceMediaCode = meta.sourceMediaCode;
-    // Keeps any `img_index` the carousel slide added, so two slides' covers stay distinct.
+    // With the page of the carousel, so two covers stay different.
     thumbnailMeta.sourceMediaURLString = meta.sourceMediaURLString;
     thumbnailMeta.importPostedDate = meta.importPostedDate;
     thumbnailMeta.sourceFullName = meta.sourceFullName;
@@ -2662,7 +2553,6 @@ static void SPKShowExtractedVideoCover(NSURL *videoURL, SPKGallerySaveMetadata *
             [SPKFullScreenMediaPlayer showImage:image
                                        metadata:metadata
                                  playbackSource:SPKPlaybackSourceForActionSource(context.source)
-                                     sourceView:context.view
                                      controller:context.controller
                                   pausePlayback:SPKPausePlaybackBlockForContext(context)
                                  resumePlayback:SPKResumePlaybackBlockForContext(context)];
@@ -2705,14 +2595,13 @@ static void SPKPerformBatchDownloadWithQualityPrompt(NSArray<SPKResolvedMediaEnt
         };
 
         NSString *effectiveQuality = qualityOverride.length > 0 ? qualityOverride : [SPKUtils getStringPref:@"downloads_photo_quality"];
-        // Without a presenter to ask, a link resolves Always Ask to Max.
+        // With no screen to ask the question, the best quality is used.
         if (copiesLinks && [effectiveQuality isEqualToString:@"always_ask"])
             effectiveQuality = @"max";
         if ([effectiveQuality isEqualToString:@"max"] && [SPKUtils getBoolPref:@"downloads_fetch_4k_images"]) {
             NSString *topPK = SPKMediaPKForMediaObject(media);
             if (topPK.length > 0 && ![SPKMediaQualityManager hasWebPhotoCandidatesFetchedForPK:topPK]) {
-                // Cancelling drops the download that was waiting on the fetch;
-                // the candidates are still cached for the next attempt.
+                // Cancelling stops the download only; the versions found are kept.
                 __block BOOL cancelled = NO;
                 if (SPKNotificationIsEnabled(identifier)) {
                     [[SPKNotificationCenter shared] beginTransientProgressWithTitle:@"Fetching 4K candidates..."
@@ -2798,8 +2687,7 @@ BOOL SPKPerformBulkDownloadForMediaObjects(NSArray *mediaObjects,
                                            SPKDownloadSourceSurface surface) {
     if (mediaObjects.count == 0)
         return NO;
-    // All or nothing: a batch that mixed this path with the caller's own would
-    // apply two different quality rules to one download.
+    // All or none, or one download would follow two rules.
     NSMutableArray<SPKResolvedMediaEntry *> *entries = [NSMutableArray arrayWithCapacity:mediaObjects.count];
     for (id mediaObject in mediaObjects) {
         SPKResolvedMediaEntry *entry = SPKEntryFromMediaObject(mediaObject);
@@ -2831,8 +2719,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         return SPKExecuteBulkChildAction(identifier, context, entries, username, media);
     }
 
-    // Master audio-downloads toggle — guards here too in case a cached (stale) menu
-    // still exposes an audio action after the toggle was turned off.
+    // Checked again, since an open menu can still show the action.
     if (([identifier isEqualToString:kSPKActionDownloadAudio] ||
          [identifier isEqualToString:kSPKActionDownloadAudioShare] ||
          [identifier isEqualToString:kSPKActionDownloadAudioGallery] ||
@@ -2980,8 +2867,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
     if ([identifier isEqualToString:kSPKActionCopyDownloadLink]) {
         id mediaForCopy = currentEntry.metadataObject ?: currentEntry.mediaObject ?
                                                                                   : media;
-        // Copying never adopts the "Fetching 4K candidates" pill the way a download
-        // does, so it has to clear it or the pill spins forever.
+        // Copying does not close this message by itself.
         [[SPKNotificationCenter shared] dismissTransientProgressPill];
         SPKActionButtonSource source = context.source;
         [SPKMediaQualityManager resolveDownloadLinkForMediaObject:mediaForCopy
@@ -3043,8 +2929,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
     }
 
     if ([identifier isEqualToString:kSPKActionExpand]) {
-        // Filter here as well, so `playerItems` below (which skips entries with no URL)
-        // stays one-to-one with `previewEntries` and the index needs no second mapping.
+        // The same items on both sides, so the number stays right.
         NSArray<SPKResolvedMediaEntry *> *previewEntries = SPKDownloadableEntries(entries);
         NSArray<SPKResolvedMediaEntry *> *bulkEntries = SPKDownloadableEntries(SPKBulkEntriesForContext(context));
         if (bulkEntries.count > previewEntries.count) {
@@ -3064,7 +2949,6 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                                  startingAtIndex:clampedIndex
                                         metadata:meta
                                   playbackSource:SPKPlaybackSourceForActionSource(context.source)
-                                      sourceView:context.view
                                       controller:context.controller
                                    pausePlayback:SPKPausePlaybackBlockForContext(context)
                                   resumePlayback:SPKResumePlaybackBlockForContext(context)];
@@ -3094,7 +2978,6 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                         [SPKFullScreenMediaPlayer showImage:image
                                                    metadata:thumbnailMeta
                                              playbackSource:SPKPlaybackSourceForActionSource(context.source)
-                                                 sourceView:context.view
                                                  controller:context.controller
                                               pausePlayback:SPKPausePlaybackBlockForContext(context)
                                              resumePlayback:SPKResumePlaybackBlockForContext(context)];
@@ -3123,8 +3006,8 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
     }
 
     if ([identifier isEqualToString:kSPKActionCopyLink]) {
-        // Instagram hides its share button on some stories (Close Friends), but the web link
-        // still opens for anyone allowed to see the story. Same link as a Gallery save.
+        // Instagram hides its own button on some stories, but the link works for anyone allowed
+        // to see them.
         NSString *linkString = meta.sourceMediaURLString;
         NSURL *link = linkString.length > 0 ? [NSURL URLWithString:linkString] : nil;
         if (!link) {
@@ -3196,7 +3079,7 @@ static BOOL SPKExecuteToggleDirectAutoSaveThreadRuleAction(SPKActionButtonContex
     return YES;
 }
 
-// The media PK of the Instant on screen, read off the resolved snap.
+// The number of the Instant on screen.
 static NSString *SPKInstantsMarkSeenMediaPKForContext(SPKActionButtonContext *context) {
     id media = context ? SPKResolveMediaForContext(context) : nil;
     if (!media)
@@ -3207,7 +3090,7 @@ static NSString *SPKInstantsMarkSeenMediaPKForContext(SPKActionButtonContext *co
     return pk;
 }
 
-// Releases one held Instant: it stops being kept unseen and is marked seen for real.
+// Marks this Instant as seen.
 static BOOL SPKExecuteInstantsMarkSeenAction(SPKActionButtonContext *context) {
     NSString *pk = SPKInstantsMarkSeenMediaPKForContext(context);
     if (pk.length == 0) {
@@ -3218,7 +3101,7 @@ static BOOL SPKExecuteInstantsMarkSeenAction(SPKActionButtonContext *context) {
     SPKInstantsManualSeenMarkMediaPK(pk);
     SPKNotify(kSPKNotificationInstantsMarkSeen, @"Marked as seen", nil, @"circle_check_filled",
               SPKNotificationToneSuccess);
-    // The release is written synchronously, so the viewer can move on straight away.
+    // Saved at once, so the viewer can go on.
     if ([SPKUtils getBoolPref:@"instants_advance_on_manual_seen"])
         SPKInstantsAdvanceViewer(context.view);
     return YES;
@@ -3247,11 +3130,10 @@ static BOOL SPKExecuteToggleInstantsAutoSaveUserRuleAction(SPKActionButtonContex
             if (!view)
                 return;
 
-            // The instant still on screen counts right away, without tapping forward.
+            // The one on screen counts right away.
             SPKInstantsAutoSaveConsiderCurrentSnapInView(view);
 
-            // The Instants button is configured once per viewer session, so its menu is
-            // rebuilt here to show the new state; the menu is already closed by now.
+            // The menu is built again to show the new state.
             if ([view isKindOfClass:[UIButton class]])
                 SPKConfigureActionButton((UIButton *)view, context);
         }
@@ -3411,8 +3293,7 @@ BOOL SPKActionShowsCandidateFetchPill(NSString *identifier) {
     return [identifier isEqualToString:kSPKActionEditSave] || SPKNotificationIsEnabled(identifier);
 }
 
-// Actions whose photo source is chosen by the photo quality preference, so they
-// wait on the 4K candidate fetch before resolving.
+// The actions that wait for the 4K versions of a photo.
 static BOOL SPKActionUsesPhotoQuality(NSString *identifier) {
     return [identifier isEqualToString:kSPKActionDownloadLibrary] ||
            [identifier isEqualToString:kSPKActionEditSave] ||
@@ -3477,8 +3358,7 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
     BOOL isVideo = [SPKMediaQualityManager mediaObjectIsVideo:media];
     NSString *photoQuality = [SPKUtils getStringPref:@"downloads_photo_quality"] ?: @"high";
     BOOL isBulkAction = SPKIsBulkChildActionIdentifier(identifier);
-    // The profile button acts on an IGUser: its pk is a user id, which the web media
-    // endpoint can't resolve, and a profile picture has no 4K candidates anyway.
+    // Not for a profile, whose picture has no 4K version.
     BOOL shouldFetch4K = [SPKUtils getBoolPref:@"downloads_fetch_4k_images"] &&
                          context.source != SPKActionButtonSourceProfile &&
                          !isVideo && 
@@ -3491,8 +3371,7 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
             if (pausedPlayback) {
                 SPKPausePlaybackForPreviewContext(context);
             }
-            // Cancelling drops the action that was waiting on the fetch; the
-            // candidates are still cached for the next attempt.
+            // Cancelling stops the action only; the versions found are kept.
             __block BOOL cancelled = NO;
             if (SPKActionShowsCandidateFetchPill(identifier)) {
                 [[SPKNotificationCenter shared] beginTransientProgressWithTitle:@"Fetching 4K candidates..."
@@ -3578,10 +3457,6 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
     return SPKExecuteCommonAction(identifier, context, currentEntry, entries, resolvedIndex, username, meta, media);
 }
 
-static BOOL SPKActionButtonLegacyDiagnosticsEnabled(SPKActionButtonSource source) {
-    return source == SPKActionButtonSourceFeed && SYSTEM_VERSION_LESS_THAN(@"26.0");
-}
-
 UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag) {
     UIView *existing = [container viewWithTag:tag];
     if ([existing isKindOfClass:[UIButton class]]) {
@@ -3589,20 +3464,13 @@ UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag) {
     }
     [existing removeFromSuperview];
 
-    SPKActionMenuButton *button = [[SPKActionMenuButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:44.0];
+    SPKActionMenuButton *button = [[SPKActionMenuButton alloc] initWithDiameter:44.0];
     button.tag = tag;
     button.adjustsImageWhenHighlighted = YES;
     button.showsMenuAsPrimaryAction = NO;
     button.clipsToBounds = NO;
     button.translatesAutoresizingMaskIntoConstraints = YES;
     [container addSubview:button];
-    if (SYSTEM_VERSION_LESS_THAN(@"26.0")) {
-        SPKLog(@"ActionButton", @"Created action button tag=%ld class=%@ container=%@ iOS=%@",
-               (long)tag,
-               NSStringFromClass(button.class),
-               NSStringFromClass(container.class),
-               [UIDevice currentDevice].systemVersion);
-    }
     return button;
 }
 
@@ -3625,7 +3493,7 @@ void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source) {
         chromeButton.iconTint = SPKActionButtonTintForSource(source);
         chromeButton.bubbleColor = UIColor.clearColor;
 
-        // Reset iconView shadow by default
+        // No shadow by default
         chromeButton.iconView.layer.shadowColor = UIColor.clearColor.CGColor;
         chromeButton.iconView.layer.shadowOpacity = 0.0;
         chromeButton.iconView.layer.shadowRadius = 0.0;
@@ -3681,17 +3549,7 @@ SPKActionButtonContext *SPKActionButtonContextFromButton(UIButton *button) {
     return [context isKindOfClass:[SPKActionButtonContext class]] ? context : nil;
 }
 
-// Builds the "Bulk" section (Download All / Copy All / Select Media) for a
-// carousel, titled "<sectionTitle> • N" with N the carousel item count.
-// `sectionTitle`/`sectionIconName`/`collapsible` come from the user-orderable
-// Bulk section so it behaves like any other section. Resolved lazily from a
-// UIDeferredMenuElement so it reflects the fully-loaded carousel at the moment
-// the menu opens, not whatever was available when the button was first
-// configured (which is stale on the first story of a reel, etc.). Returns an
-// empty array when there is no bulk media.
-// "Select Media" destinations — the configured bulk actions, in a fixed order:
-// Save to Photos, Share, Copy, Save to Gallery, Copy URLs. Named so both menus
-// offer the same list.
+// The actions offered after choosing several photos, always in this order.
 static NSArray<SPKBulkSelectionDestination *> *SPKBulkSelectionDestinationsForContext(SPKActionButtonContext *context,
                                                                                        SPKActionButtonConfiguration *configuration) {
     id media = SPKResolveMediaForContext(context);
@@ -3718,11 +3576,11 @@ static NSArray<SPKBulkSelectionDestination *> *SPKBulkSelectionDestinationsForCo
     return destinations;
 }
 
-// The Select Media flow, named so both menus run the exact same code.
+// Both menus open the same page.
 static void SPKPresentBulkMediaSelection(SPKActionButtonContext *context,
                                          NSArray<SPKBulkSelectionDestination *> *destinations) {
 
-                                                            // Re-resolve at tap time as well, in case the carousel changed.
+                                                            // Read again, since the carousel can have changed.
                                                             id tapBulkMedia = SPKResolveBulkMediaForContext(context);
                                                             NSArray<SPKResolvedMediaEntry *> *tapBulkEntries = SPKDownloadableEntries(SPKEntriesFromMedia(tapBulkMedia));
                                                             if (tapBulkEntries.count == 0)
@@ -3758,12 +3616,9 @@ static NSArray<UIMenuElement *> *SPKBuildBulkMenuChildren(SPKActionButtonConfigu
     if (bulkEntries.count <= 1)
         return @[];
 
-    NSString *bulkUsername = SPKResolvedBulkUsernameForContext(context, bulkEntries, bulkMedia);
-
-    // What he put in the Bulk zone, in the order he put it — one row per action,
-    // no Download All / Copy All branches in between. The zone is the menu.
+    // The chosen actions, in the chosen order.
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    UIMenu *flatBulkMenu = SPKBulkActionMenuForContext(context, bulkEntries, bulkUsername, bulkMedia, [configuration bulkActionsInOrder]);
+    UIMenu *flatBulkMenu = SPKBulkActionMenuForContext(context, bulkEntries, [configuration bulkActionsInOrder]);
     if (flatBulkMenu.children.count > 0)
         [children addObjectsFromArray:flatBulkMenu.children];
 
@@ -3780,14 +3635,9 @@ static NSArray<UIMenuElement *> *SPKBuildBulkMenuChildren(SPKActionButtonConfigu
 
     if (children.count == 0)
         return @[];
-    // Present the bulk actions as their own section, styled like the other
-    // collapsible sections. Title carries the carousel item count.
-    // The row says "Bulk", not "Bulk • 3": the number counted carousel items,
-    // which is not what the word next to it suggests.
+    // The title has no number: it would count the photos, not the actions.
     NSString *title = sectionTitle.length > 0 ? sectionTitle : @"Bulk";
-    // imageWithTintColor: redraws, and a redraw undoes the scale relabelling that
-    // menuSizedIcon: uses to reach 22pt — the glyph comes back at its native
-    // 24pt and UIKit grows the row. Size it again after the tint.
+    // Coloring an icon changes its size, so the size is set again.
     UIImage *bulkIcon = [SPKAssetUtils menuSizedIcon:[[[SPKAssetUtils menuIconNamed:(sectionIconName.length > 0 ? sectionIconName : @"carousel")] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] imageWithTintColor:[UIColor labelColor] renderingMode:UIImageRenderingModeAlwaysOriginal]];
     UIMenuElement *section = collapsible
                                  ? SPKSubmenuOrSingleElement(title, bulkIcon, children)
@@ -3795,35 +3645,22 @@ static NSArray<UIMenuElement *> *SPKBuildBulkMenuChildren(SPKActionButtonConfigu
     return section ? @[ section ] : @[];
 }
 
-// The posted date shown at the top of the menu, or an empty string.
+// The date of the post for the top of the menu, or an empty text.
 static NSString *SPKActionMenuDateTitle(SPKActionButtonContext *context) {
-    // Profile pictures have no posted date — the media object is an IGUser. Skip the
-    // lookup rather than walking a large user object to conclude nothing every time.
+    // A profile has no date.
     if (![SPKUtils getBoolPref:@"general_action_btn_show_date"] || context.source == SPKActionButtonSourceProfile)
         return @"";
     id media = SPKResolveMediaForContext(context);
     NSDate *postedDate = [SPKUtils postedDateFromMediaObject:media];
     if (!postedDate) {
-        SPKLog(@"ActionButton", @"menu title has no date: source=%ld media=%@", (long)context.source,
-               media ? NSStringFromClass([media class]) : @"(nil)");
         return @"";
     }
     return [SPKUtils spk_formattedDateHeader:postedDate] ?: @"";
 }
 
-// Builds the ordered section menu elements from a FRESH resolve of the current
-// media / carousel slide. Extracted so the feed menu can re-run it lazily at
-// open time (via a UIDeferredMenuElement) — this is what makes a mixed carousel
-// track the CURRENT slide: video-only actions (Trim, View Thumbnail, audio)
-// reflect the visible item instead of whatever slide 0 was when the button was
-// first configured. Non-feed surfaces call it once (their menus are built
-// eagerly, as before).
+#pragma mark - The tweak's own menu
 
-#pragma mark - Sparkle's own menu
-
-// The same tree the native menu shows, expressed as SPKActionMenu nodes. One
-// walk over the same configuration: what the user put in a zone comes out as a
-// row, in that order, one for one.
+// The same actions as the iOS menu, in the same order.
 static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonContext *context,
                                                              SPKActionButtonConfiguration *configuration,
                                                              __weak UIButton *weakButton) {
@@ -3839,7 +3676,7 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
 
     SPKActionMenuNode * (^leafForIdentifier)(NSString *) = ^SPKActionMenuNode *(NSString *identifier) {
         return [SPKActionMenuNode leafWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
-                                          image:SPKActionButtonMenuIconForContext(identifier, context, 22.0)
+                                          image:SPKActionButtonMenuIconForContext(identifier, context)
                                         handler:^{
             UIButton *strongButton = weakButton;
             if (strongButton)
@@ -3860,11 +3697,11 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
             id bulkMedia = SPKResolveBulkMediaForContext(context);
             NSArray<SPKResolvedMediaEntry *> *bulkEntries = SPKDownloadableEntries(SPKEntriesFromMedia(bulkMedia));
             if (bulkEntries.count <= 1)
-                continue;   // Bulk exists on carousels only.
+                continue;   // only for a carousel
             NSMutableArray<SPKActionMenuNode *> *bulkNodes = [NSMutableArray array];
             for (NSString *bulkIdentifier in [configuration bulkActionsInOrder]) {
                 [bulkNodes addObject:[SPKActionMenuNode leafWithTitle:SPKActionButtonTitleForIdentifier(bulkIdentifier)
-                                                                image:SPKActionButtonMenuIconForIdentifier(bulkIdentifier, 22.0)
+                                                                image:SPKActionButtonMenuIconForIdentifier(bulkIdentifier)
                                                               handler:^{
                     SPKExecuteActionIdentifier(bulkIdentifier, context, NO);
                 }]];
@@ -3897,7 +3734,7 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
                 NSMutableArray<SPKActionMenuNode *> *copyNodes = [NSMutableArray array];
                 for (NSString *copyIdentifier in SPKProfileConfiguredCopyInfoActions()) {
                     [copyNodes addObject:[SPKActionMenuNode leafWithTitle:SPKActionButtonTitleForIdentifier(copyIdentifier)
-                                                                    image:SPKActionButtonMenuIconForContext(copyIdentifier, context, 22.0)
+                                                                    image:SPKActionButtonMenuIconForContext(copyIdentifier, context)
                                                                   handler:^{
                         SPKExecuteActionIdentifier(copyIdentifier, context, NO);
                     }]];
@@ -3906,7 +3743,7 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
                     [groupNodes addObject:copyNodes.firstObject];
                 else if (copyNodes.count > 1)
                     [groupNodes addObject:[SPKActionMenuNode branchWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
-                                                                       image:SPKActionButtonMenuIconForContext(identifier, context, 22.0)
+                                                                       image:SPKActionButtonMenuIconForContext(identifier, context)
                                                                     children:copyNodes]];
                 continue;
             }
@@ -3915,8 +3752,7 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
         if (groupNodes.count == 0)
             continue;
 
-        // A collapsible group is a submenu; the "menu" zone sits at the first
-        // level. One action alone never earns a level of its own.
+        // A group is a submenu, unless it has a single action.
         if (group.collapsible && groupNodes.count > 1) {
             [nodes addObject:[SPKActionMenuNode branchWithTitle:(group.title.length > 0 ? group.title : @"More")
                                                           image:[SPKAssetUtils menuIconNamed:(group.iconName.length > 0 ? group.iconName : @"more")]
@@ -3926,7 +3762,7 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
         }
     }
 
-    // Profile: the read-only lines under everything else.
+    // On a profile, its details at the end.
     if (context.source == SPKActionButtonSourceProfile) {
         id user = SPKResolveMediaForContext(context);
         NSString *privacyText = SPKProfilePrivacyText(user);
@@ -3959,9 +3795,7 @@ static BOOL SPKActionButtonUsesSparkleMenu(void) {
     return [SPKUtils getBoolPref:kSPKPrefSparkleAppearance];
 }
 
-// Opens Sparkle's own menu under the button. Everything is resolved here, at
-// open time, so a carousel that finished loading is reflected — the job the
-// native menu needed UIDeferredMenuElement for.
+// Opens the tweak's own menu. Everything is read now, so it matches the screen.
 static void SPKPresentSparkleActionMenu(UIButton *button) {
     SPKActionButtonContext *context = SPKActionButtonContextFromButton(button);
     if (!context)
@@ -3996,9 +3830,7 @@ static void SPKPresentSparkleActionMenu(UIButton *button) {
 
 @end
 
-// Replaces the native attachment. `opensOnTap` mirrors shouldOpenMenuOnTap: the
-// menu is the tap when the default action is Open Menu, and the long press
-// otherwise — the same two gestures the native menu offered.
+// Opens the menu by a tap or by a long press, like the iOS menu.
 static void SPKInstallSparkleMenuOnButton(UIButton *button, BOOL opensOnTap) {
     button.menu = nil;
     button.showsMenuAsPrimaryAction = NO;
@@ -4013,8 +3845,7 @@ static void SPKInstallSparkleMenuOnButton(UIButton *button, BOOL opensOnTap) {
         [button addGestureRecognizer:longPress];
     }
 
-    // Re-armed on every configure pass: the default action can change between
-    // two posts, and with it which gesture opens the menu.
+    // Done each time, since the default action can change.
     [button removeTarget:trigger action:@selector(openFromButton:) forControlEvents:UIControlEventTouchUpInside];
     if (opensOnTap)
         [button addTarget:trigger action:@selector(openFromButton:) forControlEvents:UIControlEventTouchUpInside];
@@ -4059,7 +3890,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
             continue;
 
         NSMutableArray<UIMenuElement *> *groupElements = [NSMutableArray array];
-        UIMenuElement *profileCopyInfoElement = nil; // divided from the rest of Copy by a separator line
+        UIMenuElement *profileCopyInfoElement = nil; // after the other copies
         for (NSString *identifier in identifiers) {
             if (![visibleActions containsObject:identifier])
                 continue;
@@ -4068,7 +3899,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                 NSMutableArray<UIMenuElement *> *copyChildren = [NSMutableArray array];
                 for (NSString *copyIdentifier in SPKProfileConfiguredCopyInfoActions()) {
                     [copyChildren addObject:[UIAction actionWithTitle:SPKActionButtonTitleForIdentifier(copyIdentifier)
-                                                                image:SPKActionButtonMenuIconForContext(copyIdentifier, context, 22.0)
+                                                                image:SPKActionButtonMenuIconForContext(copyIdentifier, context)
                                                            identifier:nil
                                                               handler:^(__unused UIAction *action) {
                                                                   UIButton *strongButton = weakButton;
@@ -4079,11 +3910,11 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                                               }]];
                 }
                 profileCopyInfoElement = SPKSubmenuOrSingleElement(SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry),
-                                                                   SPKActionButtonMenuIconForContext(identifier, context, 22.0),
+                                                                   SPKActionButtonMenuIconForContext(identifier, context),
                                                                    copyChildren);
             } else {
                 UIAction *menuAction = [UIAction actionWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
-                                                           image:SPKActionButtonMenuIconForContext(identifier, context, 22.0)
+                                                           image:SPKActionButtonMenuIconForContext(identifier, context)
                                                       identifier:nil
                                                          handler:^(__unused UIAction *action) {
                                                              UIButton *strongButton = weakButton;
@@ -4096,11 +3927,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
             }
         }
 
-        // On profile, divide the "Copy Info" submenu from the rest of the Copy
-        // section with a separator line (two inline groups).
-        // Copy Info used to be split off with its own inline group to draw a
-        // separator. With the menu flat there are no separators to draw, so it
-        // simply closes the Copy group.
+        // On a profile, "Copy info" closes the group.
         if (profileCopyInfoElement) {
             [groupElements addObject:profileCopyInfoElement];
         }
@@ -4110,9 +3937,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
         if (group.collapsible && groupElements.count > 1) {
             UIImage *sectionImage = nil;
             if (group.iconName.length > 0) {
-                // Same as the bulk icon above: the tint redraws, so the 22 pt
-                // sizing has to be re-applied or this row stands taller than
-                // the plain action rows next to it.
+                // Coloring an icon changes its size, so the size is set again.
                 sectionImage = [SPKAssetUtils menuSizedIcon:[[[SPKAssetUtils menuIconNamed:group.iconName] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] imageWithTintColor:[UIColor labelColor] renderingMode:UIImageRenderingModeAlwaysOriginal]];
             }
             UIMenu *submenu = [UIMenu menuWithTitle:title ?: @""
@@ -4120,10 +3945,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                          identifier:nil
                                             options:0
                                            children:groupElements];
-            // One flat block: every group used to be its own inline UIMenu, and
-            // UIKit gives each block a divider and vertical padding of its own.
-            // That, not the glyph size, is what made a submenu row stand taller
-            // than the plain rows above it and the whole menu run long.
+            // All in one block: separate ones would add lines and space.
             [menuElements addObject:submenu];
         } else {
             [menuElements addObjectsFromArray:groupElements];
@@ -4141,7 +3963,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
     if (menuElements.count == 0) {
         for (NSString *identifier in visibleActions) {
             [menuElements addObject:[UIAction actionWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
-                                                        image:SPKActionButtonMenuIconForContext(identifier, context, 22.0)
+                                                        image:SPKActionButtonMenuIconForContext(identifier, context)
                                                    identifier:nil
                                                       handler:^(__unused UIAction *action) {
                                                           UIButton *strongButton = weakButton;
@@ -4159,13 +3981,6 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
 void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context) {
     if (!button || !context)
         return;
-    BOOL legacyDiagnostics = SPKActionButtonLegacyDiagnosticsEnabled(context.source);
-    if (legacyDiagnostics) {
-        SPKLog(@"ActionButton", @"Configuring feed action button class=%@ view=%@ iOS=%@",
-               NSStringFromClass(button.class),
-               NSStringFromClass(context.view.class),
-               [UIDevice currentDevice].systemVersion);
-    }
 
     if (!objc_getAssociatedObject(button, kSPKActionButtonConfigurationObserverAssocKey)) {
         __weak UIButton *weakObservedButton = button;
@@ -4189,19 +4004,10 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
     NSArray<SPKResolvedMediaEntry *> *entries = SPKEntriesFromMedia(media);
     NSInteger currentIndex = SPKResolveCurrentIndexForContext(context);
     NSArray<NSString *> *visibleActions = SPKVisibleActionsForContext(context, media, entries, currentIndex);
-    if (legacyDiagnostics) {
-        SPKLog(@"ActionButton", @"Feed action button resolved visibleActions=%lu entries=%lu currentIndex=%ld",
-               (unsigned long)visibleActions.count,
-               (unsigned long)entries.count,
-               (long)currentIndex);
-    }
 
     if (visibleActions.count == 0) {
         button.hidden = YES;
         button.menu = nil;
-        if (legacyDiagnostics) {
-            SPKLog(@"ActionButton", @"Feed action button hidden: no visible actions");
-        }
         return;
     }
 
@@ -4216,14 +4022,12 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
                                                                                       supportedActions:context.supportedActions ?: SPKActionButtonSupportedActionsForSource(context.source)
                                                                                        defaultSections:SPKActionButtonDefaultSectionsForSource(context.source)];
     if (SPKActionButtonUsesSparkleMenu()) {
-        // Nothing to cache: our menu is built when it opens, so neither the signature nor
-        // the bulk resolve behind it is needed here.
+        // This menu is built when it opens.
         SPKInstallSparkleMenuOnButton(button, shouldOpenMenuOnTap);
         objc_setAssociatedObject(button, kSPKActionButtonContextAssocKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
-    // Instants builds its menu when it opens (below), so its bulk count is not resolved here,
-    // inside the header's layout pass.
+    // Built when it opens, so nothing is counted now.
     BOOL defersMenu = context.source == SPKActionButtonSourceFeed || context.source == SPKActionButtonSourceInstants;
     NSUInteger bulkEntryCount = 0;
     if (context.source != SPKActionButtonSourceInstants) {
@@ -4235,20 +4039,12 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
     if ([existingSignature isEqualToString:menuSignature] && button.menu != nil) {
         button.showsMenuAsPrimaryAction = shouldOpenMenuOnTap;
         objc_setAssociatedObject(button, kSPKActionButtonContextAssocKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        if (legacyDiagnostics) {
-            SPKLog(@"ActionButton", @"Feed action button reused menu default=%@ opensMenu=%@",
-                   defaultIdentifier ?: @"(nil)",
-                   shouldOpenMenuOnTap ? @"YES" : @"NO");
-        }
         return;
     }
 
     __weak UIButton *weakButton = button;
-    // No bespoke touch-down haptic: the resolved action emits its own completion haptic
-    // (via SPKNotify, which already respects general_disable_haptics), and the menu-open
-    // (None) path uses the system context-menu haptic. A selection haptic on touch-down
-    // stacked a second, wrong-feeling tick on top of those. Clear any stale one left on a
-    // reused button by an earlier configure pass.
+    // No vibration on touch, since the action has its own. Removes the one from a previous
+    // setup.
     UIAction *oldHapticAction = objc_getAssociatedObject(button, kSPKActionButtonHapticActionAssocKey);
     if (oldHapticAction) {
         [button removeAction:oldHapticAction forControlEvents:UIControlEventTouchDown];
@@ -4278,11 +4074,9 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
         objc_setAssociatedObject(button, kSPKActionButtonTapActionAssocKey, newTapAction, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    // Feed carousels change slide without the bar re-laying-out, and the Instants button keeps
-    // one menu while the snap under it changes: both resolve their menu at open time.
+    // The page can change without the button, so the menu is built when it opens.
     UIMenu *fullMenu;
-    // The Instants menu outlives the snap it was built for; SPKActionMenuButton re-dates
-    // it each time it opens.
+    // The date is read again at each opening.
     NSString *menuTitle = SPKActionMenuDateTitle(context);
 
     if (defersMenu) {
@@ -4293,17 +4087,8 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
     } else {
         fullMenu = [UIMenu menuWithTitle:menuTitle children:SPKBuildActionMenuElements(context, configuration, weakButton)];
     }
-    if (SPKActionButtonUsesSparkleMenu()) {
-        SPKInstallSparkleMenuOnButton(button, shouldOpenMenuOnTap);
-    } else {
-        button.menu = fullMenu;
-        button.showsMenuAsPrimaryAction = shouldOpenMenuOnTap;
-    }
+    button.menu = fullMenu;
+    button.showsMenuAsPrimaryAction = shouldOpenMenuOnTap;
     objc_setAssociatedObject(button, kSPKActionButtonContextAssocKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(button, kSPKActionButtonMenuSignatureAssocKey, menuSignature, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (legacyDiagnostics) {
-        SPKLog(@"ActionButton", @"Feed action button menu complete default=%@ opensMenu=%@",
-               defaultIdentifier ?: @"(nil)",
-               shouldOpenMenuOnTap ? @"YES" : @"NO");
-    }
 }

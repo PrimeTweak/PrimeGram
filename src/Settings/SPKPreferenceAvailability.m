@@ -3,7 +3,6 @@
 #import <UIKit/UIKit.h>
 
 #import "../App/SPKFlexLoader.h"
-#import "../Features/General/HideMuse.h"
 #import "../Shared/MediaPreview/SPKFullScreenImageViewController.h"
 #import "SPKPreferences.h"
 
@@ -15,14 +14,13 @@ BOOL SPKPrefIsAvailable(NSString *key) {
     if (key.length == 0)
         return YES;
 
-    // Taking the glass away works on any iOS: the flags it answers reshape the
-    // bar everywhere, and only the material itself is 26+.
+    // Available on every iOS: it also brings back the solid bars.
     if ([key isEqualToString:kSPKPrefInterfaceDisableLiquidGlass] ||
         [key isEqualToString:kSPKPrefInterfaceLiquidGlassTabBarMode]) {
         return YES;
     }
 
-    // The scroll edge style relies on UIScrollEdgeEffect, which only exists on iOS 26+.
+    // iOS 26 only.
     if ([key isEqualToString:kSPKPrefInterfaceScrollEdgeStyle]) {
         return SPKIsIOSVersionAtLeast(@"26.0");
     }
@@ -31,26 +29,18 @@ BOOL SPKPrefIsAvailable(NSString *key) {
         return SPKIsIOSVersionAtLeast(@"26.0");
     }
 
-    // Liquid Glass, and so its OLED tint choice, only exists on iOS 26+.
+    // iOS 26 only.
     if ([key isEqualToString:@"interface_oled_black_glass"]) {
         return SPKIsIOSVersionAtLeast(@"26.0");
     }
 
-    // Live Text needs VisionKit's image analyzer: iOS 16+ on supported hardware.
+    // Needs iOS 16 and a recent iPhone.
     if ([key isEqualToString:@"general_preview_live_text"]) {
         return SPKLiveTextIsSupported();
     }
 
     if ([key isEqualToString:kSPKPrefInstantsDisableCameraControl]) {
         return SPKDeviceHasCameraControl();
-    }
-
-    // Muse doesn't exist on 410
-    if ([key isEqualToString:@"general_hide_muse_share_sheet"]) {
-        return SPKHideMuseShareSheetIsAvailable();
-    }
-    if ([key isEqualToString:@"general_hide_muse_profile_button"]) {
-        return SPKHideMuseProfileButtonIsAvailable();
     }
 
     if ([key hasPrefix:@"tools_flex_"]) {

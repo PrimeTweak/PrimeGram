@@ -21,7 +21,7 @@
 @implementation SPKSettingsTransferSelectionViewController
 
 - (instancetype)initWithImportMode:(BOOL)importMode {
-    if ((self = [super initWithTitle:(importMode ? @"Import backup" : @"Export backup") sections:@[] reduceMargin:NO])) {
+    if ((self = [super initWithTitle:(importMode ? @"Import backup" : @"Export backup") sections:@[]])) {
         _importMode = importMode;
         _includeSettings = YES;
         _includeGallery = YES;
@@ -198,7 +198,8 @@ UIViewController *SPKDataGalleryExportViewController(void) {
                                                           }];
                                                           if (!started)
                                                               return;
-                                                          // The clear walks every cached file and cannot stop partway, so the pill offers no cancel.
+                                                          // Clearing cannot be stopped halfway, so its
+                                                          // banner has no cancel button.
                                                           pill = SPKNotifyProgress(kSPKNotificationSettingsClearCache, @"Clearing cache...", nil);
                                                           pill.cancellable = NO;
                                                           [pill setProgressIndeterminate:YES];

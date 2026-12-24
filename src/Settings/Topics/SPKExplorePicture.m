@@ -51,7 +51,7 @@ static CGFloat const kSPKExplorePictureHeight = 410.0;
     return SPKPictureRow(@[ field, metaAI ], 6.0);
 }
 
-// Someone from the stories tray: the searches themselves are nobody's business.
+// The searches are examples, since real ones are private.
 - (UIView *)recentSearch {
     SPKPicturePerson *person = [SPKPictureContent storyPeople][1];
     UIImageView *remove = SPKPictureIcon(@"xmark", 18.0);

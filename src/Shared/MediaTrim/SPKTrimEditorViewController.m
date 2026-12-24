@@ -11,9 +11,7 @@
 
 #import <AVFoundation/AVFoundation.h>
 
-// Player-control glyphs use the host app's own IG assets (video-play-small /
-// video-pause) so they match Instagram's player exactly, falling back to known
-// ig_icon glyphs if those raster assets are unavailable (see AssetUtils.m).
+// The icons of Instagram's own player.
 static UIImage *SPKTrimPlayerIcon(NSString *name, CGFloat pointSize) {
     return [SPKAssetUtils instagramIconNamed:name
                                    pointSize:pointSize
@@ -38,10 +36,10 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIImageView *audioArtworkView;
 @property (nonatomic, assign) BOOL waveformLoaded;
 @property (nonatomic, strong) UIButton *playPauseButton;
-@property (nonatomic, strong) UIButton *editFrameButton;            // shown in Frame Only mode, in the play/pause slot
-@property (nonatomic, strong) UIButton *revertFrameButton;          // shown while an edit is locked in, to discard it
-@property (nonatomic, strong) UIImageView *editedFramePreview;      // covers the pane with the edited still
-@property (nonatomic, copy, nullable) NSURL *pendingEditedFrameURL; // set once the user edits the current frame
+@property (nonatomic, strong) UIButton *editFrameButton;            // takes the place of the play button
+@property (nonatomic, strong) UIButton *revertFrameButton;          // forgets the change made to the image
+@property (nonatomic, strong) UIImageView *editedFramePreview;      // shows the changed image
+@property (nonatomic, copy, nullable) NSURL *pendingEditedFrameURL; // the changed image
 @property (nonatomic, strong) UIView *bottomContent;
 @property (nonatomic, strong) UILabel *timeLabel;
 @property (nonatomic, strong) SPKTrimScrubberView *scrubber;
@@ -50,9 +48,9 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 @property (nonatomic, strong) UIBarButtonItem *doneMenuItem;
 @property (nonatomic, strong) UIBarButtonItem *cropItem;
 @property (nonatomic, strong) UIBarButtonItem *doneItem;
-@property (nonatomic, copy, nullable) SPKTrimCrop *pendingCrop; // framing edit carried onto the result
-@property (nonatomic, assign) BOOL seedingLockedCrop;          // re-entry guard for the locked-ratio default
-@property (nonatomic, strong) UIView *cropPreviewHost;                  // clips the preview to the crop rect
+@property (nonatomic, copy, nullable) SPKTrimCrop *pendingCrop; // the crop
+@property (nonatomic, assign) BOOL seedingLockedCrop;          // prevents an endless loop
+@property (nonatomic, strong) UIView *cropPreviewHost;                  // shows only the cropped part
 @property (nonatomic, strong) SPKVideoCropContentView *cropPreviewContent;
 @property (nonatomic, assign) CGSize orientedSize;
 
@@ -83,14 +81,10 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     }
     SPKTrimEditorViewController *editor = [[self alloc] initWithConfiguration:configuration];
     editor.completion = completion;
-    // Hosted in a navigation controller so the top bar and bottom toolbar are
-    // native components — they render as Liquid Glass on iOS 26 and as standard
-    // translucent bars on earlier systems, with no custom material code.
+    // With the bars of iOS, in glass since iOS 26.
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
     nav.modalPresentationStyle = UIModalPresentationFullScreen;
-    // Media editor is always dark (like Photos), so its black background and
-    // light controls read correctly regardless of the system appearance — in
-    // light mode the label-colored controls would otherwise vanish on black.
+    // Always dark, so the white buttons are readable.
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [presenter presentViewController:nav animated:YES completion:nil];
 }
@@ -99,8 +93,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     if (_timeObserver && _player) {
         [_player removeTimeObserver:_timeObserver];
     }
-    // Remove a stashed edit that was never confirmed (ownership is transferred to
-    // the result on finish, which nils this out first).
+    // Deletes a changed image that was not saved.
     if (_pendingEditedFrameURL) {
         [[NSFileManager defaultManager] removeItemAtURL:_pendingEditedFrameURL error:NULL];
     }
@@ -122,11 +115,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         if (_configuration.allowsFrameOnly) {
             [modes addObject:@(SPKTrimResultModeFrameOnly)];
         }
-        // A video can also be cut down to just its audio track — the selected
-        // range is exported as an .m4a, discarding the picture (renderer +
-        // save/route coordinators already handle SPKTrimResultModeTrimmedAudio).
-        // A silent video simply surfaces a render error, mirroring frame only,
-        // which likewise doesn't pre-validate the source.
+        // A video can be saved as a sound only. Without a sound, it shows an error.
         if (_configuration.allowsAudioOnly) {
             [modes addObject:@(SPKTrimResultModeTrimmedAudio)];
         }
@@ -143,8 +132,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // The mode picker is an in-content chip bar (see setupBottomContent), so the
-    // native bottom toolbar stays hidden.
+    // The choice of the mode is in the page, not in the bar.
     [self.navigationController setToolbarHidden:YES animated:NO];
 }
 
@@ -165,12 +153,10 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     UIBarButtonItem *cancelItem = SPKMediaChromeTopBarButtonItem(@"close", self, @selector(cancelTapped));
     cancelItem.accessibilityLabel = @"Cancel";
 
-    // When the caller supplies destinations, Done is a menu (pick where to save
-    // without dismissing first); otherwise it's a plain confirm.
+    // A menu when there are several places to save, else a simple button.
     UIBarButtonItem *doneItem;
     if (_configuration.doneOptions.count > 0) {
-        // Keep this as a native menu-backed bar item so it participates in the
-        // navigation bar's iOS 26 group and fixed-space separator layout.
+        // A real button of the bar, so iOS places it well.
         doneItem = [[UIBarButtonItem alloc] initWithImage:SPKMediaChromeTopBarIcon(@"check")
                                                     menu:[self buildDoneMenu]];
         doneItem.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
@@ -184,8 +170,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     }
     self.doneItem = doneItem;
     if (_configuration.mediaKind == SPKTrimMediaKindVideo && _configuration.allowsCrop) {
-        // Framing lives on its own screen (like Frame Only's editor) so the trim
-        // controls keep the whole bottom of the display.
+        // The crop has its own page.
         self.cropItem = SPKMediaChromeTopBarButtonItem(@"crop", self, @selector(cropTapped));
         self.cropItem.accessibilityLabel = @"Crop";
     }
@@ -193,10 +178,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self refreshTrailingTopBarItems];
 }
 
-// Crop only has meaning for a trimmed *video*: a single frame is cropped by the
-// photo editor behind Edit Frame, and Audio Only has no picture. The button is
-// therefore added and removed with the mode, in its own group so iOS 26 renders
-// it as a separate glass bubble beside Save rather than merging the two.
+// Only for a video. It is added and removed with the mode, on its own.
 - (void)refreshTrailingTopBarItems {
     if (!self.doneItem)
         return;
@@ -210,8 +192,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 
 #pragma mark - Crop
 
-// Opens the framing editor on the source clip. The crop is only recorded here —
-// it is applied by the renderer in the same pass as the trim.
+// Opens the crop. It is applied at the end, with the cut.
 - (void)cropTapped {
     [self.player pause];
     self.isPlaying = NO;
@@ -227,10 +208,8 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
                                         }];
 }
 
-/// With a locked ratio the destination's shape is not negotiable, so start from
-/// the largest centred crop at that ratio. Without this, confirming the editor
-/// without touching the crop would render the source's own aspect and leave the
-/// destination to pad it with black bars.
+/// With a fixed shape, starts from the largest part in the center, or the result would have
+/// black bands.
 - (void)seedLockedAspectCropIfNeeded {
     CGFloat ratio = self.configuration.lockedCropAspectRatio;
     if (ratio <= 0.0 || self.pendingCrop || !self.configuration.allowsCrop || self.seedingLockedCrop)
@@ -247,8 +226,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
                                    box.width / oriented.width,
                                    box.height / oriented.height);
     SPKTrimCrop *seed = [SPKTrimCrop cropWithNormalizedRect:normalized rotationQuarters:0 mirrored:NO];
-    // A source already at the locked ratio needs no crop at all, and applying an
-    // identity one would bounce straight back here through applyCrop:.
+    // Already the right shape.
     if (seed.isIdentity)
         return;
     self.seedingLockedCrop = YES;
@@ -258,14 +236,12 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 
 - (void)applyCrop:(SPKTrimCrop *)crop {
     self.pendingCrop = (crop && !crop.isIdentity) ? crop : nil;
-    // Cancelling the crop editor must not drop a locked ratio back to the
-    // source's shape; fall back to the centred default instead of no crop.
+    // Cancelling keeps the fixed shape.
     if (!self.pendingCrop && self.configuration.lockedCropAspectRatio > 0.0) {
         [self seedLockedAspectCropIfNeeded];
         return;
     }
-    // Tint the button while a crop is active, so the state is legible even when
-    // the framing change itself is subtle.
+    // Colored while there is a crop.
     UIColor *tint = self.pendingCrop ? [SPKUtils SPKColor_InstagramBlue]
                                      : ([SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor]);
     self.cropItem.tintColor = tint;
@@ -276,10 +252,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self updateCropPreview];
 }
 
-// Shows the confirmed framing in the player pane: the pane stops being a plain
-// aspect-fit of the source and becomes exactly what the render will produce.
-// An AVPlayer drives one AVPlayerLayer at a time, so the player is handed over
-// rather than left attached to both layers.
+// Shows what the result will be. The video can only be in one place, so it is moved.
 - (void)updateCropPreview {
     SPKTrimCrop *crop = self.pendingCrop;
     BOOL active = (crop != nil && self.orientedSize.width > 0.0 && self.orientedSize.height > 0.0 &&
@@ -324,8 +297,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         return;
     }
 
-    // Aspect-fit the *cropped* rectangle in the pane, then place the whole
-    // rotated picture behind it so the kept region lands exactly on the box.
+    // Places the picture so the kept part fills the frame.
     CGFloat scale = MIN(pane.size.width / pixels.size.width, pane.size.height / pixels.size.height);
     CGSize box = CGSizeMake(pixels.size.width * scale, pixels.size.height * scale);
     self.cropPreviewHost.frame = CGRectMake(CGRectGetMidX(pane) - box.width / 2.0,
@@ -338,9 +310,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 }
 
 - (void)setupPlayerContainer {
-    // Photos-style: the video sits in its own pane between the nav bar and the
-    // controls — aspect-fit, on black, with nothing overlaid. Bottom is pinned
-    // to the controls in setupBottomContent.
+    // The video, with nothing over it.
     _playerContainer = [[UIView alloc] init];
     _playerContainer.translatesAutoresizingMaskIntoConstraints = NO;
     _playerContainer.backgroundColor = [SPKUtils SPKColor_InstagramBackground] ?: [UIColor blackColor];
@@ -352,8 +322,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         [_playerContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
     ]];
 
-    // While a frame edit is locked in, this covers the live picture with the
-    // edited still so the pane matches what will be saved.
+    // The changed image covers the video.
     _editedFramePreview = [[UIImageView alloc] init];
     _editedFramePreview.translatesAutoresizingMaskIntoConstraints = NO;
     _editedFramePreview.contentMode = UIViewContentModeScaleAspectFit;
@@ -380,7 +349,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     _timeLabel.textAlignment = NSTextAlignmentCenter;
     [_bottomContent addSubview:_timeLabel];
 
-    // Play/pause to the left of the filmstrip (Photos-style), not overlaid.
+    // The play button, on the left of the images.
     _playPauseButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _playPauseButton.translatesAutoresizingMaskIntoConstraints = NO;
     _playPauseButton.tintColor = [SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor];
@@ -389,8 +358,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     _playPauseButton.accessibilityLabel = @"Play";
     [_bottomContent addSubview:_playPauseButton];
 
-    // In Frame Only mode playback is meaningless, so the play/pause slot becomes
-    // an Edit button that opens the photo editor on the chosen frame.
+    // For a single image, this button opens the photo editor.
     _editFrameButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _editFrameButton.translatesAutoresizingMaskIntoConstraints = NO;
     _editFrameButton.tintColor = [SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor];
@@ -400,8 +368,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     _editFrameButton.hidden = YES;
     [_bottomContent addSubview:_editFrameButton];
 
-    // Shown in place of the scrubber once a frame edit is locked in: discards the
-    // edit and unlocks frame selection again.
+    // Takes the place of the images: forgets the change.
     _revertFrameButton = [UIButton buttonWithType:UIButtonTypeSystem];
     _revertFrameButton.translatesAutoresizingMaskIntoConstraints = NO;
     _revertFrameButton.tintColor = [SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor];
@@ -451,10 +418,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         [_scrubber.bottomAnchor constraintEqualToAnchor:_bottomContent.bottomAnchor],
     ]];
 
-    // The mode picker is a chip bar sitting above the controls (replacing the
-    // old segmented control). It is only shown when there is more than one mode.
-    // The chips fill the width equally and never scroll (distributesToFit), so all
-    // modes stay visible even on narrow screens.
+    // The choice of the mode, when there are several. They share the width.
     if (self.availableModes.count > 1) {
         _modeChips = [[SPKChipBar alloc] init];
         _modeChips.translatesAutoresizingMaskIntoConstraints = NO;
@@ -468,19 +432,17 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
             [_modeChips.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor],
             [_modeChips.bottomAnchor constraintEqualToAnchor:_bottomContent.topAnchor
                                                     constant:-4.0],
-            // Video pane fills the gap above the mode picker.
+            // Above the modes
             [_playerContainer.bottomAnchor constraintEqualToAnchor:_modeChips.topAnchor
                                                           constant:-4.0],
         ]];
     } else {
-        // No mode row: the video pane pins directly above the controls.
+        // Above the buttons
         [_playerContainer.bottomAnchor constraintEqualToAnchor:_bottomContent.topAnchor constant:-8.0].active = YES;
     }
 }
 
-// (Re)builds the chip titles/icons from `availableModes` — called on setup and
-// again if a mode is pruned after the asset loads (e.g. a silent video drops the
-// Audio Only chip).
+// Writes the modes, again if one is removed.
 - (void)rebuildModeChipItems {
     if (!_modeChips)
         return;
@@ -506,9 +468,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [_modeChips setItems:titles symbols:symbols selectedSymbols:selectedSymbols];
 }
 
-// Removes the Audio Only mode once the asset is known to have no audio track.
-// (Modes are decided synchronously in viewDidLoad, before the async track load,
-// so the chip is added optimistically and pruned here if the video is silent.)
+// Without a sound, "Audio only" is removed. This is known a little later.
 - (void)pruneAudioModeIfSilent {
     if (![self.availableModes containsObject:@(SPKTrimResultModeTrimmedAudio)])
         return;
@@ -519,13 +479,12 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [modes removeObject:@(SPKTrimResultModeTrimmedAudio)];
     self.availableModes = modes;
 
-    // If the currently-selected chip was after the removed one, clamp it.
+    // Keeps a valid choice.
     if (_modeChips.selectedIndex >= (NSInteger)modes.count) {
         _modeChips.selectedIndex = 0;
     }
     [self rebuildModeChipItems];
-    // Nothing but Trim Video left (only possible when single-frame is disabled):
-    // hide the lone chip.
+    // One mode left: nothing to choose.
     _modeChips.hidden = (modes.count <= 1);
 }
 
@@ -567,8 +526,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 
     BOOL isAudio = (self.configuration.mediaKind == SPKTrimMediaKindAudio);
     if (!isAudio) {
-        // Video (or a video that can switch to Audio Only): keep the picture in a
-        // player layer; the audio artwork/waveform are swapped in on demand.
+        // The video is shown; the image of a sound replaces it when needed.
         self.playerLayer = [AVPlayerLayer playerLayerWithPlayer:self.player];
         self.playerLayer.videoGravity = AVLayerVideoGravityResizeAspect;
         self.playerLayer.frame = self.playerContainer.bounds;
@@ -583,8 +541,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     }
 
     self.scrubber.duration = duration;
-    // A caller-imposed ceiling (an Instant is capped) pre-selects the first
-    // allowed window rather than the whole clip.
+    // With a limit, starts with the longest part allowed.
     NSTimeInterval initialEnd = duration;
     if (self.configuration.maximumDuration > 0.0) {
         initialEnd = MIN(duration, self.configuration.maximumDuration);
@@ -592,7 +549,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self.scrubber setStartTime:0.0 endTime:initialEnd];
     self.scrubber.playheadTime = 0.0;
     if (isAudio) {
-        // No video track — audio album-art in the pane + waveform in the scrubber.
+        // A sound: its image and its waves.
         [self setAudioPresentation:YES];
     } else {
         [self.scrubber loadThumbnailsForAsset:self.asset];
@@ -611,14 +568,11 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self pruneAudioModeIfSilent];
 }
 
-// Lazily builds the centered audio "album art" — the gallery's crisp EQ bars,
-// drawn in IG's white text color (no gray card) so they read on the editor's
-// black pane. Created hidden; shown by -setAudioPresentation:.
+// The image of a sound: three white bars.
 - (UIImageView *)ensureAudioArtworkView {
     if (_audioArtworkView)
         return _audioArtworkView;
-    // Resolve the dynamic text color against dark (the editor is always dark) so
-    // the baked-in bar image is white regardless of the drawing trait collection.
+    // For a dark page.
     UIColor *barColor = [[SPKUtils SPKColor_InstagramPrimaryText]
                             resolvedColorWithTraitCollection:[UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleDark]]
                             ?: [UIColor whiteColor];
@@ -637,15 +591,11 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     return art;
 }
 
-// Toggles the pane between the video picture and the audio trimmer look (album
-// art + waveform). Used both by pure-audio trims and by a video trim switching
-// to the "Audio Only" mode. Playback keeps running from the same AVPlayer — only
-// the picture is swapped for the artwork.
+// Shows the video or the image of the sound. The sound does not stop.
 - (void)setAudioPresentation:(BOOL)audio {
     self.playerLayer.hidden = audio;
     [self ensureAudioArtworkView].hidden = !audio;
-    // The cropped preview is a picture, so it goes away with the rest of the
-    // picture; switching back to a video mode restores it (updateCropPreview).
+    // The cropped video hides too.
     if (audio) {
         self.cropPreviewHost.hidden = YES;
         self.cropPreviewContent.playerLayer.player = nil;
@@ -653,7 +603,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         [self updateCropPreview];
     }
     if (audio) {
-        // loadWaveformForAsset: also flips the scrubber into waveform mode.
+        // Also draws the waves.
         if (!self.waveformLoaded) {
             self.waveformLoaded = YES;
             [self.scrubber loadWaveformForAsset:self.asset];
@@ -672,7 +622,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         return;
     self.scrubber.playheadTime = t;
     [self updateTimeLabel];
-    // Loop within the selected range.
+    // Starts again at the end of the part.
     if (self.isPlaying && t >= self.scrubber.endTime - 0.03) {
         [self seekToTime:self.scrubber.startTime];
     }
@@ -695,11 +645,10 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self updatePlaybackControls];
 }
 
-// Swaps the play/pause glyph and disables the control in single-frame mode
-// (which has no playback).
+// Play or pause. Not for a single image.
 - (void)updatePlaybackControls {
     BOOL frameOnly = self.scrubber.isFrameOnlyMode;
-    // Frame Only swaps the (useless) play/pause for an Edit button.
+    // "Edit" takes its place.
     self.playPauseButton.hidden = frameOnly;
     self.editFrameButton.hidden = !frameOnly;
 
@@ -712,9 +661,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self updateFrameEditingUI];
 }
 
-// Reflects whether a frame edit is currently locked in: the edited still covers
-// the pane and the scrubber is hidden (so the frame can't be nudged away),
-// replaced by a Revert button. The Edit button stays available to refine further.
+// With a changed image, the choice of the image is locked and "Revert" shows.
 - (void)updateFrameEditingUI {
     BOOL hasEdit = (self.pendingEditedFrameURL != nil);
     self.editedFramePreview.hidden = !hasEdit;
@@ -729,12 +676,9 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 
 #pragma mark - Frame editing
 
-// Opens the photo editor on the currently-selected still. The edited image is
-// stashed as a pending pre-rendered frame; Done then saves it (via the normal
-// destination flow) instead of re-extracting the raw frame.
+// Opens the photo editor on this image. "Done" saves the result.
 - (void)editFrameTapped {
-    // Refine an existing edit when one is locked in; otherwise start from the raw
-    // frame at the current playhead.
+    // The changed image, else the one of the video.
     UIImage *frame = self.pendingEditedFrameURL
                          ? [UIImage imageWithContentsOfFile:self.pendingEditedFrameURL.path]
                          : [self extractFrameAtSeconds:self.scrubber.frameTime];
@@ -743,7 +687,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         return;
     }
     __weak typeof(self) weakSelf = self;
-    // The edit comes back here to be saved, so its confirm is not the final one.
+    // It is saved later, not there.
     SPKPhotoEditorConfiguration *configuration = [SPKPhotoEditorConfiguration freeformConfiguration];
     configuration.intermediateConfirm = YES;
     [SPKPhotoEditorViewController presentWithSourceImage:frame
@@ -754,7 +698,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
                                               }];
 }
 
-// Discards the locked-in edit and returns to free frame selection.
+// Forgets the change.
 - (void)revertFrameTapped {
     [self clearPendingEditedFrame];
     [self seekToTime:self.scrubber.frameTime];
@@ -793,8 +737,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self updateFrameEditingUI];
 }
 
-// Discards a stashed edit (revert, or a mode change) and removes its temp file.
-// Not called once the URL is handed to the result.
+// Forgets the change and deletes its file.
 - (void)clearPendingEditedFrame {
     if (self.pendingEditedFrameURL) {
         [[NSFileManager defaultManager] removeItemAtURL:self.pendingEditedFrameURL error:NULL];
@@ -814,15 +757,11 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     if (index >= 0 && index < (NSInteger)self.availableModes.count) {
         mode = self.availableModes[index].integerValue;
     }
-    // A stashed frame edit only applies to the frame the user picked; leaving
-    // Frame Only (or switching modes) discards it.
+    // The change belongs to this image only.
     [self clearPendingEditedFrame];
     BOOL frameOnly = (mode == SPKTrimResultModeFrameOnly);
     BOOL audio = (mode == SPKTrimResultModeTrimmedAudio);
-    // Audio Only reconfigures a video trim into the audio trimmer (waveform +
-    // album art, picture hidden); the other modes restore the video picture. The
-    // current selection carries over, so if the user never touches the scrubber
-    // the full clip's audio is exported.
+    // "Audio only" shows the sound. The chosen part stays the same.
     if (self.configuration.mediaKind == SPKTrimMediaKindVideo) {
         [self setAudioPresentation:audio];
     }
@@ -893,14 +832,9 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     [self finishWithResult:nil];
 }
 
-// Confirming returns the trim parameters and dismisses immediately — the actual
-// render runs in the background (with a progress pill) from the caller's save
-// coordinator, so the app stays usable and the editor never blocks behind a
-// full-screen overlay.
+// The editor closes right away; the file is made afterwards, with a progress message.
 - (UIMenu *)buildDoneMenu {
-    // In Audio Only mode the output is an .m4a, which Photos can't hold — swap any
-    // "Save to Photos" destination for "Save Audio to Files" so the menu matches what
-    // will actually be produced. The menu is rebuilt on mode change (applyMode:).
+    // A sound goes to Files, since Photos refuses it.
     BOOL audioMode = ([self currentSelectedMode] == SPKTrimResultModeTrimmedAudio);
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
@@ -935,7 +869,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     return [UIMenu menuWithTitle:@"" children:children];
 }
 
-// The mode currently chosen in the chip bar (or the sole/implicit mode).
+// The chosen mode.
 - (SPKTrimResultMode)currentSelectedMode {
     if (self.availableModes.count > 1) {
         NSInteger i = self.modeChips.selectedIndex;
@@ -950,8 +884,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
                : SPKTrimResultModeTrimmedVideo;
 }
 
-// Reassigns the Done menu's button so it reflects the current mode (see
-// buildDoneMenu's Photos→Files swap). No-op when Done is a plain confirm button.
+// The menu depends on the mode.
 - (void)refreshDoneMenu {
     if (self.doneMenuItem)
         self.doneMenuItem.menu = [self buildDoneMenu];
@@ -973,9 +906,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
                                       sourceURL:self.configuration.sourceURL
                                    startSeconds:self.scrubber.frameTime
                                 durationSeconds:0.0];
-        // If the user edited this frame, hand the pre-rendered edit to the save
-        // pipeline (it short-circuits extraction). Transfer ownership so dealloc
-        // doesn't delete the file before the coordinator consumes it.
+        // The changed image is used as it is. It is deleted later.
         if (self.pendingEditedFrameURL) {
             result.outputURL = self.pendingEditedFrameURL;
             self.pendingEditedFrameURL = nil;

@@ -5,15 +5,14 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
-// OLED dark mode: Instagram's dark slate grays become pure black and its raised surfaces neutral
-// grays. Colors are matched on their exact dark value (dynamic providers and component
-// constructors), which leaves system colors, DM chat themes and Sparkle's own colors alone.
+// Replaces the dark grays of Instagram with black, and its raised surfaces with neutral grays.
+// Each color is recognized by its exact value, so system colors and chat themes stay the same.
 
-// UIKit's private placeholder returned by [UIColor alloc].
+// What iOS returns while a color is being created.
 @interface UIPlaceholderColor : UIColor
 @end
 
-// iOS 26 Liquid Glass, absent from older SDKs; the hook only needs the class and its tint setter.
+// Missing from older SDKs.
 #if __IPHONE_OS_VERSION_MAX_ALLOWED < 260000
 @interface UIGlassEffect : UIVisualEffect
 @property (nonatomic, copy) UIColor *tintColor;
@@ -27,18 +26,18 @@ typedef struct {
     uint32_t to;
 } SPKOLEDMapping;
 
-// 0xRRGGBB. Targets must never appear as sources, or a color would be mapped twice.
+// Red, green and blue. A new color must not also be in the first column.
 static const SPKOLEDMapping kSPKOLEDMappings[] = {
-    // Primary background, and the root container under it.
+    // The background of the app.
     {0x0B1014, 0x000000},
     {0x101010, 0x000000},
-    // Elevated sheets: comments, the DM composer.
+    // Sheets, such as comments.
     {0x181C1F, 0x000000},
-    // IG 410's sheets (comments, map search) and the map buttons over them.
+    // Other sheets, and the buttons over a map.
     {0x212328, 0x000000},
-    // Raised surfaces: DM bubbles, the search bar, media placeholders.
+    // Message bubbles, search bar, pictures being loaded.
     {0x24292F, 0x1A1A1A},
-    // IG 410's search bar and raised surfaces.
+    // Other raised surfaces.
     {0x25292E, 0x1A1A1A},
     {0x262626, 0x1A1A1A},
     // Chips and secondary buttons.
@@ -50,7 +49,7 @@ static const SPKOLEDMapping kSPKOLEDMappings[] = {
     {0x3A4048, 0x383838},
     // Inactive carousel page dots.
     {0x46505C, 0x4E4E4E},
-    // Pills (profile Threads, channel and music links): too bright for the slate fallback.
+    // Pills on a profile, too bright for the rule below.
     {0x55606C, 0x5E5E5E},
 };
 
@@ -65,8 +64,8 @@ static BOOL SPKOLEDMapRGB(uint32_t rgb, uint32_t *outRGB) {
             return YES;
         }
     }
-    // Instagram's dark grays lean slightly blue; an unlisted one (a pressed state) takes the
-    // neutral step closest to its brightness. UIKit's light secondary label (#3C3C43) is left alone.
+    // Any other dark gray of Instagram takes the nearest neutral gray. The light gray of iOS
+    // texts is left alone.
     uint32_t r8 = rgb >> 16, g8 = (rgb >> 8) & 0xFF, b8 = rgb & 0xFF;
     if (rgb == 0x3C3C43 || r8 > g8 || g8 > b8 || b8 > 0x48 || b8 - r8 < 3 || b8 - r8 > 0x14)
         return NO;
@@ -75,7 +74,7 @@ static BOOL SPKOLEDMapRGB(uint32_t rgb, uint32_t *outRGB) {
     return YES;
 }
 
-// Set while a Liquid Glass tint resolves, so the glass rule below sees Instagram's own value.
+// YES while the color of a glass is read.
 static __thread int sSPKOLEDBypass;
 
 static BOOL SPKOLEDLookup(CGFloat r, CGFloat g, CGFloat b, uint32_t *outRGB) {
@@ -89,12 +88,10 @@ static inline CGFloat SPKOLEDComponent(uint32_t rgb, int shift) {
     return ((rgb >> shift) & 0xFF) / 255.0;
 }
 
-// Display P3 is matched on the sRGB equivalent of a throwaway color; neutral targets have the same
-// components in both spaces. An initializer must return the object its original built.
+// Some colors use another color space, so they are compared through a temporary one.
 static BOOL SPKOLEDLookupDisplayP3(CGFloat r, CGFloat g, CGFloat b, uint32_t *outRGB);
 
-// Set while a hooked constructor calls through, so the constructor it is built on is not
-// handled twice.
+// Counts nested calls, so a color is replaced once.
 static __thread int sSPKOLEDDepth;
 
 static UIColor *SPKOLEDMapResolvedColor(UIColor *color) {
@@ -149,8 +146,7 @@ static SPKOLEDColorProvider SPKOLEDWrapProvider(SPKOLEDColorProvider provider) {
     return color;
 }
 
-// A fixed color has no trait collection: these values only show up where IG already resolved
-// for dark (or as a near-black text tint, which reads the same once remapped).
+// These fixed colors are only used in dark mode.
 + (UIColor *)colorWithRed:(CGFloat)red green:(CGFloat)green blue:(CGFloat)blue alpha:(CGFloat)alpha {
     uint32_t mapped;
     if (sSPKOLEDDepth || !SPKOLEDLookup(red, green, blue, &mapped))
@@ -195,8 +191,7 @@ static SPKOLEDColorProvider SPKOLEDWrapProvider(SPKOLEDColorProvider provider) {
 
 %end
 
-// [UIColor alloc] returns a placeholder whose initializers build the color, so Swift's UIColor
-// initializers never reach UIColor's own. No target is a source, so remapping stays idempotent.
+// Colors created from Swift come through here.
 %group SPKOLEDPlaceholderHooks
 
 %hook UIPlaceholderColor
@@ -234,8 +229,7 @@ static SPKOLEDColorProvider SPKOLEDWrapProvider(SPKOLEDColorProvider provider) {
 
 %end
 
-// UIDeviceRGBColor backs every color built from components: fixed IG backgrounds (window, story
-// viewer) only pass through its own initializer.
+// Every color made of numbers comes through here.
 static id (*orig_spkOLEDDeviceRGBInit)(id, SEL, CGFloat, CGFloat, CGFloat, CGFloat);
 static id spk_OLEDDeviceRGBInit(id self, SEL _cmd, CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha) {
     uint32_t mapped;
@@ -260,16 +254,14 @@ static BOOL SPKOLEDClassOwnsMethod(Class cls, SEL selector) {
 static void SPKOLEDInstallDeviceRGBHook(void) {
     Class cls = NSClassFromString(@"UIDeviceRGBColor");
     SEL selector = @selector(initWithRed:green:blue:alpha:);
-    // Hooking an inherited method would add an override on top of UIColor's.
+    // Adding a method that the parent already has would change the wrong class.
     if (!cls || !SPKOLEDClassOwnsMethod(cls, selector)) {
-        SPKLog(@"OLED", @"UIDeviceRGBColor initializer not found");
         return;
     }
     MSHookMessageEx(cls, selector, (IMP)spk_OLEDDeviceRGBInit, (IMP *)&orig_spkOLEDDeviceRGBInit);
 }
 
-// A black alert over a black screen has no visible edge, so alert views get the raised gray
-// wherever their color would resolve to opaque black.
+// A black dialog on a black screen would have no edge, so it stays gray.
 static BOOL SPKOLEDIsAlertView(UIView *view) {
     static Class dialogClass, buttonClass;
     static dispatch_once_t once;
@@ -281,8 +273,8 @@ static BOOL SPKOLEDIsAlertView(UIView *view) {
            objc_getAssociatedObject(view, @selector(spk_oledAlertSurface));
 }
 
-// Inside an alert or a sheet, black becomes the surface gray and pressed or raised grays the step
-// above it. The original color rides on the result, so repainting never wraps twice.
+// In a dialog or a sheet, black becomes dark gray, and the other grays one step lighter. The
+// original color is remembered, so this happens once.
 static UIColor *SPKOLEDAlertColor(UIColor *color, BOOL pressed) {
     UIColor *original = color ? objc_getAssociatedObject(color, @selector(spk_oledAlertOriginal)) : nil;
     if (original)
@@ -306,9 +298,7 @@ static UIColor *SPKOLEDAlertColor(UIColor *color, BOOL pressed) {
     return result;
 }
 
-// Liquid Glass is tinted with Instagram's background at partial alpha: remapped, black glass on a
-// black page loses its edge. The tint becomes the gray that lands on this level over pure black;
-// near-black counts as the background, and brighter palette tints take their normal mapping.
+// The glass keeps a gray that stays visible over black.
 static const CGFloat kSPKOLEDGlassTintLevel = 0x22 / 255.0;
 
 static UIColor *SPKOLEDGlassTint(UIColor *color) {
@@ -351,8 +341,7 @@ static UIColor *SPKOLEDGlassTint(UIColor *color) {
 
 %end
 
-// Repaints a view with its own color through UIView's setter: IGTapButton's override records the
-// color as its normal state, which would keep a pressed color after the finger leaves.
+// Set again on the view, except on buttons that would remember a pressed color.
 static void SPKOLEDRepaintBackground(UIView *view) {
     static void (*viewSetter)(id, SEL, UIColor *);
     static dispatch_once_t once;
@@ -362,8 +351,7 @@ static void SPKOLEDRepaintBackground(UIView *view) {
     viewSetter(view, @selector(setBackgroundColor:), view.backgroundColor);
 }
 
-// The bottom action sheet floats like an alert: its plain views and buttons are flagged once laid
-// out, so they keep the alert gray (and its pressed step) when IG repaints them.
+// The bottom sheet is treated like a dialog. Its parts are marked, so they stay gray.
 static void SPKOLEDFlagAlertSurfaces(UIView *view, UIView *skip, NSUInteger depth) {
     if (view == skip || depth > 8)
         return;
@@ -390,8 +378,7 @@ static void SPKOLEDFlagAlertSurfaces(UIView *view, UIView *skip, NSUInteger dept
 
 %end
 
-// Last line of defense: a fixed palette color that reached a view without passing any
-// constructor above (created before this dylib loaded) is remapped as it is set.
+// A last check, for colors created before the tweak was ready.
 %group SPKOLEDBackgroundHooks
 
 %hook UIView
@@ -404,7 +391,7 @@ static void SPKOLEDFlagAlertSurfaces(UIView *view, UIView *skip, NSUInteger dept
     CGFloat r, g, b, a;
     uint32_t mapped;
     UIColor *dark = [color resolvedColorWithTraitCollection:[UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleDark]];
-    // A fixed color resolves to itself; dynamic ones are already wrapped.
+    // Colors that change with the mode are already handled.
     if (!color || dark != color ||
         ![color getRed:&r green:&g blue:&b alpha:&a] || !SPKOLEDLookup(r, g, b, &mapped)) {
         %orig;
@@ -417,8 +404,7 @@ static void SPKOLEDFlagAlertSurfaces(UIView *view, UIView *skip, NSUInteger dept
 
 %end
 
-// Installed from %ctor: Instagram builds its palette with the first screen and views keep the
-// colors they were handed. Only when enabled (restart); the key is device-global, read directly.
+// Installed at launch, only when the option is on, since views keep their first color.
 %ctor {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if ([defaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
@@ -435,7 +421,7 @@ static void SPKOLEDFlagAlertSurfaces(UIView *view, UIView *skip, NSUInteger dept
         %init(SPKOLEDGlassHooks, UIGlassEffect = glassClass);
 }
 
-// The action sheet lives in FBSharedFramework, which may not be loaded at %ctor time.
+// This class can be ready later.
 void SPKInstallOLEDDarkModeHooksIfEnabled(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{

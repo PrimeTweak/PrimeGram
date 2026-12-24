@@ -84,7 +84,7 @@ static SPKMediaDMUploadCoordinator *sSPKMediaActiveDMUploadCoordinator;
                                        sourceView:(UIView *)sourceView {
     if (![self senderTargetSupportsMediaUpload:senderTarget] || !presenter) {
         SPKMediaDMNotify(@"Media upload unavailable", @"This Instagram build does not expose the direct media sender.", NO);
-        SPKWarnLog(@"MediaUpload", @"Missing direct media sender on target: %@", senderTarget);
+        SPKLog(@"Messages", @"No media sender on %@", [senderTarget class]);
         return;
     }
 

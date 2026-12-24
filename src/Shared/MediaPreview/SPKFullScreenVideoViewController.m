@@ -7,13 +7,12 @@
 #import "SPKMediaUnavailableView.h"
 #import <AVFoundation/AVFoundation.h>
 
-// Tag on the audio artwork overlay so we never install it twice.
+// Marks the image of a sound, added once.
 static NSInteger const kSPKAudioArtworkOverlayTag = 0x5A0D;
 
 static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 
-// Private AVKit SPI (present iOS 16.3 → 26.1, verified via class-dump): lets us
-// stop the embedded player from ever entering its own full-screen presentation.
+// Keeps the video from opening its own full screen.
 @interface AVPlayerViewController (SPKFullScreenSuppression)
 - (void)setAllowsEnteringFullScreen:(BOOL)allowsEnteringFullScreen;
 - (void)setEntersFullScreenWhenTapped:(BOOL)entersFullScreenWhenTapped;
@@ -43,19 +42,13 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 @property (nonatomic, strong) NSLayoutConstraint *thumbnailBottomConstraint;
 @property (nonatomic, assign) NSInteger loadGeneration;
 @property (nonatomic, assign) BOOL lastReportedZoomState;
-/// Set when Sparkle paused a playing video (page swiped away, app backgrounded), so
-/// the next display resumes it. A pause made in the transport controls never sets it.
+/// YES when it was paused by the tweak, not by the person.
 @property (nonatomic, assign) BOOL resumeWhenShown;
-/// Set while AVKit runs this player in Picture in Picture. The window is gone by
-/// then, so playback suspension and teardown have to stand down until it stops.
+/// YES while it plays in a small window.
 @property (nonatomic, assign) BOOL isPictureInPictureActive;
-/// Holds the controller alive for the duration of a Picture in Picture session:
-/// the viewer is usually dismissed the moment it starts, and a deallocated
-/// controller takes the player (and the floating window) down with it.
+/// Kept while the small window is open, or it would close.
 @property (nonatomic, strong, nullable) SPKFullScreenVideoViewController *pictureInPictureRetain;
-/// Set between the restore button being pressed and the host being back on screen.
-/// The session's stop callback can land inside that window, and the player must
-/// survive it: it is about to play into the restored viewer.
+/// YES while it comes back from the small window.
 @property (nonatomic, assign) BOOL isRestoringFromPictureInPicture;
 
 @end
@@ -84,13 +77,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     [self setupThumbnailView];
     [self setupLoadingIndicator];
     [self setupTapGesture];
-    // Add the AVPlayerViewController as a child now, before the appearance cycle,
-    // so it gets a proper viewWillAppear/viewDidAppear transition and builds its
-    // controls overlay. When it was created lazily in prepareForDisplay (run from
-    // viewDidAppear) on the first page, it was added too late and its controls
-    // never initialized until a page transition forced an appearance cycle — the
-    // player still received taps (center play/pause worked) but the chrome never
-    // showed. The player content is assigned later in startPlayback.
+    // Added early, or the controls of the video would not show.
     [self ensurePlayerViewControllerIfNeeded];
     [self installAudioArtworkOverlayIfNeeded];
     if (self.mediaItem.thumbnail) {
@@ -111,11 +98,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
                                                object:nil];
 }
 
-// For audio items, AVPlayerViewController shows its generic (QuickTime-looking)
-// audio placeholder. Cover the content region with the same crisp white EQ-bar
-// artwork the trim editor / gallery use, so expanded audio matches the tweak's
-// look. Added to the player's contentOverlayView (above the content, below the
-// transport controls, which stay tappable).
+// The image of a sound, instead of the one of iOS.
 - (void)installAudioArtworkOverlayIfNeeded {
     if (self.mediaItem.mediaType != SPKMediaItemTypeAudio)
         return;
@@ -172,12 +155,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     _playerViewController.delegate = self;
     _playerViewController.view.backgroundColor = [UIColor clearColor];
 
-    // Stop AVKit from ever entering its own full-screen presentation. We provide
-    // our own chrome (close button + toolbars), and AVKit's full-screen state was
-    // being triggered by its expand button and by our partial dismiss-swipe
-    // reparenting the player — it then kept its own close (X) on return, leaving
-    // two X's. `allowsEnteringFullScreen` is private AVKit SPI confirmed on
-    // iOS 16.3–26.1; guarded so it's a no-op if the selector ever goes away.
+    // Without its own full screen, or there would be two close buttons.
     if ([_playerViewController respondsToSelector:@selector(setAllowsEnteringFullScreen:)]) {
         [_playerViewController setAllowsEnteringFullScreen:NO];
     }
@@ -193,10 +171,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     [_playerViewController didMoveToParentViewController:self];
     _playerViewController.additionalSafeAreaInsets = self.playerControlOverlayInsets;
 
-    // Pinned full-bleed by default; the host media player pushes fixed insets
-    // (applyMediaContentInsets:) on non-notched devices so the player sits
-    // between the bars. Fixed insets mean toggling the chrome fades the bars
-    // over stationary content rather than animating a jarring resize.
+    // On the whole screen, or between the bars.
     _playerTopConstraint =
         [_playerViewController.view.topAnchor constraintEqualToAnchor:self.view.topAnchor];
     _playerBottomConstraint =
@@ -219,9 +194,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     };
 }
 
-// Picture in Picture is off by default: the expanded viewer is Sparkle's own
-// chrome and a floating window outliving it surprises most viewers. Read at call
-// time so the toggle applies to the next video without a restart.
+// The small window is off by default. Read each time.
 - (void)applyPictureInPicturePreference {
     if (!_playerViewController)
         return;
@@ -229,8 +202,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     if (_playerViewController.allowsPictureInPicturePlayback != allowed) {
         _playerViewController.allowsPictureInPicturePlayback = allowed;
     }
-    // Without this the window only appears from the PiP button, never from the
-    // viewer leaving the app, which is what people mean by asking for PiP.
+    // Also opens when the app is left.
     if (_playerViewController.canStartPictureInPictureAutomaticallyFromInline != allowed) {
         _playerViewController.canStartPictureInPictureAutomaticallyFromInline = allowed;
     }
@@ -241,15 +213,13 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 - (void)playerViewControllerWillStartPictureInPicture:(AVPlayerViewController *)playerViewController {
     self.isPictureInPictureActive = YES;
     self.pictureInPictureRetain = self;
-    // The floating window exists so the viewer can be left. Staying put would put
-    // the same video on screen twice and leave the viewer to be closed by hand.
+    // The viewer hides, since the video plays elsewhere.
     if ([self.delegate respondsToSelector:@selector(mediaContentWillStartPictureInPicture:)]) {
         [self.delegate mediaContentWillStartPictureInPicture:self];
     }
 }
 
-// Without this AVKit has nowhere to put the video back, so the restore button just
-// ends the session, which reads as the window being dismissed.
+// Lets the small window come back here.
 - (void)playerViewController:(AVPlayerViewController *)playerViewController
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL restored))completionHandler {
     if (![self.delegate respondsToSelector:@selector(mediaContent:restorePictureInPictureWithCompletion:)]) {
@@ -273,7 +243,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 - (void)playerViewController:(AVPlayerViewController *)playerViewController
     failedToStartPictureInPictureWithError:(NSError *)error {
     [self finishPictureInPictureSession];
-    // The window never came, so nothing is showing this video any more.
+    // The small window did not open.
     if (!self.view.window ||
         UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
         [self suspendPlayback];
@@ -293,13 +263,11 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     if ([self.delegate respondsToSelector:@selector(mediaContentDidStopPictureInPicture:)]) {
         [self.delegate mediaContentDidStopPictureInPicture:self];
     }
-    // Restoring into the viewer keeps the player; a session that ended with the
-    // viewer already gone has nothing left to play into.
+    // Stops, unless the video is coming back here.
     if (!self.isRestoringFromPictureInPicture && !self.view.window) {
         [self tearDownPlayer];
     }
-    // Releasing the self-reference here can be the last release, which would run
-    // -dealloc inside this call. Hand it to the next main-queue turn instead.
+    // A moment later, since this object can be freed by it.
     SPKFullScreenVideoViewController *retained = self.pictureInPictureRetain;
     _pictureInPictureRetain = nil;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -315,8 +283,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     _thumbnailView.backgroundColor = [UIColor clearColor];
     [self.view addSubview:_thumbnailView];
 
-    // Match the player's inset behaviour so the thumbnail (shown until playback
-    // starts) lines up with the video.
+    // Same place as the video.
     _thumbnailTopConstraint =
         [_thumbnailView.topAnchor constraintEqualToAnchor:self.view.topAnchor];
     _thumbnailBottomConstraint =
@@ -408,9 +375,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     if (!_playerViewController)
         return;
 
-    // additionalSafeAreaInsets is additive: the previous contribution comes off to
-    // recover what UIKit propagates, and only the missing distance to the toolbar is
-    // added, which also drops the inset once UIKit propagates the full safe area.
+    // Adds only what is missing.
     UIEdgeInsets currentAdditional =
         _playerViewController.additionalSafeAreaInsets;
     CGFloat inheritedBottom =
@@ -446,9 +411,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
         return YES;
     }
 
-    // Yield touches inside the embedded player to AVKit when unzoomed so its
-    // transport controls operate normally. When zoomed, AVKit's controls are hidden,
-    // so we handle the tap ourselves to toggle the toolbars.
+    // The video answers the touches, except when zoomed.
     if (![self isZoomed] && _playerViewController.isViewLoaded && [touch.view isDescendantOfView:_playerViewController.view]) {
         return NO;
     }
@@ -582,9 +545,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
                                                         }];
 }
 
-// The first display starts playback. Later displays (returning to the page, a sheet
-// closing over it) only resume a video Sparkle paused, so a pause the viewer made in
-// AVKit's controls, which bypasses -pause, is kept.
+// Plays the first time. Later, only if it was playing.
 - (void)resumePlaybackForDisplay {
     if (!_player)
         return;
@@ -638,8 +599,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 
 #pragma mark - Unavailable
 
-// Without this a video whose file is gone sits on its thumbnail looking like it
-// is about to play. Shown over the page, the cached thumbnail hidden behind it.
+// Says that the file is gone.
 - (void)showUnavailableWithMessage:(NSString *)message {
     if (!self.isViewLoaded)
         return;
@@ -685,22 +645,20 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     self.resumeWhenShown = NO;
 }
 
-// Read the state before the system gets a chance to pause a backgrounding player on
-// its own, which would otherwise look like a pause the viewer made.
+// Read before iOS pauses it.
 - (void)appWillResignActive:(NSNotification *)notification {
     self.resumeWhenShown = self.resumeWhenShown || self.isPlaybackActive;
 }
 
 - (void)appDidEnterBackground:(NSNotification *)notification {
-    // Automatic Picture in Picture can start after this callback, so a video the
-    // window may take keeps playing; the failure callback pauses it otherwise.
+    // The small window can still open.
     if (self.isPictureInPictureActive || [self isEligibleForAutomaticPictureInPicture])
         return;
     [self suspendPlayback];
 }
 
 - (void)appDidBecomeActive:(NSNotification *)notification {
-    // Off-screen pages keep their flag for when they are swiped back to.
+    // Not for a page off screen.
     if (!self.view.window)
         return;
     [self resumePlaybackForDisplay];
@@ -716,8 +674,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
     }
 }
 
-// The player's own state, not a mirror of it: AVKit's transport controls play and
-// pause the AVPlayer directly, without going through -play or -pause.
+// Asked to the video itself.
 - (BOOL)isPlaybackActive {
     return _player && _player.timeControlStatus != AVPlayerTimeControlStatusPaused;
 }
@@ -735,12 +692,10 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 }
 
 - (void)suspendPlayback {
-    // A Picture in Picture window is still on screen and playing, so the page
-    // leaving the viewer must not pause it.
+    // The small window goes on.
     if (self.isPictureInPictureActive)
         return;
-    // OR in the current state: a second suspend of an already suspended video (the
-    // app backgrounding while the page is off screen) must not forget it was playing.
+    // Stays YES if it was already paused by the tweak.
     self.resumeWhenShown = self.resumeWhenShown || self.isPlaybackActive;
     [_player pause];
 }
@@ -771,8 +726,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 - (void)reloadWithFileURL:(NSURL *)url {
     if (!url)
         return;
-    // Bump the load generation first so any in-flight fetch from a prior
-    // prepareForDisplay is discarded, then rebuild the player from the new file.
+    // Forgets the previous file.
     self.loadGeneration++;
     [self tearDownPlayer];
     self.mediaItem.resolvedFileURL = nil;
@@ -781,8 +735,7 @@ static NSTimeInterval const kPlayerControlOverlayInsetAnimationDuration = 0.25;
 }
 
 - (void)cleanup {
-    // Keep the player running for the floating window; the session's own stop
-    // handler tears it down.
+    // The small window goes on.
     if (self.isPictureInPictureActive)
         return;
     self.loadGeneration++;

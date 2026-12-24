@@ -55,8 +55,7 @@ NSString *SPKDirectAutoSaveSettingsSummary(void) {
 
 #pragma mark - Auto-saver
 
-// Item keys already handled this viewer session -- both saved items and items rejected
-// by the filter, so a rejected item costs one list lookup rather than one per callback.
+// What was already checked, saved or not.
 static NSMutableSet<NSString *> *SPKDirectAutoSaveSessionKeys(void) {
     static NSMutableSet<NSString *> *keys = nil;
     static dispatch_once_t onceToken;
@@ -93,13 +92,11 @@ void SPKDirectAutoSaveConsiderController(UIViewController *controller) {
     SPKGallerySaveMetadata *metadata = nil;
     if (!SPKResolveGalleryDownloadForMedia(media, SPKActionButtonSourceDirect, username,
                                            &photoURL, &videoURL, &metadata)) {
-        SPKLog(@"Messages", @"[Sparkle AutoSave] No downloadable media for DM thread=%@ user=@%@", threadId, username);
         return;
     }
     BOOL isVideo = (videoURL != nil);
 
-    // View-once media has no stable server id in every payload, so fall back to the
-    // resolved URL: it's per-item and stable for the life of the viewer session.
+    // Some photos have no number, so their address is used.
     NSString *itemKey = SPKStringFromValue(metadata.sourceMediaPK);
     if (itemKey.length == 0)
         itemKey = (videoURL ?: photoURL).absoluteString;
@@ -109,33 +106,27 @@ void SPKDirectAutoSaveConsiderController(UIViewController *controller) {
     NSMutableSet<NSString *> *sessionKeys = SPKDirectAutoSaveSessionKeys();
     if ([sessionKeys containsObject:itemKey])
         return;
-    // Claim the item before any async work so a later callback for the same item
-    // can't queue a second download for it.
+    // Noted first, so it is saved once.
     [sessionKeys addObject:itemKey];
 
-    // Durable guard: the session set only covers this viewer session.
+    // For the previous sessions.
     SPKGalleryMediaType mediaType = isVideo ? SPKGalleryMediaTypeVideo : SPKGalleryMediaTypeImage;
     SPKDownloadDestination destination = SPKAutoSaveDestination();
     if ([SPKDownloadDuplicatePolicy destinationContainsMediaForMetadata:metadata
                                                               mediaType:mediaType
                                                             destination:destination]) {
-        SPKLog(@"Messages", @"[Sparkle AutoSave] Already in %@, skipping DM item thread=%@ user=@%@",
-               SPKDownloadDestinationDisplayName(destination), threadId, username);
         return;
     }
 
-    SPKLog(@"Messages", @"[Sparkle AutoSave] Saving DM media thread=%@ user=@%@ video=%d", threadId, username, isVideo);
     if (!SPKAutoSaveSubmitMedia(media, SPKActionButtonSourceDirect, username, kSPKNotificationDirectAutoSave)) {
-        // Nothing was queued, so let the item be retried next time it's displayed.
+        // Not saved, so it can be tried again.
         [sessionKeys removeObject:itemKey];
-        SPKLog(@"Messages", @"[Sparkle AutoSave] Failed to submit DM item thread=%@ user=@%@", threadId, username);
     }
 }
 
 #pragma mark - Current-thread rule (DM viewer action menu)
 
-// Never prefixes "@": the resolved name is a group title, a full name, or an already
-// "@"-prefixed username, and only the last of those is a handle.
+// Without "@", since it can be the name of a group.
 static NSString *SPKDirectAutoSaveThreadDisplayName(SPKDirectThreadContext *context) {
     NSString *name = SPKDirectDisplayNameForThreadContext(context);
     if (name.length > 0)
@@ -150,9 +141,7 @@ BOOL SPKDirectAutoSaveAppliesToCurrentThread(SPKDirectThreadContext *context) {
     return SPKDirectAutoSaveAppliesToThread(threadId);
 }
 
-// The menu action reads as "does auto-save currently apply to this chat?", which in All
-// Chats mode means removing it from the exclusion list and in Selected Chats mode means
-// adding it to the inclusion list. Both are the same toggle underneath.
+// With all chats saved, the list leaves chats out; otherwise it names them.
 NSString *SPKDirectAutoSaveCurrentThreadActionTitle(SPKDirectThreadContext *context) {
     NSString *threadId = SPKStringFromValue(context.threadId);
     if (threadId.length == 0)
@@ -213,8 +202,7 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
             }
             SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, notificationTitle, notificationSubtitle, @"circle_check_filled",
                       SPKNotificationToneSuccess);
-            // The item on screen was already skipped this session, so turning the rule
-            // on only takes effect from the next one.
+            // Starts with the next photo.
         }
                    title:title
                  message:message];
@@ -252,8 +240,7 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
     return [self displayNameForEntry:entry];
 }
 
-// Without this the base class would treat a group's *name* as a handle and try to open
-// a profile for it.
+// A group has no profile.
 - (void)didSelectItem:(SPKUserListItem *)item {
     SPKDirectOpenProfileForThreadEntry(item.representedObject);
 }
@@ -269,8 +256,7 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
             item.title = [self displayNameForEntry:entry];
             item.subtitle = SPKDirectParticipantSubtitleForThreadEntry(entry);
             NSString *threadId = SPKStringFromValue(entry[@"threadId"]);
-            // Shared cache key matches the manual-seen thread list; a synthetic "grp_"
-            // PK can't self-heal, but SPKAvatarView draws the group glyph.
+            // The same picture as in the other lists.
             if (threadId.length > 0)
                 item.pk = [@"grp_" stringByAppendingString:threadId];
             item.avatarURLString = SPKStringFromValue(entry[@"groupPhotoUrl"]);

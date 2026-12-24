@@ -9,9 +9,7 @@ static inline BOOL SPKHideCommentEmojiBarEnabled(void) {
     return [SPKUtils getBoolPref:kSPKHideCommentEmojiBarPref];
 }
 
-// The composer controller reserves a fixed band for the emoji row through its
-// stored emojiSelectionViewHeight, whether or not a row is attached. Zeroing it
-// lets the composer collapse to its own height.
+// Instagram keeps room for the emoji row even without it.
 static void SPKZeroCommentComposerEmojiBarHeight(id controller) {
     if (!controller)
         return;
@@ -25,9 +23,7 @@ static void SPKZeroCommentComposerEmojiBarHeight(id controller) {
 
 %group SPKHideCommentEmojiBarHooks
 
-// The composer controller hands its quick-reaction row (IGEmojiSelectionView) to
-// the composer view through this setter. Keeping the property nil leaves the row
-// out of the composer's layout.
+// Without this view, the row does not exist.
 %hook IGCommentComposerView
 
 - (void)setEmojiBar:(UIView *)emojiBar {
@@ -48,9 +44,7 @@ static void SPKZeroCommentComposerEmojiBarHeight(id controller) {
 
 %end
 
-// emojiSelectionViewHeight is a constant assigned in the controller's init, and
-// the comment thread reads it when sizing the composer, so it has to be cleared
-// as soon as init returns.
+// Cleared as soon as it is set, since the comments read it to choose their size.
 typedef id (*SPKCommentComposerInit)(id, SEL, id, id, id, id, id, id, id, id, id, id);
 static SPKCommentComposerInit orig_SPKCommentComposerInit;
 

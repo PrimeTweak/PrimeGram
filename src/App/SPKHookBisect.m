@@ -4,17 +4,12 @@
 
 #import "../Utils.h"
 
-// One bool per installer. The `tools_bisect_` prefix is registered as a global
-// key (see SPKPrefIsGlobalKey), because a bisect must mean the same thing on
-// every account and must resolve during the early-launch window, before the
-// session PK exists.
+// One switch per installer, shared by every account and readable before an account is known.
 static NSString *const kSPKHookBisectKeyPrefix = @"tools_bisect_skip_";
 
 static NSString *const kSPKHookBisectUngroupedSurface = @"Launch";
 
-// Skipping these would strand the user in a bisect round with no way back into
-// Sparkle Settings: navigation owns the tab surfaces and the shortcut owns the
-// long-press that opens Settings.
+// Without these two, the settings could no longer be opened.
 static NSSet<NSString *> *SPKHookBisectEssentialInstallers(void) {
     static NSSet<NSString *> *essential;
     static dispatch_once_t onceToken;
@@ -37,9 +32,8 @@ NSString *SPKHookBisectSkipKey(NSString *installerName) {
 
 // MARK: - Session registry
 
-// Installer names in the order SPK_INSTALL first reached them, plus the surface
-// that was installing at the time. Mutated only from the main thread (hook
-// installation is staged on main from AppBootstrap), read from the Settings UI.
+// Installer names in the order they were first reached, with their screen. Written on the main
+// thread only.
 static NSMutableArray<NSString *> *SPKHookBisectOrder(void) {
     static NSMutableArray<NSString *> *order;
     static dispatch_once_t onceToken;
@@ -90,7 +84,6 @@ BOOL SPKHookBisectShouldSkipInstaller(const char *installerName) {
     if (!SPKHookBisectInstallerIsSkipped(name))
         return NO;
 
-    SPKLog(@"Bisect", @"Skipping installer %@ (surface=%@)", name, surfaces[name]);
     return YES;
 }
 
@@ -105,8 +98,7 @@ NSArray<NSDictionary *> *SPKHookBisectRegisteredGroups(void) {
         if (!bucket) {
             bucket = [NSMutableArray array];
             bySurface[surface] = bucket;
-            // Groups follow first-registration order, which is install order:
-            // Launch, then whichever surface timer fired first.
+            // Groups follow the install order.
             [groups addObject:@{@"surface" : surface, @"installers" : bucket}];
         }
         [bucket addObject:name];
@@ -142,7 +134,6 @@ void SPKHookBisectSetAll(BOOL skipped) {
     for (NSString *name in SPKHookBisectCandidates()) {
         SPKHookBisectSetInstaller(name, skipped);
     }
-    SPKLog(@"Bisect", @"%@ all installers", skipped ? @"Skipped" : @"Restored");
 }
 
 NSUInteger SPKHookBisectSkipHalfOfRemaining(void) {
@@ -158,8 +149,6 @@ NSUInteger SPKHookBisectSkipHalfOfRemaining(void) {
     for (NSUInteger i = 0; i < half; i++) {
         SPKHookBisectSetInstaller(remaining[i], YES);
     }
-    SPKLog(@"Bisect", @"Skipped %lu of %lu remaining installers",
-           (unsigned long)half, (unsigned long)remaining.count);
     return half;
 }
 

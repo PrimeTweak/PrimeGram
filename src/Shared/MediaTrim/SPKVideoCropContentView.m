@@ -8,8 +8,7 @@
         _orientedSize = orientedSize;
         self.backgroundColor = [UIColor blackColor];
         _playerLayer = [AVPlayerLayer playerLayerWithPlayer:player];
-        // This view is always given the picture's exact (rotated) aspect, so the
-        // video fills it edge to edge with no letterboxing to reason about.
+        // The view always has the shape of the video.
         _playerLayer.videoGravity = AVLayerVideoGravityResize;
         [self.layer addSublayer:_playerLayer];
     }
@@ -28,8 +27,7 @@
         return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    // Derive the scale from our own bounds: the crop canvas zooms us by a
-    // transform (scale 1), while the trim preview sizes us outright.
+    // From the size of this view.
     CGSize rotated = [self rotatedSize];
     CGFloat scale = rotated.width > 0.0 ? (self.bounds.size.width / rotated.width) : 1.0;
     _playerLayer.bounds = CGRectMake(0.0, 0.0, _orientedSize.width * scale, _orientedSize.height * scale);

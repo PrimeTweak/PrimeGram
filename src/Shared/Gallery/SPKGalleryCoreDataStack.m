@@ -7,7 +7,7 @@
 @property (nonatomic, strong, readwrite) NSPersistentContainer *persistentContainer;
 @end
 
-// Owns a throwaway copy of an archive store: deletes it when the reading context is gone.
+// Deletes its temporary copy once it has been read.
 @interface SPKGalleryScratchStore : NSObject
 @property (nonatomic, copy) NSString *directory;
 @end
@@ -22,9 +22,7 @@
 static const void *SPKGalleryScratchStoreKey = &SPKGalleryScratchStoreKey;
 
 static NSString *const kSPKGalleryEntityName = @"SPKGalleryFile";
-// On-disk entity name used by stores created before the SCInsta -> Sparkle rename.
-// Existing gallery.sqlite files carry this name; the Core Data migration below
-// renames the entity to kSPKGalleryEntityName via renamingIdentifier.
+// The former name of the files in the database, still found in older ones.
 static NSString *const kSPKGalleryLegacyEntityName = @"SCIGalleryFile";
 static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
 
@@ -54,15 +52,8 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
                                    renamingFrom:kSPKGalleryLegacyEntityName];
 }
 
-// `entityName` is the entity's on-disk name. `renamingIdentifier`, when non-nil,
-// lets Core Data's inferred mapping match a store created under that older name
-// (used to rename SCIGalleryFile -> SPKGalleryFile during migration).
-//
-// `includeAccountOwnership` and `includeAutoSave` exist so `migrateStoreAtURLIfNeeded:`
-// can rebuild *historical* schemas as migration sources. Every attribute added over time
-// needs a flag here: a source model that declares a column the on-disk store never had
-// won't match its version hash, and the store silently falls through to "incompatible
-// with all known schemas".
+// Describes the database. The other values rebuild an older version of it, so an older Gallery
+// or backup can be converted.
 - (NSManagedObjectModel *)buildModelWithAccountOwnership:(BOOL)includeAccountOwnership
                                          includeAutoSave:(BOOL)includeAutoSave
                                               entityName:(NSString *)entityName
@@ -178,8 +169,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
     ] mutableCopy];
 
     if (includeAutoSave) {
-        // Auto-save marker. Non-optional with a NO default so existing rows
-        // migrate as "saved manually".
+        // Saved automatically. NO for older files.
         NSAttributeDescription *isAutoSave = [[NSAttributeDescription alloc] init];
         isAutoSave.name = @"isAutoSave";
         isAutoSave.attributeType = NSBooleanAttributeType;
@@ -190,8 +180,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
     }
 
     if (includeAccountOwnership) {
-        // Per-account ownership: the logged-in account this file belongs to.
-        // Optional so legacy files migrate as nil = "unassigned".
+        // The account of the file, nil when unknown.
         NSAttributeDescription *ownerAccountPK = [[NSAttributeDescription alloc] init];
         ownerAccountPK.name = @"ownerAccountPK";
         ownerAccountPK.attributeType = NSStringAttributeType;
@@ -248,7 +237,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
         [fm removeItemAtPath:backupPath error:nil];
         NSError *error = nil;
         if (![fm copyItemAtPath:url.path toPath:backupPath error:&error]) {
-            SPKLog(@"General", @"[Sparkle Gallery] Failed to back up store file %@: %@", url.lastPathComponent, error);
+            SPKLog(@"Gallery", @"Failed to back up store file %@: %@", url.lastPathComponent, error);
         }
     }
 }
@@ -264,7 +253,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
                                                                                     options:nil
                                                                                       error:&metadataError];
     if (!metadata) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed reading store metadata: %@", metadataError);
+        SPKLog(@"Gallery", @"Failed reading store metadata: %@", metadataError);
         return NO;
     }
 
@@ -272,13 +261,9 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
         return YES;
     }
 
-    // Find a source model that matches the on-disk store. Candidates cover the
-    // pre-/post-account schemas, the pre-/post-auto-save schemas, AND the pre-rename
-    // entity name (SCIGalleryFile), so a single inferred mapping can rename the entity
-    // and add any missing columns at once. Each candidate must describe a schema that
-    // really shipped, or it won't match any store's version hash.
+    // Every version the database has had, to recognize an older one and convert it.
     NSArray<NSManagedObjectModel *> *candidateSourceModels = @[
-        // Current schema minus auto-save: what every user upgrading to auto-save is on.
+        // The version before auto-save.
         [self buildModelWithAccountOwnership:YES
                              includeAutoSave:NO
                                   entityName:kSPKGalleryEntityName
@@ -304,7 +289,6 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
         }
     }
     if (!sourceModel) {
-        SPKLog(@"General", @"[Sparkle Gallery] Store is incompatible with all known schemas; leaving it untouched");
         return NO;
     }
 
@@ -313,7 +297,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
                                                                 destinationModel:destinationModel
                                                                            error:&mappingError];
     if (!mapping) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed creating inferred migration mapping: %@", mappingError);
+        SPKLog(@"Gallery", @"Failed creating inferred migration mapping: %@", mappingError);
         return NO;
     }
 
@@ -332,7 +316,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
                               destinationOptions:destinationOptions
                                            error:&migrationError];
     if (!migrated) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed migrating store to current schema: %@", migrationError);
+        SPKLog(@"Gallery", @"Failed migrating store to current schema: %@", migrationError);
         [fm removeItemAtURL:tmpURL error:nil];
         [self removeStoreSidecarsAtURL:tmpURL];
         return NO;
@@ -345,14 +329,13 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
 
     NSError *moveError = nil;
     if (![fm moveItemAtURL:tmpURL toURL:storeURL error:&moveError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed installing migrated store: %@", moveError);
+        SPKLog(@"Gallery", @"Failed installing migrated store: %@", moveError);
         [fm removeItemAtURL:tmpURL error:nil];
         [self removeStoreSidecarsAtURL:tmpURL];
         return NO;
     }
 
     [self removeStoreSidecarsAtURL:tmpURL];
-    SPKLog(@"General", @"[Sparkle Gallery] Migrated gallery store to current schema");
     return YES;
 }
 
@@ -369,7 +352,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
 
     [self.persistentContainer loadPersistentStoresWithCompletionHandler:^(NSPersistentStoreDescription *desc, NSError *error) {
         if (error) {
-            SPKLog(@"General", @"[Sparkle Gallery] Failed to load Core Data store: %@", error);
+            SPKLog(@"Gallery", @"Failed to load Core Data store: %@", error);
         }
     }];
 
@@ -377,8 +360,7 @@ static NSString *const kSPKGalleryStoreName = @"gallery.sqlite";
     [self repairCollectionDescriptionFields];
 }
 
-// "(\n    123\n)" -> "123": older builds stored a collection's description as an id. One
-// element is the value that was meant; anything else becomes nil and is re-derived later.
+// Some older files have a list instead of a number: a single value is kept, otherwise nil.
 static NSString *SPKGalleryScalarFromCollectionDescription(NSString *stored) {
     NSString *trimmed = [stored stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (![trimmed hasPrefix:@"("] || ![trimmed hasSuffix:@")"] || trimmed.length < 2)
@@ -395,7 +377,7 @@ static NSString *SPKGalleryScalarFromCollectionDescription(NSString *stored) {
     return value;
 }
 
-// Runs every load; once the store is clean it costs one fetch that returns no rows.
+// Checked at each launch, which is quick.
 - (void)repairCollectionDescriptionFields {
     NSArray<NSString *> *keys = @[ @"sourceUserPK", @"sourceMediaPK", @"sourceMediaCode" ];
     [self.persistentContainer performBackgroundTask:^(NSManagedObjectContext *ctx) {
@@ -416,10 +398,8 @@ static NSString *SPKGalleryScalarFromCollectionDescription(NSString *stored) {
                 [row setValue:SPKGalleryScalarFromCollectionDescription(stored) forKey:key];
             }
         }
-        if ([ctx save:&error])
-            SPKLog(@"Gallery", @"repaired %lu item(s) holding a collection description in an id field", (unsigned long)rows.count);
-        else
-            SPKLog(@"Gallery", @"collection description repair failed: %@", error);
+        if (![ctx save:&error])
+            SPKLog(@"Gallery", @"Could not repair the item ids: %@", error);
     }];
 }
 
@@ -434,36 +414,18 @@ static NSString *SPKGalleryScalarFromCollectionDescription(NSString *stored) {
 
     NSError *error;
     if (![ctx save:&error]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to save context: %@", error);
+        SPKLog(@"Gallery", @"Failed to save context: %@", error);
     }
 }
 
-- (void)unloadPersistentStores {
-    NSPersistentStoreCoordinator *coordinator = self.persistentContainer.persistentStoreCoordinator;
-    for (NSPersistentStore *store in [coordinator.persistentStores copy]) {
-        NSError *removeError = nil;
-        [coordinator removePersistentStore:store error:&removeError];
-        if (removeError) {
-            SPKLog(@"General", @"[Sparkle Gallery] Failed unloading persistent store: %@", removeError);
-        }
-    }
-}
-
-- (void)reloadPersistentContainer {
-    [self unloadPersistentStores];
-    [self setupPersistentContainer];
-}
-
-// Treat nil and empty owner PKs as the same (both "unassigned").
+// Empty and missing are the same.
 static BOOL SPKGalleryOwnerEqual(NSString *a, NSString *b) {
     if (a.length == 0 && b.length == 0)
         return YES;
     return [a isEqualToString:b];
 }
 
-// Run a Core Data block on the main queue (the view context's queue). Synchronous so
-// callers on a background queue can interleave fast main-thread CD work with their own
-// background file I/O.
+// Runs on the main thread, and waits.
 static void SPKGalleryRunOnMain(void (^block)(void)) {
     if ([NSThread isMainThread])
         block();
@@ -471,7 +433,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         dispatch_sync(dispatch_get_main_queue(), block);
 }
 
-// Builds a main-queue context over a store, or returns nil + sets *error.
+// Opens a database, or nil with an error.
 - (NSManagedObjectContext *)contextForStoreAtURL:(NSURL *)storeURL
                                            model:(NSManagedObjectModel *)model
                                          options:(NSDictionary *)options
@@ -481,12 +443,11 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         return nil;
     }
     NSManagedObjectContext *context = [[NSManagedObjectContext alloc] initWithConcurrencyType:NSMainQueueConcurrencyType];
-    context.persistentStoreCoordinator = coordinator; // context retains the coordinator
+    context.persistentStoreCoordinator = coordinator; // keeps what it needs
     return context;
 }
 
-// Copies an archive store (plus its sidecars) into a throwaway directory, so it can be
-// opened read-write and migrated without ever mutating the user's backup file.
+// Works on a copy, so the backup never changes.
 - (NSURL *)copyStoreToScratchDirectoryFromURL:(NSURL *)storeURL scratchDirectory:(NSString **)outDirectory {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *scratch = [NSTemporaryDirectory() stringByAppendingPathComponent:
@@ -500,11 +461,11 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
     for (NSURL *source in sources) {
         if (![fm fileExistsAtPath:source.path])
             continue;
-        NSString *suffix = [source.path substringFromIndex:storeURL.path.length]; // "", "-wal", "-shm"
+        NSString *suffix = [source.path substringFromIndex:storeURL.path.length]; // the files that go with it
         NSString *destination = [scratchStoreURL.path stringByAppendingString:suffix];
         NSError *copyError = nil;
         if (![fm copyItemAtPath:source.path toPath:destination error:&copyError]) {
-            SPKLog(@"General", @"[Sparkle Gallery] Failed copying archive store for migration: %@", copyError);
+            SPKLog(@"Gallery", @"Failed copying archive store for migration: %@", copyError);
             [fm removeItemAtPath:scratch error:nil];
             return nil;
         }
@@ -514,8 +475,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
     return scratchStoreURL;
 }
 
-// Opens an exported bundle's gallery.sqlite against the current model. Returns nil +
-// sets *error on failure, or nil + no error when the bundle has no store.
+// Opens the Gallery of a backup. nil without an error when there is none.
 - (NSManagedObjectContext *)archiveContextForBundleDirectory:(NSString *)bundleGalleryDirectory error:(NSError *_Nullable *_Nullable)error {
     NSString *archiveStorePath = [bundleGalleryDirectory stringByAppendingPathComponent:kSPKGalleryStoreName];
     if (![[NSFileManager defaultManager] fileExistsAtPath:archiveStorePath])
@@ -536,10 +496,8 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
     if (context)
         return context;
 
-    // A backup from a schema `migrateStoreAtURLIfNeeded:` has no source model for fails the
-    // strict open. A scratch copy lets Core Data infer a lightweight migration, which covers
-    // every earlier schema without touching the user's backup file.
-    SPKLog(@"General", @"[Sparkle Gallery] Archive store did not open against the current schema (%@); retrying with an inferred migration", readOnlyError);
+    // An older backup is converted on the copy.
+    SPKLog(@"Gallery", @"Archive needs a migration: %@", readOnlyError);
 
     NSString *scratchDirectory = nil;
     NSURL *scratchStoreURL = [self copyStoreToScratchDirectoryFromURL:archiveStoreURL scratchDirectory:&scratchDirectory];
@@ -559,7 +517,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
                                  }
                                    error:&migratingError];
     if (!context) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed opening archive store with an inferred migration: %@", migratingError);
+        SPKLog(@"Gallery", @"Failed opening archive store with an inferred migration: %@", migratingError);
         [[NSFileManager defaultManager] removeItemAtPath:scratchDirectory error:nil];
         if (error) {
             *error = [NSError errorWithDomain:@"com.sparkle.gallery"
@@ -572,12 +530,11 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         return nil;
     }
 
-    // Tie the scratch copy's lifetime to the context that reads it.
+    // The copy lasts as long as it is read.
     SPKGalleryScratchStore *scratch = [[SPKGalleryScratchStore alloc] init];
     scratch.directory = scratchDirectory;
     objc_setAssociatedObject(context, SPKGalleryScratchStoreKey, scratch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    SPKLog(@"General", @"[Sparkle Gallery] Opened archive store via an inferred migration");
     return context;
 }
 
@@ -625,11 +582,10 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSArray<NSString *> *attributeNames = [self buildModel].entitiesByName[kSPKGalleryEntityName].attributesByName.allKeys;
 
-    // 1. Read the archive rows as plain dictionaries and the live identifier→owner map.
-    // Core Data reads happen on the main queue; everything after is plain data + file I/O.
+    // 1. Reads both lists.
     __block NSArray<NSDictionary *> *archiveRows = nil;
     __block NSError *readError = nil;
-    NSMutableDictionary<NSString *, NSString *> *existingOwners = [NSMutableDictionary dictionary]; // identifier → ownerPK ("" = unassigned)
+    NSMutableDictionary<NSString *, NSString *> *existingOwners = [NSMutableDictionary dictionary]; // which account has each file, "" for none
     SPKGalleryRunOnMain(^{
         NSManagedObjectContext *archiveContext = [self archiveContextForBundleDirectory:bundleGalleryDirectory error:&readError];
         if (!archiveContext)
@@ -659,7 +615,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         }
     });
     if (readError) {
-        SPKLog(@"General", @"[Sparkle Gallery] Merge: failed reading archive: %@", readError);
+        SPKLog(@"Gallery", @"Merge: failed reading archive: %@", readError);
         if (error)
             *error = readError;
         return -1;
@@ -672,7 +628,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
     NSString *archiveFilesDir = [bundleGalleryDirectory stringByAppendingPathComponent:@"Files"];
     NSString *archiveThumbsDir = [bundleGalleryDirectory stringByAppendingPathComponent:@"Thumbnails"];
 
-    // Copies a row's media (collision-safe) + thumbnail. Returns the dest relativePath, or nil.
+    // Copies the file and its preview. Returns its new place, or nil.
     NSString * (^copyFiles)(NSDictionary *, NSString *, NSString *) = ^NSString *(NSDictionary *row, NSString *srcId, NSString *targetId) {
         NSString *relativePath = row[@"relativePath"];
         NSString *srcMedia = [archiveFilesDir stringByAppendingPathComponent:relativePath];
@@ -701,8 +657,8 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         return destRelative;
     };
 
-    // 2. Plan + copy files (no Core Data here — safe to run on a background queue), with progress.
-    NSMutableArray<NSDictionary *> *insertPlans = [NSMutableArray array]; // {row, targetId, destRelative}
+    // 2. Copies the files.
+    NSMutableArray<NSDictionary *> *insertPlans = [NSMutableArray array]; // what to add
     NSMutableArray<NSString *> *claimIdentifiers = [NSMutableArray array];
     NSInteger total = archiveRows.count, done = 0;
     for (NSDictionary *row in archiveRows) {
@@ -721,12 +677,12 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
                         if (destRel)
                             [insertPlans addObject:@{@"row" : row, @"targetId" : newId, @"destRelative" : destRel}];
                     }
-                    // No conflict, or Skip strategy: leave the existing file untouched.
+                    // The existing file stays.
                 } else {
                     NSString *destRel = copyFiles(row, identifier, identifier);
                     if (destRel) {
                         [insertPlans addObject:@{@"row" : row, @"targetId" : identifier, @"destRelative" : destRel}];
-                        existingOwners[identifier] = remapOwnerAccountPK.length ? remapOwnerAccountPK : @""; // guard duplicate ids in the archive
+                        existingOwners[identifier] = remapOwnerAccountPK.length ? remapOwnerAccountPK : @""; // the backup can have the same file twice
                     }
                 }
             }
@@ -736,7 +692,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
             progressHandler(done, total);
     }
 
-    // 3. Apply to the live store (fast Core Data work on the main queue).
+    // 3. Adds them to the Gallery.
     __block NSInteger added = 0;
     __block NSError *saveError = nil;
     SPKGalleryRunOnMain(^{
@@ -767,7 +723,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
             }
         }
         if (ctx.hasChanges && ![ctx save:&saveError]) {
-            SPKLog(@"General", @"[Sparkle Gallery] Merge: failed saving merged rows: %@", saveError);
+            SPKLog(@"Gallery", @"Merge: failed saving merged rows: %@", saveError);
         }
     });
     if (saveError) {
@@ -776,7 +732,6 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         return -1;
     }
 
-    SPKLog(@"General", @"[Sparkle Gallery] Merge: added/updated %ld file(s) from import", (long)added);
     return added;
 }
 
@@ -792,7 +747,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
 
     NSArray<NSString *> *attributeNames = [self buildModel].entitiesByName[kSPKGalleryEntityName].attributesByName.allKeys;
 
-    // 1. Read the in-scope rows as plain dictionaries (Core Data on main).
+    // 1. Reads the list.
     __block NSArray<NSDictionary *> *rows = nil;
     __block NSError *fetchError = nil;
     SPKGalleryRunOnMain(^{
@@ -818,7 +773,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
         return NO;
     }
 
-    // 2. Copy the media + thumbnails (no Core Data — safe on a background queue), with progress.
+    // 2. Copies the files and their previews.
     NSString *srcFiles = [SPKGalleryPaths galleryMediaDirectory];
     NSString *srcThumbs = [SPKGalleryPaths galleryThumbnailsDirectory];
     NSMutableArray<NSDictionary *> *exported = [NSMutableArray array];
@@ -844,7 +799,7 @@ static void SPKGalleryRunOnMain(void (^block)(void)) {
             progressHandler(done, total);
     }
 
-    // 3. Build the fresh export store with the exported rows (isolated context; on main).
+    // 3. Writes the new database.
     __block BOOL ok = YES;
     __block NSError *storeError = nil;
     SPKGalleryRunOnMain(^{

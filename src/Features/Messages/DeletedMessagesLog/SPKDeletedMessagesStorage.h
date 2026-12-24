@@ -5,11 +5,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 extern NSNotificationName const SPKDeletedMessagesDidChangeNotification;
 
-// Per-account on-disk store for deleted-message records and their captured media.
-//
-// Layout under Documents/Sparkle/DeletedMessages/:
-//   <ownerPk>.json      — array of message dicts (newest-first)
-//   media/<ownerPk>/    — captured media blobs, named "<message_id>.<ext>"
+// Saves the deleted messages of each account, with their photos and videos, in the app's
+// documents.
 @interface SPKDeletedMessagesStorage : NSObject
 
 #pragma mark - Read
@@ -17,84 +14,68 @@ extern NSNotificationName const SPKDeletedMessagesDidChangeNotification;
 + (NSArray<SPKDeletedMessage *> *)allMessagesForOwnerPK:(NSString *)ownerPK;
 + (NSArray<NSString *> *)allOwnerPKs;
 
-// Thread-aware grouping for the top list: group threads collapse into one entry
-// (keyed by threadId, isGroup == YES), while 1:1 chats stay keyed by sender. A
-// thread is treated as a group when any captured message carries the group flag
-// or when it has two or more distinct non-owner senders.
+// One entry per group, and one per person for the other chats. A chat is a group when it says
+// so, or when two other people wrote in it.
 + (NSArray<SPKDeletedMessageGroup *> *)groupedForOwnerPK:(NSString *)ownerPK;
 + (NSArray<SPKDeletedMessage *> *)messagesForSenderPK:(NSString *)senderPK
                                               ownerPK:(NSString *)ownerPK;
 
-// All captured messages in a thread (every sender, including the owner's own
-// unsends), oldest-first by sent time — used to render a chat-style view.
+// Every message of a chat, sent ones included, the oldest first.
 + (NSArray<SPKDeletedMessage *> *)messagesForThreadId:(NSString *)threadId
                                               ownerPK:(NSString *)ownerPK;
 
-// Single-sender group built from stored records, or nil when that sender has
-// no captured messages for this account. Used to deep-link from a chat.
+// The messages of one person, or nil.
 + (nullable SPKDeletedMessageGroup *)groupForSenderPK:(NSString *)senderPK
                                               ownerPK:(NSString *)ownerPK;
 
-// Group for the non-owner sender in a given thread, or nil when the thread has
-// no captured messages. Used to deep-link from an open chat where only the
-// threadId is reliably known.
+// The messages of one chat, or nil.
 + (nullable SPKDeletedMessageGroup *)groupForThreadId:(NSString *)threadId
                                               ownerPK:(NSString *)ownerPK;
 
 #pragma mark - Write
 
-// Insert / replace by message_id. Newest-first ordering preserved on disk.
+// Adds a message, or replaces it. The latest comes first.
 + (BOOL)saveMessage:(SPKDeletedMessage *)message forOwnerPK:(NSString *)ownerPK;
 
-// Atomic-ish bulk save when capture lands several at once.
+// Saves several at once.
 + (BOOL)saveMessages:(NSArray<SPKDeletedMessage *> *)messages forOwnerPK:(NSString *)ownerPK;
 
-// Drop a single record (and its media blobs).
+// Removes a message and its files.
 + (void)deleteMessageId:(NSString *)messageId forOwnerPK:(NSString *)ownerPK;
 
-// Patch every record from `senderPK` with whatever non-empty values are in
-// `info` (keys: `username`, `full_name`, `profile_pic_url`). Used by the UI's
-// missing-pfp backfill — capture only knows what the resolver has cached.
-+ (BOOL)applySenderInfo:(NSDictionary *)info
-            forSenderPK:(NSString *)senderPK
-                ownerPK:(NSString *)ownerPK;
-
-// Stamp the resolved group name + group flag onto every stored message in a
-// thread. Used by capture once it reads the real thread metadata from IG's
-// cache. Returns YES when anything changed (and posts a change notification).
+// Writes the name of a group on its messages. YES when something changed.
 + (BOOL)backfillThreadTitle:(nullable NSString *)title
                     isGroup:(BOOL)isGroup
                    photoURL:(nullable NSString *)photoURL
                 forThreadId:(NSString *)threadId
                     ownerPK:(NSString *)ownerPK;
 
-+ (BOOL)isSenderPinned:(NSString *)senderPK ownerPK:(NSString *)ownerPK;
 + (BOOL)isSenderBlocked:(NSString *)senderPK ownerPK:(NSString *)ownerPK;
 + (void)setSenderPinned:(BOOL)pinned senderPK:(NSString *)senderPK ownerPK:(NSString *)ownerPK;
 + (void)setSenderBlocked:(BOOL)blocked senderPK:(NSString *)senderPK ownerPK:(NSString *)ownerPK;
 
-// Drop every record for one sender.
+// Removes the messages of one person.
 + (void)deleteMessagesForSenderPK:(NSString *)senderPK ownerPK:(NSString *)ownerPK;
 
-// Drop every record in one thread (used to delete a whole group log).
+// Removes the messages of one chat.
 + (void)deleteMessagesForThreadId:(NSString *)threadId ownerPK:(NSString *)ownerPK;
 
-// Wipe entire log + media for one account.
+// Removes everything for one account.
 + (void)resetForOwnerPK:(NSString *)ownerPK;
 + (void)resetAll;
 
 #pragma mark - Media paths
 
-// Absolute paths derived from relative paths stored on the model.
+// The full path of a saved file.
 + (nullable NSString *)absolutePathForRelativePath:(nullable NSString *)relativePath
                                            ownerPK:(NSString *)ownerPK;
 
-// Reserve a relative path under media/<ownerPK>/ for a new blob. Caller writes the file.
+// A place for a new file.
 + (NSString *)reserveRelativeMediaPathForMessageId:(NSString *)messageId
                                          extension:(nullable NSString *)ext
                                            ownerPK:(NSString *)ownerPK;
 
-// Total size (bytes) of stored media for one account — used by Settings.
+// The space used by the files of an account.
 + (unsigned long long)mediaSizeBytesForOwnerPK:(NSString *)ownerPK;
 
 #pragma mark - Pending reconciliation and media recovery cache
@@ -122,13 +103,9 @@ extern NSNotificationName const SPKDeletedMessagesDidChangeNotification;
 + (void)clearStagedMediaForOwnerPK:(NSString *)ownerPK;
 
 + (NSString *)storageRootPath;
-+ (BOOL)replaceStorageWithDirectoryAtPath:(NSString *)sourcePath error:(NSError **)error;
 
-/// Non-destructive import: merges an exported storage directory into the live store —
-/// per-owner messages are added (dedup by messageId), their media copied, and sender
-/// flags filled in for senders not already known. Existing data is never deleted.
-/// When `ownerFilterPK` is non-nil, only that owner's messages are merged (per-account
-/// import). Returns the number of messages added, or -1 on a hard failure.
+/// Adds the content of a backup. Nothing is deleted. `ownerFilterPK` limits it to one account.
+/// Returns how many were added, -1 on failure.
 + (NSInteger)mergeFromStorageDirectory:(NSString *)sourcePath
                          ownerFilterPK:(nullable NSString *)ownerFilterPK
                                  error:(NSError **)error;

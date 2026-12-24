@@ -12,7 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)resetZoomAnimated:(BOOL)animated;
 - (BOOL)isZoomed;
 - (void)layoutZoomHelper;
-/// Tears down the display link; call before releasing the controller.
+/// Call it before the end.
 - (void)invalidate;
 
 @end

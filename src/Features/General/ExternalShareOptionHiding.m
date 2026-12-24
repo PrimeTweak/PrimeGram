@@ -32,8 +32,7 @@ NSString *SPKExternalShareOptionLoggingName(NSNumber *option) {
     return loggingName;
 }
 
-// Hides the button and slides the buttons after it (same container) left by
-// one slot, so the row has no gap.
+// Hides a button and moves the next ones into its place.
 static void SPKCollapseExternalShareButton(UIView *button) {
     UIView *container = button.superview;
     if (!container)
@@ -76,17 +75,10 @@ NSUInteger SPKExternalShareOptionsViewCollapseMatching(UIView *view, BOOL (^matc
     if (matching.count == 0)
         return 0;
 
-    // The Swift button array is trusted only when it lines up one to one with the options,
-    // so a layout change can never hide the wrong destination; the options stay untouched.
+    // The buttons are used only when there are as many as choices, so the wrong one is never
+    // hidden.
     id buttons = [SPKUtils getIvarForObj:view name:"buttons"];
     if (![buttons isKindOfClass:NSArray.class] || [(NSArray *)buttons count] != options.count) {
-        static dispatch_once_t mismatchToken;
-        dispatch_once(&mismatchToken, ^{
-            SPKLog(@"General", @"[Sparkle] Share sheet row: buttons %@ (%lu) do not match %lu options, skipping",
-                   buttons ? NSStringFromClass([buttons class]) : @"nil",
-                   [buttons respondsToSelector:@selector(count)] ? (unsigned long)[(NSArray *)buttons count] : 0UL,
-                   (unsigned long)options.count);
-        });
         return 0;
     }
     __block NSUInteger hidden = 0;

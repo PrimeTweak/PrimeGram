@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Photos a settings picture shows while Instagram has none of its own to give.
+/// The photos of the settings pictures when Instagram has none to show.
 typedef NS_ENUM(NSInteger, SPKPictureSample) {
     SPKPictureSampleCoffee,  // Rachel Michetti, CC0
     SPKPictureSampleCat,     // Stefan van der Walt, CC0

@@ -1,5 +1,4 @@
-// Disable feed/reels retap refresh on newer Instagram versions, and disable
-// background feed refresh intervals.
+// Keeps the feed from refreshing by itself, or when its tab is tapped again.
 
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
@@ -18,15 +17,14 @@ static BOOL spkDisableReelsRefresh(void) {
     return [SPKUtils getBoolPref:@"reels_disable_tab_refresh"];
 }
 
-// Returns a very large interval when disabled, -1 to keep Instagram's value.
+// A very long delay when the option is on, -1 to keep Instagram's.
 static double spkOverrideInterval(void) {
     if (spkDisableBgRefresh())
         return 999999.0;
     return -1.0;
 }
 
-// MARK: - Refresh utility class-method overrides
-// Newer IG versions recompute these values dynamically.
+// MARK: - Delay between refreshes
 
 static double (*orig_wsRefresh)(id, SEL, id, id);
 static double new_wsRefresh(id self, SEL _cmd, id config, id store) {
@@ -52,124 +50,65 @@ static double new_peakWsBgRefresh(id self, SEL _cmd, id config, id store) {
     return override > 0.0 ? override : orig_peakWsBgRefresh(self, _cmd, config, store);
 }
 
-// IG 448 renamed the launcherSet: argument to mobileConfig: with the same
-// shape, so each hook takes whichever of the two names the build ships.
-static void SPKHookRefreshUtilityMethod(Class metaClass, NSString *legacyName, NSString *currentName, IMP replacement, IMP *original) {
-    for (NSString *name in @[ currentName, legacyName ]) {
-        SEL sel = NSSelectorFromString(name);
-        if (class_getInstanceMethod(metaClass, sel)) {
-            MSHookMessageEx(metaClass, sel, replacement, original);
-            return;
-        }
-    }
+static void SPKHookRefreshInterval(Class metaClass, SEL selector, IMP replacement, IMP *original) {
+    if (class_getInstanceMethod(metaClass, selector))
+        MSHookMessageEx(metaClass, selector, replacement, original);
 }
 
 static void SPKInstallRefreshUtilityHooks(void) {
     Class refreshUtilityClass = NSClassFromString(@"IGMainFeedViewModelUtility.IGMainFeedRefreshUtility");
-    if (refreshUtilityClass) {
-        Class metaClass = object_getClass(refreshUtilityClass);
-
-        SPKHookRefreshUtilityMethod(metaClass,
-                                    @"warmStartRefreshIntervalWithLauncherSet:feedRefreshInstructionsStore:",
-                                    @"warmStartRefreshIntervalWithMobileConfig:feedRefreshInstructionsStore:",
-                                    (IMP)new_wsRefresh, (IMP *)&orig_wsRefresh);
-        SPKHookRefreshUtilityMethod(metaClass,
-                                    @"warmStartBackgroundRefreshIntervalWithLauncherSet:feedRefreshInstructionsStore:",
-                                    @"warmStartBackgroundRefreshIntervalWithMobileConfig:feedRefreshInstructionsStore:",
-                                    (IMP)new_wsBgRefresh, (IMP *)&orig_wsBgRefresh);
-        SPKHookRefreshUtilityMethod(metaClass,
-                                    @"onPeakWarmStartRefreshIntervalWithWarmStartFetchInterval:launcherSet:feedRefreshInstructionsStore:",
-                                    @"onPeakWarmStartRefreshIntervalWithWarmStartFetchInterval:mobileConfig:feedRefreshInstructionsStore:",
-                                    (IMP)new_peakWsRefresh, (IMP *)&orig_peakWsRefresh);
-        SPKHookRefreshUtilityMethod(metaClass,
-                                    @"onPeakWarmStartBackgroundRefreshIntervalWithLauncherSet:feedRefreshInstructionsStore:",
-                                    @"onPeakWarmStartBackgroundRefreshIntervalWithMobileConfig:feedRefreshInstructionsStore:",
-                                    (IMP)new_peakWsBgRefresh, (IMP *)&orig_peakWsBgRefresh);
-    }
-}
-
-// MARK: - Background refresh network source hooks
-// NOTE: On IG 437+ this initializer and the interval getters are gone (init is
-// now initWithPosts:...). Kept for older IG (≤410) compatibility; harmless when
-// the selector is absent. The real gate on modern IG is the refresh-utility
-// class methods above.
-
-%group SPKBackgroundRefreshHooks
-
-%hook IGMainFeedNetworkSource
-
-- (instancetype)initWithDeps:(id)a1
-                                       posts:(id)a2
-                                   nextMaxID:(id)a3
-                     initialPaginationSource:(id)a4
-                          contentCoordinator:(id)a5
-        dataSourceSupplementaryItemsProvider:(id)a6
-                     disableAutomaticRefresh:(BOOL)disable
-                        disableSerialization:(BOOL)a8
-                                   sessionId:(id)a9
-                             analyticsModule:(id)a10
-                         serializationSuffix:(id)a11
-                         disableFlashFeedTLI:(BOOL)a12
-                 disableFlashFeedOnColdStart:(BOOL)a13
-                     disableResponseDeferral:(BOOL)a14
-                            hidesStoriesTray:(BOOL)a15
-                             isSecondaryFeed:(BOOL)a16
-       collectionViewBackgroundColorOverride:(id)a17
-                   minWarmStartFetchInterval:(double)a18
-               peakMinWarmStartFetchInterval:(double)a19
-        minimumWarmStartBackgroundedInterval:(double)a20
-    peakMinimumWarmStartBackgroundedInterval:(double)a21
-              supplementalFeedHoistedMediaID:(id)a22
-                         headerTitleOverride:(id)a23
-                            isInFollowingTab:(BOOL)a24
-          useShimmerLoadingWhenNoStoriesTray:(BOOL)a25 {
-
-    double override = spkOverrideInterval();
-    if (spkDisableBgRefresh())
-        disable = YES;
-    if (override > 0.0) {
-        a18 = override;
-        a19 = override;
-        a20 = override;
-        a21 = override;
-    }
-
-    return %orig(a1, a2, a3, a4, a5, a6, disable, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25);
-}
-
-- (double)minWarmStartFetchInterval {
-    double override = spkOverrideInterval();
-    return override > 0.0 ? override : %orig;
-}
-
-- (double)peakMinWarmStartFetchInterval {
-    double override = spkOverrideInterval();
-    return override > 0.0 ? override : %orig;
-}
-
-- (double)minimumWarmStartBackgroundedInterval {
-    double override = spkOverrideInterval();
-    return override > 0.0 ? override : %orig;
-}
-
-- (double)peakMinimumWarmStartBackgroundedInterval {
-    double override = spkOverrideInterval();
-    return override > 0.0 ? override : %orig;
-}
-
-%end
-
-%hook IGMainFeedViewController
-
-- (void)hotStartRefresh {
-    if (spkDisableBgRefresh())
+    if (!refreshUtilityClass)
         return;
-    %orig;
+    Class metaClass = object_getClass(refreshUtilityClass);
+    SPKHookRefreshInterval(metaClass, @selector(warmStartRefreshIntervalWithMobileConfig:feedRefreshInstructionsStore:),
+                           (IMP)new_wsRefresh, (IMP *)&orig_wsRefresh);
+    SPKHookRefreshInterval(metaClass, @selector(warmStartBackgroundRefreshIntervalWithMobileConfig:feedRefreshInstructionsStore:),
+                           (IMP)new_wsBgRefresh, (IMP *)&orig_wsBgRefresh);
+    SPKHookRefreshInterval(metaClass, @selector(onPeakWarmStartRefreshIntervalWithWarmStartFetchInterval:mobileConfig:feedRefreshInstructionsStore:),
+                           (IMP)new_peakWsRefresh, (IMP *)&orig_peakWsRefresh);
+    SPKHookRefreshInterval(metaClass, @selector(onPeakWarmStartBackgroundRefreshIntervalWithMobileConfig:feedRefreshInstructionsStore:),
+                           (IMP)new_peakWsBgRefresh, (IMP *)&orig_peakWsBgRefresh);
 }
+
+// MARK: - Coming back to the app
+
+%group SPKHotStartRefreshHooks
+
+// Coming back after a short time has its own refresh, which does not use the delays above.
+%hook IGMainFeedViewModel
+- (BOOL)shouldRefreshFeedOnHotStart {
+    return spkDisableBgRefresh() ? NO : %orig;
+}
+
+- (void)fetchFeedOnHotStartIfNeededWithTimeSinceBackground:(double)seconds didResetToFeed:(BOOL)didReset willResetToFeed:(BOOL)willReset isOnMainFeedTimeline:(BOOL)onFeed {
+    if (!spkDisableBgRefresh())
+        %orig;
+}
+%end
+
+%hook IGTempHCImmersiveFeedViewModel
+- (BOOL)shouldRefreshFeedOnHotStart {
+    return spkDisableBgRefresh() ? NO : %orig;
+}
+
+- (void)fetchFeedOnHotStartIfNeededWithTimeSinceBackground:(double)seconds didResetToFeed:(BOOL)didReset willResetToFeed:(BOOL)willReset isOnMainFeedTimeline:(BOOL)onFeed {
+    if (!spkDisableBgRefresh())
+        %orig;
+}
+%end
 
 %end
 
-// MARK: - Tab retap handling (newer IG)
+// MARK: - Tapping a tab again
+
+// Instagram has several home pages, depending on the account.
+static BOOL spkIsHomeFeed(UIViewController *controller) {
+    NSString *name = controller ? NSStringFromClass([controller class]) : @"";
+    return [name containsString:@"MainFeed"] || [name containsString:@"HomeFeed"] ||
+           [name containsString:@"HomeSundialFeed"] || [name containsString:@"ImmersiveFeedHome"];
+}
+
+%group SPKTabRetapHooks
 
 %hook IGTabBarController
 
@@ -187,8 +126,7 @@ static void SPKInstallRefreshUtilityHooks(void) {
     UIViewController *top = [selected isKindOfClass:[UINavigationController class]]
                                 ? [(UINavigationController *)selected topViewController]
                                 : selected;
-    BOOL onFeedTab = top && [NSStringFromClass([top class]) containsString:@"MainFeed"];
-    if (!onFeedTab) {
+    if (!spkIsHomeFeed(top)) {
         %orig;
         return;
     }
@@ -241,20 +179,9 @@ static void SPKInstallRefreshUtilityHooks(void) {
 
 %end
 
-// Install everything at dylib load, unconditionally. The old approach gated
-// installation behind the current pref state and ran on a post-launch timer, so
-// hooks were never installed if all prefs were off at launch (breaking live
-// toggling) and could miss early refresh scheduling. The refresh-utility class
-// methods are the only surviving gate on modern IG (437+) — the network-source
-// init/getter hooks are dead there — and every override re-checks the pref at
-// call time, so installing early and unconditionally is both correct and cheap.
+// Installed at launch, before the first refresh.
 %ctor {
     SPKInstallRefreshUtilityHooks();
-    %init(SPKBackgroundRefreshHooks);
-}
-
-// Kept for SPKStartupHooks.m registry compat — now a no-op since the refresh
-// hooks install at %ctor / dylib load.
-void SPKInstallBackgroundRefreshHooksIfEnabled(void) {
-    // Intentionally empty — hooks installed in %ctor above.
+    %init(SPKHotStartRefreshHooks);
+    %init(SPKTabRetapHooks);
 }

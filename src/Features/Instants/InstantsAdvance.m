@@ -7,8 +7,7 @@
 
 // MARK: - Replayed Press
 
-/// A recognizer that only exists to be handed to the tap controller. It is never added to a
-/// view, so UIKit never drives it; the controller just reads the phase and point set here.
+/// A press that only exists for the viewer. It is never added to a view.
 @interface SPKInstantsReplayedPress : UILongPressGestureRecognizer
 @property (nonatomic, assign) UIGestureRecognizerState spk_state;
 @property (nonatomic, weak) UIView *spk_referenceView;
@@ -82,9 +81,7 @@ static UIView *SPKInstantsFindStackView(UIView *hint) {
     return nil;
 }
 
-/// The target of a recognizer whose action is the press selector. The target/action pairs are
-/// not public, so this reads `_targets` (an array of objects with `_target` and `_action`).
-/// It only runs when the stored property read below comes back empty.
+/// Finds the object that receives the taps, when it could not be read directly.
 static id SPKInstantsPressTargetFromRecognizers(UIView *view) {
     for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
         Ivar targetsIvar = class_getInstanceVariable(object_getClass(recognizer), "_targets");
@@ -129,12 +126,10 @@ static void SPKInstantsSendPress(id controller, SPKInstantsReplayedPress *press,
 BOOL SPKInstantsAdvanceViewer(UIView *hint) {
     UIView *stackView = SPKInstantsFindStackView(hint);
     if (!stackView) {
-        SPKLog(@"Instants", @"advance: no visible snap stack");
         return NO;
     }
     id controller = SPKInstantsTapController(stackView);
     if (!controller) {
-        SPKLog(@"Instants", @"advance: tap controller unavailable");
         return NO;
     }
 
@@ -142,8 +137,7 @@ BOOL SPKInstantsAdvanceViewer(UIView *hint) {
     press.spk_referenceView = stackView;
     press.spk_point = CGPointMake(CGRectGetMidX(stackView.bounds), CGRectGetMidY(stackView.bounds));
 
-    // Shaped like a real tap, with the phases about a frame apart: well inside the
-    // controller's long-press timer, and without a hand tap's contact time.
+    // The same timing as a real tap.
     SPKInstantsSendPress(controller, press, UIGestureRecognizerStateBegan);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.016 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SPKInstantsSendPress(controller, press, UIGestureRecognizerStateChanged);

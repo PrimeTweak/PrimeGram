@@ -2,10 +2,8 @@
 
 #import <Foundation/Foundation.h>
 
-/// Tag for views whose content should be hidden from screenshots/recordings
-/// when `interface_hide_ui_on_capture` is on. A view carrying this tag has its
-/// subviews redirected into a secure (capture-proof) canvas. Add a Sparkle view
-/// to the capture-hidden set by giving it this tag before its subviews are added.
+/// Marks a view whose content disappears from screenshots and recordings when that option is
+/// on. Set it before adding anything to the view.
 FOUNDATION_EXPORT const NSInteger kSPKCaptureFollowIndicatorTag;
 
 FOUNDATION_EXPORT void SPKInstallCaptureHidingHooksIfNeeded(void);

@@ -141,7 +141,7 @@
     for (SPKDeletedMessageGroup *g in groups) {
         NSArray *filtered = [self apply:g.messages];
         if (!filtered.count) {
-            // Search may still match the sender even when no message body does.
+            // The search can match the person rather than a message.
             if (self.searchText.length && !self.hasKindFilter && self.dateRange == SPKDMDateRangeAll) {
                 NSStringCompareOptions opt = NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch;
                 BOOL hit = ([(g.senderUsername ?: @"") rangeOfString:self.searchText options:opt].location != NSNotFound) || ([(g.senderFullName ?: @"") rangeOfString:self.searchText options:opt].location != NSNotFound) || ([(g.threadTitle ?: @"") rangeOfString:self.searchText options:opt].location != NSNotFound);

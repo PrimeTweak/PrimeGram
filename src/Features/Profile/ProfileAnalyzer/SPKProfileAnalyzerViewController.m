@@ -15,7 +15,6 @@
 #import "SPKProfileAnalyzerModels.h"
 #import "SPKProfileAnalyzerService.h"
 #import "SPKProfileAnalyzerStorage.h"
-#import "../../../App/SPKPerfMeter.h"
 
 #pragma mark - Category descriptor
 
@@ -35,7 +34,7 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *iconName;
 @property (nonatomic, assign) NSInteger count;
-@property (nonatomic, assign) NSInteger unseenCount; // change rows: unseen "new" badge
+@property (nonatomic, assign) NSInteger unseenCount; // how many are new
 @end
 @implementation SPKPACategoryRow
 @end
@@ -171,13 +170,13 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
 @property (nonatomic, strong) SPKPAIdentityHeader *header;
 @property (nonatomic, strong) SPKProfileAnalyzerReport *report;
 @property (nonatomic, strong) NSArray<SPKProfileAnalyzerVisit *> *visits;
-@property (nonatomic, copy) NSArray<SPKProfileAnalyzerChangeEvent *> *changeEvents; // durable change log, newest-first
-@property (nonatomic, strong, nullable) NSDate *lastScanDate; // scan boundary: events at/after this belong to the most recent scan
-@property (nonatomic, copy) NSArray<SPKPACategoryRow *> *currentRows;               // section: current snapshot
-@property (nonatomic, copy) NSArray<SPKPACategoryRow *> *changeRows;                // section: accumulated changes
+@property (nonatomic, copy) NSArray<SPKProfileAnalyzerChangeEvent *> *changeEvents; // latest first
+@property (nonatomic, strong, nullable) NSDate *lastScanDate; // the date of the last scan
+@property (nonatomic, copy) NSArray<SPKPACategoryRow *> *currentRows;               // the current lists
+@property (nonatomic, copy) NSArray<SPKPACategoryRow *> *changeRows;                // the changes
 @property (nonatomic, copy) NSString *selfPK;
 @property (nonatomic, assign) BOOL trackVisits;
-@property (nonatomic, copy, nullable) NSString *scanDateText; // "Last scanned …", nil if never
+@property (nonatomic, copy, nullable) NSString *scanDateText; // "Last scanned…", nil if never
 @property (nonatomic, strong, nullable) NSTimer *buttonCycleTimer;
 @property (nonatomic, assign) BOOL buttonShowingDate;
 @end
@@ -188,7 +187,7 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
     UIViewController *root = UIApplication.sharedApplication.keyWindow.rootViewController;
     while (root.presentedViewController)
         root = root.presentedViewController;
-    // Bring back an analyzer already on screen rather than stacking a second one.
+    // Brings the page back if it is already open.
     if ([SPKUtils revealViewControllerMatching:^BOOL(UIViewController *viewController) {
             return [viewController isKindOfClass:[SPKProfileAnalyzerViewController class]];
         }])
@@ -209,11 +208,9 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
         SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ SPKMediaChromeTopBarButtonItem(@"xmark", self, @selector(closeTapped)) ]);
     }
 
-        // Grouped, not InsetGrouped: every other Sparkle screen uses it, with the
-    // system separators cut and 6 pt bands drawn between groups.
+        // Same look as the settings.
     self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleGrouped];
-    // Like the rest of Sparkle: no hairline between rows at all — the grey bands
-    // between groups do the separating (SPKSettingsViewController.m:553).
+    // No line between rows: gray bands separate the groups.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.tableView.dataSource = self;
@@ -238,8 +235,7 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
 - (void)dealloc {
     [self stopButtonCycle];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    // Intentionally NOT cancelling the service — scans run in the background and
-    // report completion via the notification pill.
+    // The scan continues when the page closes.
 }
 
 - (void)closeTapped {
@@ -256,7 +252,7 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    [self stopButtonCycle]; // don't tick while off-screen (restarts on re-appear)
+    [self stopButtonCycle]; // stops while off screen
 }
 
 #pragma mark - Header
@@ -278,7 +274,6 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
 }
 
 - (void)viewWillLayoutSubviews {
-    SPK_PERF_SCOPE(@"SPKProfileAnalyzerViewController.viewWillLayoutSubviews");
     [super viewWillLayoutSubviews];
     CGFloat w = self.tableView.bounds.size.width;
     if (w < 1)
@@ -310,8 +305,7 @@ static NSString *SPKPACompact(NSInteger n) {
 - (void)paintHeaderIdentity {
     NSDictionary *cached = [SPKProfileAnalyzerStorage headerInfoForUserPK:self.selfPK];
     SPKProfileAnalyzerSnapshot *cur = self.report.current;
-    // Live session identity paints the real avatar + @username immediately, even
-    // before any analysis has run (no network — read straight off the IGUser).
+    // The account is known without any scan.
     NSDictionary *live = [SPKUtils currentUserIdentity];
 
     NSString *username = cached[@"username"] ?: cur.selfUsername ?: live[@"username"];
@@ -346,15 +340,14 @@ static NSString *SPKPACompact(NSInteger n) {
     [self.view setNeedsLayout];
 }
 
-// The idle CTA label. While a scan has run, the button intermittently swaps this
-// for the "Last scanned ..." line so we don't need a separate footer.
+// The text of the button. It sometimes shows the date of the last scan instead.
 - (NSString *)idleButtonCTA {
     return self.report.current ? @"Scan again" : @"Scan now";
 }
 
 - (void)refreshIdleButton {
     if (self.header.scanButton.isBusy)
-        return; // scanning — leave the label to setScanning:
+        return; // the scan writes this text
     [self stopButtonCycle];
     self.buttonShowingDate = NO;
     [self.header.scanButton setTextAnimated:[self idleButtonCTA]];
@@ -397,9 +390,7 @@ static NSString *SPKPACompact(NSInteger n) {
     SPKProfileAnalyzerSnapshot *cur = [SPKProfileAnalyzerStorage currentSnapshotForUserPK:self.selfPK];
     SPKProfileAnalyzerSnapshot *prev = [SPKProfileAnalyzerStorage previousSnapshotForUserPK:self.selfPK];
     self.report = [SPKProfileAnalyzerReport reportFromCurrent:cur previous:prev];
-    // The most recent scan stamps its change events with this same date, so it's
-    // the boundary that keeps "Latest" pinned to the last scan's results until the
-    // next scan runs — independent of what's been viewed/marked seen.
+    // "Latest" is what the last scan found, whether it was seen or not.
     self.lastScanDate = cur.scanDate;
     self.visits = [SPKProfileAnalyzerStorage visitedProfilesForUserPK:self.selfPK];
     self.changeEvents = [SPKProfileAnalyzerStorage changeEventsForUserPK:self.selfPK];
@@ -416,7 +407,7 @@ static NSString *SPKPACompact(NSInteger n) {
     return r;
 }
 
-// Maps a change category to its change-log type. Returns NO for current-state categories.
+// The kind of changes of a row. NO for a current list.
 - (BOOL)changeType:(SPKPAChangeType *)outType forCategory:(SPKPACategory)cat {
     switch (cat) {
     case SPKPACategoryNewFollowers:
@@ -464,9 +455,7 @@ static NSString *SPKPACompact(NSInteger n) {
         [current addObject:[self row:SPKPACategoryDontFollowBack title:@"You don't follow back" icon:@"user_follow" count:rep.youDontFollowBack.count]];
     }
 
-    // Change rows are driven by the durable change log (accumulated across runs),
-    // not the rotating previous snapshot — so re-running never wipes the history.
-    // `count` is the cumulative total; `unseenCount` badges what's new.
+    // Counted from the list of changes, which a new scan never erases.
     NSMutableDictionary<NSNumber *, NSNumber *> *total = [NSMutableDictionary dictionary];
     NSMutableDictionary<NSNumber *, NSNumber *> *unseen = [NSMutableDictionary dictionary];
     for (SPKProfileAnalyzerChangeEvent *e in self.changeEvents) {
@@ -503,8 +492,7 @@ static NSString *SPKPACompact(NSInteger n) {
             [[SPKProfileAnalyzerService sharedService] cancel];
         });
         [pill setProgress:0.02f animated:NO];
-        // Tapping the pill (during the scan or after it completes) jumps into
-        // the analyzer.
+        // A tap on the banner opens this page.
         pill.onTapWhenProgress = ^{
             [SPKProfileAnalyzerViewController presentFromTop];
         };
@@ -544,7 +532,7 @@ static NSString *SPKPACompact(NSInteger n) {
 - (void)setScanning:(BOOL)scanning {
     self.header.scanButton.busy = scanning;
     if (scanning) {
-        [self stopButtonCycle]; // the scan owns the label while running
+        [self stopButtonCycle]; // the scan writes this text
         [self.header.scanButton setTextAnimated:@"Analyzing..."];
         [self.header.scanButton setProgress:MAX(0.02, [SPKProfileAnalyzerService sharedService].currentFraction) animated:NO];
     } else {
@@ -579,7 +567,7 @@ static NSString *SPKPACompact(NSInteger n) {
 
 #pragma mark - Section model
 
-// Row identifiers for the non-category list rows.
+// The other rows.
 typedef NS_ENUM(NSInteger, SPKPAOptionRow) {
     SPKPAOptionAutoRefresh,
     SPKPAOptionTrackVisits,
@@ -588,16 +576,15 @@ typedef NS_ENUM(NSInteger, SPKPAOptionRow) {
 };
 
 typedef NS_ENUM(NSInteger, SPKPASectionKind) {
-    SPKPASectionCurrent, // mutuals / not-following-back / don't-follow-back
-    SPKPASectionChanges, // new/lost/started/unfollowed/updates (needs 2 scans)
-    SPKPASectionOptions, // track visits + visited profiles + about
-    SPKPASectionReset,   // reset data (destructive)
+    SPKPASectionCurrent, // the current lists
+    SPKPASectionChanges, // the changes, after two scans
+    SPKPASectionOptions, // visits and options
+    SPKPASectionReset,   // deletes everything
 };
 
 - (NSArray<NSNumber *> *)activeSections {
     NSMutableArray *s = [NSMutableArray array];
-    // No dedicated "empty" section: the header (avatar / @username / — stats /
-    // Run Analysis / "Not analyzed yet") already reads as the empty state.
+    // Without a scan, the header is enough.
     if (self.report.current) {
         [s addObject:@(SPKPASectionCurrent)];
         if (self.changeRows.count > 0)
@@ -608,8 +595,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     return s;
 }
 
-// The option rows present in the Options section (Visited Profiles only shows
-// when tracking is enabled).
+// "Visited profiles" only while visits are recorded.
 - (NSArray<NSNumber *> *)optionRows {
     NSMutableArray *rows = [NSMutableArray arrayWithObjects:@(SPKPAOptionAutoRefresh), @(SPKPAOptionTrackVisits), nil];
     if (self.trackVisits)
@@ -634,7 +620,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     case SPKPASectionOptions:
         return [self optionRows].count;
     case SPKPASectionReset:
-        return 2;   // About, then the destructive row — the final block.
+        return 2;   // About, then the reset
     }
 }
 
@@ -651,7 +637,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     }
 }
 
-// The settings pages' header; Tracking explains its two options behind an ⓘ.
+// The title of the settings pages, with its ⓘ button.
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
     BOOL tracking = [self kindForSection:section] == SPKPASectionOptions;
     return SPKSettingsSectionHeaderView([self tableView:tableView titleForHeaderInSection:section], section,
@@ -679,8 +665,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     [SPKSettingsHelpSheetViewController presentForSectionTitle:@"Tracking" rows:@[ autoRefresh, trackVisits ] fromViewController:self];
 }
 
-// Same 44 pt pitch as every Sparkle settings screen; automatic sizing made
-// these rows taller than the rest of the tweak.
+// Same row height as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     SPKPASectionKind kind = [self kindForSection:indexPath.section];
     if (kind == SPKPASectionOptions || kind == SPKPASectionReset)
@@ -693,8 +678,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
 
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     UIListContentConfiguration *content = cell.defaultContentConfiguration;
-    // White cards on a grouped background, like every other Sparkle screen —
-    // the grey fill made this page read as a different app.
+    // White rows, like the settings.
     cell.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     cell.tintColor = [SPKUtils SPKColor_InstagramBlue];
     UIView *selected = [UIView new];
@@ -798,9 +782,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     content.prefersSideBySideTextAndSecondaryText = YES;
     content.secondaryTextProperties.font = SPKSettingsValueFont();
 
-    // With unseen changes the count is badged (blue pill) and shows how many are
-    // NEW; opening the category marks them seen and the number reverts to the plain
-    // cumulative total.
+    // New changes show in a blue badge until the category is opened.
     if (r.unseenCount > 0) {
         content.secondaryText = nil;
         cell.accessoryType = UITableViewCellAccessoryNone;
@@ -815,7 +797,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     return cell;
 }
 
-// A blue badge showing the (unseen) count, followed by a disclosure chevron.
+// The badge, then an arrow.
 - (UIView *)badgeAccessoryWithCount:(NSInteger)count {
     UILabel *pill = [UILabel new];
     pill.text = [NSString stringWithFormat:@"%ld", (long)count];
@@ -844,7 +826,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     SPKPASectionKind kind = [self kindForSection:indexPath.section];
 
     if (kind == SPKPASectionReset) {
-        // Row 0 is About, row 1 is the destructive one.
+        // About first, the reset second.
         if (indexPath.row == 0)
             [self showAbout];
         else
@@ -912,7 +894,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     if (optionsIndex == NSNotFound || row == NSNotFound)
         return;
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:optionsIndex]];
-    // Swapped in place: reloading the row re-sizes the table under the closing menu.
+    // Changed in place, or the page would jump.
     cell.accessoryView = [self autoRefreshMenuButton];
 }
 
@@ -979,17 +961,17 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     [self.navigationController pushViewController:vc animated:YES];
 }
 
-// Follow-button behaviour for each change list, mirroring the current-state lists.
+// The button of each kind of change.
 - (SPKPAListKind)listKindForChangeType:(SPKPAChangeType)type {
     switch (type) {
     case SPKPAChangeTypeNewFollower:
-        return SPKPAListKindFollow; // may not follow them back
+        return SPKPAListKindFollow; // may not be followed
     case SPKPAChangeTypeStartedFollowing:
-        return SPKPAListKindUnfollow; // you follow them
+        return SPKPAListKindUnfollow; // followed
     case SPKPAChangeTypeUnfollowed:
-        return SPKPAListKindFollow; // you don't follow them
+        return SPKPAListKindFollow; // not followed
     case SPKPAChangeTypeLostFollower:
-        return SPKPAListKindFollow; // live-resolved either way
+        return SPKPAListKindFollow; // checked for each
     case SPKPAChangeTypeProfileUpdate:
         return SPKPAListKindProfileUpdate;
     }
@@ -1002,7 +984,7 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
         return;
     }
 
-    // Current-state categories still come straight from the latest snapshot report.
+    // From the last scan.
     SPKProfileAnalyzerReport *r = self.report;
     NSArray<SPKProfileAnalyzerUser *> *users = nil;
     SPKPAListKind kind = SPKPAListKindPlain;
@@ -1029,27 +1011,18 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     [self.navigationController pushViewController:vc animated:YES];
 }
 
-// An event belongs to "Latest" when it came from the most recent scan (its date
-// is not older than the scan boundary). This is deliberately independent of the
-// seen flag, so viewing a category doesn't shuffle its items down into Previous —
-// only running another scan does. With no boundary yet (never scanned) nothing is
-// latest.
+// YES when the change comes from the last scan, seen or not.
 - (BOOL)eventIsFromLatestScan:(SPKProfileAnalyzerChangeEvent *)event {
     if (!self.lastScanDate || !event.date)
         return NO;
     return [event.date compare:self.lastScanDate] != NSOrderedAscending;
 }
 
-// Splits a change category's events into Latest (most recent scan) / Previous
-// (earlier scans), pushes a grouped list, then marks the category seen to clear
-// its badge — the badge tracks unseen, the grouping tracks scan recency.
+// Opens a category in two groups, then marks it as seen.
 - (void)openChangeCategory:(SPKPAChangeType)type title:(NSString *)title {
     SPKProfileAnalyzerListViewController *vc;
-    // The list is handed display objects, not events, so keep the way back for
-    // swipe-to-delete: map each row's object to the event that produced it. Keyed by
-    // pointer identity — every event deserializes its own user, so two events for the
-    // same account stay distinguishable, which an eventID keyed by the row's contents
-    // could not guarantee.
+    // Remembers which change each row comes from, to delete the right one. An account can
+    // appear several times.
     NSMapTable<id, SPKProfileAnalyzerChangeEvent *> *eventForItem =
         [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsStrongMemory
                              valueOptions:NSPointerFunctionsObjectPersonality | NSPointerFunctionsStrongMemory];

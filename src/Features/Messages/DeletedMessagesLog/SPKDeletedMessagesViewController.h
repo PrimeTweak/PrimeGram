@@ -4,14 +4,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface SPKDeletedMessagesViewController : UIViewController
 
-// Presents the full grouped log.
+// Opens the list.
 + (void)presentFromViewController:(nullable UIViewController *)presenter;
 
-// Presents the full log, then drills straight into one chat's thread so the
-// nav back button returns to the full list. Resolves the sender via threadId
-// (reliable from an open chat) with senderPK as a fallback. When nothing is
-// captured for that chat yet, it lands on the full list instead (no dead-end).
-// `senderName` is a best-effort label only.
+// Opens the list, then the messages of one chat, or only the list when there are none.
+// `senderName` is used as a label.
 + (void)presentForThreadId:(nullable NSString *)threadId
                   senderPK:(nullable NSString *)senderPK
                 senderName:(nullable NSString *)senderName

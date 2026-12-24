@@ -16,8 +16,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
 
 @implementation SPKSetting
 
-// MARK: - - initWithType
-
 - (instancetype)initWithType:(SPKTableCell)type {
     self = [super init];
 
@@ -28,8 +26,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     return self;
 }
 
-// MARK: - + staticCellWithTitle
-
 + (instancetype)staticCellWithTitle:(NSString *)title
                            subtitle:(NSString *)subtitle
                                icon:(nullable UIImage *)icon {
@@ -38,22 +34,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     setting.title = title;
     setting.subtitle = subtitle;
     setting.icon = icon;
-
-    return setting;
-}
-
-// MARK: - + linkCellWithTitle
-
-+ (instancetype)linkCellWithTitle:(NSString *)title
-                         subtitle:(NSString *)subtitle
-                             icon:(nullable UIImage *)icon
-                              url:(NSString *)url {
-    SPKSetting *setting = [[self alloc] initWithType:SPKTableCellLink];
-
-    setting.title = title;
-    setting.subtitle = subtitle;
-    setting.icon = icon;
-    setting.url = [NSURL URLWithString:url];
 
     return setting;
 }
@@ -73,19 +53,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     return setting;
 }
 
-// MARK: - + switchCellWithTitle
-
-+ (instancetype)switchCellWithTitle:(NSString *)title
-                        defaultsKey:(NSString *)defaultsKey {
-    return [self switchCellWithTitle:title subtitle:@"" icon:nil defaultsKey:defaultsKey];
-}
-
-+ (instancetype)switchCellWithTitle:(NSString *)title
-                        defaultsKey:(NSString *)defaultsKey
-                    requiresRestart:(BOOL)requiresRestart {
-    return [self switchCellWithTitle:title subtitle:@"" defaultsKey:defaultsKey requiresRestart:requiresRestart];
-}
-
 + (instancetype)switchCellWithTitle:(NSString *)title
                                icon:(nullable UIImage *)icon
                         defaultsKey:(NSString *)defaultsKey {
@@ -103,12 +70,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
 
 + (instancetype)switchCellWithTitle:(NSString *)title
                            subtitle:(NSString *)subtitle
-                        defaultsKey:(NSString *)defaultsKey {
-    return [self switchCellWithTitle:title subtitle:subtitle icon:nil defaultsKey:defaultsKey];
-}
-
-+ (instancetype)switchCellWithTitle:(NSString *)title
-                           subtitle:(NSString *)subtitle
                                icon:(UIImage *)icon
                         defaultsKey:(NSString *)defaultsKey {
     SPKSetting *setting = [[self alloc] initWithType:SPKTableCellSwitch];
@@ -119,54 +80,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     setting.defaultsKey = defaultsKey;
 
     return setting;
-}
-
-+ (instancetype)switchCellWithTitle:(NSString *)title
-                           subtitle:(NSString *)subtitle
-                        defaultsKey:(NSString *)defaultsKey
-                    requiresRestart:(BOOL)requiresRestart {
-    return [self switchCellWithTitle:title
-                            subtitle:subtitle
-                         defaultsKey:defaultsKey
-                     requiresRestart:requiresRestart
-        mutuallyExclusiveDefaultsKey:nil];
-}
-
-+ (instancetype)switchCellWithTitle:(NSString *)title
-                           subtitle:(NSString *)subtitle
-                        defaultsKey:(NSString *)defaultsKey
-                    requiresRestart:(BOOL)requiresRestart
-       mutuallyExclusiveDefaultsKey:(NSString *)exclusiveDefaultsKey {
-    SPKSetting *setting = [[self alloc] initWithType:SPKTableCellSwitch];
-
-    setting.title = title;
-    setting.subtitle = subtitle;
-    setting.defaultsKey = defaultsKey;
-    setting.requiresRestart = requiresRestart;
-    setting.mutuallyExclusiveDefaultsKey = [exclusiveDefaultsKey copy];
-
-    return setting;
-}
-
-// MARK: - + stepperCellWithTitle
-
-+ (instancetype)stepperCellWithTitle:(NSString *)title
-                            subtitle:(NSString *)subtitle
-                         defaultsKey:(NSString *)defaultsKey
-                                 min:(double)min
-                                 max:(double)max
-                                step:(double)step
-                               label:(NSString *)label
-                       singularLabel:(NSString *)singularLabel {
-    return [self stepperCellWithTitle:title
-                             subtitle:subtitle
-                                 icon:nil
-                          defaultsKey:defaultsKey
-                                  min:min
-                                  max:max
-                                 step:step
-                                label:label
-                        singularLabel:singularLabel];
 }
 
 + (instancetype)stepperCellWithTitle:(NSString *)title
@@ -194,8 +107,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     return setting;
 }
 
-// MARK: - + buttonCellWithTitle
-
 + (instancetype)buttonCellWithTitle:(NSString *)title
                            subtitle:(nullable NSString *)subtitle
                                icon:(nullable UIImage *)icon
@@ -212,19 +123,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
 }
 
 #pragma mark + menuCellWithTitle
-
-+ (instancetype)menuCellWithTitle:(NSString *)title
-                         subtitle:(nullable NSString *)subtitle
-                             menu:(UIMenu *)menu {
-    SPKSetting *setting = [[self alloc] initWithType:SPKTableCellMenu];
-
-    setting.title = title;
-    setting.subtitle = subtitle;
-
-    setting.baseMenu = menu;
-
-    return setting;
-}
 
 + (instancetype)menuCellWithTitle:(NSString *)title
                              icon:(nullable UIImage *)icon
@@ -246,8 +144,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
 
     return setting;
 }
-
-// MARK: - + navigationCellWithTitle
 
 + (instancetype)navigationCellWithTitle:(NSString *)title
                                subtitle:(nullable NSString *)subtitle
@@ -317,8 +213,6 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     return setting;
 }
 
-// MARK: -  Instance methods
-
 - (UIMenu *)menuForButton:(UIButton *)button {
     return [self submenuForButton:button submenu:self.baseMenu];
 }
@@ -327,7 +221,7 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
 
     for (id obj in submenu.children) {
-        // Handle recursive submenus
+        // Creates the menus inside this one.
         if ([obj isKindOfClass:[UIMenu class]]) {
             [children addObject:[self submenuForButton:button submenu:(UIMenu *)obj]];
             continue;
@@ -341,7 +235,7 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
         NSString *effectiveKey = SPKEffectivePreferenceKey(defaultsKey);
         NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:effectiveKey];
         if (saved == nil && ![effectiveKey isEqualToString:defaultsKey]) {
-            saved = [[NSUserDefaults standardUserDefaults] stringForKey:defaultsKey]; // inherit global
+            saved = [[NSUserDefaults standardUserDefaults] stringForKey:defaultsKey]; // use the shared value
         }
 
         UICommand *command = [UICommand commandWithTitle:child.title

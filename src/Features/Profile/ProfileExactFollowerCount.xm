@@ -1,8 +1,7 @@
 #import "../../Utils.h"
 #import <objc/runtime.h>
 
-// Replaces the profile header's abbreviated follower count ("20.5K") with the exact value
-// ("20,574"), written into the followers button's count label of the Swift stat container.
+// Shows "20,574" instead of "20.5K" on a profile.
 
 static BOOL SPKExactFollowerCountEnabled(void) {
     return [SPKUtils getBoolPref:@"profile_exact_follower_count"];
@@ -27,8 +26,7 @@ static NSNumber *SPKExactCountNumber(id value) {
     return nil;
 }
 
-// The typed property can be unset on a partially hydrated user, while the raw
-// API dictionary still carries the count.
+// The number can be in either place.
 static NSNumber *SPKExactFollowerCountForUser(id user) {
     if (!user)
         return nil;
@@ -66,8 +64,7 @@ static Class SPKStatContainerClass(void) {
     return cls;
 }
 
-// Writes the exact count into the followers label. Returns YES when the text
-// changed, so the caller can get the buttons re-measured against it.
+// Writes the number. YES when the text changed.
 static BOOL SPKApplyExactFollowerCount(UIView *container) {
     if (!SPKExactFollowerCountEnabled())
         return NO;
@@ -79,7 +76,7 @@ static BOOL SPKApplyExactFollowerCount(UIView *container) {
     UILabel *label = SPKExactCountIvarObject(button, "_countLabel");
     if (![label isKindOfClass:[UILabel class]])
         return NO;
-    // Loading and hidden placeholders carry no digits; leave those to Instagram.
+    // No digit means that Instagram is still loading.
     if ([label.text rangeOfCharacterFromSet:[NSCharacterSet decimalDigitCharacterSet]].location == NSNotFound)
         return NO;
 
@@ -104,9 +101,7 @@ static UIView *SPKStatContainerForButton(UIView *button) {
 
 %group SPKProfileExactFollowerCountHooks
 
-// The container sizes each button from its label text, so the exact count has
-// to be in place before it measures. A late swap leaves the long number in a
-// frame sized for "286M", and the label shrinks its font to fit.
+// Before Instagram measures the text, or it would be made smaller to fit.
 %hook IGStatButton
 - (void)setCount:(id)count {
     %orig;
@@ -118,8 +113,7 @@ static UIView *SPKStatContainerForButton(UIView *button) {
 }
 %end
 
-// Fallback for counts set before the header joined the profile hierarchy: the
-// swap happens here, then one more pass measures the buttons against it.
+// For a number that arrives later.
 %hook _TtC23IGProfileHeaderIdentity38IGProfileHeaderStatButtonContainerView
 - (void)layoutSubviews {
     %orig;

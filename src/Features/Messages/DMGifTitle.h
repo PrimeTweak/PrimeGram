@@ -2,33 +2,20 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// GIF title rows for IG's native Direct message menu.
-///
-/// Unlike comments, DM GIFs carry their name locally on
-/// `IGDirectAnimatedMedia.giphyModel` (`IGGiphyGIFModel.title` /
-/// `verifiedUsername`), so the common path needs no network at all.
-///
-/// The Direct menu is built from a fixed element array, so the row's text has to
-/// be known up front. `SPKDMGifTitleNoteMenuViewModel` records the message being
-/// long-pressed while IG assembles its menu configuration, and
-/// `SPKDMGifTitleElementsForMenu` then contributes the rows.
+/// Shows the name of a GIF in the menu of a message. The name comes from the message, or from
+/// giphy.com when it is missing.
 
-/// YES when the DM GIF title pref is on.
+/// YES when the option is on.
 FOUNDATION_EXPORT BOOL SPKDMGifTitleEnabled(void);
 
-/// Records the message view model IG is about to build a menu for.
+/// Remembers the message whose menu is about to open.
 FOUNDATION_EXPORT void SPKDMGifTitleNoteMenuViewModel(id _Nullable viewModel);
 
-/// Rows to inject for the recorded message, or an empty array. Safe to call more
-/// than once per long-press: IG builds the menu repeatedly, feeding back the
-/// array it was already given, and rows already present are not re-added.
+/// The rows for that message, or nothing. Instagram builds a menu several times, so the rows
+/// are added once.
 FOUNDATION_EXPORT NSArray *SPKDMGifTitleElementsForMenu(NSArray *_Nullable elements);
 
-/// Registers a just-constructed Direct menu view so a pending lookup can fill in
-/// its placeholder row once the title arrives. IG's menu takes its text up front,
-/// but the view is still on screen when the answer comes back, so the row is
-/// patched in place rather than left saying "Looking up…". Ignored when no
-/// lookup is outstanding.
+/// Remembers the menu on screen, to write the name when it arrives.
 FOUNDATION_EXPORT void SPKDMGifTitleRegisterMenuView(id _Nullable menuView);
 
 NS_ASSUME_NONNULL_END

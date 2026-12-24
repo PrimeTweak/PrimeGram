@@ -2,24 +2,18 @@
 #import "../../Shared/AutoSave/SPKAutoSave.h"
 #import "../../Shared/Stories/SPKStoryAutoSave.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
-#import "../../App/SPKPerfMeter.h"
 
-// Auto-save rides the same overlay layout pass the story action button uses, but
-// installs its own hook: the action button's group is gated on `stories_action_btn`,
-// and auto-save has to work whether or not that button is enabled.
+// Separate from the action button, since auto-save works without it.
 %group SPKStoryAutoSaveHooks
 
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoryAutoSave.layoutSubviews");
     SPKStoryAutoSaveConsiderOverlay((UIView *)self);
 }
 %end
 
-// Leaving the viewer ends the session. The summary may land a while later -- downloads
-// and merges outlive the viewer -- but clearing the seen set now is harmless: the
-// Gallery duplicate check still stops anything being saved twice.
+// Downloads continue after the viewer closes. The Gallery refuses duplicates anyway.
 %hook IGStoryViewerViewController
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
@@ -30,9 +24,7 @@
 
 %end
 
-// Installed unconditionally: SPKStoryAutoSaveConsiderOverlay re-reads the pref on
-// every call, so gating the install here would instead mean toggling the feature on
-// did nothing until IG was restarted.
+// Always installed, since the option is read each time.
 void SPKInstallStoryAutoSaveHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{

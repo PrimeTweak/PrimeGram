@@ -537,7 +537,7 @@ static UIImage *SPKViewerStarImage(BOOL filled, CGFloat pointSize) {
     self.emptyStateView.hidden = !isEmpty;
     if (!isEmpty)
         return;
-    // A load failure sets its own copy in the completion handler; don't clobber it.
+    // Keeps the text of an error.
     if ([self.emptyStateTitle.text isEqualToString:@"Couldn't load viewers"])
         return;
     self.emptyStateIcon.image = [SPKAssetUtils instagramIconNamed:@"users_empty" pointSize:96.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -620,8 +620,7 @@ static UIImage *SPKViewerStarImage(BOOL filled, CGFloat pointSize) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     SPKStoryViewerModel *v = self.shownViewers[indexPath.row];
-    // The viewer list endpoint already gave us the pk; opening by username alone
-    // would throw it away and resolve it again over the network.
+    // With its number, the profile opens right away.
     if (v.pk.length || v.username.length)
         [SPKUtils openInstagramProfileForUser:nil pk:v.pk username:v.username fromViewController:self];
 }

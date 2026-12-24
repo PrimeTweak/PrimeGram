@@ -3,7 +3,6 @@
 #import <objc/runtime.h>
 #import <substrate.h>
 
-#import "../../App/SPKPerfMeter.h"
 #import "../../Shared/ActionButton/ActionButtonCore.h"
 #import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 #import "../../Shared/Account/SPKAccountManager.h"
@@ -39,46 +38,33 @@
 static NSArray *sCachedTimeOrderedSnaps = nil;
 static NSArray *sCachedPeekPreviewSnaps = nil;
 
-/// The last service lists seen while the viewer is active. Instagram removes the displayed
-/// snap from them, so the item gone between two updates marks the active media.
+/// The last lists of the visit. Instagram removes an Instant from them when it comes on screen,
+/// so the missing one is the current one.
 static NSArray *sObservedTimeOrderedSnaps = nil;
 static NSArray *sObservedPeekPreviewSnaps = nil;
 static id sTrackedActiveMedia = nil;
-/// Identity of the first still-queued snap after `sTrackedActiveMedia`. When the active
-/// media was already removed before Sparkle could record the full queue, this preserves
-/// its position relative to the surviving session order.
+/// The Instant that follows the current one, to know its place when it was removed too early.
 static NSString *sTrackedActiveSuccessorKey = nil;
 static BOOL sConsumptionSessionActive = NO;
-/// Bumped whenever a viewing session begins. A deferred exit check captures this and drops
-/// out if a new session has started since, so closing one viewer and immediately opening
-/// another cannot reset the new session's state.
+/// Changes with each visit, so a late check cannot clear the next one.
 static uint64_t sConsumptionSessionGeneration = 0;
 
-/// Canonically ordered media discovered during the current viewer session. Instagram
-/// removes items from its live queue as they reach the screen, but Expand and bulk actions
-/// should continue to offer everything from this viewer until it is closed.
+/// Every Instant of the visit, in order. Instagram forgets them one by one; Expand and Download
+/// all still need them.
 static NSMutableArray *sSessionMedia = nil;
-/// Resolution/metadata cache only. Its insertion order is deliberately not used for the
-/// expanded viewer because auto-save or active-media resolution may populate it first.
+/// The Instants already read, in no special order.
 static NSMutableArray<SPKInstantsResolvedSnap *> *sSessionResolvedSnaps = nil;
-/// Set by the account-change notification and consumed by the next viewer appearance.
-/// This second boundary clear rejects any late callback from the outgoing account's
-/// QuickSnap service that arrived after the notification-driven reset.
+/// YES after a change of account, so the next visit starts from nothing.
 static BOOL sAccountBoundaryPendingViewer = NO;
 
-/// Live IGQuickSnapService instance, captured from the service hooks. Used at action
-/// time to read the backing store's FULL snap list (see SPKInstantsStoreFullMediaList).
-/// Held strongly: the service is a long-lived per-session object, and we must be able to
-/// reach its store at action time even if IG isn't currently calling the getters.
+/// Instagram's Instants service, used to read its full list.
 static id sQuickSnapServiceInstance = nil;
 
-/// Finds the live IGQuickSnapService from the current user session. Used both at hook
-/// install time (to capture the service before its getters fire) and lazily at resolve
-/// time if the hook-based capture missed it.
+/// Finds it through the session.
 static id SPKInstantsLocateQuickSnapService(void) {
     @try {
         SEL sharedQSSel = NSSelectorFromString(@"sharedQuickSnapService");
-        // Walk windows to find the user session (same pattern as SPKInstagramAPI)
+        // The session is found through the app's windows.
         for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
             if (![scene isKindOfClass:UIWindowScene.class])
                 continue;
@@ -100,27 +86,17 @@ static id SPKInstantsLocateQuickSnapService(void) {
     return nil;
 }
 
-/// Forward declarations — defined after the generic object-access helpers below.
 static NSArray *SPKInstantsStoreSnapshot(void);
 static NSArray *SPKInstantsUnionMediaLists(NSArray *primary, NSArray *secondary);
 static NSSet<NSString *> *SPKInstantsIdentityKeysForMedia(id media);
 static void SPKInstantsRegisterMediaList(NSArray *mediaList);
-static void SPKInstantsNoteActiveIdentityKey(NSString *key);
 static NSInteger SPKInstantsFindSnapIndexByPK(NSArray<SPKInstantsResolvedSnap *> *snaps, NSString *pk);
 static id SPKInstantsBackingObjectFromView(UIView *view, NSInteger depth);
 static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *currentImages);
 static NSString *SPKInstantsMediaPKForObject(id object, NSInteger depth);
 static UIView *SPKInstantsActiveSnapViewInWindow(UIView *viewInHierarchy);
 
-/// Extracts a stable primary key string from a media object for deduplication.
-/// Tries `pk`, `mediaPk`, and `graphQLID` selectors in order.
-/// Media identity used for deduplication.
-///
-/// This MUST stay the same accessor the resolved snaps carry in `sourceMediaPK`, otherwise
-/// dedup and active-snap matching key on different fields and disagree whenever a media
-/// object exposes one identifier but not the other — which produced duplicate entries.
-/// `SPKInstantsMediaPKForObject` is that single accessor; this is a thin alias kept for
-/// call-site readability.
+/// The number of an Instant. The same one everywhere, or the same Instant would appear twice.
 static NSString *SPKInstantsCacheMediaPK(id media) {
     return SPKInstantsMediaPKForObject(media, 0);
 }
@@ -136,8 +112,6 @@ static NSString *SPKInstantsServiceObservationKey(id media) {
     return identityKey.length > 0 ? [@"cdn:" stringByAppendingString:identityKey] : nil;
 }
 
-/// Declared ahead of the session ledger, which needs it to decide whether a later object for
-/// the same snap carries video information the one it already holds does not.
 static BOOL SPKInstantsServiceMediaIsVideo(id media);
 
 static void SPKInstantsAppendSessionMedia(NSArray *mediaList) {
@@ -146,8 +120,7 @@ static void SPKInstantsAppendSessionMedia(NSArray *mediaList) {
     if (!sSessionMedia)
         sSessionMedia = [NSMutableArray array];
 
-    // Manually Mark Seen learns snaps here: the service listener reports what is left, so it
-    // misses the snap on screen and the first of a session.
+    // An Instant leaves the lists as it is shown, so it is noted here.
     SPKInstantsManualSeenNoteServiceMedia(mediaList);
 
     NSMutableDictionary<NSString *, NSNumber *> *knownIndexes =
@@ -161,14 +134,13 @@ static void SPKInstantsAppendSessionMedia(NSArray *mediaList) {
         NSString *key = SPKInstantsServiceObservationKey(media);
         NSNumber *knownIndex = key.length > 0 ? knownIndexes[key] : nil;
         if (knownIndex) {
-            // Same snap, possibly a fuller object: the tray's light model has no video
-            // renditions. The position stays; only the object is replaced.
+            // The same Instant can come back with more details: the place stays, the object
+            // changes.
             NSUInteger idx = knownIndex.unsignedIntegerValue;
             id existing = sSessionMedia[idx];
             if (existing != media && !SPKInstantsServiceMediaIsVideo(existing) &&
                 SPKInstantsServiceMediaIsVideo(media)) {
                 sSessionMedia[idx] = media;
-                SPKLog(@"Instants", @"session media upgraded to the hydrated object for %@", key);
             }
             continue;
         }
@@ -180,9 +152,7 @@ static void SPKInstantsAppendSessionMedia(NSArray *mediaList) {
     }
 }
 
-/// Adds media missing from the canonical order. A service-removal successor is the only
-/// trustworthy position once Instagram has already consumed the active item; without one,
-/// the active item belongs at the front of the remaining queue.
+/// Adds an Instant that was missing: before the one that follows it, or first.
 static void SPKInstantsInsertSessionMedia(id media, NSString *successorKey) {
     if (!sConsumptionSessionActive || !media)
         return;
@@ -197,13 +167,10 @@ static void SPKInstantsInsertSessionMedia(id media, NSString *successorKey) {
         NSString *existingKey = SPKInstantsServiceObservationKey(existing);
         if ((mediaKey.length > 0 && [existingKey isEqualToString:mediaKey]) ||
             (mediaKey.length == 0 && existing == media)) {
-            // Already present, but this object may be the hydrated one. Same rule as the
-            // bulk append: take video information the held object lacks, keep the position.
+            // Already there, but this one may have the video.
             if (existing != media && !SPKInstantsServiceMediaIsVideo(existing) &&
                 SPKInstantsServiceMediaIsVideo(media)) {
                 sSessionMedia[i] = media;
-                SPKLog(@"Instants", @"session media upgraded to the hydrated object for %@",
-                       mediaKey ?: @"(no key)");
             }
             return;
         }
@@ -220,16 +187,12 @@ static void SPKInstantsInsertSessionMedia(id media, NSString *successorKey) {
         }
     }
     [sSessionMedia insertObject:media atIndex:insertionIndex];
-    SPKLog(@"Instants", @"session order inserted missing active at=%lu successor=%@",
-           (unsigned long)insertionIndex, successorKey ?: @"(none)");
 }
 
-/// Tracks the media Instagram just removed from a service list. During consumption that
-/// removal means the media became the displayed snap. This avoids relying on the
-/// SingleSnapView z-order, which stays fixed and otherwise keeps resolving the first snap.
+/// The Instant that has just left the list is the one on screen. The order of the views cannot
+/// tell, since it never changes.
 static BOOL SPKInstantsObserveServiceList(NSArray *newList,
                                           NSArray *__strong *observedList,
-                                          NSString *source,
                                           BOOL shouldTrackRemoval) {
     if (!newList || !observedList)
         return NO;
@@ -239,8 +202,7 @@ static BOOL SPKInstantsObserveServiceList(NSArray *newList,
     if (!sConsumptionSessionActive || previousList.count == 0)
         return NO;
 
-    // The removed active item only exists in the previous queue. Record that queue before
-    // examining the removal so it cannot disappear from the canonical expanded order.
+    // The previous list is noted first: the current Instant is only there.
     SPKInstantsAppendSessionMedia(previousList);
 
     NSMutableSet<NSString *> *newKeys = [NSMutableSet setWithCapacity:newList.count];
@@ -250,11 +212,9 @@ static BOOL SPKInstantsObserveServiceList(NSArray *newList,
             [newKeys addObject:key];
     }
 
-    // If more than one update was coalesced, the last removed item in the old ordering is
-    // the newest displayed one. The normal path removes exactly one item per tap.
+    // When several left at once, the last one is on screen.
     id removedMedia = nil;
     NSUInteger removedIndex = NSNotFound;
-    NSUInteger removedCount = 0;
     for (NSUInteger i = 0; i < previousList.count; i++) {
         id media = previousList[i];
         NSString *key = SPKInstantsServiceObservationKey(media);
@@ -262,7 +222,6 @@ static BOOL SPKInstantsObserveServiceList(NSArray *newList,
             continue;
         removedMedia = media;
         removedIndex = i;
-        removedCount++;
     }
     if (!removedMedia)
         return NO;
@@ -281,62 +240,39 @@ static BOOL SPKInstantsObserveServiceList(NSArray *newList,
             }
         }
     }
-    NSString *activeIdentityKey = [SPKInstantsIdentityKeysForMedia(removedMedia).allObjects
-        sortedArrayUsingSelector:@selector(compare:)].firstObject;
-    SPKInstantsNoteActiveIdentityKey(activeIdentityKey);
-    SPKLog(@"Instants", @"active media tracked from %@ removal pk=%@ successor=%@ removed=%lu old=%lu new=%lu",
-           source ?: @"service", SPKInstantsCacheMediaPK(removedMedia) ?: @"(nil)",
-           sTrackedActiveSuccessorKey ?: @"(none)",
-           (unsigned long)removedCount, (unsigned long)previousList.count,
-           (unsigned long)newList.count);
     return YES;
 }
 
-/// Stores non-empty arrays from service hooks into the cache.
-/// Only overwrites when the incoming array has items — the service reports only
-/// *unseen* snaps, so its count drops to 0 as the user views them. We retain the
-/// last non-empty snapshot for the duration of the viewer session (Requirement 2.3)
-/// rather than letting a later empty callback wipe the cache.
-/// Does not perform any resolution, URL extraction, or metadata parsing.
-void SPKInstantsCacheServiceSnaps(id timeOrdered, id peekPreview, NSString *source) {
+/// Keeps the lists that have something. They become empty while the Instants are watched, and
+/// an empty one must not erase the rest.
+void SPKInstantsCacheServiceSnaps(id timeOrdered, id peekPreview) {
     BOOL hadMedia = (sCachedTimeOrderedSnaps.count > 0 || sCachedPeekPreviewSnaps.count > 0);
     NSArray *timeOrderedArr = SPKArrayFromCollection(timeOrdered);
     NSArray *peekPreviewArr = SPKArrayFromCollection(peekPreview);
-    // Empty arrays matter to active tracking (the final snap was removed), even though the
-    // retained bulk cache deliberately ignores them below.
+    // An empty list still tells that the last Instant is on screen.
     BOOL trackedTimeOrderedRemoval = NO;
     if (timeOrdered != nil && timeOrderedArr) {
         trackedTimeOrderedRemoval = SPKInstantsObserveServiceList(timeOrderedArr,
                                                                   &sObservedTimeOrderedSnaps,
-                                                                  source,
                                                                   YES);
     }
     if (peekPreview != nil && peekPreviewArr) {
         SPKInstantsObserveServiceList(peekPreviewArr,
                                       &sObservedPeekPreviewSnaps,
-                                      source,
                                       !trackedTimeOrderedRemoval);
     }
     if (timeOrderedArr.count > 0) {
         sCachedTimeOrderedSnaps = timeOrderedArr;
         SPKInstantsRegisterMediaList(timeOrderedArr);
         SPKInstantsAppendSessionMedia(timeOrderedArr);
-        SPKLog(@"Instants", @"cache updated timeOrdered=%lu source=%@",
-               (unsigned long)timeOrderedArr.count, source ?: @"unknown");
     }
     if (peekPreviewArr.count > 0) {
         sCachedPeekPreviewSnaps = peekPreviewArr;
         SPKInstantsRegisterMediaList(peekPreviewArr);
         SPKInstantsAppendSessionMedia(peekPreviewArr);
-        SPKLog(@"Instants", @"cache updated peekPreview=%lu source=%@",
-               (unsigned long)peekPreviewArr.count, source ?: @"unknown");
     }
 
-    // When the cache first gains media (after the header may already be on-screen with a
-    // hidden/empty button), trigger a layout pass on any existing header view so
-    // SPKInstantsPlaceButton re-runs and configures the button against the now-populated
-    // cache. The notification alone isn't enough because SPKConfigureActionButton won't
-    // store the context if the first configure returned empty.
+    // The first Instants have arrived: the buttons at the top are placed again.
     BOOL hasMedia = (sCachedTimeOrderedSnaps.count > 0 || sCachedPeekPreviewSnaps.count > 0);
     if (!hadMedia && hasMedia) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -366,40 +302,16 @@ void SPKInstantsCacheServiceSnaps(id timeOrdered, id peekPreview, NSString *sour
 
 #pragma mark - Seen-Media Registry
 
-/// Map of CDN identity key -> IGMedia for the *current* viewing session only.
-///
-/// Instants are consume-once, like Snapchat: Instagram removes a snap from the store the
-/// moment it is consumed, and once the user taps past it (or leaves the viewer) it is gone
-/// for good. But between those two moments the snap is still on screen and still
-/// actionable — download, expand, auto-save — while existing in no service list at all.
-/// This registry covers exactly that window, so the displayed snap keeps its full metadata
-/// (PK, author, posted date) and full-resolution candidates instead of degrading to
-/// whatever can be scraped off the view.
-///
-/// It must NOT outlive the consumption viewer. Entries intentionally remain available
-/// after their snap is tapped away so Expand and bulk actions can still access every
-/// Instant from the current viewing session; the whole registry is cleared on viewer exit.
+/// The Instants of this visit, by image name. Instagram forgets an Instant as soon as it is
+/// shown, while it can still be saved or expanded. Cleared when the viewer closes.
 static NSMutableDictionary<NSString *, id> *sMediaByIdentityKey = nil;
 static const NSUInteger kSPKInstantsMediaRegistryLimit = 400;
 
-/// CDN identity key of the snap currently on screen, used to detect tap-away.
-static NSString *sActiveIdentityKey = nil;
-
-/// CDN identity key -> media PK, for the whole app session.
-///
-/// Distinct from the media registry above and deliberately longer-lived. Once a snap has
-/// been consumed it can still be on screen when the viewer is re-opened, and it then
-/// resolves from the view with no PK. Downstream de-duplication keys on `pk:<PK>` when a
-/// PK is present and `url:<...>` when it isn't (`SPKDuplicateKey`), so the same snap saved
-/// once live and once from the view lands in two different key spaces and is written to
-/// the Gallery twice.
-///
-/// This map holds identifiers only — no media objects, no URLs — so it cannot resurrect a
-/// consumed snap for viewing or download. Its sole purpose is keeping a snap's identity
-/// stable across resolver paths so it is recognised as already saved.
+/// The number of each Instant by image name, until the app closes. An Instant read from the
+/// screen has no number, and would be saved twice without this.
 static NSMutableDictionary<NSString *, NSString *> *sPKByIdentityKey = nil;
 
-/// Indexes every media in `mediaList` under all of its CDN identity keys.
+/// Notes every image name of these Instants.
 static void SPKInstantsRegisterMediaList(NSArray *mediaList) {
     if (!mediaList.count)
         return;
@@ -422,47 +334,28 @@ static void SPKInstantsRegisterMediaList(NSArray *mediaList) {
     if (sPKByIdentityKey.count > kSPKInstantsMediaRegistryLimit * 4)
         [sPKByIdentityKey removeAllObjects];
 
-    // Bound the registry. Instants churn, so dropping the whole map is simpler and cheaper
-    // than tracking recency, and the next service update repopulates what is still live.
+    // Too many: starts again from nothing.
     if (sMediaByIdentityKey.count > kSPKInstantsMediaRegistryLimit) {
-        SPKLog(@"Instants", @"media registry over limit (%lu) — cleared",
-               (unsigned long)sMediaByIdentityKey.count);
         [sMediaByIdentityKey removeAllObjects];
     }
 }
 
-/// Media previously seen under this CDN identity key, or nil.
+/// The Instant with this image name, or nil.
 static id SPKInstantsMediaForIdentityKey(NSString *key) {
     return key.length > 0 ? sMediaByIdentityKey[key] : nil;
 }
 
-/// Media PK last seen for this CDN identity key, or nil. Survives the viewer closing so a
-/// view-resolved snap keeps the identity it was originally saved under.
+/// The number of the Instant with this image name, or nil.
 static NSString *SPKInstantsPKForIdentityKey(NSString *key) {
     return key.length > 0 ? sPKByIdentityKey[key] : nil;
 }
 
-/// Records which snap is on screen. Previous media remains registered until the viewer
-/// closes because session-scoped Expand should include Instants already tapped away.
-static void SPKInstantsNoteActiveIdentityKey(NSString *key) {
-    if (key.length == 0)
-        return;
-    sActiveIdentityKey = [key copy];
-}
-
-/// Clears the registry at a viewer-session or Instagram-account boundary.
-static void SPKInstantsResetMediaRegistry(NSString *reason) {
-    NSUInteger count = sMediaByIdentityKey.count;
+/// At the end of a visit, or when the account changes.
+static void SPKInstantsResetMediaRegistry(void) {
     [sMediaByIdentityKey removeAllObjects];
-    sActiveIdentityKey = nil;
-    if (count > 0)
-        SPKLog(@"Instants", @"registry cleared (%@, %lu entries)",
-               reason ?: @"unknown", (unsigned long)count);
 }
 
-/// Returns the merged, deduplicated media list from both cache arrays.
-/// Time-ordered snaps come first, then peek preview snaps that aren't already present.
-/// Deduplication is by media PK.
+/// Both lists in one, without duplicates.
 NSArray *SPKInstantsMergedMediaList(void) {
     NSArray *timeOrdered = sCachedTimeOrderedSnaps;
     NSArray *peekPreview = sCachedPeekPreviewSnaps;
@@ -474,7 +367,7 @@ NSArray *SPKInstantsMergedMediaList(void) {
     if (!timeOrdered.count)
         return peekPreview ?: @[];
 
-    // Deduplicate: time-ordered items take priority, peek preview adds new items
+    // The main list first.
     NSMutableOrderedSet *seenPKs = [NSMutableOrderedSet orderedSet];
     NSMutableArray *merged = [NSMutableArray arrayWithCapacity:timeOrdered.count + peekPreview.count];
 
@@ -501,9 +394,7 @@ NSArray *SPKInstantsMergedMediaList(void) {
     return [merged copy];
 }
 
-/// The service's current remaining queue. Unlike `SPKInstantsMergedMediaList`, this honors
-/// empty updates: once the final queued snap reaches the screen, retaining the previous
-/// non-empty cache would put that already-discarded snap back into Expand / Download All.
+/// What Instagram still has to show, which can be nothing.
 static NSArray *SPKInstantsCurrentServiceMediaList(void) {
     BOOL hasLiveObservation = (sObservedTimeOrderedSnaps != nil || sObservedPeekPreviewSnaps != nil);
     if (!hasLiveObservation)
@@ -515,9 +406,7 @@ static NSArray *SPKInstantsCurrentServiceMediaList(void) {
 
 #pragma mark - Media-to-Snap Conversion
 
-/// Object value accessor that tries selector, KVC, Swift ivar (via SPKUtils), and ObjC ivar.
-/// QuickSnap media objects are Swift fragment types whose data is reachable through
-/// several access paths, so we try them all.
+/// Reads a value in every way Instagram allows.
 static id SPKInstantsObjectIvarValue(id target, NSString *key) {
     if (!target || key.length == 0)
         return nil;
@@ -556,14 +445,7 @@ static id SPKInstantsSwiftIvarValue(id target, NSString *key) {
     return nil;
 }
 
-/// Reads a Swift `Int` (or any integer-typed) stored property via its raw ivar offset.
-///
-/// Swift NSObject subclasses emit their stored properties into the ObjC ivar list, but
-/// non-object properties carry an integer type encoding, so neither KVC (the property is
-/// not @objc, so `valueForKey:` throws) nor `object_getIvar` (which reinterprets the slot
-/// as an `id`) can read them. Only an offset read is safe.
-///
-/// Returns `defaultValue` when the ivar is absent or isn't an integer type.
+/// Reads a whole number that Instagram gives no other access to.
 static NSInteger SPKInstantsIntegerIvarValue(id target, NSString *key, NSInteger defaultValue) {
     if (!target || key.length == 0)
         return defaultValue;
@@ -598,14 +480,11 @@ static NSInteger SPKInstantsIntegerIvarValue(id target, NSString *key, NSInteger
     }
 }
 
-/// Reads the first of `keys` that `target` exposes, through selectors and ivars only: KVC
-/// raises on a missing key, and the speculative key lists made that thousands of exceptions
-/// per menu build.
+/// The first of these names that exists.
 static id SPKInstantsObjectValue(id target, NSArray<NSString *> *keys) {
     if (!target)
         return nil;
-    // The one thing KVC did that selector and ivar lookup do not: on a dictionary,
-    // -valueForKey: is a subscript. Keep that behaviour explicitly rather than losing it.
+    // A dictionary is read by key.
     if ([target isKindOfClass:NSDictionary.class]) {
         for (NSString *key in keys) {
             id value = ((NSDictionary *)target)[key];
@@ -638,7 +517,7 @@ static BOOL SPKInstantsURLLooksVideo(NSURL *url) {
     return [@[ @"mp4", @"mov", @"m4v", @"webm", @"hevc", @"m3u8" ] containsObject:extension];
 }
 
-/// Selects the best (highest-width) URL from a candidates/versions array.
+/// The address of the largest image.
 static NSURL *SPKInstantsBestCandidateURL(id candidates) {
     NSArray *items = SPKArrayFromCollection(candidates);
     NSURL *bestURL = nil;
@@ -665,8 +544,7 @@ static NSURL *SPKInstantsBestCandidateURL(id candidates) {
 
 #pragma mark - Typed IGMedia Fast Path
 
-/// Media from `IGQuickSnapService` is plain `IGMedia`, which takes the typed path Feed and
-/// Stories use. The generic probing is kept for view-derived fallbacks and Sparkle's wrappers.
+/// An Instant from the service is an ordinary post object.
 static BOOL SPKInstantsIsServiceMedia(id object) {
     static Class mediaClass = Nil;
     static dispatch_once_t onceToken;
@@ -676,8 +554,7 @@ static BOOL SPKInstantsIsServiceMedia(id object) {
     return mediaClass && [object isKindOfClass:mediaClass];
 }
 
-/// `IGMedia.mediaType` is a boxed enum (1 photo, 2 video, 8 carousel). Video Instants can
-/// carry 1 while exposing `videoVersions`, so the renditions decide.
+/// A video can be announced as a photo, so its files decide.
 static BOOL SPKInstantsServiceMediaIsVideo(id media) {
     id type = SPKObjectForSelector(media, @"mediaType");
     if ([type respondsToSelector:@selector(integerValue)] && [type integerValue] == 2)
@@ -689,17 +566,16 @@ static BOOL SPKInstantsServiceMediaIsVideo(id media) {
 }
 
 static NSArray<NSString *> *SPKInstantsNestedKeys(void) {
-    return @[ @"asIGQuickSnapMedia", @"asQuickSnapMedia", @"asMSHQuickSnapMedia",
-              @"media", @"item", @"model", @"viewModel", @"legacyViewModel",
-              @"quickSnapInfo", @"snap", @"instantSnap",
-              @"asIGQuickSnapPhotoFragment", @"asQuickSnapPhotoFragment",
-              @"asIGQuickSnapVideoFragment", @"asQuickSnapVideoFragment" ];
+    return @[
+        @"asIGQuickSnapMedia", @"asMSHQuickSnapMedia", @"media", @"item", @"model",
+        @"viewModel", @"quickSnapInfo", @"snap", @"asIGQuickSnapVideoFragment"
+    ];
 }
 
 static NSURL *SPKInstantsVideoURLForObject(id object);
 static NSURL *SPKInstantsPhotoURLForObject(id object);
 
-/// Recursively determines whether an object represents a video Instant.
+/// Whether it is a video.
 static BOOL SPKInstantsObjectLooksVideo(id object) {
     if (!object)
         return NO;
@@ -713,22 +589,19 @@ static BOOL SPKInstantsObjectLooksVideo(id object) {
         return YES;
     if (SPKInstantsDoubleValue(object, @[ @"videoDuration", @"duration" ]) > 0.0)
         return YES;
-    if (SPKInstantsObjectValue(object, @[ @"videoVersions", @"video_versions", @"videoVersionsFragment" ]))
+    if (SPKInstantsObjectValue(object, @[ @"videoVersions", @"video_versions" ]))
         return YES;
 
-    id videoFragment = SPKInstantsObjectValue(object, @[ @"asIGQuickSnapVideoFragment", @"asQuickSnapVideoFragment" ]);
-    if (videoFragment && videoFragment != object) {
-        if (SPKInstantsVideoURLForObject(videoFragment))
-            return YES;
-        if (SPKInstantsDoubleValue(videoFragment, @[ @"videoDuration", @"duration" ]) > 0.0)
-            return YES;
-        if (SPKInstantsObjectValue(videoFragment, @[ @"videoVersions", @"video_versions", @"videoVersionsFragment" ]))
-            return YES;
-    }
-    return NO;
+    // The video part of what Instagram's servers send.
+    id videoFragment = SPKInstantsObjectValue(object, @[ @"asIGQuickSnapVideoFragment" ]);
+    if (!videoFragment || videoFragment == object)
+        return NO;
+    return SPKInstantsVideoURLForObject(videoFragment) ||
+           SPKInstantsDoubleValue(videoFragment, @[ @"videoDuration", @"duration" ]) > 0.0 ||
+           SPKInstantsObjectValue(videoFragment, @[ @"videoVersions", @"video_versions" ]);
 }
 
-/// Recursively extracts the best video URL from a media object, walking nested fragments.
+/// The address of the best video.
 static NSURL *SPKInstantsVideoURLForObject(id object) {
     if (!object)
         return nil;
@@ -739,16 +612,16 @@ static NSURL *SPKInstantsVideoURLForObject(id object) {
     if (SPKInstantsURLLooksVideo(directURL))
         return directURL;
 
-    NSURL *url = SPKURLFromValue(SPKInstantsObjectValue(object, @[ @"sparkleVideoURL", @"videoURL", @"videoUrl", @"video_url", @"playableURL", @"playableUrl", @"playable_url", @"dashManifestURL", @"dashManifestUrl" ]));
+    NSURL *url = SPKURLFromValue(SPKInstantsObjectValue(object, @[ @"sparkleVideoURL", @"videoURL", @"videoUrl", @"video_url", @"playableURL", @"playableUrl", @"playable_url" ]));
     if (url)
         return url;
 
-    id videoVersions = SPKInstantsObjectValue(object, @[ @"videoVersions", @"video_versions", @"videoVersionsFragment" ]);
+    id videoVersions = SPKInstantsObjectValue(object, @[ @"videoVersions", @"video_versions" ]);
     url = SPKInstantsBestCandidateURL(videoVersions);
     if (url)
         return url;
 
-    id videoFragment = SPKInstantsObjectValue(object, @[ @"asIGQuickSnapVideoFragment", @"asQuickSnapVideoFragment" ]);
+    id videoFragment = SPKInstantsObjectValue(object, @[ @"asIGQuickSnapVideoFragment" ]);
     if (videoFragment && videoFragment != object) {
         url = SPKInstantsVideoURLForObject(videoFragment);
         if (url)
@@ -762,7 +635,7 @@ static NSURL *SPKInstantsVideoURLForObject(id object) {
     return nil;
 }
 
-/// Recursively extracts the best photo URL from a media object, walking nested fragments.
+/// The address of the best photo.
 static NSURL *SPKInstantsPhotoURLForObject(id object) {
     if (!object)
         return nil;
@@ -773,33 +646,19 @@ static NSURL *SPKInstantsPhotoURLForObject(id object) {
     if (directURL && !SPKInstantsURLLooksVideo(directURL))
         return directURL;
 
-    NSURL *url = SPKURLFromValue(SPKInstantsObjectValue(object, @[ @"sparklePhotoURL", @"displayUri", @"displayURI", @"mediaURLString", @"previewURLString", @"url", @"imageURL", @"imageUrl", @"thumbnailURL", @"squareCrop", @"fullSizeImageURLString" ]));
+    NSURL *url = SPKURLFromValue(SPKInstantsObjectValue(object, @[ @"sparklePhotoURL", @"displayUri", @"mediaURLString", @"previewURLString", @"url", @"imageURL", @"imageUrl", @"thumbnailURL", @"squareCrop" ]));
     if (url && !SPKInstantsURLLooksVideo(url))
         return url;
 
-    id imageVersions = SPKInstantsObjectValue(object, @[ @"imageVersions2", @"image_versions2", @"imageVersions", @"imageVersionsFragment" ]);
+    id imageVersions = SPKInstantsObjectValue(object, @[ @"imageVersions2", @"image_versions2", @"imageVersions" ]);
     id candidates = SPKInstantsObjectValue(imageVersions, @[ @"candidates" ]);
     url = SPKInstantsBestCandidateURL(candidates ?: imageVersions);
-    if (url)
-        return url;
-
-    // Try original_* variants (some models store original images separately)
-    id originalImages = SPKInstantsObjectValue(object, @[ @"originalImages", @"original_images" ]);
-    url = SPKInstantsBestCandidateURL(originalImages);
     if (url)
         return url;
 
     id mediaFragment = SPKInstantsObjectValue(object, @[ @"asIGQuickSnapMedia", @"asMSHQuickSnapMedia" ]);
     if (mediaFragment && mediaFragment != object) {
         url = SPKInstantsPhotoURLForObject(mediaFragment);
-        if (url)
-            return url;
-    }
-
-    // Try photo fragment (some Swift models have asIGQuickSnapPhotoFragment)
-    id photoFragment = SPKInstantsObjectValue(object, @[ @"asIGQuickSnapPhotoFragment", @"asQuickSnapPhotoFragment" ]);
-    if (photoFragment && photoFragment != object) {
-        url = SPKInstantsPhotoURLForObject(photoFragment);
         if (url)
             return url;
     }
@@ -811,13 +670,11 @@ static NSURL *SPKInstantsPhotoURLForObject(id object) {
     return nil;
 }
 
-/// Recursively extracts the media PK string, walking nested fragments.
+/// The number of the Instant.
 static NSString *SPKInstantsMediaPKForObject(id object, NSInteger depth) {
     if (!object || depth > 3)
         return nil;
-    // On service media `pk` and `graphQLID` are the same "<mediaId>_<userPK>" string, so
-    // this agrees with SPKInstantsCacheMediaPK's ordering instead of diverging from it --
-    // the two disagreeing is what made dedup and matching pick different keys.
+    // Both names give the same number here.
     if (SPKInstantsIsServiceMedia(object)) {
         for (NSString *key in @[ @"pk", @"graphQLID", @"mediaId" ]) {
             NSString *value = SPKStringFromValue(SPKObjectForSelector(object, key));
@@ -837,15 +694,18 @@ static NSString *SPKInstantsMediaPKForObject(id object, NSInteger depth) {
     return nil;
 }
 
-/// Recursively extracts the posted date, walking nested fragments.
+/// The date of the Instant.
 static NSDate *SPKInstantsPostedDateForObject(id object, NSInteger depth) {
     if (!object || depth > 3)
         return nil;
-    // Service media exposes a single epoch-seconds `takenAt` number; skip the key sweep.
     NSArray<NSString *> *dateKeys =
         SPKInstantsIsServiceMedia(object)
             ? @[ @"takenAt" ]
-            : @[ @"takenAt", @"taken_at", @"takenAtDate", @"device_timestamp", @"deviceTimestamp", @"created_at", @"createdAt", @"upload_time", @"uploadTime", @"published_time", @"publishedTime" ];
+            : @[
+                @"takenAt", @"taken_at", @"takenAtDate", @"device_timestamp", @"deviceTimestamp",
+                @"created_at", @"createdAt", @"upload_time", @"uploadTime", @"published_time",
+                @"publishedTime"
+            ];
     for (NSString *key in dateKeys) {
         id value = SPKInstantsObjectValue(object, @[ key ]);
         if (!value)
@@ -862,7 +722,6 @@ static NSDate *SPKInstantsPostedDateForObject(id object, NSInteger depth) {
                 return [NSDate dateWithTimeIntervalSince1970:raw];
         }
     }
-    // Service media has no nested fragments to walk into.
     if (SPKInstantsIsServiceMedia(object))
         return nil;
     id nested = SPKInstantsObjectValue(object, SPKInstantsNestedKeys());
@@ -871,8 +730,7 @@ static NSDate *SPKInstantsPostedDateForObject(id object, NSInteger depth) {
     return nil;
 }
 
-/// Converts an IGMedia (or compatible QuickSnap fragment) object into a fully populated
-/// SPKInstantsResolvedSnap. Returns nil if no usable media URL can be extracted.
+/// Everything about an Instant, ready to be used. nil without an address.
 static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromMedia(id media) {
     if (!media)
         return nil;
@@ -888,45 +746,8 @@ static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromMedia(id media) {
 
     NSURL *mediaURL = isVideo ? videoURL : (photoURL ?: videoURL);
 
-    if (!mediaURL) {
-        // Enhanced diagnostic: dump class name and a few key ivars to understand the structure
-        NSString *className = NSStringFromClass([media class]);
-        // Try to enumerate ivars that might contain URL data
-        NSMutableArray *ivarNames = [NSMutableArray array];
-        unsigned int ivarCount = 0;
-        Ivar *ivars = class_copyIvarList(object_getClass(media), &ivarCount);
-        for (unsigned int i = 0; ivars && i < ivarCount && i < 20; i++) {
-            const char *name = ivar_getName(ivars[i]);
-            const char *type = ivar_getTypeEncoding(ivars[i]);
-            if (name && type) {
-                NSString *ivarName = [NSString stringWithUTF8String:name];
-                // Only log object-type ivars that might contain URLs/versions
-                if (type[0] == '@' &&
-                    ([ivarName containsString:@"image"] || [ivarName containsString:@"Image"] ||
-                     [ivarName containsString:@"video"] || [ivarName containsString:@"Video"] ||
-                     [ivarName containsString:@"url"] || [ivarName containsString:@"URL"] ||
-                     [ivarName containsString:@"version"] || [ivarName containsString:@"Version"] ||
-                     [ivarName containsString:@"media"] || [ivarName containsString:@"Media"] ||
-                     [ivarName containsString:@"fragment"] || [ivarName containsString:@"Fragment"])) {
-                    id ivarValue = nil;
-                    @try {
-                        ivarValue = object_getIvar(media, ivars[i]);
-                    } @catch (__unused NSException *e) {
-                    }
-                    [ivarNames addObject:[NSString stringWithFormat:@"%@(%@)=%@",
-                                                                    ivarName, [NSString stringWithUTF8String:type],
-                                                                    ivarValue ? NSStringFromClass([ivarValue class]) : @"nil"]];
-                }
-            }
-        }
-        if (ivars)
-            free(ivars);
-
-        SPKLog(@"Instants", @"resolvedSnapFromMedia: no usable URL for media pk=%@ username=%@ class=%@ ivars=[%@]",
-               pk ?: @"(nil)", username ?: @"(nil)", className,
-               [ivarNames componentsJoinedByString:@", "]);
+    if (!mediaURL)
         return nil;
-    }
 
     SPKInstantsResolvedSnap *snap = [[SPKInstantsResolvedSnap alloc] init];
     snap.sourceUsername = username;
@@ -938,48 +759,37 @@ static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromMedia(id media) {
     snap.sparkleVideoURL = isVideo ? videoURL : nil;
     snap.sourceMediaURLString = mediaURL.absoluteString;
     snap.backingMedia = media;
-    snap.resolverPath = @"service";
 
     return snap;
 }
 
 #pragma mark - Active Index Detection (Hook-Based Tracker)
 
-/// Tracked active index — updated by hooking handleTap on the AnimatingSnapStackView.
-/// This avoids reading the Swift `state` ivar (which crashes/returns nil after tap-through).
-/// Reset to 0 when the consumption VC disappears.
+/// The position of the Instant on screen, noted at each tap. 0 at the start of a visit.
 static NSInteger sTrackedActiveIndex = 0;
-/// The total count of snaps in the display list at the time tracking started.
-/// Used to clamp the tracked index and detect stale values.
+/// How many Instants there were at the start, to keep the position valid.
 static NSUInteger sTrackedDisplayCount = 0;
-/// Whether the hook-based tracker has been initialized this consumption session.
+/// YES once the position is known.
 static BOOL sTrackedIndexValid = NO;
 
-/// Initializes tracking from the stack view's current state. Called lazily on first resolve.
-/// Reads the currentImages array directly from the stack view (not from state — the view
-/// has its own copy of this ivar that's safe to access via ObjC runtime).
+/// Reads the first position.
 static void SPKInstantsInitTracking(UIView *stackView) {
     if (sTrackedIndexValid)
         return;
     if (!stackView)
         return;
 
-    // The AnimatingSnapStackView has a 'currentImages' ivar directly on it (not just on state).
-    // This is a Swift Array bridged to NSArray of SingleSnapView instances.
+    // The views of the Instants.
     NSArray *currentImages = nil;
     @try {
         currentImages = SPKArrayFromCollection(SPKKVCObject(stackView, @"currentImages"));
     } @catch (__unused NSException *e) {
     }
     if (!currentImages.count) {
-        // Try the ivar directly (it's listed in the header as a direct ivar on the view)
         currentImages = SPKArrayFromCollection(SPKInstantsObjectIvarValue(stackView, @"currentImages"));
     }
-    // Last resort: reconstruct from subviews
     if (!currentImages.count) {
         Class singleSnapClass = NSClassFromString(@"_TtC40IGQuickSnapImmersiveViewerSingleSnapView40IGQuickSnapImmersiveViewerSingleSnapView");
-        if (!singleSnapClass)
-            singleSnapClass = NSClassFromString(@"IGQuickSnapImmersiveViewerSingleSnapView");
         if (singleSnapClass) {
             NSMutableArray *snapViews = [NSMutableArray array];
             for (UIView *sub in stackView.subviews) {
@@ -993,8 +803,7 @@ static void SPKInstantsInitTracking(UIView *stackView) {
 
     sTrackedDisplayCount = currentImages.count;
 
-    // Try to read the initial index from state (may work on first open before tap-through).
-    // If it fails, determine active by visual inspection of the subviews.
+    // Instagram's own position works before the first tap.
     NSInteger initialIndex = 0;
     id state = SPKInstantsObjectValue(stackView, @[ @"state" ]);
     if (state && [state isKindOfClass:NSObject.class]) {
@@ -1007,7 +816,7 @@ static void SPKInstantsInitTracking(UIView *stackView) {
         }
     }
 
-    // Validate: if index is 0 or state was nil, try the visual approach
+    // Otherwise, the view in front decides.
     if (initialIndex == 0 || !state) {
         NSInteger visualIndex = SPKInstantsVisualActiveIndex(stackView, currentImages);
         if (visualIndex >= 0) {
@@ -1017,37 +826,24 @@ static void SPKInstantsInitTracking(UIView *stackView) {
 
     sTrackedActiveIndex = initialIndex;
     sTrackedIndexValid = YES;
-    SPKLog(@"Instants", @"tracking initialized: index=%ld displayCount=%lu",
-           (long)sTrackedActiveIndex, (unsigned long)sTrackedDisplayCount);
 }
 
-/// Resets tracking state (called when consumption VC disappears).
 static void SPKInstantsResetTracking(void) {
     sTrackedActiveIndex = 0;
     sTrackedDisplayCount = 0;
     sTrackedIndexValid = NO;
 }
 
-/// Determines the active snap index by visual inspection of the stack view's subviews.
-/// The active (topmost displayed) SingleSnapView is typically:
-///   - The frontmost visible subview (last in subviews array) that matches SingleSnapView class
-///   - NOT hidden, alpha > 0, and has a non-transformed (identity) state OR is the highest z-position
-/// Returns -1 if not determinable.
+/// The position of the view in front: the last visible one that is not moving away. -1 when
+/// unknown.
 static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *currentImages) {
     if (!stackView || !currentImages.count)
         return -1;
 
     Class singleSnapClass = NSClassFromString(@"_TtC40IGQuickSnapImmersiveViewerSingleSnapView40IGQuickSnapImmersiveViewerSingleSnapView");
-    if (!singleSnapClass)
-        singleSnapClass = NSClassFromString(@"IGQuickSnapImmersiveViewerSingleSnapView");
 
-    // Walk subviews in REVERSE order (frontmost = last). The first visible SingleSnapView
-    // that isn't being animated away (transform ~ identity, full alpha) is the active one.
     NSArray<UIView *> *subviews = stackView.subviews;
     UIView *activeView = nil;
-
-    SPKLog(@"Instants", @"visual: stackView has %lu subviews, currentImages has %lu items",
-           (unsigned long)subviews.count, (unsigned long)currentImages.count);
 
     for (NSInteger i = (NSInteger)subviews.count - 1; i >= 0; i--) {
         UIView *sub = subviews[i];
@@ -1060,7 +856,7 @@ static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *curren
         if (singleSnapClass && [sub isKindOfClass:singleSnapClass]) {
             isSnapView = YES;
         } else {
-            // Fallback: check class name string
+            // Recognized by name
             NSString *cn = NSStringFromClass(sub.class);
             if ([cn containsString:@"SingleSnapView"])
                 isSnapView = YES;
@@ -1068,15 +864,10 @@ static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *curren
         if (!isSnapView)
             continue;
 
-        // Check if this view is in a "normal" display state (not being swept away).
-        // An animating-away view typically has a non-identity transform (scaled down / rotated).
+        // A view that moves away is turned or smaller.
         CGAffineTransform t = sub.transform;
         BOOL isIdentityish = (fabs(t.a - 1.0) < 0.15 && fabs(t.d - 1.0) < 0.15 &&
                               fabs(t.b) < 0.15 && fabs(t.c) < 0.15);
-
-        SPKLog(@"Instants", @"visual: subview[%ld] alpha=%.2f transform=[%.2f,%.2f,%.2f,%.2f] identity=%d class=%@",
-               (long)i, sub.alpha, t.a, t.b, t.c, t.d, isIdentityish,
-               NSStringFromClass(sub.class));
 
         if (isIdentityish) {
             activeView = sub;
@@ -1085,7 +876,7 @@ static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *curren
     }
 
     if (!activeView) {
-        // All views might be mid-animation; pick the last visible one
+        // All of them are moving: takes the last visible one.
         for (NSInteger i = (NSInteger)subviews.count - 1; i >= 0; i--) {
             UIView *sub = subviews[i];
             if (sub.hidden || sub.alpha < 0.1)
@@ -1103,23 +894,16 @@ static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *curren
     }
 
     if (!activeView) {
-        SPKLog(@"Instants", @"visual: no active view found");
         return -1;
     }
 
-    // Find this view's index in currentImages by pointer equality
     for (NSUInteger i = 0; i < currentImages.count; i++) {
         if (currentImages[i] == activeView) {
-            SPKLog(@"Instants", @"visual: matched activeView at index %lu (pointer)", (unsigned long)i);
             return (NSInteger)i;
         }
     }
 
-    SPKLog(@"Instants", @"visual: activeView %@ not found in currentImages by pointer, trying PK match",
-           activeView);
-
-    // If not found by pointer, try matching by identity (view might be recreated but
-    // backing the same media). Match by extracting PK from both.
+    // The view can have been replaced, so the numbers are compared.
     NSString *activePK = nil;
     id backingMedia = SPKInstantsBackingObjectFromView(activeView, 0);
     if (backingMedia)
@@ -1138,9 +922,7 @@ static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *curren
         }
     }
 
-    // Last resort: if currentImages was reconstructed from subviews in the same order,
-    // the active view's position in subviews relative to other SingleSnapViews IS its index.
-    // Find which SingleSnapView index this is among all SingleSnapViews in subviews.
+    // The views are in the same order.
     NSUInteger snapViewIndex = 0;
     for (UIView *sub in subviews) {
         BOOL isSnapView = NO;
@@ -1151,24 +933,19 @@ static NSInteger SPKInstantsVisualActiveIndex(UIView *stackView, NSArray *curren
         if (!isSnapView)
             continue;
         if (sub == activeView) {
-            SPKLog(@"Instants", @"visual: matched activeView at subview snap index %lu", (unsigned long)snapViewIndex);
             return (NSInteger)snapViewIndex < (NSInteger)currentImages.count ? (NSInteger)snapViewIndex : -1;
         }
         snapViewIndex++;
     }
 
-    SPKLog(@"Instants", @"visual: could not determine index");
     return -1;
 }
 
-/// Returns the best-known active index for the stack view.
-/// Uses visual detection as primary (most reliable after tap-through), with the
-/// hook-tracked index as fallback when visual detection can't determine the answer.
+/// The position of the Instant on screen: the view in front, else the position noted at the
+/// last tap.
 static NSInteger SPKInstantsActiveIndex(UIView *stackView) {
-    // Initialize tracking if needed
     SPKInstantsInitTracking(stackView);
 
-    // Primary: visual detection (always works if views are on screen)
     NSArray *currentImages = nil;
     @try {
         currentImages = SPKArrayFromCollection(SPKKVCObject(stackView, @"currentImages"));
@@ -1178,10 +955,7 @@ static NSInteger SPKInstantsActiveIndex(UIView *stackView) {
         currentImages = SPKArrayFromCollection(SPKInstantsObjectIvarValue(stackView, @"currentImages"));
     }
     if (!currentImages.count) {
-        // Reconstruct from subviews
         Class singleSnapClass = NSClassFromString(@"_TtC40IGQuickSnapImmersiveViewerSingleSnapView40IGQuickSnapImmersiveViewerSingleSnapView");
-        if (!singleSnapClass)
-            singleSnapClass = NSClassFromString(@"IGQuickSnapImmersiveViewerSingleSnapView");
         if (singleSnapClass) {
             NSMutableArray *snapViews = [NSMutableArray array];
             for (UIView *sub in stackView.subviews) {
@@ -1197,7 +971,7 @@ static NSInteger SPKInstantsActiveIndex(UIView *stackView) {
     if (visual >= 0)
         return visual;
 
-    // Fallback: hook-tracked index (if valid and in range)
+    // The noted position
     if (sTrackedIndexValid && sTrackedDisplayCount > 0) {
         NSInteger clamped = sTrackedActiveIndex;
         if (clamped >= (NSInteger)sTrackedDisplayCount)
@@ -1210,7 +984,7 @@ static NSInteger SPKInstantsActiveIndex(UIView *stackView) {
     return 0;
 }
 
-/// Find the key window for a given view, falling back to the first key window.
+/// The window of a view, or the one in use.
 static UIWindow *SPKInstantsWindowForHeader(UIView *header) {
     if (header.window)
         return header.window;
@@ -1225,8 +999,7 @@ static UIWindow *SPKInstantsWindowForHeader(UIView *header) {
     return nil;
 }
 
-/// Finds the AnimatingSnapStackView that owns the visible snap. Instagram can keep an older,
-/// empty stack in the same window, so the first class match is not enough.
+/// The view that holds the Instants. An older empty one can still be there.
 static UIView *SPKInstantsSnapStackViewForHeader(UIView *header) {
     UIWindow *window = SPKInstantsWindowForHeader(header);
     if (!window)
@@ -1251,8 +1024,7 @@ static UIView *SPKInstantsSnapStackViewForHeader(UIView *header) {
         if ([className containsString:@"IGQuickSnapImmersiveViewerAnimatingSnapStackView"] &&
             ![className containsString:@"PanHandler"] &&
             ![className containsString:@"State"]) {
-            // Prefer a live visible stack. Keep the first match only as a compatibility
-            // fallback for versions whose stack does not expose a useful visibility state.
+            // A visible one, else the first one found.
             if (!view.hidden && view.alpha > 0.05 && view.window == window &&
                 view.bounds.size.width >= 20.0 && view.bounds.size.height >= 20.0) {
                 return view;
@@ -1269,8 +1041,7 @@ static UIView *SPKInstantsSnapStackViewForHeader(UIView *header) {
 
 #pragma mark - View-Based Fallback (for active/seen snaps not in service cache)
 
-/// Checks whether a view or any of its ancestors up to rootSnapView is a prompt, CTA,
-/// sticker, avatar, badge, button, or other non-media overlay view.
+/// YES for what is drawn over an Instant: buttons, pictures of people, stickers.
 static BOOL SPKInstantsIsOverlayOrPromptView(UIView *view, UIView *rootSnapView) {
     if (!view || view == rootSnapView)
         return NO;
@@ -1300,8 +1071,7 @@ static BOOL SPKInstantsIsOverlayOrPromptView(UIView *view, UIView *rootSnapView)
     return NO;
 }
 
-/// Walks a view tree to find an IGImageView/UIImageView that has loaded content.
-/// Prunes prompt/CTA/sticker subtrees and prioritizes the largest image view by area.
+/// The largest image of an Instant.
 static UIImageView *SPKInstantsImageViewInSnap(UIView *snap) {
     if (!snap)
         return nil;
@@ -1358,20 +1128,15 @@ static UIImageView *SPKInstantsImageViewInSnap(UIView *snap) {
     return bestImageView ?: fallbackImageView;
 }
 
-/// Extracts the real CDN URL an IGImageView loaded, via its `imageSpecifier`.
-///
-/// `IGImageSpecifier` is an `FBIvarBasedEqualityObject` tagged union: it has **no** `url`
-/// property, only a `_subtype` discriminator plus one `IGImageURL` ivar per case. Asking it
-/// for `url` always fails, which is what previously forced the caller down to re-encoding
-/// the on-screen render (a screen-sized, ~750px image). We read the case ivars instead and
-/// unwrap the `IGImageURL`, which does expose `url` (plus `width`/`height`).
+/// The address an image was loaded from. It is stored under a name that depends on the kind of
+/// image.
 static NSURL *SPKInstantsURLForImageView(UIImageView *imageView) {
     if (!imageView)
         return nil;
 
     id spec = SPKInstantsObjectValue(imageView, @[ @"imageSpecifier" ]);
     if (spec) {
-        // Ordered by usefulness: the plain remote image is the common case for snaps.
+        // The most common one first.
         for (NSString *key in @[ @"_remoteImage_imageURL",
                                  @"_prefetchedAdaptiveRemoteImageDEPRECATED_imageURL",
                                  @"_externalImage_imageURL",
@@ -1380,7 +1145,7 @@ static NSURL *SPKInstantsURLForImageView(UIImageView *imageView) {
             id imageURL = SPKInstantsObjectIvarValue(spec, key);
             if (!imageURL)
                 continue;
-            // IGImageURL wraps the NSURL; older shapes may already be an NSURL.
+            // The address can be inside another object.
             NSURL *url = SPKURLFromValue(SPKInstantsObjectValue(imageURL, @[ @"url" ]) ?: imageURL);
             if (url)
                 return url;
@@ -1390,24 +1155,18 @@ static NSURL *SPKInstantsURLForImageView(UIImageView *imageView) {
     return SPKURLFromValue(SPKObjectForSelector(imageView, @"url") ?: SPKKVCObject(imageView, @"url"));
 }
 
-/// Identity key for a CDN media URL: the filename, stripped of query parameters.
-///
-/// The same underlying media is served at several resolutions from URLs that differ in
-/// their size segment and signing query, but IG keeps a stable `<id>_<n>_<n>_n.jpg`-style
-/// filename across candidates. Comparing whole URL strings therefore fails to recognise
-/// that the 750px image on screen and the full-res candidate in the store are one snap.
+/// The name of the image file. The same Instant has several sizes with different addresses but
+/// the same name.
 static NSString *SPKInstantsURLIdentityKey(NSURL *url) {
     NSString *filename = url.lastPathComponent;
     if (filename.length == 0)
         return nil;
-    // Drop a trailing extension so ".jpg" vs ".heic" re-encodes still match.
+    // Without its extension, which can change.
     NSString *stem = filename.stringByDeletingPathExtension;
     return stem.length > 0 ? stem : filename;
 }
 
-/// Identity keys per media object (image candidates, video versions, top-level URL), cached
-/// since they never change for an object. Weak keys: keeping consumed media alive is
-/// `sMediaByIdentityKey`'s job.
+/// The image names of each Instant, found once.
 static NSMapTable<id, NSSet<NSString *> *> *sIdentityKeyCache = nil;
 
 static NSSet<NSString *> *SPKInstantsComputeIdentityKeysForMedia(id media);
@@ -1440,7 +1199,7 @@ static NSSet<NSString *> *SPKInstantsComputeIdentityKeysForMedia(id media) {
             [keys addObject:key];
     };
 
-    id imageVersions = SPKInstantsObjectValue(media, @[ @"imageVersions2", @"image_versions2", @"imageVersions", @"imageVersionsFragment" ]);
+    id imageVersions = SPKInstantsObjectValue(media, @[ @"imageVersions2", @"image_versions2" ]);
     id candidates = SPKInstantsObjectValue(imageVersions, @[ @"candidates" ]);
     for (id candidate in SPKArrayFromCollection(candidates ?: imageVersions)) {
         if ([candidate isKindOfClass:NSDictionary.class])
@@ -1491,9 +1250,7 @@ static BOOL SPKInstantsResolvedSnapsMatch(SPKInstantsResolvedSnap *left,
     return leftKeys.count > 0 && rightKeys.count > 0 && [leftKeys intersectsSet:rightKeys];
 }
 
-/// Adds or upgrades one entry in the viewer-session resolution cache. Ordering comes only
-/// from `sSessionMedia`; an active view fallback may reach this cache before the store or
-/// service queue without rotating the expanded viewer around that active item.
+/// Adds or completes an Instant already read. The order comes from the list of the visit.
 static void SPKInstantsRememberResolvedSnap(SPKInstantsResolvedSnap *snap) {
     if (!sConsumptionSessionActive || !snap || !snap.sparkleMediaURL)
         return;
@@ -1510,7 +1267,6 @@ static void SPKInstantsRememberResolvedSnap(SPKInstantsResolvedSnap *snap) {
             sSessionResolvedSnaps[i] = snap;
         } else if (!existing.sourceUsername.length && snap.sourceUsername.length) {
             existing.sourceUsername = snap.sourceUsername;
-            existing.authorResolverPath = snap.authorResolverPath;
         }
         return;
     }
@@ -1554,8 +1310,8 @@ static NSUInteger SPKInstantsInsertionIndexBeforeSuccessor(NSArray<SPKInstantsRe
     return 0;
 }
 
-/// The expanded list in Instagram's session order, looked up from the cache by identity. A
-/// cache-only entry (a view fallback whose media left first) goes before its recorded successor.
+/// The Instants of the visit, in order. One that left too early goes before the one that
+/// follows it.
 static NSMutableArray<SPKInstantsResolvedSnap *> *SPKInstantsOrderedSessionSnaps(
     SPKInstantsResolvedSnap *activeSnap,
     NSString *activeSuccessorKey) {
@@ -1611,9 +1367,7 @@ static NSMutableArray<SPKInstantsResolvedSnap *> *SPKInstantsOrderedSessionSnaps
                                                                                  activeSuccessorKey);
             [ordered insertObject:cached atIndex:insertionIndex];
         } else {
-            // No ordering evidence exists for a non-active cache-only fallback. Retaining
-            // it is preferable to dropping a consumed Instant; later service observations
-            // will place its backing media in the canonical ledger.
+            // Its place is unknown, so it goes last.
             [ordered addObject:cached];
         }
     }
@@ -1621,7 +1375,7 @@ static NSMutableArray<SPKInstantsResolvedSnap *> *SPKInstantsOrderedSessionSnaps
     return ordered;
 }
 
-/// Finds a video player view inside a snap view.
+/// The video player of an Instant.
 static UIView *SPKInstantsVideoViewInSnap(UIView *snap) {
     if (!snap)
         return nil;
@@ -1649,7 +1403,7 @@ static UIView *SPKInstantsVideoViewInSnap(UIView *snap) {
     return nil;
 }
 
-/// Extracts a video URL from an AVPlayer-like hierarchy.
+/// The address of the video being played.
 static NSURL *SPKInstantsVideoURLFromPlayerLike(id playerLike, NSInteger depth) {
     if (!playerLike || depth > 4)
         return nil;
@@ -1685,7 +1439,7 @@ static NSURL *SPKInstantsVideoURLFromPlayerLike(id playerLike, NSInteger depth) 
     return nil;
 }
 
-/// Extracts a video URL from a snap's playback hierarchy.
+/// The address of an Instant's video.
 static NSURL *SPKInstantsVideoURLFromSnapPlayback(UIView *snap) {
     UIView *videoView = SPKInstantsVideoViewInSnap(snap);
     if (!videoView)
@@ -1707,14 +1461,14 @@ static NSURL *SPKInstantsVideoURLFromSnapPlayback(UIView *snap) {
     return nil;
 }
 
-/// Extracts a backing model object from a snap view (the model carries PK/username/URLs).
+/// The data behind a view.
 static id SPKInstantsBackingObjectFromView(UIView *view, NSInteger depth) {
     if (!view || depth > 3)
         return nil;
     if (SPKInstantsIsOverlayOrPromptView(view, nil))
         return nil;
 
-    for (NSString *key in @[ @"media", @"item", @"model", @"viewModel", @"legacyViewModel", @"quickSnapInfo", @"snap", @"instantSnap" ]) {
+    for (NSString *key in @[ @"media", @"item", @"model", @"viewModel", @"quickSnapInfo", @"snap" ]) {
         id value = SPKObjectForSelector(view, key);
         if (!value)
             value = SPKKVCObject(view, key);
@@ -1738,7 +1492,7 @@ static id SPKInstantsBackingObjectFromView(UIView *view, NSInteger depth) {
     return nil;
 }
 
-/// Writes a UIImage to a temp file and returns a file:// URL.
+/// Saves an image to a temporary file.
 static NSURL *SPKInstantsTempURLForImage(UIImage *image) {
     if (!image)
         return nil;
@@ -1752,20 +1506,12 @@ static NSURL *SPKInstantsTempURLForImage(UIImage *image) {
     return url;
 }
 
-/// Resolves a snap from a live snap view (UIView from the stack's currentImages).
-/// This is the fallback path for snaps that have been removed from the service cache.
+/// Reads an Instant from its view, when Instagram has already forgotten it.
 static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromView(UIView *snap);
 static NSString *SPKInstantsCurrentAuthorUsername(UIView *header);
 
-/// The snap being displayed, found purely by looking at the view hierarchy.
-///
-/// Deliberately store-free: IG *pops* the displayed snap off the snap store, so the
-/// store holds the ones still queued and never the one on screen. Anything that maps a
-/// tracked index into the store list therefore can't see the item auto-save exists to
-/// capture.
-///
-/// Frontmost wins. Newer viewers nest SingleSnapView below stack-owned containers, so the
-/// search must cover descendants rather than only the stack's direct subviews.
+/// The view of the Instant on screen. Searched among all the views, since Instagram keeps the
+/// current Instant nowhere else.
 static UIView *SPKInstantsFindFrontmostSnapView(UIView *container, Class singleSnapClass, UIView **fallback) {
     NSArray<UIView *> *subviews = container.subviews;
     for (NSInteger i = (NSInteger)subviews.count - 1; i >= 0; i--) {
@@ -1793,25 +1539,19 @@ static UIView *SPKInstantsFindFrontmostSnapView(UIView *container, Class singleS
 }
 
 static UIView *SPKInstantsActiveSnapViewInWindow(UIView *viewInHierarchy) {
-    // The whole window, not the first AnimatingSnapStackView: a stale empty stack can sit
-    // beside the live viewer and would resolve no active media.
+    // The whole window, since an older empty viewer can still be there.
     UIWindow *window = SPKInstantsWindowForHeader(viewInHierarchy);
     if (!window)
         return nil;
 
     Class singleSnapClass = NSClassFromString(@"_TtC40IGQuickSnapImmersiveViewerSingleSnapView40IGQuickSnapImmersiveViewerSingleSnapView");
-    if (!singleSnapClass)
-        singleSnapClass = NSClassFromString(@"IGQuickSnapImmersiveViewerSingleSnapView");
 
     UIView *fallback = nil;
     return SPKInstantsFindFrontmostSnapView(window, singleSnapClass, &fallback) ?: fallback;
 }
 
-/// Finds the store/cache media whose CDN identity matches `key` and resolves it.
-///
-/// The image on screen is a screen-sized candidate; its full-resolution sibling lives in
-/// the store under the same filename stem. Resolving through the store therefore upgrades
-/// the quality of anything identified from the view.
+/// Finds the Instant with this image name. The original has a better quality than the image on
+/// screen.
 static SPKInstantsResolvedSnap *SPKInstantsStoreSnapMatchingIdentityKey(NSString *key) {
     if (key.length == 0)
         return nil;
@@ -1826,18 +1566,15 @@ static SPKInstantsResolvedSnap *SPKInstantsStoreSnapMatchingIdentityKey(NSString
             continue;
         SPKInstantsResolvedSnap *resolved = SPKInstantsResolvedSnapFromMedia(media);
         if (resolved) {
-            resolved.resolverPath = @"window.active.store";
             return resolved;
         }
     }
 
-    // Consumed snaps are gone from the live lists but remain in the seen-registry, which is
-    // what keeps auto-save working on a re-opened viewer.
+    // Instants already watched are kept here.
     id registryMedia = SPKInstantsMediaForIdentityKey(key);
     if (registryMedia) {
         SPKInstantsResolvedSnap *resolved = SPKInstantsResolvedSnapFromMedia(registryMedia);
         if (resolved) {
-            resolved.resolverPath = @"window.active.registry";
             return resolved;
         }
     }
@@ -1845,59 +1582,39 @@ static SPKInstantsResolvedSnap *SPKInstantsStoreSnapMatchingIdentityKey(NSString
 }
 
 SPKInstantsResolvedSnap *SPKInstantsResolveActiveSnapInView(UIView *viewInHierarchy) {
-    SPK_PERF_SCOPE(@"InstantsResolver.resolveActiveSnap");
     sConsumptionSessionActive = YES;
     UIView *activeView = SPKInstantsActiveSnapViewInWindow(viewInHierarchy);
     NSString *visualIdentityKey = activeView
                                       ? SPKInstantsURLIdentityKey(SPKInstantsURLForImageView(SPKInstantsImageViewInSnap(activeView)))
                                       : nil;
 
-    // Service-list removal tracks the displayed media directly. Prefer it once available;
-    // the view stack keeps its original z-order after taps, so its visually-frontmost view
-    // can still be the first snap even though a later one is on screen.
+    // The Instant that has just left the list comes first, since the view in front can be the
+    // first one of the visit.
     BOOL trackedMatchesView = !sTrackedActiveMedia || visualIdentityKey.length == 0 ||
                               [SPKInstantsIdentityKeysForMedia(sTrackedActiveMedia) containsObject:visualIdentityKey];
     SPKInstantsResolvedSnap *snap = (sTrackedActiveMedia && trackedMatchesView)
                                         ? SPKInstantsResolvedSnapFromMedia(sTrackedActiveMedia)
                                         : nil;
-    if (sTrackedActiveMedia && !trackedMatchesView) {
-        SPKLog(@"Instants", @"ignored stale removal tracker; visible key=%@ trackedPK=%@",
-               visualIdentityKey, SPKInstantsCacheMediaPK(sTrackedActiveMedia) ?: @"(nil)");
-    }
-    if (snap)
-        snap.resolverPath = @"window.active.service-removal";
 
     if (!activeView && !snap)
         return nil;
 
-    // Prefer the store entry for the snap on screen: it carries the full-resolution
-    // candidate list, whereas resolving from the view yields at best the displayed
-    // candidate and at worst a re-encode of the render.
+    // The original rather than the image on screen.
     if (!snap)
         snap = SPKInstantsStoreSnapMatchingIdentityKey(visualIdentityKey);
     if (!snap && activeView) {
         snap = SPKInstantsResolvedSnapFromView(activeView);
-        if (snap)
-            snap.resolverPath = @"window.active.view";
     }
     if (!snap)
         return nil;
 
     if (snap.backingMedia)
         sTrackedActiveMedia = snap.backingMedia;
-    NSSet<NSString *> *mediaIdentityKeys = SPKInstantsIdentityKeysForMedia(snap.backingMedia);
-    NSString *resolvedIdentityKey = [mediaIdentityKeys containsObject:visualIdentityKey]
-                                        ? visualIdentityKey
-                                        : [mediaIdentityKeys.allObjects sortedArrayUsingSelector:@selector(compare:)].firstObject;
-    SPKInstantsNoteActiveIdentityKey(resolvedIdentityKey ?: visualIdentityKey);
-    SPKLog(@"Instants", @"active-in-view resolved path=%@ key=%@",
-           snap.resolverPath, (resolvedIdentityKey ?: visualIdentityKey) ?: @"(nil)");
 
     if (!snap.sourceUsername.length) {
         NSString *author = SPKInstantsCurrentAuthorUsername(activeView);
         if (author.length > 0) {
             snap.sourceUsername = author;
-            snap.authorResolverPath = @"window.author";
         }
     }
     SPKInstantsRememberResolvedSnap(snap);
@@ -1912,11 +1629,11 @@ static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromView(UIView *snap) {
     if (!backingMedia)
         backingMedia = SPKInstantsBackingObjectFromView(imageView, 0);
 
-    // Try model-based URL extraction first (handles most cases)
+    // From the data behind the view
     NSURL *videoURL = SPKInstantsVideoURLForObject(backingMedia);
     NSURL *photoURL = SPKInstantsPhotoURLForObject(backingMedia);
 
-    // Fallback: extract from live playback / imageSpecifier
+    // From the player or the image
     if (!videoURL)
         videoURL = SPKInstantsVideoURLFromSnapPlayback(snap);
     if (!photoURL)
@@ -1939,15 +1656,10 @@ static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromView(UIView *snap) {
     NSString *pk = backingMedia ? SPKInstantsMediaPKForObject(backingMedia, 0) : nil;
     NSDate *postedDate = backingMedia ? SPKInstantsPostedDateForObject(backingMedia, 0) : nil;
 
-    // A snap view has no backing media, so this path normally yields no PK — which would
-    // make de-duplication key this snap by URL while the live resolve keyed it by PK, and
-    // the Gallery would take a second copy. Recover the PK by CDN identity when we have seen
-    // this snap earlier in the app session.
+    // Finds its number by image name, or it would be saved a second time.
     if (pk.length == 0) {
         NSString *identityKey = SPKInstantsURLIdentityKey(photoURL ?: videoURL);
         pk = SPKInstantsPKForIdentityKey(identityKey);
-        if (pk.length > 0)
-            SPKLog(@"Instants", @"view snap adopted pk=%@ from identity %@", pk, identityKey);
     }
 
     SPKInstantsResolvedSnap *resolved = [[SPKInstantsResolvedSnap alloc] init];
@@ -1960,11 +1672,10 @@ static SPKInstantsResolvedSnap *SPKInstantsResolvedSnapFromView(UIView *snap) {
     resolved.sparkleVideoURL = isVideo ? videoURL : nil;
     resolved.sourceMediaURLString = mediaURL.absoluteString;
     resolved.backingMedia = backingMedia;
-    resolved.resolverPath = @"view";
     return resolved;
 }
 
-/// Returns the username of the currently-visible author from the consumption author text view.
+/// The author shown on screen.
 static NSString *SPKInstantsCurrentAuthorUsername(UIView *header) {
     UIWindow *window = SPKInstantsWindowForHeader(header);
     if (!window)
@@ -1981,12 +1692,10 @@ static NSString *SPKInstantsCurrentAuthorUsername(UIView *header) {
         }
         NSString *className = NSStringFromClass(view.class);
         if ([className containsString:@"IGQuickSnapConsumptionAuthorTextView"]) {
-            // Try currentUsername selector/KVC
             id currentUsername = SPKObjectForSelector(view, @"currentUsername") ?: SPKKVCObject(view, @"currentUsername");
             NSString *username = SPKStringFromValue(currentUsername);
             if (username.length > 0 && username.length <= 30)
                 return username;
-            // Try usernameLabel
             id label = SPKObjectForSelector(view, @"usernameLabel") ?: SPKKVCObject(view, @"usernameLabel");
             if (!label)
                 label = [SPKUtils getIvarForObj:view name:"usernameLabel"];
@@ -2010,15 +1719,13 @@ NSString *SPKInstantsResolveCurrentAuthorUsername(UIView *viewInHierarchy) {
 
 #pragma mark - Store-Backed Full List
 
-/// Snapshot of the store's time-ordered list, captured on first resolve during a
-/// consumption session. The live store mutates (removes snaps as they're marked seen),
-/// so we freeze it once to guarantee the topmost snap stays available throughout viewing.
+/// A copy of Instagram's list at the start of the visit, since it gets shorter as Instants are
+/// watched.
 static NSArray *sStoreSnapshot = nil;
-/// Reset token — cleared when the viewer disappears so a fresh snapshot is taken next time.
+/// YES once the copy is made.
 static BOOL sStoreSnapshotTaken = NO;
 
-/// Captures a snapshot of the store's full list if we haven't already this session.
-/// Returns the snapshot (immutable) or nil if the store isn't reachable.
+/// Makes the copy once per visit. nil when the list cannot be read.
 static NSArray *SPKInstantsStoreSnapshot(void) {
     if (sStoreSnapshotTaken && sStoreSnapshot)
         return sStoreSnapshot;
@@ -2030,15 +1737,13 @@ static NSArray *SPKInstantsStoreSnapshot(void) {
             sQuickSnapServiceInstance = service;
     }
     if (!service) {
-        SPKLog(@"Instants", @"store: no service instance (hooks not fired & session lookup failed)");
-        return sStoreSnapshot; // may be nil
+        return sStoreSnapshot;
     }
 
     id store = [SPKUtils getIvarForObj:service name:"quickSnapStore"];
     if (!store)
         store = SPKInstantsSwiftIvarValue(service, @"quickSnapStore");
     if (!store) {
-        SPKLog(@"Instants", @"store: quickSnapStore ivar nil on service=%@", NSStringFromClass([service class]));
         return sStoreSnapshot;
     }
 
@@ -2048,32 +1753,26 @@ static NSArray *SPKInstantsStoreSnapshot(void) {
     NSArray *full = SPKArrayFromCollection(timeOrdered);
 
     if (full.count > 0) {
-        // Index everything the store still holds, so these snaps stay resolvable after IG
-        // drops them on consumption.
+        // Notes their image names before Instagram forgets them.
         SPKInstantsRegisterMediaList(full);
-        // Take the snapshot: copy the array so mutations to the store don't affect us.
         if (!sStoreSnapshotTaken) {
             sStoreSnapshot = [full copy];
             sStoreSnapshotTaken = YES;
-            SPKLog(@"Instants", @"store snapshot taken count=%lu", (unsigned long)sStoreSnapshot.count);
         } else if (full.count > sStoreSnapshot.count) {
-            // Store grew (new snaps arrived during viewing) — expand our snapshot
+            // new Instants arrived
             sStoreSnapshot = [full copy];
-            SPKLog(@"Instants", @"store snapshot expanded count=%lu", (unsigned long)sStoreSnapshot.count);
         }
     }
 
     return sStoreSnapshot;
 }
 
-/// Resets the snapshot so the next consumption session takes a fresh one.
 void SPKInstantsResetStoreSnapshot(void) {
     sStoreSnapshot = nil;
     sStoreSnapshotTaken = NO;
 }
 
-/// Returns `primary` plus any items of `secondary` whose media PK isn't already present.
-/// Order: primary first (store's full time-ordered list), then new peek-preview items.
+/// Both lists, the first one in front, without duplicates.
 static NSArray *SPKInstantsUnionMediaLists(NSArray *primary, NSArray *secondary) {
     if (!primary.count)
         return secondary ?: @[];
@@ -2099,8 +1798,7 @@ static NSArray *SPKInstantsUnionMediaLists(NSArray *primary, NSArray *secondary)
     return [merged copy];
 }
 
-/// Finds the index of a snap with the given PK in the resolved snaps array.
-/// Returns -1 if not found.
+/// The position of the Instant with this number, or -1.
 static NSInteger SPKInstantsFindSnapIndexByPK(NSArray<SPKInstantsResolvedSnap *> *snaps, NSString *pk) {
     if (!pk.length || !snaps.count)
         return -1;
@@ -2113,24 +1811,18 @@ static NSInteger SPKInstantsFindSnapIndexByPK(NSArray<SPKInstantsResolvedSnap *>
 
 #pragma mark - Main Resolution Entry Point
 
-/// Primary resolution entry point. Called at action execution time only.
-/// Builds the viewer-session snap list, determines the active index,
-/// and returns a complete SPKInstantsResolverResult.
-/// When no service media is available, falls back to the live stack view.
-SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString *reason) {
-    SPK_PERF_SCOPE(@"InstantsResolver.resolveForHeader");
+/// Finds the Instants of the visit and the one on screen. Called when an action runs.
+SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header) {
     sConsumptionSessionActive = YES;
-    // Seed the session from whatever Instagram exposed before/while opening the viewer,
-    // then keep appending later service updates. These arrays are cleared on genuine exit.
+    // Starts with what Instagram had before the viewer opened.
     SPKInstantsAppendSessionMedia(SPKInstantsStoreSnapshot());
     SPKInstantsAppendSessionMedia(SPKInstantsMergedMediaList());
     SPKInstantsAppendSessionMedia(SPKInstantsCurrentServiceMediaList());
-    // The bulk list gathers every snap of the session; the active snap is the media removed
-    // by the latest service update (the visible view only seeds it) and is mapped into the
-    // bulk list by PK, still returned through `activeSnap` when that fails.
+    // The list gathers every Instant of the visit. The one on screen is then found in it by
+    // number.
     UIView *stackView = SPKInstantsSnapStackViewForHeader(header);
 
-    // --- A. Build the display list (bounded view window) for active-snap resolution ---
+    // 1. The views on screen
     id state = stackView ? SPKInstantsObjectValue(stackView, @[ @"state" ]) : nil;
     if (state && ![state isKindOfClass:NSObject.class])
         state = nil;
@@ -2148,8 +1840,6 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
         }
         if (!currentImages.count) {
             Class singleSnapClass = NSClassFromString(@"_TtC40IGQuickSnapImmersiveViewerSingleSnapView40IGQuickSnapImmersiveViewerSingleSnapView");
-            if (!singleSnapClass)
-                singleSnapClass = NSClassFromString(@"IGQuickSnapImmersiveViewerSingleSnapView");
             if (singleSnapClass) {
                 NSMutableArray *snapViews = [NSMutableArray array];
                 for (UIView *sub in stackView.subviews) {
@@ -2158,7 +1848,6 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
                 }
                 if (snapViews.count > 0) {
                     currentImages = [snapViews copy];
-                    SPKLog(@"Instants", @"currentImages reconstructed from subviews: %lu", (unsigned long)currentImages.count);
                 }
             }
         }
@@ -2169,25 +1858,16 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
         modelItems = SPKArrayFromCollection(viewModel);
         if (!modelItems.count) {
             modelItems = SPKArrayFromCollection(SPKInstantsObjectValue(viewModel,
-                                                                       @[ @"items", @"medias", @"media", @"snaps", @"quickSnaps", @"timeOrderedQuicksnaps", @"viewModels", @"children" ]));
+                                                                       @[ @"items", @"medias", @"media", @"snaps", @"timeOrderedQuicksnaps", @"viewModels", @"children" ]));
         }
     }
 
-    // Determine which display-list slot is active (topmost visible view).
+    // The one in front
     if (stackView && !sTrackedIndexValid)
         SPKInstantsInitTracking(stackView);
     NSInteger displayIndex = stackView ? SPKInstantsActiveIndex(stackView) : 0;
 
-    // The snap stack's own notion of the active slot. This is the authoritative value, but
-    // it lives in a Swift `Int` stored property that neither KVC nor object_getIvar can
-    // read, so it needs an offset read. Logged next to the derived indices below so a
-    // single device session settles which list it indexes (the full snap list, or the
-    // recycled `currentImages` view window).
-    NSInteger stateIndex = state ? SPKInstantsIntegerIvarValue(state, @"currentlyDisplayingQuickSnapIndex", NSNotFound) : NSNotFound;
-
-    // Identity of the snap actually on screen, taken from the real CDN URL its image view
-    // loaded. This is what lets the active snap be matched back to its full-resolution
-    // entry in the store list instead of being resolved (and downloaded) from the view.
+    // The image name of the Instant on screen, which finds the original.
     UIView *activeSnapView = nil;
     if (displayIndex >= 0 && displayIndex < (NSInteger)currentImages.count) {
         id candidate = currentImages[(NSUInteger)displayIndex];
@@ -2203,8 +1883,7 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
         activeViewURLKey = SPKInstantsURLIdentityKey(SPKInstantsURLForImageView(activeImageView));
     }
 
-    // Resolved from signals sharing identity with the visible view: `displayIndex` addresses
-    // the recycled view window, not necessarily `modelItems`.
+    // Found by image name, since the views on screen do not follow the list.
     SPKInstantsResolvedSnap *activeSnap = nil;
     NSString *activePK = nil;
     BOOL trackedMatchesView = !sTrackedActiveMedia || activeViewURLKey.length == 0 ||
@@ -2212,54 +1891,34 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
     if (sTrackedActiveMedia && trackedMatchesView) {
         activeSnap = SPKInstantsResolvedSnapFromMedia(sTrackedActiveMedia);
         if (activeSnap) {
-            activeSnap.resolverPath = @"active.service-removal";
             activePK = activeSnap.sourceMediaPK;
         }
     }
-    if (sTrackedActiveMedia && !trackedMatchesView) {
-        SPKLog(@"Instants", @"ignored stale removal tracker; visible key=%@ trackedPK=%@",
-               activeViewURLKey, SPKInstantsCacheMediaPK(sTrackedActiveMedia) ?: @"(nil)");
-    }
 
-    // The visible CDN identity maps directly into the full store/session list and remains
-    // valid even when the view window and model list have different sizes.
+    // Works even when both lists have different lengths.
     if (!activeSnap && activeViewURLKey.length > 0) {
         activeSnap = SPKInstantsStoreSnapMatchingIdentityKey(activeViewURLKey);
         if (activeSnap)
             activePK = activeSnap.sourceMediaPK;
     }
 
-    // Positional model lookup is safe only when both arrays describe the same slots.
+    // The position only counts when both lists have the same length.
     BOOL modelSharesDisplayIndexSpace = modelItems.count > 0 &&
                                         modelItems.count == currentImages.count;
     if (!activeSnap && modelSharesDisplayIndexSpace &&
         displayIndex >= 0 && displayIndex < (NSInteger)modelItems.count) {
         activeSnap = SPKInstantsResolvedSnapFromMedia(modelItems[(NSUInteger)displayIndex]);
         if (activeSnap) {
-            activeSnap.resolverPath = @"active.model";
             activePK = activeSnap.sourceMediaPK;
         }
     }
     if (!activeSnap && activeSnapView) {
         activeSnap = SPKInstantsResolvedSnapFromView(activeSnapView);
         if (activeSnap)
-            activeSnap.resolverPath = @"active.view";
-        if (activeSnap)
             activePK = activeSnap.sourceMediaPK;
     }
 
-    SPKLog(@"Instants", @"active-index probe: visual=%ld state=%@ tracked=%ld(valid=%d) "
-                        @"modelItems=%lu currentImages=%lu activeView=%@ viewURLKey=%@",
-           (long)displayIndex,
-           stateIndex == NSNotFound ? @"(unreadable)" : @(stateIndex).stringValue,
-           (long)sTrackedActiveIndex, (int)sTrackedIndexValid,
-           (unsigned long)modelItems.count, (unsigned long)currentImages.count,
-           activeSnapView ? NSStringFromClass(activeSnapView.class) : @"(nil)",
-           activeViewURLKey ?: @"(nil)");
-
-    // --- B. Build the BULK list from this viewer session ---
-    // The media ledger owns order. The active snap only supplies selection and may upgrade
-    // a matching cached entry; resolving it first must never rotate the expanded list.
+    // 2. The Instants of the visit. The current one never changes their order.
     BOOL activeMatchesTrackedOrder = activeSnap && sTrackedActiveMedia &&
                                      SPKInstantsResolvedSnapMatchesMedia(activeSnap,
                                                                         sTrackedActiveMedia);
@@ -2273,7 +1932,6 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
     for (id media in [sSessionMedia copy]) {
         SPKInstantsResolvedSnap *snap = SPKInstantsResolvedSnapFromMedia(media);
         if (snap) {
-            snap.resolverPath = @"session.service";
             SPKInstantsRememberResolvedSnap(snap);
         }
     }
@@ -2287,20 +1945,17 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
         [snapIdentityKeys addObject:keys ?: (id)NSNull.null];
     }
 
-    // --- C. Map active snap into the bulk list and finalize ---
+    // 3. Finds the current one among them
     if (snaps.count > 0 || activeSnap) {
         NSInteger activeIndex = -1;
 
-        // The active VIEW frequently exposes no PK on the first interaction (its backing
-        // media isn't wired up yet, and the resolved URL is a temp/derived one that won't
-        // match the store's CDN URL). The model object at the same display slot does carry
-        // a PK, so use it to map the active snap into the store list reliably.
+        // The view often has no number at first, but the data at the same position does.
         NSString *activeModelPK = nil;
         if (displayIndex >= 0 && displayIndex < (NSInteger)modelItems.count) {
             activeModelPK = SPKInstantsMediaPKForObject(modelItems[(NSUInteger)displayIndex], 0);
         }
 
-        // Try PK match first (most reliable) — active PK, then model PK.
+        // By number
         if (activePK.length > 0) {
             activeIndex = SPKInstantsFindSnapIndexByPK(snaps, activePK);
         }
@@ -2308,13 +1963,7 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
             activeIndex = SPKInstantsFindSnapIndexByPK(snaps, activeModelPK);
         }
 
-        NSString *matchPath = activeIndex >= 0 ? @"pk" : nil;
-
-        // PK match failed — on IG 439 it always does, because the snap view carries no
-        // backing media at all and the model list is unreadable. Match instead on the CDN
-        // identity of the image actually on screen: the displayed (screen-sized) candidate
-        // and the full-resolution candidate share a filename stem, so this recognises the
-        // active snap as an entry that is *already in the list* rather than a new item.
+        // By the image on screen: the small and the large version have the same file name.
         if (activeIndex < 0 && activeViewURLKey.length > 0) {
             for (NSUInteger i = 0; i < snaps.count; i++) {
                 id keys = snapIdentityKeys[i];
@@ -2322,44 +1971,25 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
                     continue;
                 if ([(NSSet *)keys containsObject:activeViewURLKey]) {
                     activeIndex = (NSInteger)i;
-                    matchPath = @"cdn-identity";
                     break;
                 }
             }
         }
 
-        // No match. The snap on screen has been consumed and dropped from every service
-        // list, so it is genuinely absent from the bulk list rather than misindexed.
-        //
-        // Positional fallbacks are NOT valid here: `displayIndex` addresses the recycled
-        // view window (4 slots) and `stateIndex` the stack's own list, neither of which is
-        // the store list. Mapping one onto the other silently selects an unrelated snap.
-        // Instead, recover the media from the seen-registry (full metadata and resolution)
-        // and fall back to the view only if even that misses.
+        // Not in the list any more: it was seen and removed. A position would give another
+        // Instant, so it is looked for among those already seen, then on screen.
         if (activeIndex < 0) {
             SPKInstantsResolvedSnap *recovered = activeSnap;
-            if (recovered)
-                matchPath = recovered.resolverPath ?: @"active-direct";
-
             id registryMedia = recovered.backingMedia ?: SPKInstantsMediaForIdentityKey(activeViewURLKey);
             if (!recovered && registryMedia) {
                 recovered = SPKInstantsResolvedSnapFromMedia(registryMedia);
-                if (recovered) {
-                    recovered.resolverPath = @"active.registry";
-                    matchPath = @"seen-registry";
-                }
             }
 
             if (!recovered && activeSnapView) {
                 recovered = SPKInstantsResolvedSnapFromView(activeSnapView);
-                if (recovered) {
-                    recovered.resolverPath = @"active.view";
-                    matchPath = @"view-fallback";
-                }
             }
 
-            // This is only a last-resort recovery; normal active snaps were already added
-            // to the ordered session list above.
+            // Only when everything else failed.
             if (recovered && recovered.sparkleMediaURL) {
                 if (recovered.backingMedia) {
                     SPKInstantsInsertSessionMedia(recovered.backingMedia,
@@ -2378,15 +2008,12 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
         }
 
         if (activeIndex < 0) {
-            SPKLog(@"Instants", @"resolve reason=%@ active media unavailable; refusing index-0 fallback",
-                   reason ?: @"unknown");
             return nil;
         }
         if (activeIndex >= (NSInteger)snaps.count)
             activeIndex = (NSInteger)snaps.count - 1;
 
-        // Adopt the matched session entry as the active snap. When a full media model is
-        // available it carries the complete resolution candidates.
+        // This is the one on screen, with all its sizes.
         if (activeIndex < (NSInteger)snaps.count) {
             SPKInstantsResolvedSnap *sessionSnap = snaps[(NSUInteger)activeIndex];
             if (sessionSnap && sessionSnap.sparkleMediaURL) {
@@ -2399,46 +2026,24 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
 
         if (activeSnap.backingMedia)
             sTrackedActiveMedia = activeSnap.backingMedia;
-        NSSet<NSString *> *activeIdentityKeys = SPKInstantsIdentityKeysForMedia(activeSnap.backingMedia);
-        NSString *resolvedIdentityKey = [activeIdentityKeys containsObject:activeViewURLKey]
-                                            ? activeViewURLKey
-                                            : [activeIdentityKeys.allObjects sortedArrayUsingSelector:@selector(compare:)].firstObject;
-        SPKInstantsNoteActiveIdentityKey(resolvedIdentityKey ?: activeViewURLKey);
 
-        // Fill the username from the visible author label if the model had none.
+        // The username written on screen, when it is missing.
         if (activeSnap && !activeSnap.sourceUsername.length) {
             NSString *visibleAuthor = SPKInstantsCurrentAuthorUsername(header);
             if (visibleAuthor.length > 0) {
                 activeSnap.sourceUsername = visibleAuthor;
-                activeSnap.authorResolverPath = @"authorTextView";
             }
         }
-
-        SPKLog(@"Instants", @"active match=%@ index=%ld viewURLKey=%@",
-               matchPath ?: @"(none)", (long)activeIndex, activeViewURLKey ?: @"(nil)");
 
         SPKInstantsResolverResult *result = [[SPKInstantsResolverResult alloc] init];
         result.snaps = [snaps copy];
         result.activeIndex = activeIndex;
         result.activeSnap = activeSnap;
-        result.path = @"session+active";
 
-        SPKLog(@"Instants", @"resolve reason=%@ path=session+active order=session-media count=%lu activeIndex=%ld activePK=%@ displayIdx=%ld",
-               reason ?: @"unknown", (unsigned long)snaps.count, (long)activeIndex,
-               activePK ?: @"(nil)", (long)displayIndex);
-        for (NSUInteger i = 0; i < snaps.count; i++) {
-            SPKInstantsResolvedSnap *s = snaps[i];
-            SPKLog(@"Instants", @"  [%lu]%@ %@ user=%@ pk=%@ posted=%@ url=%@",
-                   (unsigned long)i, (NSInteger)i == activeIndex ? @"*" : @" ",
-                   s.sparkleIsVideo ? @"video" : @"photo",
-                   s.sourceUsername ?: @"(nil)", s.sourceMediaPK ?: @"(nil)",
-                   s.importPostedDate ? @"YES" : @"NO",
-                   s.sparkleMediaURL ? @"YES" : @"NO");
-        }
         return result;
     }
 
-    // --- D. Store empty — fall back to the display list alone ---
+    // 4. No list: only what is on screen
     NSUInteger displayCount = modelItems.count > 0 ? modelItems.count : currentImages.count;
     if (displayCount > 0) {
         NSMutableArray<SPKInstantsResolvedSnap *> *displaySnaps = [NSMutableArray arrayWithCapacity:displayCount];
@@ -2446,8 +2051,6 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
             SPKInstantsResolvedSnap *resolved = nil;
             if (i < modelItems.count) {
                 resolved = SPKInstantsResolvedSnapFromMedia(modelItems[i]);
-                if (resolved)
-                    resolved.resolverPath = @"display.model";
             }
             if (!resolved && i < currentImages.count) {
                 id imageItem = currentImages[i];
@@ -2456,8 +2059,6 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
                 }
                 if (!resolved) {
                     resolved = SPKInstantsResolvedSnapFromMedia(imageItem);
-                    if (resolved)
-                        resolved.resolverPath = @"display.image.model";
                 }
             }
             if (resolved)
@@ -2473,21 +2074,12 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
 
             if (displayActive.backingMedia)
                 sTrackedActiveMedia = displayActive.backingMedia;
-            NSSet<NSString *> *displayIdentityKeys = SPKInstantsIdentityKeysForMedia(displayActive.backingMedia);
-            NSString *resolvedIdentityKey = [displayIdentityKeys containsObject:activeViewURLKey]
-                                                ? activeViewURLKey
-                                                : [displayIdentityKeys.allObjects sortedArrayUsingSelector:@selector(compare:)].firstObject;
-            SPKInstantsNoteActiveIdentityKey(resolvedIdentityKey ?: activeViewURLKey);
 
-            // This branch resolves entirely from views, so there is no model to carry an
-            // author. Without the visible author label the snap has no username and the
-            // download filename degrades to a bare "media_instants_...". The store path
-            // does this too — it must happen here as well, not only there.
+            // The username written on screen, for the name of the file.
             if (displayActive && !displayActive.sourceUsername.length) {
                 NSString *visibleAuthor = SPKInstantsCurrentAuthorUsername(header);
                 if (visibleAuthor.length > 0) {
                     displayActive.sourceUsername = visibleAuthor;
-                    displayActive.authorResolverPath = @"authorTextView";
                 }
             }
 
@@ -2495,16 +2087,11 @@ SPKInstantsResolverResult *SPKInstantsResolveForHeader(UIView *header, NSString 
             result.snaps = [displaySnaps copy];
             result.activeIndex = activeIndex;
             result.activeSnap = displayActive;
-            result.path = @"display-only";
-            SPKLog(@"Instants", @"resolve reason=%@ path=display-only count=%lu activeIndex=%ld user=%@ pk=%@",
-                   reason ?: @"unknown", (unsigned long)displaySnaps.count, (long)activeIndex,
-                   displayActive.sourceUsername ?: @"(nil)", displayActive.sourceMediaPK ?: @"(nil)");
             return result;
         }
     }
 
-    // --- E. All paths failed ---
-    SPKLog(@"Instants", @"resolve reason=%@ path=NONE count=0", reason ?: @"unknown");
+    // Nothing was found
     return nil;
 }
 
@@ -2515,16 +2102,12 @@ static SPKInstantsServiceUpdateIMP orig_instantsServiceListenerUpdate = NULL;
 static SPKInstantsServiceUpdateIMP orig_instantsBadgeManagerServiceUpdate = NULL;
 
 typedef id (*SPKInstantsServiceSnapsIMP)(id, SEL);
-static SPKInstantsServiceSnapsIMP orig_instantsServiceAvailableTimeOrderedSnaps = NULL;
-static SPKInstantsServiceSnapsIMP orig_instantsServiceSidePeekPreviewMedias = NULL;
 
 static void replaced_instantsServiceListenerUpdate(id self, SEL _cmd, id timeOrdered, id peekPreview, BOOL didReceive) {
     if (orig_instantsServiceListenerUpdate)
         orig_instantsServiceListenerUpdate(self, _cmd, timeOrdered, peekPreview, didReceive);
-    SPKInstantsCacheServiceSnaps(timeOrdered, peekPreview, @"listener");
-    // Manually Mark Seen keeps the stored seen state clean on every update rather than once at
-    // the end, because Instagram rewrites that value as each snap is consumed. It only
-    // makes the snaps reappear when the viewer closes.
+    SPKInstantsCacheServiceSnaps(timeOrdered, peekPreview);
+    // Keeps the Instants unseen at each update, since Instagram marks them one by one.
     SPKInstantsManualSeenNoteServiceMedia(SPKArrayFromCollection(timeOrdered));
     SPKInstantsManualSeenHoldUnseen(sQuickSnapServiceInstance ?: SPKInstantsLocateQuickSnapService());
 }
@@ -2532,47 +2115,29 @@ static void replaced_instantsServiceListenerUpdate(id self, SEL _cmd, id timeOrd
 static void replaced_instantsBadgeManagerServiceUpdate(id self, SEL _cmd, id timeOrdered, id peekPreview, BOOL didReceive) {
     if (orig_instantsBadgeManagerServiceUpdate)
         orig_instantsBadgeManagerServiceUpdate(self, _cmd, timeOrdered, peekPreview, didReceive);
-    SPKInstantsCacheServiceSnaps(timeOrdered, peekPreview, @"badgeManager");
-}
-
-static id replaced_instantsServiceAvailableTimeOrderedSnaps(id self, SEL _cmd) {
-    sQuickSnapServiceInstance = self;
-    id result = orig_instantsServiceAvailableTimeOrderedSnaps ? orig_instantsServiceAvailableTimeOrderedSnaps(self, _cmd) : nil;
-    SPKInstantsCacheServiceSnaps(result, nil, @"service.timeOrdered");
-    return result;
-}
-
-static id replaced_instantsServiceSidePeekPreviewMedias(id self, SEL _cmd) {
-    sQuickSnapServiceInstance = self;
-    id result = orig_instantsServiceSidePeekPreviewMedias ? orig_instantsServiceSidePeekPreviewMedias(self, _cmd) : nil;
-    SPKInstantsCacheServiceSnaps(nil, result, @"service.peekPreview");
-    return result;
+    SPKInstantsCacheServiceSnaps(timeOrdered, peekPreview);
 }
 
 static void SPKInstantsHookInstanceMethod(const char *className, SEL selector, IMP replacement, IMP *original) {
     Class cls = objc_getClass(className);
     Method method = cls ? class_getInstanceMethod(cls, selector) : NULL;
     if (!cls || !method) {
-        SPKLog(@"Instants", @"Missing hook target %s %@", className, NSStringFromSelector(selector));
         return;
     }
     MSHookMessageEx(cls, selector, replacement, original);
 }
 
-// Consumption VC lifecycle hooks. Capture before Instagram marks the initial snap seen,
-// then clear only when the viewer genuinely closes.
+// The viewer opens and closes. The list is copied first, before one is marked as seen.
 typedef void (*SPKInstantsVCLifecycleIMP)(id, SEL, BOOL);
 static SPKInstantsVCLifecycleIMP orig_consumptionVCViewWillAppear = NULL;
 typedef SPKInstantsVCLifecycleIMP SPKInstantsVCDisappearIMP;
 static SPKInstantsVCDisappearIMP orig_consumptionVCViewDidDisappear = NULL;
 
-/// Clears every resolver structure whose contents belong to one consumption session.
-/// The identity-to-PK map and retained service intentionally survive an ordinary viewer
-/// close, but both are account-owned and must be discarded when Instagram switches users.
-static void SPKInstantsResetResolverState(BOOL accountBoundary, NSString *reason) {
+/// Forgets the visit. With another account, forgets everything.
+static void SPKInstantsResetResolverState(BOOL accountBoundary) {
     SPKInstantsResetStoreSnapshot();
     SPKInstantsResetTracking();
-    SPKInstantsResetMediaRegistry(reason);
+    SPKInstantsResetMediaRegistry();
     sCachedTimeOrderedSnaps = nil;
     sCachedPeekPreviewSnaps = nil;
     sObservedTimeOrderedSnaps = nil;
@@ -2589,17 +2154,10 @@ static void SPKInstantsResetResolverState(BOOL accountBoundary, NSString *reason
         sPKByIdentityKey = nil;
     }
 
-    SPKLog(@"Instants", @"resolver state reset boundary=%@ reason=%@",
-           accountBoundary ? @"account" : @"viewer", reason ?: @"unknown");
 }
 
-// Tap tracking. IG 439 has no `handleTap` on the stack view — the class exposes only
-// willMoveToWindow:/layoutSubviews/sizeThatFits:/quick_flexibilityFor:/initWithFrame: to
-// ObjC — so the tap is taken on the TapController, which does expose
-// didPressWithGestureRecognizer: and holds a `state` back-reference.
-//
-// Rather than incrementing (the press fires for several gesture phases, and the viewer may
-// wrap or dismiss), the tracked index is re-synced from the state after the original runs.
+// Follows the taps. The position is read again after each one, since a tap can also close the
+// viewer.
 typedef void (*SPKInstantsDidPressIMP)(id, SEL, id);
 static SPKInstantsDidPressIMP orig_tapControllerDidPress = NULL;
 
@@ -2616,20 +2174,16 @@ static void replaced_tapControllerDidPress(id self, SEL _cmd, id recognizer) {
         }
     }
 
-    // The service-list observer owns active-media changes. Re-reading the view hierarchy
-    // here used to select its permanently-frontmost first subview again and overwrite the
-    // newly tracked snap with the one that had just been tapped away.
+    // The position is not read from the screen, whose first view never changes.
 }
 
 static void replaced_consumptionVCViewWillAppear(id self, SEL _cmd, BOOL animated) {
     if (sAccountBoundaryPendingViewer) {
-        SPKInstantsResetResolverState(YES, @"first viewer after account change");
+        SPKInstantsResetResolverState(YES);
         sAccountBoundaryPendingViewer = NO;
     }
 
-    // The topmost Instant can be removed from the service/store before the header action
-    // first resolves. Snapshot it before the viewer's appearance work performs that pop,
-    // preserving the IGMedia model with its PK, timestamp, and full candidate list.
+    // The first Instant can leave the list early, so it is copied before.
     SPKInstantsManualSeenSetViewerOpen(YES);
 
     if (!sConsumptionSessionActive) {
@@ -2637,17 +2191,13 @@ static void replaced_consumptionVCViewWillAppear(id self, SEL _cmd, BOOL animate
         sConsumptionSessionGeneration++;
         NSArray *snapshot = SPKInstantsStoreSnapshot();
         SPKInstantsAppendSessionMedia(snapshot);
-        SPKLog(@"Instants", @"viewer pre-appearance snapshot count=%lu",
-               (unsigned long)snapshot.count);
     }
 
     if (orig_consumptionVCViewWillAppear)
         orig_consumptionVCViewWillAppear(self, _cmd, animated);
 }
 
-/// Whether the consumption view controller has left rather than been covered. A full-screen
-/// preview also removes its view; a covered viewer keeps `presentedViewController` and its
-/// parent or presenting links, a real exit has none.
+/// YES when the viewer has really closed, not only when something is over it.
 static BOOL SPKInstantsConsumptionVCHasLeft(UIViewController *viewController) {
     if (!viewController)
         return YES;
@@ -2661,16 +2211,12 @@ static void replaced_consumptionVCViewDidDisappear(id self, SEL _cmd, BOOL anima
     if (orig_consumptionVCViewDidDisappear)
         orig_consumptionVCViewDidDisappear(self, _cmd, animated);
 
-    // `viewDidDisappear:` also fires when the viewer is merely covered, which must not end
-    // the session; see SPKInstantsConsumptionVCHasLeft for why the distinction matters and
-    // how it is drawn. A genuine exit usually sets one of the two flags below.
+    // Also called when something covers the viewer, which does not count.
     UIViewController *viewController = [self isKindOfClass:UIViewController.class] ? (UIViewController *)self : nil;
     if (viewController) {
         BOOL leaving = viewController.isBeingDismissed || viewController.isMovingFromParentViewController;
         if (!leaving && !SPKInstantsConsumptionVCHasLeft(viewController)) {
-            SPKLog(@"Instants", @"consumption VC covered (not exiting) — keeping snapshot, registry & cache");
-            // Not necessarily covered: one dismiss animation keeps its links until the
-            // transition ends, so the check runs again once it has had time to finish.
+            // Checked again after the animation.
             __weak UIViewController *weakVC = viewController;
             uint64_t generation = sConsumptionSessionGeneration;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
@@ -2680,19 +2226,18 @@ static void replaced_consumptionVCViewDidDisappear(id self, SEL _cmd, BOOL anima
                     return;
                 if (strongVC && !SPKInstantsConsumptionVCHasLeft(strongVC))
                     return;
-                SPKLog(@"Instants", @"consumption VC left after the transition — closing the session");
                 SPKInstantsManualSeenEndViewerSession(sQuickSnapServiceInstance);
-                SPKInstantsResetResolverState(NO, @"consumption VC dismissed by transition");
+                SPKInstantsResetResolverState(NO);
             });
             return;
         }
     }
 
-    // The viewer is genuinely gone, so this is where the held snaps are restored.
-    // Doing it any earlier would feed a consumed snap back into the still-open viewer.
+    // Closed: the Instants become unseen again. Earlier, one would come back in the open
+    // viewer.
     SPKInstantsManualSeenEndViewerSession(sQuickSnapServiceInstance);
 
-    SPKInstantsResetResolverState(NO, @"consumption VC disappeared");
+    SPKInstantsResetResolverState(NO);
 }
 
 void SPKInstallInstantsResolverHooks(void) {
@@ -2706,29 +2251,15 @@ void SPKInstallInstantsResolverHooks(void) {
     Class serviceClass = objc_getClass("_TtC18IGQuickSnapService18IGQuickSnapService");
 
     if (!listenerClass && !badgeClass && !serviceClass) {
-        SPKLog(@"Instants", @"Instants hooks skipped: no QuickSnap classes found (IG 410 compat)");
         return;
     }
 
-    SPKLog(@"Instants", @"Installing Instants resolver hooks (listener=%@, badge=%@, service=%@)",
-           listenerClass ? @"YES" : @"NO",
-           badgeClass ? @"YES" : @"NO",
-           serviceClass ? @"YES" : @"NO");
-
-    // The caches are process-wide while the service belongs to the session, so an account
-    // switch resets them even if the old viewer never really disappeared.
+    // Another account starts from nothing.
     [[NSNotificationCenter defaultCenter] addObserverForName:SPKAccountDidChangeNotification
                                                       object:nil
                                                        queue:NSOperationQueue.mainQueue
                                                   usingBlock:^(NSNotification *note) {
-                                                      NSString *accountPK = [note.userInfo[@"pk"] isKindOfClass:NSString.class]
-                                                                                ? note.userInfo[@"pk"]
-                                                                                : nil;
-                                                      SPKInstantsResetResolverState(
-                                                          YES,
-                                                          accountPK.length > 0
-                                                              ? [NSString stringWithFormat:@"account changed to %@", accountPK]
-                                                              : @"account changed");
+                                                      SPKInstantsResetResolverState(YES);
                                                       sAccountBoundaryPendingViewer = YES;
                                                   }];
 
@@ -2740,27 +2271,15 @@ void SPKInstallInstantsResolverHooks(void) {
                                   @selector(quickSnapServiceDidUpdateSnapsWithTimeOrderedQuicksnaps:peekPreviewSnaps:didReceiveNewSnaps:),
                                   (IMP)replaced_instantsBadgeManagerServiceUpdate,
                                   (IMP *)&orig_instantsBadgeManagerServiceUpdate);
-    SPKInstantsHookInstanceMethod("_TtC18IGQuickSnapService18IGQuickSnapService",
-                                  @selector(availableTimeOrderedSnaps),
-                                  (IMP)replaced_instantsServiceAvailableTimeOrderedSnaps,
-                                  (IMP *)&orig_instantsServiceAvailableTimeOrderedSnaps);
-    SPKInstantsHookInstanceMethod("_TtC18IGQuickSnapService18IGQuickSnapService",
-                                  @selector(sidePeekPreviewMedias),
-                                  (IMP)replaced_instantsServiceSidePeekPreviewMedias,
-                                  (IMP *)&orig_instantsServiceSidePeekPreviewMedias);
-
-    // Eagerly capture the service instance so the store read works even if IG never
-    // calls availableTimeOrderedSnaps again during this consumption session.
+    // Found now, in case Instagram never asks for it again.
     if (!sQuickSnapServiceInstance) {
         id service = SPKInstantsLocateQuickSnapService();
         if (service) {
             sQuickSnapServiceInstance = service;
-            SPKLog(@"Instants", @"captured service at hook-install time via session lookup");
         }
     }
 
-    // Capture the queue before the initial snap is consumed, and reset the snapshot after
-    // the user genuinely leaves so the next viewer session starts fresh.
+    // Copies the list before the first Instant is marked as seen.
     SPKInstantsHookInstanceMethod("_TtC26IGQuickSnapConsumptionCore36IGQuickSnapConsumptionViewController",
                                   @selector(viewWillAppear:),
                                   (IMP)replaced_consumptionVCViewWillAppear,
@@ -2770,9 +2289,7 @@ void SPKInstallInstantsResolverHooks(void) {
                                   (IMP)replaced_consumptionVCViewDidDisappear,
                                   (IMP *)&orig_consumptionVCViewDidDisappear);
 
-    // Track the active index via the tap controller. Older builds carried `handleTap` on
-    // the stack view itself; 439 does not, so the controller is tried first and the legacy
-    // selector is kept as a fallback for the versions that still have it.
+    // Follows the taps.
     static const char *kTapControllerClass =
         "_TtC39IGQuickSnapImmersiveViewerSnapStackView61IGQuickSnapImmersiveViewerAnimatingSnapStackViewTapController";
     Class tapControllerClass = objc_getClass(kTapControllerClass);
@@ -2781,12 +2298,6 @@ void SPKInstallInstantsResolverHooks(void) {
                                       @selector(didPressWithGestureRecognizer:),
                                       (IMP)replaced_tapControllerDidPress,
                                       (IMP *)&orig_tapControllerDidPress);
-        SPKLog(@"Instants", @"didPressWithGestureRecognizer: hook installed on TapController");
-    } else {
-        SPKLog(@"Instants", @"WARNING: TapController didPress not found (class=%@) — "
-                            @"active index falls back to visual detection",
-               tapControllerClass ? @"YES" : @"NO");
     }
 
-    SPKLog(@"Instants", @"Instants resolver hooks installed");
 }

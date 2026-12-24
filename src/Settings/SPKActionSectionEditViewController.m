@@ -29,15 +29,6 @@ static char kSPKSectionEditFieldAssocKey;
     return view;
 }
 
-- (NSString *)displayTitleForSectionIconName:(NSString *)iconName {
-    for (SPKActionDescriptor *descriptor in [SPKActionDescriptor availableSectionIconDescriptors]) {
-        if ([descriptor.iconName isEqualToString:iconName]) {
-            return descriptor.title ?: iconName;
-        }
-    }
-    return [SPKInstagramIconCatalog displayNameForIconName:iconName];
-}
-
 - (void)showIconPicker {
     SPKActionMenuSection *section = [self currentSection];
     if (!section)
@@ -67,8 +58,8 @@ static char kSPKSectionEditFieldAssocKey;
         _configuration = configuration;
         _sectionIdentifier = [sectionIdentifier copy];
         _onChange = [onChange copy];
-        // currentSection is available now that the identifier is set; the title
-        // is refreshed in viewWillAppear in case it is renamed here.
+        // The title is set again each time the page appears, since the submenu can be renamed
+        // here.
         self.title = [self currentSection].title ?: @"Submenu";
     }
     return self;
@@ -90,8 +81,7 @@ static char kSPKSectionEditFieldAssocKey;
     self.tableView.dragDelegate = self;
     self.tableView.dropDelegate = self;
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    // No hairline between rows: the bands do the separating, like every other
-    // Sparkle screen (SPKSettingsViewController.m:553).
+    // No line between rows: gray bands separate the groups.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
     [self.view addSubview:self.tableView];
@@ -101,19 +91,17 @@ static char kSPKSectionEditFieldAssocKey;
     return [[self currentSection].identifier isEqualToString:@"bulk"];
 }
 
-// The submenu's own settings only. Its actions are arranged on Configure Menu,
-// and what makes it a submenu is the zone it lives in — so neither the action
-// lists nor the "Show as Submenu" switch belong here any more.
+// The name and icon of the submenu, and its removal. Its actions are arranged on Configure
+// Menu.
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
     return [self isBulkSection] ? 1 : 2;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? 2 : 1;   // name · icon, then Delete Submenu
+    return section == 0 ? 2 : 1;   // the name and icon, then Delete Submenu
 }
 
-// The settings pages' template: untitled groups, an ⓘ on the first, bands between.
-// Deleting needs no note: its dialog says where the actions go.
+// Same look as the settings pages. Deleting needs no note: its dialog explains it.
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
     return section == 0 ? SPKSettingsSectionHeaderView(nil, section, self, @selector(sectionHelpTapped:)) : nil;
 }
@@ -138,7 +126,7 @@ static char kSPKSectionEditFieldAssocKey;
     [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:@[ note ] fromViewController:self];
 }
 
-// The 44 pt pitch of the rest of the tweak.
+// Same row height as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     return 44.0;
 }
@@ -266,8 +254,7 @@ static char kSPKSectionEditFieldAssocKey;
         [self confirmDeleteSubmenu];
 }
 
-// Deleting a submenu empties it rather than losing anything: its actions land
-// in "Not in the Menu", where a swipe puts them back.
+// The actions of a deleted submenu go to "Not in the Menu".
 - (void)confirmDeleteSubmenu {
     SPKActionMenuSection *section = [self currentSection];
     NSString *message = section.actions.count > 0
@@ -275,8 +262,6 @@ static char kSPKSectionEditFieldAssocKey;
            (unsigned long)section.actions.count, section.actions.count == 1 ? @"" : @"s"]
         : @"This group has nothing in it.";
 
-    // The only alert in the tweak that was built by hand, so it wore iOS's
-    // colours while every other confirmation wore Sparkle's.
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentFromController:self
                                title:[NSString stringWithFormat:@"Delete \"%@\"", section.title]

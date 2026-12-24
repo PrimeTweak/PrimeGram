@@ -3,18 +3,15 @@
 #import "../../../Utils.h"
 #import "SPKProfileAnalyzerStorage.h"
 
-// Refuse accounts above ~13k total connections; the same cushion keeps
-// a single scan inside IG's friendships rate limits.
+// About 13,000 accounts, the most Instagram allows in one scan.
 const NSInteger SPKProfileAnalyzerMaxConnectionCount = 13000;
 
 NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPKProfileAnalyzerProgressDidChangeNotification";
 
-#define SPK_PA_PAGE_DELAY_S 0.5       // rate-limit cushion between pages
-#define SPK_PA_MAX_PAGE_RETRIES 4     // retries for a throttled/empty page
-#define SPK_PA_RETRY_BASE_DELAY_S 2.0 // backoff base; grows linearly per retry
-// A stage is considered too incomplete to trust when it collects less than this
-// fraction of the count IG reported in users/info. Persisting a short list would
-// corrupt mutuals / not-following-back / unfollowed categories.
+#define SPK_PA_PAGE_DELAY_S 0.5       // pause between pages
+#define SPK_PA_MAX_PAGE_RETRIES 4     // tries for a refused page
+#define SPK_PA_RETRY_BASE_DELAY_S 2.0 // waits longer each time
+// Below 90% of the expected number, the list is not complete enough to be used.
 #define SPK_PA_MIN_COMPLETE_FRACTION 0.90
 
 @interface SPKProfileAnalyzerService () {
@@ -154,8 +151,8 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
                                     strongSelf->_expectedFollowers = followerCount;
                                     strongSelf->_expectedFollowing = followingCount;
 
-                                    // Cache the header so the dashboard can paint identity even before the
-                                    // scan completes, then notify the caller for an immediate header paint.
+                                    // Saves the account first, so the page can show it right
+                                    // away.
                                     [SPKProfileAnalyzerStorage saveHeaderInfo:user forUserPK:selfPK];
                                     if (headerInfo)
                                         dispatch_async(dispatch_get_main_queue(), ^{
@@ -224,20 +221,18 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
                 return;
             }
             snap.following = users;
-            // Persist (rotates current -> previous) before reporting completion so
-            // observers reading storage immediately see the new snapshot.
+            // Saved before the end is announced.
             [SPKProfileAnalyzerStorage saveSnapshot:snap forUserPK:snap.selfPK];
             [self finishWithSnapshot:snap error:nil completion:completion];
         }];
 }
 
-// Guards against persisting a truncated graph. IG's reported count can lag the
-// real list slightly, so we allow a small shortfall but reject a big one.
+// A small difference is normal, a large one is not.
 - (BOOL)stageCount:(NSInteger)collected plausibleForExpected:(NSInteger)expected {
     if (expected <= 0)
-        return YES; // nothing to compare against
+        return YES; // nothing to compare
     if (collected >= expected)
-        return YES; // got everything (or more)
+        return YES; // complete
     double fraction = (double)collected / (double)expected;
     return fraction >= SPK_PA_MIN_COMPLETE_FRACTION;
 }
@@ -275,10 +270,9 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
                                     if (!strongSelf)
                                         return;
 
-                                    // Detect a usable page. IG soft-throttles by returning HTTP 200 with a
-                                    // non-"ok" status and neither `users` nor `next_max_id`. Treating that
-                                    // as "end of list" silently truncates the graph and corrupts every
-                                    // derived category, so we retry it with backoff instead.
+                                    // Instagram can refuse without an error, with an empty
+                                    // answer. That is not the end of the list, so the page is
+                                    // asked again.
                                     NSArray *users = [resp[@"users"] isKindOfClass:[NSArray class]] ? resp[@"users"] : nil;
                                     id next = resp[@"next_max_id"];
                                     NSString *nextMax = [next isKindOfClass:[NSString class]] ? next
@@ -286,10 +280,10 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
 
                                     NSString *status = [resp[@"status"] isKindOfClass:[NSString class]] ? resp[@"status"] : nil;
                                     BOOL statusOK = (status == nil) || [status isEqualToString:@"ok"];
-                                    BOOL gotPage = (users != nil); // empty array is a valid "no more users" page when status ok
+                                    BOOL gotPage = (users != nil); // an empty page can also be the last one
 
                                     if (error || !gotPage || !statusOK) {
-                                        // Transient: retry up to a few times with escalating backoff.
+                                        // Tries again, later each time.
                                         if (retry < SPK_PA_MAX_PAGE_RETRIES && !strongSelf.cancelled) {
                                             double delay = SPK_PA_RETRY_BASE_DELAY_S * (double)(retry + 1);
                                             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
@@ -305,7 +299,7 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
                                                            });
                                             return;
                                         }
-                                        // Out of retries — fail loudly rather than persist a partial list.
+                                        // Stops with an error rather than saving half a list.
                                         NSString *msg = error.localizedDescription ?: @"Instagram is rate-limiting requests. Try again in a few minutes.";
                                         completion(nil, [strongSelf errorWithCode:SPKProfileAnalyzerErrorNetwork message:msg]);
                                         return;
@@ -317,7 +311,7 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
                                             [acc addObject:u];
                                     }
 
-                                    // Weight each stage by its share of expected work; 3% reserved for user-info.
+                                    // Each step counts for its share of the work.
                                     NSInteger followerTarget = strongSelf->_expectedFollowers;
                                     NSInteger followingTarget = strongSelf->_expectedFollowing;
                                     double total0 = MAX(1, followerTarget + followingTarget);

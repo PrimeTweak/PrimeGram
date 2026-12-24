@@ -9,57 +9,50 @@ typedef NS_ENUM(NSInteger, SPKGalleryBiometryType) {
     SPKGalleryBiometryTypeOther
 };
 
-/// Manages the gallery passcode lock and biometric unlock.
-///
-/// Passcode hashes are stored in the keychain under service
-/// `com.sparkle.sparkle.gallery.passcode`, using PBKDF2-HMAC-SHA256 with per-passcode random salt.
-/// The lock flag is stored in NSUserDefaults under `gallery_lock`.
+/// The lock of the Gallery. The code is never stored: only a value calculated from it is, in
+/// the keychain.
 @interface SPKGalleryManager : NSObject
 
 + (instancetype)sharedManager;
 
-/// Whether the gallery lock is enabled. Setting to NO removes the passcode and unlocks the gallery.
+/// Turning it off removes the code.
 @property (nonatomic, assign) BOOL isLockEnabled;
 
-/// Whether the gallery is currently unlocked for this app session.
+/// YES until the app closes.
 @property (nonatomic, assign) BOOL isUnlocked;
 
-/// YES if a passcode hash is currently stored in the keychain.
+/// YES when there is a code.
 - (BOOL)hasPasscode;
 
-/// Convenience — sets `isUnlocked = NO`.
+/// Locks again.
 - (void)lockGallery;
 
-/// Subclass customization points for independent passcode-protected surfaces.
+/// What another lock changes.
 - (NSString *)lockEnabledDefaultsKey;
 - (NSString *)keychainService;
 - (NSString *)protectedContentName;
 - (void)lockContent;
 
-// MARK: - Passcode
+// MARK: - Code
 
-/// Stores a new passcode. Passcode length must be between 4 and 6 characters.
-/// Also enables the lock.
+/// Saves a code of 4 to 6 digits, and turns the lock on.
 - (BOOL)setPasscode:(NSString *)passcode;
 
-/// Replaces the stored passcode with a new one, after verifying the old one.
-- (BOOL)changePasscodeFromOld:(NSString *)oldPasscode toNew:(NSString *)newPasscode;
-
-/// Returns YES if the passcode matches the stored hash. Sets `isUnlocked = YES` on success.
+/// YES when the code is right. Unlocks.
 - (BOOL)verifyPasscode:(NSString *)passcode;
 
-/// Removes the stored passcode hash and disables the lock.
+/// Removes the code and turns the lock off.
 - (void)removePasscode;
 
-// MARK: - Biometrics
+// MARK: - Face ID
 
 - (BOOL)isBiometricsAvailable;
 - (SPKGalleryBiometryType)biometryType;
 
-/// Authenticates with biometrics. Calls `completion` on the main queue with success + optional error.
+/// Asks for Face ID. Answers on the main thread.
 - (void)authenticateWithBiometricsWithCompletion:(void (^)(BOOL success, NSError *_Nullable error))completion;
 
-/// Cancels the active biometric prompt, if any.
+/// Closes the question.
 - (void)cancelBiometricAuthentication;
 
 @end

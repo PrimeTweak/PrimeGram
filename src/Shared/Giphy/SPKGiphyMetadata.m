@@ -3,10 +3,7 @@
 #import "../../Utils.h"
 
 static NSString *const kSPKGiphyLogCategory = @"Giphy";
-/// Giphy formats oEmbed titles differently for GIFs and stickers:
-///   "Happy Dance GIF by Some Channel - Find & Share on GIPHY"
-///   "Kermit Dancing Sticker by Fuzzy Wobble for iOS & Android | GIPHY"
-/// Stripped longest-first, repeatedly, since the sticker form stacks two tails.
+/// The words Giphy adds after a name. There can be two in a row.
 static NSArray<NSString *> *SPKGiphyBoilerplateSuffixes(void) {
     static NSArray<NSString *> *suffixes;
     static dispatch_once_t onceToken;
@@ -16,7 +13,7 @@ static NSArray<NSString *> *SPKGiphyBoilerplateSuffixes(void) {
     return suffixes;
 }
 
-/// How long a failed lookup is remembered before we let it hit the network again.
+/// Waits this long before asking again after a failure.
 static const NSTimeInterval kSPKGiphyFailureCooldown = 60.0;
 static const NSTimeInterval kSPKGiphyRequestTimeout = 8.0;
 
@@ -46,7 +43,7 @@ static const NSTimeInterval kSPKGiphyRequestTimeout = 8.0;
 
 #pragma mark - Shared state
 
-/// Serialises the cache, the failure log and the in-flight completion table.
+/// One at a time.
 + (dispatch_queue_t)stateQueue {
     static dispatch_queue_t queue;
     static dispatch_once_t onceToken;
@@ -145,8 +142,7 @@ static const NSTimeInterval kSPKGiphyRequestTimeout = 8.0;
             return;
         }
 
-        // Coalesce: a lookup already in flight for this id adopts the new caller
-        // rather than firing a second request.
+        // Already asked: waits for the same answer.
         NSMutableArray *waiting = [self pendingCompletions][gifMediaId];
         if (waiting) {
             [waiting addObject:[finish copy]];
@@ -186,8 +182,7 @@ static const NSTimeInterval kSPKGiphyRequestTimeout = 8.0;
                 metadata = [self metadataFromResponseData:data];
             }
             if (!metadata) {
-                SPKLog(kSPKGiphyLogCategory, @"Lookup failed for %@ (status %ld, error %@)",
-                       gifMediaId, (long)statusCode, error.localizedDescription);
+                SPKLog(@"Comments", @"No title for GIF %@ (status %ld): %@", gifMediaId, (long)statusCode, error.localizedDescription);
             }
             [self completeGifMediaId:gifMediaId withMetadata:metadata];
         }];
@@ -233,13 +228,12 @@ static const NSTimeInterval kSPKGiphyRequestTimeout = 8.0;
 
     SPKGiphyMetadata *metadata = [SPKGiphyMetadata new];
     metadata.title = title;
-    // "GIPHY" is Giphy's own house account rather than a real uploader, but it
-    // is still who posted the GIF, so it is reported like any other channel.
+    // "GIPHY" is a channel like another.
     metadata.author = author.length > 0 ? author : nil;
     return metadata;
 }
 
-/// Everything after the name is boilerplate, or the author we show separately.
+/// What follows the name.
 + (NSString *)cleanedTitle:(NSString *)rawTitle author:(NSString *)author {
     NSString *title = [rawTitle stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (title.length == 0)
@@ -271,8 +265,7 @@ static const NSTimeInterval kSPKGiphyRequestTimeout = 8.0;
     }
 
     title = [title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    // Stripping can leave nothing when the whole title was boilerplate (an
-    // untitled upload); the raw string is still better than no row at all.
+    // Nothing left: keeps the name as it is.
     return title.length > 0 ? title : [rawTitle stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 

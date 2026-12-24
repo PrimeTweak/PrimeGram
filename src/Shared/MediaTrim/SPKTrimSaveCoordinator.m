@@ -15,9 +15,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-// Presents the system "Save Audio to Files" (document export) sheet and reports
-// the outcome back through the store completion. Retains itself until the picker
-// finishes, since UIDocumentPickerViewController holds its delegate weakly.
+// Saves a sound in Files. Kept until the page of iOS closes.
 @interface SPKTrimFilesExporter : NSObject <UIDocumentPickerDelegate>
 @property (nonatomic, copy) void (^done)(BOOL, NSString *);
 @property (nonatomic, strong) SPKTrimFilesExporter *selfRef;
@@ -31,7 +29,7 @@
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
     if (self.done)
-        self.done(YES, nil); // no error, just nothing saved
+        self.done(YES, nil); // closed, nothing saved
     self.selfRef = nil;
 }
 @end
@@ -43,9 +41,7 @@
                   completion:(void (^)(NSURL *_Nullable, NSError *_Nullable))completion;
 @end
 
-// Records a trim/crop/edit save in Download History. Gallery trims bypass the
-// download pipeline (they save straight to the Gallery), so without this they
-// never appear in history. Quiet record: no pill, no duplicate preflight.
+// Adds the file to the history of downloads.
 static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                                        SPKDownloadDestination destination,
                                        SPKGallerySaveMetadata *_Nullable metadata,
@@ -81,8 +77,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
     SPKTrimStoreBlock copyStore = ^(NSURL *rendered, void (^done)(BOOL, NSString *)) {
         SPKGallerySource source = originFile ? (SPKGallerySource)originFile.source : fallbackSource;
         NSString *folder = originFile ? originFile.folderPath : folderPath;
-        // Carry the original's origin metadata onto the copy so its filename and
-        // Open Profile/Post links match (otherwise it falls back to media_other_...).
+        // The copy keeps the author and the link.
         SPKGallerySaveMetadata *metadata = originFile ? [originFile saveMetadata] : nil;
         NSError *error = nil;
         SPKGalleryFile *saved = [SPKGalleryFile saveFileToGallery:rendered
@@ -92,9 +87,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                                                          metadata:metadata
                                                             error:&error];
         if (saved) {
-            // The copy inherits the original's date via saveMetadata (for
-            // filename/attribution), but should sort as the newest item — the
-            // edit happened just now.
+            // It shows first, since it is new.
             [saved markAddedNow];
             SPKRecordTrimSaveToHistory(rendered, SPKDownloadDestinationGallery, metadata, saved.filePath);
             done(YES, (mediaType == SPKGalleryMediaTypeImage) ? @"Frame saved to Gallery" : (mediaType == SPKGalleryMediaTypeAudio) ? @"Audio saved to Gallery"
@@ -121,8 +114,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         NSError *error = nil;
         BOOL ok = [originFile replaceMediaWithFileURL:rendered mediaType:mediaType error:&error];
         if (ok) {
-            // No staged preview copy: the replaced Gallery file itself backs
-            // preview (and the Gallery fallback once it is gone).
+            // The history opens the Gallery file itself.
             SPKGallerySaveMetadata *replacedMetadata = [originFile saveMetadata];
             SPKRecordTrimSaveToHistory(nil, SPKDownloadDestinationGallery, replacedMetadata, originFile.filePath);
         }
@@ -195,10 +187,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
             completion(NO);
         return;
     }
-    // Route through the shared trim save path: a frame-only result with its output
-    // already rendered (renderResult: short-circuits on a pre-filled outputURL), so
-    // the Replace/Save-as-Copy prompt, the progress→success pill, and cleanup are
-    // all identical to a trimmed frame's save.
+    // The image is already made, so it follows the same path as the others.
     SPKTrimResult *result = [SPKTrimResult requestWithMode:SPKTrimResultModeFrameOnly
                                                  sourceURL:tempURL
                                               startSeconds:0.0
@@ -226,9 +215,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
             completion(NO);
         return;
     }
-    // Frame-only result with its output already rendered (renderResult:
-    // short-circuits on a pre-filled outputURL), so the destination routing +
-    // progress/success pill are identical to a trimmed frame's save.
+    // The image is already made, so it follows the same path as the others.
     SPKTrimResult *result = [SPKTrimResult requestWithMode:SPKTrimResultModeFrameOnly
                                                  sourceURL:tempURL
                                               startSeconds:0.0
@@ -242,7 +229,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
            completion:completion];
 }
 
-// Encodes an edited image to a unique temp JPEG. Returns nil on failure.
+// A temporary file. nil on failure.
 + (NSURL *)writeEditedImageToTemp:(UIImage *)image {
     NSData *data = image ? UIImageJPEGRepresentation(image, 0.85) : nil;
     if (!data)
@@ -323,8 +310,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
             SPKTrimFilesExporter *exporter = [SPKTrimFilesExporter new];
             exporter.done = done;
             exporter.selfRef = exporter;
-            // asCopy:YES so the picker copies our temp file; the temp is cleaned up
-            // by renderResult once `done` fires (after the export completes).
+            // iOS makes its own copy.
             UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
                 initForExportingURLs:@[ rendered ]
                               asCopy:YES];
@@ -389,8 +375,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         };
     }
 
-    // Name the render with the standard scheme so Save Audio to Files / Share Audio carry
-    // a proper filename instead of the temp UUID (Gallery renames on import anyway).
+    // A clear name, instead of a random one.
     if (!result.preferredBasename.length) {
         result.preferredBasename = [SPKFileNameForMedia(result.sourceURL, mediaType, metadata) stringByDeletingPathExtension];
     }
@@ -405,8 +390,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
 
 #pragma mark - Background render
 
-// Renders in the background behind a progress pill (cancellable), then stores
-// the output. The app stays usable throughout.
+// Makes the file while the app is used.
 + (void)renderResult:(SPKTrimResult *)result
        progressTitle:(NSString *)progressTitle
         existingPill:(SPKNotificationPillView *)existingPill
@@ -415,16 +399,14 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
           completion:(void (^)(BOOL))completion {
     BOOL isFrameOnly = (result.mode == SPKTrimResultModeFrameOnly);
     BOOL isAudio = (result.mode == SPKTrimResultModeTrimmedAudio);
-    // Prefer the caller-supplied name (epoch_user_source_date) so Files/Share
-    // exports don't leak the temp UUID; fall back to a unique temp name.
+    // The given name, else a random one.
     NSString *basename = result.preferredBasename.length
                              ? result.preferredBasename
                              : [NSString stringWithFormat:@"SPKTrim-%@", NSUUID.UUID.UUIDString];
     NSString *title = progressTitle.length > 0 ? progressTitle
                                                : (isFrameOnly ? @"Extracting frame..." : (isAudio ? @"Trimming audio..." : @"Trimming..."));
 
-    // Continue an in-flight pill (e.g. from a preceding download) instead of
-    // stacking a second notification.
+    // Continues the message.
     SPKNotificationPillView *pill = existingPill;
     if (pill) {
         [pill updateProgressTitle:title subtitle:nil];
@@ -437,8 +419,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
     __block BOOL cancelled = NO;
     __weak SPKNotificationPillView *weakPill = pill;
     pill.onCancel = ^{
-        // Confirm first (mirrors the download cancel). The pill's close button
-        // calls onCancel without dismissing, so dismiss on confirm.
+        // Asks before cancelling.
         [SPKTrimSaveCoordinator confirmCancelThen:^{
             cancelled = YES;
             if (cancelRender)
@@ -456,8 +437,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
             return;
         }
         if (!renderedURL) {
-            // The reason goes in the subtitle so the pill always leads with what
-            // failed; an encoder message is too long to read as a title.
+            // What failed first, the reason below.
             [pill showErrorWithTitle:@"Trim failed" subtitle:error.localizedDescription icon:nil];
             if (completion)
                 completion(NO);
@@ -483,19 +463,14 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         });
     };
 
-    // Pre-rendered output (e.g. a frame the user edited in the photo editor):
-    // skip extraction/encoding and hand the existing file straight to `store`, so
-    // the whole save/route pipeline (Gallery copy/replace, destination menu, the
-    // progress pill) runs unchanged.
+    // Already made: saved as it is.
     if (result.outputURL && [[NSFileManager defaultManager] fileExistsAtPath:result.outputURL.path]) {
         onRendered(result.outputURL, nil);
         return;
     }
 
     if (isFrameOnly) {
-        // The chosen-quality video when overridden, else the edit file. That DASH source is often AV1,
-        // which the renderer retries with FFmpeg; the lower-resolution edit file the user scrubbed is
-        // the last resort, when both decoders fail.
+        // The best quality first, then the small file.
         NSMutableArray<NSURL *> *frameSources = [NSMutableArray array];
         if (result.renderVideoURL)
             [frameSources addObject:result.renderVideoURL];
@@ -507,7 +482,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                           basename:basename
                         completion:onRendered];
     } else if (isAudio) {
-        // Audio-only trim → native AAC .m4a via AVAssetExportSession.
+        // A sound only.
         [SPKTrimRenderer renderTrimAudioForSourceURL:(result.renderAudioURL ?: result.sourceURL)
                                                asset:nil
                                         startSeconds:result.startSeconds
@@ -515,7 +490,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                                             basename:basename
                                           completion:onRendered];
     } else if (result.renderAudioURL) {
-        // DASH: merge the chosen-quality video + audio over the selected range.
+        // A separate picture and sound.
         [SPKTrimRenderer renderTrimMergeForVideoURL:result.renderVideoURL
                                            audioURL:result.renderAudioURL
                                        startSeconds:result.startSeconds
@@ -546,9 +521,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
 
 #pragma mark - Frame extraction (with source fallback)
 
-// Tries each candidate URL in order, returning the first frame that decodes.
-// Lets us prefer the chosen-quality video but fall back to the muxed edit file
-// when neither AVFoundation nor FFmpeg can pull a still from it.
+// Tries each file until an image can be read.
 + (void)extractFrameFromURLs:(NSArray<NSURL *> *)urls
                    atSeconds:(NSTimeInterval)seconds
                     basename:(NSString *)basename

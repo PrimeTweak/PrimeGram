@@ -4,9 +4,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Downloads > Auto-Save. Owns the settings shared by every auto-save surface
-/// (destination, quality, summary, history retention) plus a row per surface for
-/// the surface-specific bits (enable, filter mode, user list).
+/// Downloads > Auto-save: the common settings, then a row for stories, messages and Instants.
 @interface SPKAutoSaveSettingsViewController : SPKSettingsViewController
 + (NSArray *)searchSections;
 @end

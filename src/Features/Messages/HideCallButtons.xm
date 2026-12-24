@@ -1,5 +1,4 @@
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 static BOOL SPKShouldHideDirectCallButton(UIView *button) {
     if (![button isKindOfClass:NSClassFromString(@"IGDirectCallButton")])
@@ -71,19 +70,7 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
     %orig;
 }
 
-- (void)_didTapAudioButton:(id)button {
-    if ([SPKUtils getBoolPref:@"msgs_hide_audio_call_btn"])
-        return;
-    %orig;
-}
-
 - (void)_didTapVideoButton {
-    if ([SPKUtils getBoolPref:@"msgs_hide_video_call_btn"])
-        return;
-    %orig;
-}
-
-- (void)_didTapVideoButton:(id)button {
     if ([SPKUtils getBoolPref:@"msgs_hide_video_call_btn"])
         return;
     %orig;
@@ -95,7 +82,6 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
 
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"HideCallButtons.didMoveToWindow");
     UIView *button = (UIView *)self;
     if (button.window && SPKShouldHideDirectCallButton(button)) {
         button.hidden = YES;
@@ -116,7 +102,6 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"HideCallButtons.layoutSubviews");
 
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:(UIView *)self];
     while (queue.count > 0) {

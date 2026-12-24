@@ -11,7 +11,7 @@
 #import "../UI/SPKChrome.h"
 #import "../UI/SPKMediaChrome.h"
 
-/// One author's saved Instants, as counted straight out of the Gallery.
+/// One person, with how many Instants.
 @interface SPKInstantsSavedUser : NSObject
 @property (nonatomic, copy) NSString *username;
 @property (nonatomic, copy, nullable) NSString *pk;
@@ -22,10 +22,7 @@
 @implementation SPKInstantsSavedUser
 @end
 
-/// Fetches every Instant in the Gallery, folded into one entry per author.
-///
-/// A dictionary fetch rather than object faults: this only needs four scalar columns, and
-/// the list is rebuilt every time the sheet opens.
+/// Reads only what the list needs.
 static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
     NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
     if (!ctx)
@@ -41,8 +38,7 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
     if (rows.count == 0)
         return @[];
 
-    // Usernames are matched case-insensitively everywhere else in the Gallery (the filter
-    // predicate uses ==[c]), so fold on a lowercase key and keep the first spelling seen.
+    // "Name" and "name" are the same person.
     NSMutableDictionary<NSString *, SPKInstantsSavedUser *> *byKey = [NSMutableDictionary dictionary];
     for (NSDictionary *row in rows) {
         NSString *username = [SPKStringFromValue(row[@"sourceUsername"])
@@ -66,8 +62,7 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
             entry.lastSaved = dateAdded;
     }
 
-    // Most recently saved first: the person whose Instant you just kept is the one you are
-    // most likely looking for.
+    // The latest saved first.
     return [byKey.allValues sortedArrayUsingComparator:^NSComparisonResult(SPKInstantsSavedUser *a, SPKInstantsSavedUser *b) {
         if (a.lastSaved && b.lastSaved && ![a.lastSaved isEqualToDate:b.lastSaved])
             return [b.lastSaved compare:a.lastSaved];
@@ -81,17 +76,6 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
 
 @implementation SPKInstantsSavedUsersViewController
 
-+ (BOOL)hasSavedInstants {
-    NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
-    if (!ctx)
-        return NO;
-    NSFetchRequest *request = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
-    request.predicate = [NSPredicate predicateWithFormat:@"source == %@ AND sourceUsername != nil AND sourceUsername != %@",
-                                                         @(SPKGallerySourceInstants), @""];
-    request.fetchLimit = 1;
-    return [ctx countForFetchRequest:request error:nil] > 0;
-}
-
 + (void)presentFromViewController:(UIViewController *)presenter {
     if (!presenter)
         presenter = topMostController();
@@ -102,8 +86,7 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
 
     __weak UIViewController *weakPresenter = presenter;
     void (^present)(void) = ^{
-        // The unlock screen may have come and gone in between, so fall back to whatever is
-        // on top if the original presenter left the hierarchy.
+        // The first screen may be gone after the lock.
         UIViewController *target = weakPresenter.view.window ? weakPresenter : topMostController();
         while (target.presentedViewController)
             target = target.presentedViewController;
@@ -115,8 +98,7 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
         [target presentViewController:nav animated:YES completion:nil];
     };
 
-    // The list names everyone whose Instants you kept, so it is behind the same lock as
-    // the Gallery it reads from -- and authenticating here means no flash of the list.
+    // Same lock as the Gallery, asked first.
     SPKGalleryManager *manager = [SPKGalleryManager sharedManager];
     if (manager.isLockEnabled && !manager.isUnlocked) {
         [SPKGalleryLockViewController presentUnlockFromViewController:presenter
@@ -148,15 +130,13 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // Counts change while the sheet is open (the user browsed a folder and deleted, or an
-    // auto-save landed), so rebuild rather than trusting the load-time snapshot.
+    // The numbers can have changed.
     [self reloadItems];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    // Re-lock on the way out, the way the Gallery does when it is dismissed: the gallery
-    // pushed from here is not the root of this stack, so its own re-lock never runs.
+    // Locks again when it closes, like the Gallery.
     if ((self.isBeingDismissed || self.navigationController.isBeingDismissed) &&
         [SPKGalleryManager sharedManager].isLockEnabled) {
         [[SPKGalleryManager sharedManager] lockGallery];
@@ -187,9 +167,7 @@ static NSArray<SPKInstantsSavedUser *> *SPKInstantsSavedUsers(void) {
     SPKInstantsSavedUser *user = [item.representedObject isKindOfClass:SPKInstantsSavedUser.class] ? item.representedObject : nil;
     if (user.username.length == 0)
         return;
-    // Pushed into this sheet's navigation stack rather than presented on top of it: a
-    // second sheet sliding up over the first reads as a detour, a push reads as going one
-    // level deeper. The gallery renders a back chevron for us when it isn't the root.
+    // Opens in the same sheet, with a back button.
     SPKGalleryViewController *gallery =
         [SPKGalleryViewController galleryFilteredToSources:[NSSet setWithObject:@(SPKGallerySourceInstants)]
                                                 usernames:[NSSet setWithObject:user.username]

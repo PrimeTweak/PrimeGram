@@ -262,7 +262,7 @@ static id spkObjectForSelector(id target, NSString *selectorName) {
 static UIButton *spkFindHeaderButtonInView(UIView *view) {
     if (!view) return nil;
 
-    for (NSString *propName in @[ @"dismissButton", @"moreOptionsButton", @"mimicryHamburgerButton", @"titleView" ]) {
+    for (NSString *propName in @[ @"dismissButton", @"moreOptionsButton", @"titleView" ]) {
         id candidate = spkObjectForSelector(view, propName);
         if (!candidate) candidate = [SPKUtils getIvarForObj:view name:[[NSString stringWithFormat:@"_%@", propName] UTF8String]];
         if ([candidate isKindOfClass:[UIButton class]]) {
@@ -532,7 +532,6 @@ void SPKStoryApplyDynamicRangeToButton(UIButton *button) {
     UIImageView *imageView = button.imageView;
     spkApplyEDRTintToImageView(imageView, tint);
 
-    SPKLog(@"Stories", @"[EDR] Applied EDR tint to button (tag=%ld)", (long)button.tag);
 }
 
 UIColor *SPKStoryDynamicRangeAccentTint(UIButton *button, UIColor *color) {
@@ -544,8 +543,7 @@ UIColor *SPKStoryDynamicRangeAccentTint(UIButton *button, UIColor *color) {
     if (!colorSpace)
         return color;
 
-    // The EDR white tint is a uniform gain over 1.0, so its brightest component
-    // is the gain the accent is scaled by.
+    // How much brighter than white.
     CGFloat headroom = 1.0;
     CGColorRef referenceRef = CGColorCreateCopyByMatchingToColorSpace(colorSpace, kCGRenderingIntentDefault, reference.CGColor, NULL);
     if (referenceRef) {

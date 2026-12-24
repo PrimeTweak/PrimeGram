@@ -12,14 +12,13 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
 
 @implementation SPKReelsSettingsProvider
 
-// The rows drawn by the picture. The shopping button (Ads & suggestions), Hold Send (Sharing &
-// links) and the action button are a second way to a switch of another page.
+// The rows of the picture. Some belong to another page: they are the same switches.
 + (SPKReelsPictureRows *)pictureRows {
     SPKReelsPictureRows *rows = [SPKReelsPictureRows new];
 
     rows.header = SPKVisibleSwitchSetting(@"Header", @"reels", @"reels_hide_header", @"hide reels header top bar");
     rows.header.helpText = @"The bar at the top of the reels viewer.";
-    // The viewer builds its bar once per session, so a change has to reach the one on screen.
+    // The reel on screen updates right away.
     rows.header.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideReelsHeaderDidChangeNotification object:nil];
     };
@@ -113,7 +112,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
             }),
         ],
                         nil),
-        // Everything that moves you on to the next reel, or keeps you from it.
+        // Moving to the next reel, or staying on this one.
         SPKTopicSection(@"Scrolling", @[
             ({
                 SPKSetting *row = [SPKSetting menuCellWithTitle:@"Auto scroll"
@@ -132,7 +131,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                 row.icon = SPKSettingsSystemIcon(@"arrow.up.arrow.down", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
                 row.requiresRestart = YES;
                 row.helpText = @"Off, you stay on the reel you opened: swiping to other reels and auto scroll are both turned off.";
-                // Greys Auto scroll and Looping out in place.
+                // Auto scroll and Looping turn pale.
                 row.reloadsTableOnSwitchChange = YES;
                 row;
             }),
@@ -177,7 +176,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
             }),
         ],
                         nil),
-        // "Reel refresh" keeps its qualifier: the page also has Reels tab refresh.
+        // The page also has "Reels tab refresh".
         SPKTopicSection(@"", @[
             SPKActionButtonRowSetting(kSPKReelsActionButtonEnabledKey,
                                       @[
@@ -185,7 +184,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                            icon:SPKSettingsIcon(@"action")
                                     defaultsKey:kSPKReelsActionButtonEnabledKey],
                 SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceReels),
-                SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceReels, @"Reels", SPKActionButtonSupportedActionsForSource(SPKActionButtonSourceReels), SPKActionButtonDefaultSectionsForSource(SPKActionButtonSourceReels))
+                SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceReels, @"Reels")
                                       ]),
             SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
                 [SPKToggleMenuItem itemWithTitle:@"Like"

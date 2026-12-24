@@ -4,11 +4,14 @@
 #import "Header.h"
 #import "../fishhook/fishhook.h"
 
+// A sideloaded app cannot use Instagram's keychain group, so every request is given its own.
+
 static OSStatus (*origSecItemAdd)(CFDictionaryRef attributes, CFTypeRef *result);
 static OSStatus (*origSecItemCopyMatching)(CFDictionaryRef query, CFTypeRef *result);
 static OSStatus (*origSecItemUpdate)(CFDictionaryRef query, CFDictionaryRef attributesToUpdate);
 static OSStatus (*origSecItemDelete)(CFDictionaryRef query);
 
+// A text, or the first one of a list.
 static NSString *SPKStringFromEntitlementValue(id value) {
 	if ([value isKindOfClass:[NSString class]] && [value length] > 0) {
 		return value;
@@ -39,11 +42,9 @@ static NSString *SPKAccessGroupFromEntitlements(void) {
 	return applicationIdentifier.length > 0 ? applicationIdentifier : nil;
 }
 
-static NSString *SPKAccessGroupFromSentinelKeychainItem(OSStatus *statusOut) {
-	if (!origSecItemCopyMatching || !origSecItemAdd) {
-		if (statusOut) *statusOut = errSecUnimplemented;
-		return nil;
-	}
+// Saves an empty item, then reads the group iOS gave it.
+static NSString *SPKAccessGroupFromSentinelKeychainItem(void) {
+	if (!origSecItemCopyMatching || !origSecItemAdd) return nil;
 
 	NSDictionary *query = @{
 		(__bridge NSString *)kSecClass: (__bridge NSString *)kSecClassGenericPassword,
@@ -59,7 +60,6 @@ static NSString *SPKAccessGroupFromSentinelKeychainItem(OSStatus *statusOut) {
 	if (status == errSecItemNotFound) {
 		status = origSecItemAdd((__bridge CFDictionaryRef)attributes, &result);
 	}
-	if (statusOut) *statusOut = status;
 	if (status != errSecSuccess || !result) {
 		if (result) CFRelease(result);
 		return nil;
@@ -74,6 +74,7 @@ static NSString *SPKAccessGroupFromSentinelKeychainItem(OSStatus *statusOut) {
 	return accessGroup.length > 0 ? accessGroup : nil;
 }
 
+// The keychain group this copy of the app can use, or nil. Asked again until it is known.
 static NSString *SPKSideloadAccessGroup(void) {
 	static NSString *accessGroup;
 	static NSObject *resolutionLock;
@@ -84,170 +85,62 @@ static NSString *SPKSideloadAccessGroup(void) {
 	});
 
 	@synchronized (resolutionLock) {
-		if (accessGroup.length > 0) {
-			return accessGroup;
-		}
+		if (accessGroup.length > 0) return accessGroup;
 
-		OSStatus sentinelStatus = errSecSuccess;
-		NSString *sentinelGroup = SPKAccessGroupFromSentinelKeychainItem(&sentinelStatus);
-		NSString *entitlementGroup = sentinelGroup.length == 0 ? SPKAccessGroupFromEntitlements() : nil;
-		NSString *resolvedGroup = sentinelGroup.length > 0 ? sentinelGroup : entitlementGroup;
-		if (resolvedGroup.length > 0) {
-			accessGroup = [resolvedGroup copy];
-			SPKSideloadLog(@"Resolved usable keychain access group source=%@ sentinelStatus=%d",
-				sentinelGroup.length > 0 ? @"sentinel" : @"runtime-entitlements",
-				(int)sentinelStatus);
-			return accessGroup;
-		}
+		accessGroup = [(SPKAccessGroupFromSentinelKeychainItem() ?: SPKAccessGroupFromEntitlements()) copy];
+		if (accessGroup.length > 0) return accessGroup;
 
 		if (!loggedResolutionFailure) {
 			loggedResolutionFailure = YES;
-			SPKSideloadLog(@"No usable keychain access group resolved sentinelStatus=%d; operation will pass through unchanged",
-				(int)sentinelStatus);
+			SPKSideloadLog(@"No usable keychain group");
 		}
 		return nil;
 	}
 }
 
-typedef struct {
-	BOOL validDictionary;
-	BOOL originalGroupPresent;
-	BOOL patchApplied;
-	BOOL usableGroupDiscovered;
-} SPKAccessGroupPatchInfo;
-
-static CFDictionaryRef SPKCopyDictionaryByReplacingAccessGroup(CFDictionaryRef dictionary,
-	BOOL injectWhenMissing,
-	SPKAccessGroupPatchInfo *info) {
-	SPKAccessGroupPatchInfo patchInfo = {0};
+// A copy with the right group, or NULL when nothing has to change. `injectWhenMissing` adds the
+// group when there is none.
+static CFDictionaryRef SPKCopyDictionaryByReplacingAccessGroup(CFDictionaryRef dictionary, BOOL injectWhenMissing) {
 	NSDictionary *source = (__bridge NSDictionary *)dictionary;
-	if (![source isKindOfClass:[NSDictionary class]]) {
-		if (info) *info = patchInfo;
-		return NULL;
-	}
-	patchInfo.validDictionary = YES;
-
-	id existingAccessGroup = source[(__bridge NSString *)kSecAttrAccessGroup];
-	patchInfo.originalGroupPresent = existingAccessGroup != nil;
+	if (![source isKindOfClass:[NSDictionary class]]) return NULL;
 
 	NSString *accessGroup = SPKSideloadAccessGroup();
-	patchInfo.usableGroupDiscovered = accessGroup.length > 0;
-	if (accessGroup.length == 0 || (!patchInfo.originalGroupPresent && !injectWhenMissing)) {
-		if (info) *info = patchInfo;
-		return NULL;
-	}
+	BOOL hasGroup = source[(__bridge NSString *)kSecAttrAccessGroup] != nil;
+	if (accessGroup.length == 0 || (!hasGroup && !injectWhenMissing)) return NULL;
 
 	NSMutableDictionary *mutableDictionary = [source mutableCopy];
-	if (!mutableDictionary) {
-		if (info) *info = patchInfo;
-		return NULL;
-	}
-
 	mutableDictionary[(__bridge NSString *)kSecAttrAccessGroup] = accessGroup;
-	patchInfo.patchApplied = YES;
-	if (info) *info = patchInfo;
 	return (CFDictionaryRef)CFBridgingRetain(mutableDictionary);
 }
 
-static NSString *SPKBooleanLogValue(BOOL value) {
-	return value ? @"yes" : @"no";
-}
-
-static void SPKLogSecOperation(NSString *operation,
-	OSStatus status,
-	CFAbsoluteTime startedAt,
-	SPKAccessGroupPatchInfo queryInfo,
-	const SPKAccessGroupPatchInfo *updateInfo) {
-	static NSMutableDictionary<NSString *, NSNumber *> *lastLogTimes;
-	static dispatch_once_t onceToken;
-	dispatch_once(&onceToken, ^{
-		lastLogTimes = [NSMutableDictionary dictionary];
-	});
-
-	CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-	NSString *key = [NSString stringWithFormat:@"%@:%d:%d:%d:%d:%d:%d:%d",
-		operation,
-		(int)status,
-		queryInfo.originalGroupPresent,
-		queryInfo.patchApplied,
-		queryInfo.usableGroupDiscovered,
-		updateInfo ? updateInfo->originalGroupPresent : NO,
-		updateInfo ? updateInfo->patchApplied : NO,
-		updateInfo ? updateInfo->usableGroupDiscovered : NO];
-	@synchronized (lastLogTimes) {
-		NSNumber *last = lastLogTimes[key];
-		if (last && now - last.doubleValue < 2.0 && status == errSecSuccess) {
-			return;
-		}
-		lastLogTimes[key] = @(now);
-	}
-
-	if (updateInfo) {
-		SPKSideloadLog(@"Keychain %@ status=%d duration=%.2fms mainThread=%@ usableSignedGroup=%@ queryOriginalGroup=%@ queryGroupReplaced=%@ queryGroupInjected=%@ updateOriginalGroup=%@ updateGroupReplaced=%@",
-			operation,
-			(int)status,
-			(now - startedAt) * 1000.0,
-			[NSThread isMainThread] ? @"yes" : @"no",
-			SPKBooleanLogValue(queryInfo.usableGroupDiscovered || updateInfo->usableGroupDiscovered),
-			SPKBooleanLogValue(queryInfo.originalGroupPresent),
-			SPKBooleanLogValue(queryInfo.originalGroupPresent && queryInfo.patchApplied),
-			SPKBooleanLogValue(!queryInfo.originalGroupPresent && queryInfo.patchApplied),
-			SPKBooleanLogValue(updateInfo->originalGroupPresent),
-			SPKBooleanLogValue(updateInfo->originalGroupPresent && updateInfo->patchApplied));
-		return;
-	}
-
-	SPKSideloadLog(@"Keychain %@ status=%d duration=%.2fms mainThread=%@ usableSignedGroup=%@ originalGroup=%@ groupReplaced=%@ groupInjected=%@",
-		operation,
-		(int)status,
-		(now - startedAt) * 1000.0,
-		[NSThread isMainThread] ? @"yes" : @"no",
-		SPKBooleanLogValue(queryInfo.usableGroupDiscovered),
-		SPKBooleanLogValue(queryInfo.originalGroupPresent),
-		SPKBooleanLogValue(queryInfo.originalGroupPresent && queryInfo.patchApplied),
-		SPKBooleanLogValue(!queryInfo.originalGroupPresent && queryInfo.patchApplied));
-}
-
 static OSStatus zxSecItemAdd(CFDictionaryRef attributes, CFTypeRef *result) {
-	CFAbsoluteTime startedAt = CFAbsoluteTimeGetCurrent();
-	SPKAccessGroupPatchInfo patchInfo = {0};
-	CFDictionaryRef patchedAttributes = SPKCopyDictionaryByReplacingAccessGroup(attributes, YES, &patchInfo);
+	CFDictionaryRef patchedAttributes = SPKCopyDictionaryByReplacingAccessGroup(attributes, YES);
 	OSStatus status = origSecItemAdd(patchedAttributes ?: attributes, result);
 	if (patchedAttributes) CFRelease(patchedAttributes);
-	SPKLogSecOperation(@"SecItemAdd", status, startedAt, patchInfo, NULL);
 	return status;
 }
 
 static OSStatus zxSecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result) {
-	CFAbsoluteTime startedAt = CFAbsoluteTimeGetCurrent();
-	SPKAccessGroupPatchInfo patchInfo = {0};
-	CFDictionaryRef patchedQuery = SPKCopyDictionaryByReplacingAccessGroup(query, YES, &patchInfo);
+	CFDictionaryRef patchedQuery = SPKCopyDictionaryByReplacingAccessGroup(query, YES);
 	OSStatus status = origSecItemCopyMatching(patchedQuery ?: query, result);
 	if (patchedQuery) CFRelease(patchedQuery);
-	SPKLogSecOperation(@"SecItemCopyMatching", status, startedAt, patchInfo, NULL);
 	return status;
 }
 
+// The new values keep their group when they have none, so the item never moves.
 static OSStatus zxSecItemUpdate(CFDictionaryRef query, CFDictionaryRef attributesToUpdate) {
-	CFAbsoluteTime startedAt = CFAbsoluteTimeGetCurrent();
-	SPKAccessGroupPatchInfo queryInfo = {0};
-	SPKAccessGroupPatchInfo updateInfo = {0};
-	CFDictionaryRef patchedQuery = SPKCopyDictionaryByReplacingAccessGroup(query, YES, &queryInfo);
-	CFDictionaryRef patchedAttributes = SPKCopyDictionaryByReplacingAccessGroup(attributesToUpdate, NO, &updateInfo);
+	CFDictionaryRef patchedQuery = SPKCopyDictionaryByReplacingAccessGroup(query, YES);
+	CFDictionaryRef patchedAttributes = SPKCopyDictionaryByReplacingAccessGroup(attributesToUpdate, NO);
 	OSStatus status = origSecItemUpdate(patchedQuery ?: query, patchedAttributes ?: attributesToUpdate);
 	if (patchedQuery) CFRelease(patchedQuery);
 	if (patchedAttributes) CFRelease(patchedAttributes);
-	SPKLogSecOperation(@"SecItemUpdate", status, startedAt, queryInfo, &updateInfo);
 	return status;
 }
 
 static OSStatus zxSecItemDelete(CFDictionaryRef query) {
-	CFAbsoluteTime startedAt = CFAbsoluteTimeGetCurrent();
-	SPKAccessGroupPatchInfo patchInfo = {0};
-	CFDictionaryRef patchedQuery = SPKCopyDictionaryByReplacingAccessGroup(query, YES, &patchInfo);
+	CFDictionaryRef patchedQuery = SPKCopyDictionaryByReplacingAccessGroup(query, YES);
 	OSStatus status = origSecItemDelete(patchedQuery ?: query);
 	if (patchedQuery) CFRelease(patchedQuery);
-	SPKLogSecOperation(@"SecItemDelete", status, startedAt, patchInfo, NULL);
 	return status;
 }
 
@@ -258,5 +151,5 @@ void rebindSecFuncs() {
 		{"SecItemUpdate", (void *)zxSecItemUpdate, (void **)&origSecItemUpdate},
 		{"SecItemDelete", (void *)zxSecItemDelete, (void **)&origSecItemDelete}
 	};
-	SPKSideloadLog(@"rebind_symbols result=%d", rebind_symbols(rebinds, 4));
+	if (rebind_symbols(rebinds, 4) != 0) SPKSideloadLog(@"The keychain could not be redirected");
 }

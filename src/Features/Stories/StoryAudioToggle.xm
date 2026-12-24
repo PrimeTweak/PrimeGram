@@ -3,7 +3,6 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "../../App/SPKPerfMeter.h"
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
 #import "../../Shared/ActionButton/ActionButtonCore.h"
@@ -22,7 +21,6 @@ static void *kSPKStoryAudioFooterObserverContext = &kSPKStoryAudioFooterObserver
 static const void *kSPKStoryAudioObservedFooterAssocKey = &kSPKStoryAudioObservedFooterAssocKey;
 static const void *kSPKStoryAudioHasFooterObserverAssocKey = &kSPKStoryAudioHasFooterObserverAssocKey;
 static const void *kSPKStoryAudioLastIconStateAssocKey = &kSPKStoryAudioLastIconStateAssocKey;
-static const void *kSPKStoryAudioAvailabilityAssocKey = &kSPKStoryAudioAvailabilityAssocKey;
 static void *kSPKStoryAudioVolumeObserverContext = &kSPKStoryAudioVolumeObserverContext;
 static long long const kSPKStoryAudioUserToggleReason = 1;
 static long long const kSPKStoryAudioAnnouncerBroadcastReason = 0;
@@ -103,9 +101,7 @@ static id SPKStoryAudioGlobalAnnouncer(void) {
 }
 
 static BOOL SPKStoryAudioGlobalEnabled(id announcer, BOOL *enabled) {
-    // Snapshot the same backing state that the scoped override mutates. The
-    // sound-behavior query can report a computed default that differs from the
-    // currently mounted feed/story players, which would restore the wrong state.
+    // Remembers the state that will be changed, to put the same one back.
     if (SPKStoryAudioReadBoolIvar(announcer, "_audioEnabled", enabled))
         return YES;
 
@@ -422,10 +418,6 @@ static SPKStoryAudioAvailability SPKStoryAudioAvailabilityForStoryItem(id storyI
 }
 
 static BOOL SPKStoryAudioShouldHideForOverlay(UIView *overlayView) {
-    NSNumber *nativeAvailability = objc_getAssociatedObject(overlayView, kSPKStoryAudioAvailabilityAssocKey);
-    if (nativeAvailability)
-        return !nativeAvailability.boolValue;
-
     id coordinator = SPKStoryAudioCoordinatorForOverlay(overlayView);
     NSNumber *forceMuted = SPKStoryAudioBoolForSelector(coordinator, @"isForceMuted");
     if (forceMuted.boolValue)
@@ -494,20 +486,10 @@ static BOOL SPKStoryAudioWriteEnabled(UIView *overlayView, BOOL enabled) {
             if (applied)
                 SPKStoryAudioSetViewerAudioState(overlayView, enabled);
 
-            // Each story section seeds its audio from the global state, so the choice is mirrored
-            // there for the rest of the viewer session; closing the viewer restores the old value.
+            // Each story starts from the general sound state, so it is changed too. Closing the
+            // viewer puts it back.
             BOOL mirrored = SPKStoryAudioSetScopedGlobalState(overlayView, enabled);
             return applied ?: mirrored;
-        } @catch (__unused NSException *exception) {
-        }
-    }
-
-    id softMuteController = [SPKUtils getIvarForObj:overlayView name:"_softMuteController"];
-    SEL softMuteSelector = NSSelectorFromString(@"_didTapSoftMuteButton");
-    if ([softMuteController respondsToSelector:softMuteSelector]) {
-        @try {
-            ((void (*)(id, SEL))objc_msgSend)(softMuteController, softMuteSelector);
-            return YES;
         } @catch (__unused NSException *exception) {
         }
     }
@@ -523,9 +505,8 @@ static BOOL SPKStoryAudioWriteEnabled(UIView *overlayView, BOOL enabled) {
                                                                kSPKStoryAudioUserToggleReason);
             SPKStoryAudioSetViewerAudioState(overlayView, enabled);
 
-            // Legacy Story playback has no section audio coordinator. Its
-            // section setter can update the Story model without updating the
-            // active player/device-audio path while the ringer is silent.
+            // Without a sound manager, the video itself has to be told, or it stays silent when
+            // the ringer is off.
             if (usesLegacyAudioPath && [mediaView respondsToSelector:sectionSetter]) {
                 ((void (*)(id, SEL, BOOL, long long))objc_msgSend)(mediaView,
                                                                    sectionSetter,
@@ -727,7 +708,7 @@ static void SPKStoryAudioInstallButton(UIView *overlayView) {
 
     if (![button isKindOfClass:[SPKChromeButton class]]) {
         [button removeFromSuperview];
-        button = [[SPKChromeButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:kSPKStoryAudioButtonSize];
+        button = [[SPKChromeButton alloc] initWithDiameter:kSPKStoryAudioButtonSize];
         button.tag = kSPKStoryAudioButtonTag;
         button.adjustsImageWhenHighlighted = YES;
         button.showsMenuAsPrimaryAction = NO;
@@ -786,8 +767,6 @@ static void SPKStoryAudioRefreshAllOverlays(void) {
                       ofObject:(id)object
                         change:(NSDictionary<NSKeyValueChangeKey, id> *)change
                        context:(void *)context {
-    (void)object;
-    (void)change;
     if (context == kSPKStoryAudioVolumeObserverContext && [keyPath isEqualToString:@"outputVolume"]) {
         SPKStoryAudioRefreshAllOverlays();
     }
@@ -801,11 +780,6 @@ static void SPKStoryAudioRingerStateDidChange(CFNotificationCenterRef center,
                                                CFNotificationName name,
                                                const void *object,
                                                CFDictionaryRef userInfo) {
-    (void)center;
-    (void)observer;
-    (void)name;
-    (void)object;
-    (void)userInfo;
     SPKStoryAudioRefreshAllOverlays();
 }
 
@@ -830,34 +804,6 @@ static void SPKStoryAudioRegisterSystemAudioObservers(void) {
     });
 }
 
-static void (*orig_SPKStoryAudioUpdateMuteButton)(id, SEL, BOOL, BOOL) = NULL;
-static void SPKStoryAudioUpdateMuteButton(id self, SEL selector, BOOL assetHasAudio, BOOL forceMuted) {
-    if (orig_SPKStoryAudioUpdateMuteButton)
-        orig_SPKStoryAudioUpdateMuteButton(self, selector, assetHasAudio, forceMuted);
-
-    UIView *overlayView = [self isKindOfClass:[UIView class]] ? (UIView *)self : nil;
-    if (!overlayView)
-        return;
-
-    objc_setAssociatedObject(overlayView,
-                             kSPKStoryAudioAvailabilityAssocKey,
-                             @(assetHasAudio && !forceMuted),
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SPKStoryAudioInstallButton(overlayView);
-}
-
-static void SPKStoryAudioInstallNativeAvailabilityHook(void) {
-    Class overlayClass = NSClassFromString(@"IGStoryFullscreenOverlayView");
-    SEL selector = NSSelectorFromString(@"updateMuteButtonForPlayerAssetHasAudio:isForceMuted:");
-    if (!overlayClass || !class_getInstanceMethod(overlayClass, selector)) {
-        return;
-    }
-
-    MSHookMessageEx(overlayClass,
-                    selector,
-                    (IMP)SPKStoryAudioUpdateMuteButton,
-                    (IMP *)&orig_SPKStoryAudioUpdateMuteButton);
-}
 
 %group SPKStoryAudioToggleHooks
 
@@ -883,7 +829,6 @@ static void SPKStoryAudioInstallNativeAvailabilityHook(void) {
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StoryAudioToggle.layoutSubviews");
     SPKStoryAudioInstallButton((UIView *)self);
 }
 
@@ -942,15 +887,11 @@ static void SPKStoryAudioInstallNativeAvailabilityHook(void) {
 }
 
 - (void)didUpdateToObject:(id)object {
-    UIView *overlayView = (UIView *)SPKStoryAudioObjectForSelector(self, @"overlayView");
-    objc_setAssociatedObject(overlayView, kSPKStoryAudioAvailabilityAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     %orig(object);
     SPKStoryAudioRefreshSectionOverlay(self);
 }
 
 - (void)didSelectItemAtIndex:(long long)index {
-    UIView *overlayView = (UIView *)SPKStoryAudioObjectForSelector(self, @"overlayView");
-    objc_setAssociatedObject(overlayView, kSPKStoryAudioAvailabilityAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     %orig(index);
     SPKStoryAudioRefreshSectionOverlay(self);
 }
@@ -959,12 +900,10 @@ static void SPKStoryAudioInstallNativeAvailabilityHook(void) {
 %end
 
 void SPKInstallStoryAudioToggleHooksIfEnabled(void) {
-    // Install independently of the preference because Stories preferences may
-    // be account-scoped and can be toggled while an overlay is already alive.
+    // Always installed, since the option depends on the account and is read each time.
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         SPKStoryAudioRegisterSystemAudioObservers();
-        SPKStoryAudioInstallNativeAvailabilityHook();
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKStoryAudioTogglePreferenceDidChangeNotification
                                                             object:nil
                                                              queue:[NSOperationQueue mainQueue]

@@ -2,57 +2,37 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Posted on the main thread when the active Instagram account changes (login,
-/// logout, or in-app account switch). userInfo carries @"pk"/@"username" of the
-/// new account when available.
+/// Sent when the Instagram account changes: login, logout or switch. "pk" and "username" are
+/// the new account.
 FOUNDATION_EXPORT NSNotificationName const SPKAccountDidChangeNotification;
 
-/// Tracks the currently logged-in Instagram account for per-account features
-/// (gallery ownership, per-account preferences).
-///
-/// Resolving the active account walks the scene/window graph, which is too heavy
-/// to do on every preference read, so the PK is cached and refreshed on app
-/// foreground and at major surface entry points via -refreshCurrentAccount.
-///
-/// A roster of every account seen logged-in is persisted so pickers and filters
-/// can show usernames (and let the user target an account they aren't currently
-/// switched to) without depending on Instagram's private multi-account stores.
+/// Knows which Instagram account is active, for the settings and the Gallery of each account.
+/// Finding it takes time, so it is remembered. Every account seen is saved too, to show its
+/// name in lists.
 @interface SPKAccountManager : NSObject
 
 + (instancetype)shared;
 
-/// Cached PK of the active account (nil when logged out / not yet resolved).
+/// The number of the active account; nil when logged out or not known yet.
 @property (class, nonatomic, readonly, nullable) NSString *currentAccountPK;
 
-/// Best-effort PK for per-account preference namespacing. Returns the live
-/// account PK once resolved; otherwise the most-recently-seen account from the
-/// persisted roster. This closes the early-launch window where the IG session
-/// hasn't resolved yet (currentAccountPK == nil): without it, preferences read
-/// during that window fall back to the global key and miss the value the user
-/// set on their per-account key. IG relaunches into the last-active account, so
-/// the newest roster entry is the correct target; the live PK supersedes it the
-/// moment the session settles.
+/// The account whose settings are read. At launch, Instagram does not say which one is active
+/// yet, so the last one used is taken.
 @property (class, nonatomic, readonly, nullable) NSString *preferenceNamespacePK;
 
-/// Cached username of the active account, when known.
+/// The name of the active account, when known.
 @property (class, nonatomic, readonly, nullable) NSString *currentAccountUsername;
 
-/// Re-resolves the active account from the live session. Posts
-/// SPKAccountDidChangeNotification if it changed. Cheap to over-call.
+/// Checks which account is active. Can be called often.
 - (void)refreshCurrentAccount;
 
-/// Authoritatively sets the active account from an in-app account switch (the
-/// switch target PK is known before the session finishes swapping). Updates the
-/// cache immediately, posts SPKAccountDidChangeNotification, and fills the
-/// username from the live session once it settles.
+/// The account Instagram is switching to, known before the switch is over.
 - (void)noteSwitchedToAccountPK:(nullable NSString *)pk;
 
-/// Every account Sparkle has seen logged-in, newest-seen first.
-/// Each entry: @{ @"pk": NSString, @"username": NSString (may be empty),
-/// @"lastSeen": NSNumber }.
+/// Every account seen, the latest first, with its "pk", "username" and "lastSeen".
 + (NSArray<NSDictionary *> *)knownAccounts;
 
-/// Display username for a PK from the roster (nil if unknown).
+/// The name of an account, nil if unknown.
 + (nullable NSString *)usernameForPK:(nullable NSString *)pk;
 
 @end

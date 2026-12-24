@@ -8,8 +8,7 @@
 #import "../../../Utils.h"
 #import "../../../Shared/Avatars/SPKAvatarView.h"
 
-// IG throttles /friendships/ — batch follow-state lookups (50/request) with a
-// short cushion stays inside the limit.
+// Instagram limits these requests, so 50 accounts are asked at once, with a pause.
 static const NSInteger kSPKPABatchCap = 50;
 static const NSTimeInterval kSPKPAFriendshipTTL = 10 * 60;
 static CGFloat const kSPKPAAvatarSize = 52.0;
@@ -18,14 +17,14 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
     SPKPASortModeDefault,
     SPKPASortModeAZ,
     SPKPASortModeZA,
-    SPKPASortModeRecent,      // visited only
-    SPKPASortModeMostVisited, // visited only
+    SPKPASortModeRecent,      // visits only
+    SPKPASortModeMostVisited, // visits only
 };
 
 #pragma mark - Follow-state memory cache (process-wide, TTL'd)
 
 @interface SPKPAFollowCache : NSObject
-/// Boxed SPKFollowButtonState, or nil when unknown or expired.
+/// Whether the account is followed; nil when unknown.
 + (NSNumber *)stateForPK:(NSString *)pk;
 + (void)setState:(SPKFollowButtonState)state forPK:(NSString *)pk;
 @end
@@ -68,8 +67,8 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
 @property (nonatomic, strong) UIControl *actionButton;
 @property (nonatomic, strong) NSLayoutConstraint *nameTrailingToButton;
 @property (nonatomic, strong) NSLayoutConstraint *nameTrailingToEdge;
-@property (nonatomic, strong) NSLayoutConstraint *nameTopConstraint;    // active when a subtitle is shown
-@property (nonatomic, strong) NSLayoutConstraint *nameCenterConstraint; // active when the name stands alone
+@property (nonatomic, strong) NSLayoutConstraint *nameTopConstraint;    // used with a second line
+@property (nonatomic, strong) NSLayoutConstraint *nameCenterConstraint; // used without one
 @property (nonatomic, copy) NSString *boundPK;
 @property (nonatomic, copy) void (^onActionTap)(SPKPAUserCell *);
 @end
@@ -158,8 +157,7 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
     self.nameTrailingToEdge.active = !visible;
 }
 
-// With no subtitle, drop the top-alignment and vertically center the username
-// so it doesn't sit high with empty space beneath it.
+// Without a second line, the name is centered.
 - (void)setSubtitleShown:(BOOL)shown {
     self.subtitleLabel.hidden = !shown;
     self.nameCenterConstraint.active = !shown;
@@ -188,11 +186,10 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
 
 #pragma mark - Grouped section
 
-// A titled group of rows (users or profile-change objects) for the Latest /
-// Previous split. Only used when `grouped` is set.
+// A titled group of rows, for "Latest" and "Previous".
 @interface SPKPAListSection : NSObject
 @property (nonatomic, copy) NSString *title;
-@property (nonatomic, copy) NSArray *items; // users or profile-changes, per kind
+@property (nonatomic, copy) NSArray *items; // people or changes
 @end
 @implementation SPKPAListSection
 @end
@@ -202,8 +199,8 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
 @interface SPKProfileAnalyzerListViewController () <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating>
 @property (nonatomic, assign) SPKPAListKind kind;
 @property (nonatomic, assign) BOOL grouped;
-@property (nonatomic, copy) NSArray<SPKPAListSection *> *baseSections;  // unfiltered
-@property (nonatomic, copy) NSArray<SPKPAListSection *> *shownSections; // filtered + sorted
+@property (nonatomic, copy) NSArray<SPKPAListSection *> *baseSections;  // everything
+@property (nonatomic, copy) NSArray<SPKPAListSection *> *shownSections; // filtered and sorted
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *allUsers;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerProfileChange *> *allUpdates;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerVisit *> *allVisits;
@@ -232,16 +229,6 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
         self.title = title;
         _kind = kind;
         _allUsers = [users copy] ?: @[];
-        _sortMode = SPKPASortModeDefault;
-    }
-    return self;
-}
-
-- (instancetype)initWithTitle:(NSString *)title profileUpdates:(NSArray<SPKProfileAnalyzerProfileChange *> *)updates {
-    if ((self = [super init])) {
-        self.title = title;
-        _kind = SPKPAListKindProfileUpdate;
-        _allUpdates = [updates copy] ?: @[];
         _sortMode = SPKPASortModeDefault;
     }
     return self;
@@ -412,7 +399,7 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
 
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray arrayWithObject:refreshAvatars];
 
-    // Visited history is the only mutable-in-bulk list; offer a destructive clear.
+    // Only the visits can be cleared at once.
     if (self.kind == SPKPAListKindVisited) {
         UIAction *clearHistory = [UIAction actionWithTitle:@"Clear history"
                                                      image:[SPKAssetUtils menuIconNamed:@"trash"]
@@ -546,7 +533,7 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
                 }
                 items = out;
             }
-            // Sort only user lists; profile-update groups stay in chronological order.
+            // Changes stay in the order of time.
             if (self.kind != SPKPAListKindProfileUpdate)
                 items = [self sortUsers:items];
             if (items.count) {
@@ -635,7 +622,7 @@ static NSString *SPKPARelativeDate(NSDate *date) {
     return [df stringFromDate:date];
 }
 
-// Extracts the displayable user from a section item (a user, or a profile-change's current side).
+// The account of a row.
 - (SPKProfileAnalyzerUser *)userForItem:(id)item {
     if ([item isKindOfClass:[SPKProfileAnalyzerProfileChange class]])
         return ((SPKProfileAnalyzerProfileChange *)item).current;
@@ -691,7 +678,7 @@ static NSString *SPKPARelativeDate(NSDate *date) {
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    // Always label the groups — the same user can appear in both Latest and Previous.
+    // Always titled, since an account can be in both groups.
     return (self.grouped && section < (NSInteger)self.shownSections.count) ? 34.0 : 0.0;
 }
 
@@ -742,8 +729,7 @@ static NSString *SPKPARelativeDate(NSDate *date) {
     BOOL wantsButton = (self.kind == SPKPAListKindFollow || self.kind == SPKPAListKindUnfollow);
     [cell setActionButtonVisible:wantsButton];
     if (wantsButton) {
-        // Until the batched lookup lands, assume the relationship the list itself
-        // implies: an unfollow list is people you follow.
+        // Until the answer arrives, what the list itself says.
         SPKFollowButtonState state = (self.kind == SPKPAListKindUnfollow) ? SPKFollowButtonStateFollowing
                                                                          : SPKFollowButtonStateNotFollowing;
         NSNumber *cached = [SPKPAFollowCache stateForPK:user.pk];
@@ -774,8 +760,7 @@ static NSString *SPKPARelativeDate(NSDate *date) {
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     SPKProfileAnalyzerUser *user = [self userAtIndexPath:indexPath];
-    // Pass the pk we already hold: a username-only open has to resolve it over
-    // the network first, and nothing appears on screen until that lands.
+    // With its number, the profile opens right away.
     if (user.pk.length || user.username.length)
         [SPKUtils openInstagramProfileForUser:nil pk:user.pk username:user.username fromViewController:self];
 }
@@ -888,8 +873,7 @@ static NSString *SPKPARelativeDate(NSDate *date) {
     [self applyFilterAndSort];
 }
 
-// The row's underlying item, whichever list shape we are in. Grouped lists keep it in a
-// section; flat ones in the per-kind array.
+// What a row shows.
 - (id)entryAtIndexPath:(NSIndexPath *)indexPath {
     if (self.grouped)
         return [self itemAtIndexPath:indexPath];
@@ -898,9 +882,8 @@ static NSString *SPKPARelativeDate(NSDate *date) {
     return indexPath.row < (NSInteger)self.shownUsers.count ? self.shownUsers[indexPath.row] : nil;
 }
 
-// Drop the item locally, then let the owner persist it. Removal is by pointer identity
-// (`indexOfObjectIdenticalTo:`) rather than equality: neither model class implements
-// -isEqual:, and two entries for the same account are legitimately distinct rows.
+// Removes the row, then lets the owner save it. The exact row, since an account can appear
+// several times.
 - (void)removeEntry:(id)item {
     if (!item)
         return;
@@ -916,7 +899,7 @@ static NSString *SPKPARelativeDate(NSDate *date) {
             NSMutableArray *items = [base.items mutableCopy];
             [items removeObjectAtIndex:idx];
             if (!items.count)
-                continue; // an emptied group loses its header too
+                continue; // an empty group loses its title
             SPKPAListSection *s = [SPKPAListSection new];
             s.title = base.title;
             s.items = items;
@@ -963,16 +946,14 @@ static NSString *SPKPARelativeDate(NSDate *date) {
 
     void (^finish)(SPKFollowButtonState) = ^(SPKFollowButtonState newState) {
         [SPKPAFollowCache setState:newState forPK:pk];
-        // The cell may have been recycled onto another user mid-request; its new
-        // row is already configured, so leave the control to it.
+        // The row may show someone else by now.
         if (![cell.boundPK isEqualToString:pk])
             return;
         [SPKFollowButton setLoading:NO forButton:cell.actionButton];
         [self styleButton:cell.actionButton state:newState];
     };
 
-    // Following a private account yields a pending request, so the status Instagram
-    // reports back wins over the one asked for.
+    // A private account has to accept first, so Instagram's answer decides.
     SPKAPICompletion done = ^(NSDictionary *resp, NSError *error) {
         if (error) {
             finish(currentState);

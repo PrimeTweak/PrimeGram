@@ -51,7 +51,7 @@ NSArray<NSString *> *SPKTabOrderableIdentifiers(void) {
     return identifiers;
 }
 
-// Reels first: it is the slot Saved has always used.
+// The place of Reels first.
 static NSArray<NSString *> *SPKTabSavedCarrierCandidates(void) {
     static NSArray<NSString *> *identifiers;
     static dispatch_once_t onceToken;
@@ -62,8 +62,7 @@ static NSArray<NSString *> *SPKTabSavedCarrierCandidates(void) {
     return identifiers;
 }
 
-// Default and Classic are Instagram's own arrangements, which change between
-// releases, so a borrowed slot is only trusted in Custom.
+// Only in Custom, since Instagram changes the other layouts.
 NSArray<NSString *> *SPKTabSavedCarrierPreferenceForLayout(NSString *layout) {
     if (![SPKNormalizedTabLayout(layout) isEqualToString:SPKTabLayoutCustom])
         return @[];
@@ -105,8 +104,7 @@ NSString *SPKNormalizedSavedCarrier(id value) {
     return SPKTabSavedCarrierNone;
 }
 
-// Resolved once and reused until a preference changes: tab bar buttons ask on
-// every layout pass.
+// Kept in memory, since it is asked at each layout.
 static NSString *spk_cachedSavedCarrier = nil;
 
 static void SPKInvalidateSavedCarrierCache(void) {
@@ -122,7 +120,7 @@ static NSString *SPKResolveSavedCarrier(void) {
     NSString *layout = SPKNormalizedTabLayout([SPKUtils getStringPref:SPKPrefTabLayout]);
     if (![layout isEqualToString:SPKTabLayoutCustom] || !SPKTabOccupiesBarSlot(carrier, layout))
         return SPKTabSavedCarrierNone;
-    // A carrier whose tab is visible again would paint Saved over a visible tab.
+    // Never over a visible tab.
     NSString *hideKey = SPKTabHidePreferenceKey(carrier);
     if (hideKey.length == 0 || ![SPKUtils getBoolPref:hideKey])
         return SPKTabSavedCarrierNone;
@@ -157,7 +155,7 @@ NSString *SPKSingleVisibleTabIdentifier(NSString *layout, NSSet<NSString *> *hid
                         [SPKNormalizedTabLayout(layout) isEqualToString:SPKTabLayoutCustom] &&
                         SPKTabOccupiesBarSlot(carrier, layout) && [hidden containsObject:carrier];
 
-    // Create is not a destination, but while it shows the bar still has a second button.
+    // The "+" is still a second button.
     if (SPKTabOccupiesBarSlot(SPKTabIdentifierCreate, layout) &&
         ![hidden containsObject:SPKTabIdentifierCreate])
         return nil;

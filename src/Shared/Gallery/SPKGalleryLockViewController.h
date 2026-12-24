@@ -5,29 +5,29 @@ NS_ASSUME_NONNULL_BEGIN
 @class SPKGalleryManager;
 
 typedef NS_ENUM(NSInteger, SPKGalleryLockMode) {
-    SPKGalleryLockModeUnlock = 0,     // Verify the existing passcode.
-    SPKGalleryLockModeSetPasscode,    // Enter + confirm a new passcode.
-    SPKGalleryLockModeChangePasscode, // Verify old + enter + confirm a new passcode.
+    SPKGalleryLockModeUnlock = 0,     // asks for the code
+    SPKGalleryLockModeSetPasscode,    // creates a code, typed twice
+    SPKGalleryLockModeChangePasscode, // asks for the code, then a new one
 };
 
-/// Modal 4-6 digit passcode keypad used to unlock the gallery or set/change the passcode.
+/// The keypad of the lock, with 4 to 6 digits.
 @interface SPKGalleryLockViewController : UIViewController
 
 @property (nonatomic, assign) SPKGalleryLockMode mode;
 
-/// Called with YES when the user successfully completes the flow, NO if cancelled.
+/// YES at the end, NO when cancelled.
 @property (nonatomic, copy, nullable) void (^completion)(BOOL success);
 
-/// Presents the unlock flow, trying biometrics first if available, otherwise the passcode keypad.
+/// Asks for Face ID first, then for the code.
 + (void)presentUnlockFromViewController:(UIViewController *)presenter
                              completion:(void (^)(BOOL success))completion;
 
-/// Presents the passcode keypad for the given mode.
+/// Opens the keypad.
 + (void)presentMode:(SPKGalleryLockMode)mode
     fromViewController:(UIViewController *)presenter
             completion:(void (^)(BOOL success))completion;
 
-/// Reuses the keypad for another independent passcode manager, such as Settings.
+/// The same keypad for another lock, such as the one of the settings.
 + (void)presentUnlockForManager:(SPKGalleryManager *)manager
              fromViewController:(UIViewController *)presenter
                      completion:(void (^)(BOOL success))completion;

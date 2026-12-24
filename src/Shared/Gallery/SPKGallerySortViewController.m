@@ -67,10 +67,6 @@ static NSString *SPKGallerySortResourceSymbol(SPKGallerySortMode mode) {
 
 @implementation SPKGallerySortViewController
 
-+ (NSArray<NSSortDescriptor *> *)sortDescriptorsForMode:(SPKGallerySortMode)mode {
-    return [self sortDescriptorsForMode:mode groupByMediaType:NO];
-}
-
 + (NSArray<NSSortDescriptor *> *)sortDescriptorsForMode:(SPKGallerySortMode)mode groupByMediaType:(BOOL)groupByMediaType {
     NSMutableArray<NSSortDescriptor *> *descriptors = [NSMutableArray array];
     if (groupByMediaType || mode == SPKGallerySortModeTypeAsc || mode == SPKGallerySortModeTypeDesc) {
@@ -143,14 +139,12 @@ static NSString *SPKGallerySortResourceSymbol(SPKGallerySortMode mode) {
     self.title = @"Sort";
 }
 
-// Height the content needs at `width`: the stack's fitting height plus its top
-// (14) and bottom (12) margins. Excludes the nav bar and bottom safe area, which
-// the presenter adds.
+// The height it needs, margins included.
 - (CGFloat)spkContentHeightForWidth:(CGFloat)width {
     if (!self.contentStack) {
         [self loadViewIfNeeded];
     }
-    CGFloat innerWidth = MAX(0.0, width - 40.0); // 20pt leading + 20pt trailing
+    CGFloat innerWidth = MAX(0.0, width - 40.0); // the side margins
     CGFloat stackHeight = [self.contentStack systemLayoutSizeFittingSize:CGSizeMake(innerWidth, 0.0)
                                            withHorizontalFittingPriority:UILayoutPriorityRequired
                                                  verticalFittingPriority:UILayoutPriorityFittingSizeLevel]

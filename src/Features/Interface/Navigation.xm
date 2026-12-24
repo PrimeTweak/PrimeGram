@@ -5,7 +5,6 @@
 #import "../../Shared/Navigation/SPKTabConfiguration.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
-#import "../../App/SPKPerfMeter.h"
 
 static const void *kSPKSavedTabIntentPendingKey = &kSPKSavedTabIntentPendingKey;
 static const void *kSPKSavedTabFallbackHostKey = &kSPKSavedTabFallbackHostKey;
@@ -43,8 +42,7 @@ static NSString *SPKSavedCarrierIdentifier(void) {
     return SPKEffectiveSavedCarrier();
 }
 
-// Classic draws Messages in the feed header and offers no toggle for it, so a
-// hide flag left by another layout must not remove that link or the swipe.
+// The Classic layout has no switch for Messages, so a value left by another layout is ignored.
 static BOOL SPKMessagesTabHidden(void) {
     if (SPKStabilityGuardIsSafeStartupMode())
         return NO;
@@ -54,8 +52,7 @@ static BOOL SPKMessagesTabHidden(void) {
     return [SPKUtils getBoolPref:SPKTabHidePreferenceKey(SPKTabIdentifierDirect)];
 }
 
-// The Create launcher carries no tab string, so it is identified by its surface
-// subtype. Instagram reuses 3 for the camera entry on every supported build.
+// The Create button has no name, so its number is used.
 static BOOL SPKIsCreateSurface(IGMainAppSurfaceIntent *surface) {
     if (!surface)
         return NO;
@@ -117,8 +114,7 @@ static UINavigationController *SPKNativeSavedNavigationController(IGTabBarContro
     return [candidate isKindOfClass:[UINavigationController class]] ? candidate : nil;
 }
 
-// Runs on every tab button layout pass, so the match is cached per button. A
-// button without an identifier yet is left uncached until Instagram sets one.
+// Runs at every layout, so the answer is kept with the button.
 static NSString *SPKTabIdentifierForButton(IGTabBarButton *button) {
     id cachedIdentity = objc_getAssociatedObject(button, kSPKSavedTabButtonIdentityKey);
     if ([cachedIdentity isKindOfClass:[NSString class]])
@@ -146,8 +142,7 @@ static NSString *SPKTabIdentifierForButton(IGTabBarButton *button) {
     else if ([normalized containsString:@"camera"] || [normalized containsString:@"create"])
         resolved = SPKTabIdentifierCreate;
 
-    // A resolved "none" is cached too: without it every layout pass of the
-    // camera/activity buttons re-lowercases their identifier forever.
+    // "Unknown" is kept too, so the search is not repeated.
     objc_setAssociatedObject(button, kSPKSavedTabButtonIdentityKey, resolved ?: (id)[NSNull null],
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return resolved;
@@ -199,9 +194,8 @@ static void SPKConfigureSavedTabButtonInstance(UIButton *button) {
         UIControlStateSelected | UIControlStateHighlighted,
     };
 
-    // Views drawn over the button's own image (the profile avatar among them) hide
-    // the Saved glyph, and Instagram rebuilds them on layout, so every pass sweeps
-    // them. The button's own image view, which draws Saved, stays.
+    // Hides what is drawn over the button, such as the profile picture. Only the Saved icon
+    // stays.
     NSHashTable<UIView *> *suppressed = objc_getAssociatedObject(button, kSPKSavedTabSuppressedOverlaysKey);
     if (shouldDisplaySaved) {
         if (!suppressed) {
@@ -214,9 +208,8 @@ static void SPKConfigureSavedTabButtonInstance(UIButton *button) {
             if ([overlay isKindOfClass:[UIView class]])
                 [candidates addObject:overlay];
         }
-        // The profile slot draws its avatar in a view that is not an image view, so
-        // only the button's own image may remain there. Elsewhere only image views
-        // go, and dots and badges stay.
+        // On the profile tab, everything but the icon is hidden. Elsewhere, only images: dots
+        // and badges stay.
         BOOL drawsAvatar = [identifier isEqualToString:SPKTabIdentifierProfile];
         for (UIView *subview in button.subviews) {
             if (subview == button.imageView || subview == button.titleLabel)
@@ -224,16 +217,14 @@ static void SPKConfigureSavedTabButtonInstance(UIButton *button) {
             if (drawsAvatar || [subview isKindOfClass:[UIImageView class]])
                 [candidates addObject:subview];
         }
-        // Only views this hid are remembered, so a view Instagram had already
-        // hidden for its own reasons is never revealed later.
+        // Remembers what was hidden here, so only that is shown again.
         for (UIView *view in candidates) {
             if (view.hidden)
                 continue;
             view.hidden = YES;
             [suppressed addObject:view];
         }
-        // A slot that drew everything through a custom view may have had no use
-        // for its own image view; it is what carries the Saved glyph now.
+        // The button may not have been using its own image.
         if (button.imageView.hidden)
             button.imageView.hidden = NO;
     } else if (suppressed) {
@@ -287,16 +278,13 @@ static void SPKConfigureSavedTabButtonInstance(UIButton *button) {
     if (filled && [button imageForState:UIControlStateSelected | UIControlStateHighlighted] != filled) {
         [button setImage:filled forState:UIControlStateSelected | UIControlStateHighlighted];
     }
-    // Writing this unconditionally would loop: the settings-shortcut hook calls
-    // -setNeedsLayout from -setAccessibilityLabel:, so every write schedules the
-    // pass that writes again.
+    // Only when it changes, or the button would lay itself out forever.
     if (![button.accessibilityLabel isEqualToString:kSPKSavedTabAccessibilityLabel]) {
         button.accessibilityLabel = kSPKSavedTabAccessibilityLabel;
     }
 }
 
-// The button the bar shows for an identifier, through -_buttonForTabBarSurface:
-// rather than the ivars, which do not always hold it (the camera slot does not).
+// The button on screen for a tab.
 static UIButton *SPKBarButtonForIdentifier(IGTabBarController *controller, NSString *identifier) {
     if (!identifier || [identifier isEqualToString:SPKTabSavedCarrierNone] ||
         ![controller respondsToSelector:@selector(_buttonForTabBarSurface:)])
@@ -313,9 +301,7 @@ static UIButton *SPKBarButtonForIdentifier(IGTabBarController *controller, NSStr
     return nil;
 }
 
-// Stamps every tab bar button the controller owns with its Sparkle identifier.
-// The ivars are authoritative: accessibility identifiers are only a fallback for
-// buttons reached through -layoutSubviews before the controller is available.
+// Gives each tab button its name.
 static void SPKStampTabButtonIdentities(IGTabBarController *controller) {
     NSDictionary<NSString *, NSString *> *identifiersByIvar = @{
         @"_timelineButton" : SPKTabIdentifierFeed,
@@ -332,18 +318,14 @@ static void SPKStampTabButtonIdentities(IGTabBarController *controller) {
     }
 }
 
-// Any bar button can be the carrier, so all of them are reconciled: the carrier
-// picks up the Saved glyph and every other button gets its original artwork put
-// back if it used to be the carrier.
+// The tab used for Saved gets its icon; the others get their own back.
 static void SPKConfigureSavedTabButton(IGTabBarController *controller) {
     SPKStampTabButtonIdentities(controller);
     for (NSString *ivar in @[ @"_timelineButton", @"_discoverVideoButton", @"_directInboxButton",
                               @"_exploreButton", @"_profileButton", @"_cameraButton" ])
         SPKConfigureSavedTabButtonInstance([SPKUtils getIvarForObj:controller name:ivar.UTF8String]);
 
-    // The ivars do not always hold the button that is actually on the bar, so
-    // the surface map is the authority: it is the same lookup the bar itself
-    // uses to place buttons.
+    // Asks the bar itself which button is on screen.
     NSString *carrier = SPKSavedCarrierIdentifier();
     UIButton *carrierButton = SPKBarButtonForIdentifier(controller, carrier);
     if (carrierButton) {
@@ -352,8 +334,7 @@ static void SPKConfigureSavedTabButton(IGTabBarController *controller) {
     }
 }
 
-// Containment only: following presented controllers re-walks the same subtree from
-// every child, and the tab bar controller is never inside a presentation.
+// Searches the inner screens only, since the tab bar is never inside a sheet.
 static IGTabBarController *SPKFindTabBarController(UIViewController *controller) {
     if (!controller)
         return nil;
@@ -407,7 +388,6 @@ static void SPKFinishSavedTabIntent(UINavigationController *navigationController
     }
 
     if (attempt >= 12) {
-        SPKLog(@"TabBar", @"[Sparkle] Timed out waiting for Instagram's Saved controller");
         objc_setAssociatedObject(navigationController, kSPKSavedTabIntentPendingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
@@ -417,19 +397,6 @@ static void SPKFinishSavedTabIntent(UINavigationController *navigationController
     });
 }
 
-// Instagram's own "open the Saved home" intent. The two-argument initializer is
-// the current one; older builds only take the entry module.
-static id SPKMakeSavedIntentTarget(void) {
-    id target = [NSClassFromString(@"IGSaveHomeIntentTarget") alloc];
-    SEL currentInitializer = NSSelectorFromString(@"initWithEntryModule:selectedTab:");
-    if ([target respondsToSelector:currentInitializer])
-        return ((id (*)(id, SEL, id, id))objc_msgSend)(target, currentInitializer, @"tab_bar", nil);
-    SEL legacyInitializer = NSSelectorFromString(@"initWithEntryModule:");
-    if ([target respondsToSelector:legacyInitializer])
-        return ((id (*)(id, SEL, id))objc_msgSend)(target, legacyInitializer, @"tab_bar");
-    return nil;
-}
-
 static void SPKOpenSavedInFallbackNavigationController(IGTabBarController *tabBarController,
                                                         UINavigationController *navigationController) {
     if (!navigationController || SPKIsSavedViewController(navigationController.topViewController))
@@ -437,47 +404,23 @@ static void SPKOpenSavedInFallbackNavigationController(IGTabBarController *tabBa
     if (objc_getAssociatedObject(navigationController, kSPKSavedTabIntentPendingKey))
         return;
 
-    // -fb_intentHandler is nil unless a handler was installed on that very
-    // controller. Builds that set none (410) go through the URL route below, which
-    // is expected rather than a failure worth logging on every tap.
-    id<FBIntentHandler> handler = [navigationController respondsToSelector:@selector(fb_intentHandler)]
-                                      ? [navigationController fb_intentHandler]
-                                      : nil;
-    if (![handler respondsToSelector:@selector(handleIntent:)]) {
-        static dispatch_once_t noticeToken;
-        dispatch_once(&noticeToken, ^{
-            SPKLog(@"TabBar", @"[Sparkle] Saved intent handler unavailable; using instagram://saved for this session");
-        });
-        id userSession = [SPKUtils getIvarForObj:tabBarController name:"_userSession"];
-        Class urlHandlerClass = NSClassFromString(@"IGURLHandler");
-        SEL openSelector = NSSelectorFromString(@"openInternalURL:presentationConfig:controller:animated:userSession:annotation:");
-        if ([urlHandlerClass respondsToSelector:openSelector]) {
-            BOOL opened = ((BOOL (*)(id, SEL, id, id, id, BOOL, id, id))objc_msgSend)(urlHandlerClass,
-                                                                                       openSelector,
-                                                                                       [NSURL URLWithString:@"instagram://saved"],
-                                                                                       nil,
-                                                                                       navigationController,
-                                                                                       NO,
-                                                                                       userSession,
-                                                                                       nil);
-            if (opened) {
-                objc_setAssociatedObject(navigationController, kSPKSavedTabIntentPendingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                objc_setAssociatedObject(navigationController, kSPKSavedTabFallbackHostKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                SPKFinishSavedTabIntent(navigationController, 0);
-            }
-        }
+    SEL openSelector = @selector(openInternalURL:presentationConfig:controller:animated:userSession:annotation:);
+    Class urlHandlerClass = NSClassFromString(@"IGURLHandler");
+    if (![urlHandlerClass respondsToSelector:openSelector])
         return;
-    }
-
-    id target = SPKMakeSavedIntentTarget();
-    if (!target) {
-        SPKLog(@"TabBar", @"[Sparkle] Unable to construct Instagram's Saved intent target");
+    id userSession = [SPKUtils getIvarForObj:tabBarController name:"_userSession"];
+    BOOL opened = ((BOOL (*)(id, SEL, id, id, id, BOOL, id, id))objc_msgSend)(urlHandlerClass,
+                                                                               openSelector,
+                                                                               [NSURL URLWithString:@"instagram://saved"],
+                                                                               nil,
+                                                                               navigationController,
+                                                                               NO,
+                                                                               userSession,
+                                                                               nil);
+    if (!opened)
         return;
-    }
-
     objc_setAssociatedObject(navigationController, kSPKSavedTabIntentPendingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(navigationController, kSPKSavedTabFallbackHostKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    ((void (*)(id, SEL, id))objc_msgSend)(handler, @selector(handleIntent:), target);
     SPKFinishSavedTabIntent(navigationController, 0);
 }
 
@@ -493,16 +436,13 @@ static void SPKEnsureSavedTabDestination(IGTabBarController *controller) {
     UINavigationController *navigationController = [selected isKindOfClass:[UINavigationController class]]
                                                        ? (UINavigationController *)selected
                                                        : nil;
-    // Only Reels has a dedicated accessor worth falling back to; for any other
-    // carrier the selected controller is the one being redirected.
+    // Reels has its own way to be reached; any other tab is the selected one.
     if (!navigationController && [SPKSavedCarrierIdentifier() isEqualToString:SPKTabIdentifierClips])
         navigationController = [controller discoverVideoNavigationController];
     SPKOpenSavedInFallbackNavigationController(controller, navigationController);
 }
 
-// Shared bookkeeping for the -_setSelectedTabBarSurface: overloads. The shorter
-// one forwards to the longer on newer builds, so the work is keyed to the
-// outermost call and runs exactly once per selection.
+// One tab change goes through two methods, so the work is done once, for the outer one.
 typedef struct {
     BOOL bypassesSaved;
     BOOL selectsSaved;
@@ -597,8 +537,7 @@ BOOL isSurfaceShown(IGMainAppSurfaceIntent *surface) {
     }
     NSString *identifier = SPKTabIdentifierForSurface(surface);
     NSString *carrier = SPKSavedCarrierIdentifier();
-    // The Saved carrier is a hidden slot that Sparkle draws as Saved, so its hide
-    // flag must not remove it: hiding it is exactly what freed the slot.
+    // Saved uses the place of a hidden tab, which must therefore stay.
     if (identifier && [identifier isEqualToString:carrier])
         return YES;
     NSString *hideKey = identifier ? SPKTabHidePreferenceKey(identifier) : nil;
@@ -609,8 +548,7 @@ BOOL isSurfaceShown(IGMainAppSurfaceIntent *surface) {
     return YES;
 }
 
-// The first known destination, prepended when filtering would leave the bar with
-// none, so the app always has a tab to land on.
+// The bar always needs one tab.
 static id SPKFallbackDestinationSurface(NSDictionary<NSString *, id> *knownSurfaces) {
     id fallback = knownSurfaces[SPKTabIdentifierFeed];
     if (fallback)
@@ -639,8 +577,7 @@ NSArray *filterSurfacesArray(NSArray *surfaces) {
     NSMutableArray *filtered = [NSMutableArray array];
     NSString *layout = SPKNormalizedTabLayout([SPKUtils getStringPref:SPKPrefTabLayout]);
     if (![layout isEqualToString:SPKTabLayoutCustom]) {
-        // Default and Classic keep Instagram's own order: the bar places its
-        // buttons from a fixed list, so only hidden surfaces are dropped.
+        // Default and Classic keep Instagram's order: hidden tabs are only removed.
         for (id surface in surfaces) {
             if (isSurfaceShown(surface))
                 [filtered addObject:surface];
@@ -648,8 +585,7 @@ NSArray *filterSurfacesArray(NSArray *surfaces) {
     } else {
         NSString *savedCarrier = SPKSavedCarrierIdentifier();
         for (NSString *identifier in SPKNormalizeTabOrder([NSUserDefaults.standardUserDefaults objectForKey:SPKPrefCustomTabOrder])) {
-            // Saved is drawn by its carrier, so the carrier is skipped where its
-            // own identifier appears.
+            // Saved is shown in place of another tab, which is skipped at its own place.
             BOOL isSavedEntry = [identifier isEqualToString:SPKTabIdentifierSaved];
             if (isSavedEntry && !SPKHasSavedTabDestination())
                 continue;
@@ -659,8 +595,7 @@ NSArray *filterSurfacesArray(NSArray *surfaces) {
             if (surface && isSurfaceShown(surface))
                 [filtered addObject:surface];
         }
-        // Surfaces Sparkle does not know keep their native relative order, so an
-        // app update never silently deletes one.
+        // Unknown tabs stay, so an Instagram update never loses one.
         for (id surface in unknownSurfaces) {
             if (isSurfaceShown(surface))
                 [filtered addObject:surface];
@@ -677,9 +612,7 @@ NSArray *filterSurfacesArray(NSArray *surfaces) {
     return filtered;
 }
 
-// The bar places buttons from its own fixed list, so a reordered surface array
-// moves no glyph. The buttons are handed to the bar again in the surfaces' order,
-// which also keeps the selection indicator on the right button.
+// The buttons are given to the bar again in the chosen order.
 static void SPKApplyCustomTabButtonOrder(IGTabBarController *controller) {
     if (SPKStabilityGuardIsSafeStartupMode())
         return;
@@ -725,8 +658,7 @@ static void SPKApplyCustomTabButtonOrder(IGTabBarController *controller) {
     [controller.tabBar setNeedsLayout];
 }
 
-// Instagram rewrites _tabBarSurfaces with its unfiltered list when it repopulates the bar and
-// reads the selected button index from it: with Feed hidden, picking Reels lit the next button.
+// Instagram sometimes writes its full list again, which would highlight the wrong button.
 static void SPKFilterTabBarSurfacesIvar(IGTabBarController *controller) {
     NSArray *surfaces = [SPKUtils getIvarForObj:controller name:"_tabBarSurfaces"];
     if ([surfaces isKindOfClass:[NSArray class]])
@@ -749,16 +681,13 @@ static void SPKSyncTabBarSelectionIndex(IGTabBarController *controller) {
         [bar setSelectedTabBarItemIndex:(NSInteger)index];
 }
 
-// Only Messages may lose the bar: the button in its header keeps Sparkle reachable.
+// Only for Messages, whose header has a button for the tweak.
 static BOOL SPKShouldHideTabBarForSingleTab(void) {
     return [SPKUtils getBoolPref:SPKPrefHideTabBarWhenSingle] && SPKTabConfigurationIsMessagesOnly();
 }
 
-///////////////////////////////////////////////
-
-// Installed only when Saved is in use, since it runs on every tab button layout
-// pass. IGTabBarButton implements -layoutSubviews but not the image setters, so
-// the pass after Instagram restores its own image swaps it out again.
+// Installed only when Saved is used. Instagram puts its own icon back, so it is replaced after
+// each layout.
 %group SPKSavedTabButtonHooks
 
 %hook IGTabBarButton
@@ -774,13 +703,12 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 
 %hook IGTabBarControllerSwipeCoordinator
 - (id)initWithSurfaces:(id)surfaces parentViewController:(id)controller enableHaptics:(_Bool)haptics launcherSet:(id)set {
-    // Removes the surface from the main swipeable app collection view
+    // Removes a hidden tab from the swipe
     NSArray *filtered = filterSurfacesArray(surfaces);
     return %orig(filtered, controller, haptics, set);
 }
 
-// Instagram hands a rebuilt surface list here when it repopulates the tab bar;
-// unfiltered, hidden tabs come back in the swipe.
+// Without this, hidden tabs would come back in the swipe.
 - (void)updateSurfaces:(id)surfaces {
     %orig(filterSurfacesArray(surfaces));
 }
@@ -812,7 +740,7 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
     return %orig;
 }
 
-// Each of these runs %orig untouched unless that exact tab is the Saved carrier.
+// Changes nothing unless this tab shows Saved.
 - (void)_timelineButtonPressed {
     if (!SPKHandleSavedCarrierButtonPress(self, SPKTabIdentifierFeed)) %orig;
 }
@@ -844,9 +772,7 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
     SPKFinishSavedTabSelection(self, selection);
 }
 
-// IG added a second overload carrying a trailing animateIndicator:, and call
-// sites use whichever they were written against. Both have to do the same
-// bookkeeping or the routing bypass is never torn down on the newer path.
+// Instagram calls one or the other, so both do the same work.
 - (void)_setSelectedTabBarSurface:(IGMainAppSurfaceIntent *)surface
                    isTabBarAction:(BOOL)isTabBarAction
                          animated:(BOOL)animated
@@ -861,7 +787,6 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 
 - (void)viewDidLayoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"Navigation.viewDidLayoutSubviews");
     if (SPKStabilityGuardIsSafeStartupMode()) {
         return;
     }
@@ -900,13 +825,13 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
             }
         }
         if (usesCustomOrder && enabledSurfaces.count > 0) {
-            // Instagram opens on Feed wherever it sits, so a custom layout would
-            // show the feed under another selected tab. Default opens the first tab.
+            // Instagram opens on the feed, even when another tab is first. The first tab opens
+            // instead.
             selectorName = SPKSelectorForSurfaceIntent(enabledSurfaces.firstObject);
         } else if ((!feedIsEnabled || feedHidden) && enabledSurfaces.count > 0) {
             selectorName = SPKSelectorForSurfaceIntent(enabledSurfaces.firstObject);
         } else if (feedHidden) {
-            // Fallback preference check if surface array is unavailable
+            // When the list cannot be read
             if (![SPKUtils getBoolPref:@"interface_hide_msgs_tab"]) {
                 selectorName = @"_directInboxButtonPressed";
             } else if (![SPKUtils getBoolPref:@"interface_hide_reels_tab"]) {
@@ -959,7 +884,7 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 }
 
 - (void)_layoutTabBar {
-    // Prevents the wrong icon from being shown as selected because of mismatched surface array indexes
+    // Keeps the right icon highlighted
     NSArray *_tabBarSurfaces = [SPKUtils getIvarForObj:self name:"_tabBarSurfaces"];
 
     [SPKUtils setIvarForObj:self name:"_tabBarSurfaces" value:filterSurfacesArray(_tabBarSurfaces)];
@@ -970,7 +895,7 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 }
 
 - (id)_buttonForTabBarSurface:(id)surface {
-    // Prevents the button from being added to the tab bar
+    // Leaves a hidden tab out of the bar
     id button = %orig(surface);
 
     if (!isSurfaceShown(surface)) {
@@ -991,7 +916,6 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 }
 %end
 
-// Demangled name: IGNavConfiguration.IGNavConfiguration
 %hook _TtC18IGNavConfiguration18IGNavConfiguration
 - (NSInteger)tabOrdering {
     if (SPKStabilityGuardIsSafeStartupMode())
@@ -999,18 +923,11 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
     NSString *layout = SPKNormalizedTabLayout([SPKUtils getStringPref:SPKPrefTabLayout]);
     if ([layout isEqualToString:SPKTabLayoutClassic])
         return 0;
-    // Custom reorders the buttons of Instagram's standard bar; Default keeps
-    // whatever ordering Instagram chose.
+    // Only the Custom layout changes the order.
     if ([layout isEqualToString:SPKTabLayoutCustom])
         return 1;
     return %orig;
 }
-- (void)setTabOrdering:(NSInteger)arg1 {
-    if (SPKStabilityGuardIsSafeStartupMode()) {
-        %orig;
-    }
-}
-
 - (BOOL)isTabSwipingEnabled {
     if (SPKStabilityGuardIsSafeStartupMode())
         return %orig;
@@ -1033,31 +950,15 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 %hook IGHomeFeedHeaderView
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"Navigation.didMoveToWindow");
 
     if (SPKStabilityGuardIsSafeStartupMode())
         return;
 
     if (SPKMessagesTabHidden()) {
-        // IG 436+ is a Swift class: the DM button is the `directButton` @property
-        // (KVC-safe). `rightButton` is a bare Swift ivar on 436 (KVC throws) but the
-        // KVC key on older ObjC builds — resolve via selector first, guard the rest.
-        UIView *msgsButton = nil;
-        for (NSString *key in @[ @"directButton", @"rightButton" ]) {
-            SEL getter = NSSelectorFromString(key);
-            if (![self respondsToSelector:getter])
-                continue;
-            id candidate = ((id (*)(id, SEL))objc_msgSend)(self, getter);
-            if ([candidate isKindOfClass:[UIView class]]) {
-                msgsButton = candidate;
-                break;
-            }
-        }
-        if (msgsButton) {
-            SPKLog(@"General", @"[Sparkle] Hiding messages tab (on feed)");
-
-            [msgsButton removeFromSuperview];
-        }
+        // The Messages button of the feed header.
+        UIView *messagesButton = [self respondsToSelector:@selector(directButton)] ? ((id (*)(id, SEL))objc_msgSend)(self, @selector(directButton)) : nil;
+        if ([messagesButton isKindOfClass:UIView.class])
+            [messagesButton removeFromSuperview];
     }
 }
 %end
@@ -1074,15 +975,14 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
     CGPoint translation = [pan translationInView:pan.view];
     UIViewController *activeVC = [SPKUtils getIvarForObj:self name:"_activeViewController"];
 
-    // Dragging right reveals the camera that sits to the left of the tabs.
+    // Swiping right opens the camera.
     if ([SPKUtils getBoolPref:@"interface_hide_feed_tab"] && (velocity.x > 0 || translation.x > 0)) {
         UIViewController *creationVC = [SPKUtils getIvarForObj:self name:"_creationViewController"];
         if (activeVC && creationVC && activeVC != creationVC)
             return NO;
     }
 
-    // Dragging left reveals the inbox to the right of them, which a hidden
-    // Messages tab must not leave reachable.
+    // Swiping left opens the inbox, unless Messages is hidden.
     if (SPKMessagesTabHidden() && (velocity.x < 0 || translation.x < 0)) {
         UIViewController *inboxVC = [SPKUtils getIvarForObj:self name:"_directInboxNavController"];
         if (activeVC && inboxVC && activeVC != inboxVC)
@@ -1094,8 +994,7 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 
 %end
 
-// Nothing to install while the tab bar is Instagram's own: Default layout, no
-// hidden tab, no launch or swipe override and no Saved slot.
+// Nothing to do when every tab setting has its default value.
 static BOOL SPKTabConfigurationIsCustomized(void) {
     if (SPKSavedTabPreferenceMayEnable())
         return YES;
@@ -1118,7 +1017,7 @@ extern "C" void SPKInstallNavigationHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKNavigationHooks,
-                       IGHomeFeedHeaderView = SPKResolveIGClass(@"IGHomeFeedHeader.IGHomeFeedHeaderView", @"IGHomeFeedHeaderView"));
+                       IGHomeFeedHeaderView = SPKResolveIGClass(@"IGHomeFeedHeader.IGHomeFeedHeaderView"));
         if (SPKSavedTabPreferenceMayEnable()) {
             %init(SPKSavedTabButtonHooks);
             [[NSNotificationCenter defaultCenter] addObserverForName:SPKAccountDidChangeNotification

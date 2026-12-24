@@ -1,10 +1,4 @@
-// Shows whether the current profile user follows you.
-//
-// The badge is rendered from the stat container's own `layoutSubviews` and
-// pinned with Auto Layout (leading + bottom), so it tracks IG's header layout
-// on every version instead of fighting it with manual frames from the profile
-// controller — the latter only held up on iOS 26's scroll-driven collapsing
-// header and was flaky on iOS 16.
+// A badge that says whether this profile follows the account, placed under its numbers.
 
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
@@ -14,7 +8,6 @@
 #import "../../Utils.h"
 #import "FollowIndicator.h"
 #import <objc/runtime.h>
-#import "../../App/SPKPerfMeter.h"
 
 NSNotificationName const SPKFollowIndicatorDidChangeNotification = @"SPKFollowIndicatorDidChangeNotification";
 
@@ -24,12 +17,7 @@ static const void *kSPKFollowProfilePKAssocKey = &kSPKFollowProfilePKAssocKey;
 static const void *kSPKFollowFetchPKAssocKey = &kSPKFollowFetchPKAssocKey;
 static const void *kSPKFollowBadgeSpecAssocKey = &kSPKFollowBadgeSpecAssocKey;
 
-// Mode is a string pref ("off" | "text" | "icon" | "icontext"). It is
-// intentionally NOT registered with a default so that, until the user picks a
-// mode, we can fall back to the legacy on/off bool (`profile_follow_indicator`)
-// and preserve the look for people who enabled the indicator before the mode
-// menu existed. This fallback works across every pref namespace (global +
-// per-account) without a migration write.
+// "off", "text", "icon" or "icontext". Without a value, follows the older on/off setting.
 static NSString *SPKFollowIndicatorMode(void) {
     NSString *mode = [SPKUtils getStringPref:@"profile_follow_indicator_mode"];
     if (mode.length > 0)
@@ -51,10 +39,7 @@ static BOOL SPKFollowIndicatorShowsText(void) {
     return [mode isEqualToString:@"text"] || [mode isEqualToString:@"icontext"];
 }
 
-// Colorful (green/red) is off by default: the indicator is native gray unless
-// the user opts in. Like the mode key, no default is registered so a never-set
-// value can fall back to the legacy bool — anyone who had the indicator enabled
-// before this menu existed keeps their original colored look (text + colorful).
+// Colors are off by default. Without a value, follows the older on/off setting.
 static BOOL SPKFollowIndicatorColorful(void) {
     id value = SPKPreferenceObjectForKey(@"profile_follow_indicator_colorful");
     if (value == nil)
@@ -62,7 +47,7 @@ static BOOL SPKFollowIndicatorColorful(void) {
     return [value boolValue];
 }
 
-// Colored green/red when opted in; otherwise Instagram's native gray for both.
+// Green or red with colors, Instagram's gray otherwise.
 static UIColor *SPKFollowIndicatorColor(BOOL followsYou) {
     if (!SPKFollowIndicatorColorful())
         return [SPKUtils SPKColor_InstagramSecondaryText];
@@ -70,20 +55,15 @@ static UIColor *SPKFollowIndicatorColor(BOOL followsYou) {
                       : [UIColor colorWithRed:0.85 green:0.30 blue:0.30 alpha:1.0];
 }
 
-// A cached answer is shown at once but trusted only this long; the next profile
-// entry then revalidates it in the background, off the throttled /friendships/ path.
+// The answer is shown at once, and checked again after this long.
 static NSTimeInterval const kSPKFollowStatusFreshInterval = 60.0;
 
-// "Follows you" is a fact about a (viewer, profile) pair, so the viewing
-// account is part of the key: the same profile seen from two accounts must
-// never share an answer.
+// The answer depends on both accounts.
 static NSString *SPKFollowStatusKey(NSString *viewerPK, NSString *profilePK) {
     return [NSString stringWithFormat:@"%@|%@", viewerPK, profilePK];
 }
 
-// Follow status memoised per (viewer, profile) key, so re-entering a profile
-// (or IG recycling the controller) renders at once instead of waiting on the
-// network. Fetch times live beside it to age the entries out.
+// The answers already known, with their date.
 static NSMutableDictionary<NSString *, NSNumber *> *SPKFollowStatusCache(void) {
     static NSMutableDictionary *cache;
     static dispatch_once_t onceToken;
@@ -107,10 +87,7 @@ static BOOL SPKFollowStatusIsFresh(NSString *key) {
     return fetched && -fetched.timeIntervalSinceNow < kSPKFollowStatusFreshInterval;
 }
 
-// Maps a live profile controller to the stat container it last laid out in, so
-// an async status arrival (or a settings change) can nudge that container to
-// re-render without walking the view tree. Weak on both sides: the cache keeps
-// nothing alive and stale entries zero out.
+// The place of the badge on each profile.
 static NSMapTable *SPKFollowContainerForController(void) {
     static NSMapTable *table;
     static dispatch_once_t onceToken;
@@ -152,9 +129,7 @@ static id SPKProfileUser(UIViewController *controller) {
     }
 }
 
-// Everything that changes what the badge looks like. Stored on the badge so a
-// layout pass can tell "same badge, leave it" from "rebuild it" and avoid
-// tearing down and re-adding the view on every pass.
+// What the badge looks like, so it is rebuilt only when that changes.
 static NSString *SPKFollowBadgeSpec(BOOL followsYou) {
     return [NSString stringWithFormat:@"%@|%d|%d",
                                       SPKFollowIndicatorMode(),
@@ -173,9 +148,7 @@ static void SPKCollectStatLabels(UIView *view, UIView *badge, NSMutableArray<UIL
     }
 }
 
-// Keeps the badge below the stat labels: when the name wraps, IG tightens the space
-// under the counts and a fixed bottom inset lands the badge on them. Constraints on
-// labels that leave the hierarchy are dropped by UIKit automatically.
+// Under the numbers, even when the name takes two lines.
 static void SPKAnchorFollowBadgeBelowStats(UIView *badge, UIView *container) {
     static const void *kAnchoredLabelsKey = &kAnchoredLabelsKey;
     NSHashTable *anchored = objc_getAssociatedObject(badge, kAnchoredLabelsKey);
@@ -205,8 +178,7 @@ static void SPKRenderFollowBadge(UIViewController *controller, UIView *container
     UIView *existing = [container viewWithTag:kSPKFollowBadgeTag];
     NSNumber *status = SPKGetFollowStatus(controller);
 
-    // No status yet, or the feature was turned off from settings: clear the
-    // badge (if any) and stop.
+    // No answer, or the option is off: removes the badge.
     if (!status || !SPKFollowIndicatorEnabled()) {
         [existing removeFromSuperview];
         return;
@@ -217,7 +189,7 @@ static void SPKRenderFollowBadge(UIViewController *controller, UIView *container
     if (existing) {
         NSString *existingSpec = objc_getAssociatedObject(existing, kSPKFollowBadgeSpecAssocKey);
         if ([existingSpec isEqualToString:spec]) {
-            // Identical badge already installed; only pick up stat labels IG rebuilt.
+            // Already there: only its place can change.
             SPKAnchorFollowBadgeBelowStats(existing, container);
             return;
         }
@@ -232,8 +204,7 @@ static void SPKRenderFollowBadge(UIViewController *controller, UIView *container
         UIImage *raw = [SPKAssetUtils instagramIconNamed:iconName
                                                pointSize:12.0
                                            renderingMode:UIImageRenderingModeAlwaysTemplate];
-        // A missing glyph would become a zero-sized image, leaving a stray gap
-        // in "icon + text" or an invisible badge in "icon".
+        // A missing icon would leave a gap.
         if (raw && raw.size.width > 0.0 && raw.size.height > 0.0)
             icon = raw;
     }
@@ -253,8 +224,7 @@ static void SPKRenderFollowBadge(UIViewController *controller, UIView *container
     objc_setAssociatedObject(badge, kSPKFollowBadgeSpecAssocKey, spec, OBJC_ASSOCIATION_COPY_NONATOMIC);
 
     [container addSubview:badge];
-    // Small bottom margin so the badge doesn't sit flush against the edge. It is
-    // only a preference: the stat-label constraints win when space is tight.
+    // A small space below, given up when there is no room.
     NSLayoutConstraint *bottom = [badge.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-8.0];
     bottom.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
@@ -264,22 +234,14 @@ static void SPKRenderFollowBadge(UIViewController *controller, UIView *container
     SPKAnchorFollowBadgeBelowStats(badge, container);
 }
 
-// Ask the controller's last-known stat container to re-render, e.g. after an
-// async status arrival that produced no layout pass of its own. Only nudges a
-// container that is still on screen: after IG rebuilds the profile header the
-// map can point at a torn-down container, and re-rendering into that produced
-// the "badge shows on some opens but not others" flakiness on iOS 16. A live
-// container gets a real layout pass; a stale one is left for the current
-// container's own natural layout to handle.
+// Draws the badge when the answer arrives. Only on a profile still on screen.
 static void SPKNudgeFollowIndicator(UIViewController *controller) {
     UIView *container = [SPKFollowContainerForController() objectForKey:controller];
     if (container.window)
         [container setNeedsLayout];
 }
 
-// `key` is the (viewer, profile) key the request was issued for. It guards the
-// response as well as the cache slot: a reply that lands after an account
-// switch belongs to the previous viewer and must not reach the controller.
+// `key` names both accounts, so a late answer is never used for another one.
 static void SPKFetchFollowStatus(UIViewController *controller, NSString *profilePK, NSString *key) {
     SPKSetFollowFetchPK(controller, key);
 
@@ -296,12 +258,12 @@ static void SPKFetchFollowStatus(UIViewController *controller, NSString *profile
                                         if (!strongController)
                                             return;
 
-                                        // Drop the result if a newer fetch superseded this one.
+                                        // Another request has started since.
                                         if (![SPKGetFollowFetchPK(strongController) isEqualToString:requestedPK])
                                             return;
                                         SPKSetFollowFetchPK(strongController, nil);
 
-                                        // ...or the profile changed under us before we returned.
+                                        // The profile changed in the meantime.
                                         if (error || !response ||
                                             ![SPKGetFollowProfilePK(strongController) isEqualToString:requestedPK])
                                             return;
@@ -315,24 +277,17 @@ static void SPKFetchFollowStatus(UIViewController *controller, NSString *profile
                                 }];
 }
 
-// Resolve who the profile belongs to and make sure `status` reflects that user,
-// fetching once if needed. Cheap and idempotent — safe to call from setUser: and
-// viewDidAppear:.
+// Finds whose profile it is, and asks once if needed.
 static void SPKRefreshFollowIndicator(UIViewController *controller) {
-    // Clears are deliberately lazy: update state but do NOT force a re-render.
-    // During a pull-to-refresh IG briefly sets the profile user to nil and back,
-    // and proactively removing the badge on that transient nil (then re-adding
-    // it a beat later) is exactly what made the indicator flicker on iOS 16. The
-    // stale badge is instead left in place for the next natural layout pass,
-    // which by then sees the restored status and keeps it. A genuine change
-    // (own profile / real navigation) still clears the badge on that next pass.
+    // The badge is not removed right away: Instagram empties the profile for a moment while it
+    // refreshes, and the badge would flash.
     if (!SPKFollowIndicatorEnabled())
         return;
 
     NSString *profilePK = [SPKUtils pkFromIGUser:SPKProfileUser(controller)];
     NSString *currentPK = [SPKUtils currentUserPK];
 
-    // Own profile, or PKs unavailable: nothing to show (cleared lazily, see above).
+    // Your own profile, or an unknown one.
     if (profilePK.length == 0 || currentPK.length == 0 || [profilePK isEqualToString:currentPK]) {
         SPKSetFollowProfilePK(controller, nil);
         SPKSetFollowStatus(controller, nil);
@@ -341,15 +296,13 @@ static void SPKRefreshFollowIndicator(UIViewController *controller) {
 
     NSString *key = SPKFollowStatusKey(currentPK, profilePK);
 
-    // A different profile, or the same one seen from another account: whatever
-    // the controller holds answers a different question.
+    // Another profile, or another account.
     if (![SPKGetFollowProfilePK(controller) isEqualToString:key]) {
         SPKSetFollowProfilePK(controller, key);
         SPKSetFollowStatus(controller, nil);
     }
 
-    // Show the cached answer straight away, even when it is due a revalidation,
-    // so the badge never blinks out while the request is in flight.
+    // Shows the known answer while it is checked again.
     NSNumber *cached = SPKFollowStatusCache()[key];
     if (cached && ![SPKGetFollowStatus(controller) isEqual:cached]) {
         SPKSetFollowStatus(controller, cached);
@@ -371,8 +324,7 @@ static void SPKRefreshFollowIndicator(UIViewController *controller) {
     %orig;
     if (!SPKFollowIndicatorEnabled())
         return;
-    // setUser: can land before the view exists, and IG reuses controllers, so
-    // defer and re-resolve against whatever profile is now loaded.
+    // The profile may not be on screen yet, so it is read a moment later.
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (weakSelf)
@@ -388,14 +340,11 @@ static void SPKRefreshFollowIndicator(UIViewController *controller) {
 
 %end
 
-// The stats container lays itself out with the buttons already placed, so this
-// is where the badge is (re)rendered and constrained — no view-tree search and
-// no dependency on the profile controller getting another layout pass.
+// The numbers of the profile are in place here, so the badge is added now.
 %hook _TtC23IGProfileHeaderIdentity38IGProfileHeaderStatButtonContainerView
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"FollowIndicator.layoutSubviews");
 
     UIViewController *controller = [SPKUtils nearestViewControllerForView:(UIView *)self];
     if (![controller isKindOfClass:%c(IGProfileViewController)])
@@ -417,8 +366,7 @@ void SPKInstallFollowIndicatorHooksIfEnabled(void) {
     dispatch_once(&onceToken, ^{
         %init(SPKFollowIndicatorHooks);
 
-        // Entries are keyed by viewer, so a switch cannot leak an answer; this
-        // only stops the previous account's entries piling up.
+        // Forgets the answers of the previous account.
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKAccountDidChangeNotification
                                                           object:nil
                                                            queue:[NSOperationQueue mainQueue]
@@ -427,7 +375,7 @@ void SPKInstallFollowIndicatorHooksIfEnabled(void) {
             [SPKFollowStatusFetchDates() removeAllObjects];
         }];
 
-        // Refresh visible profiles in place when the look changes from settings.
+        // Updates open profiles when the look changes.
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKFollowIndicatorDidChangeNotification
                                                           object:nil
                                                            queue:[NSOperationQueue mainQueue]

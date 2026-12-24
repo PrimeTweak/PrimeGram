@@ -1,7 +1,6 @@
 #import "SPKTrimCrop.h"
 
-// Rounds down to an even number >= 2. H.264 (yuv420p) needs even dimensions on
-// both axes, and an odd crop origin shifts chroma siting, so both are snapped.
+// An even number, at least 2.
 static CGFloat SPKTrimCropEven(CGFloat value, CGFloat minimum) {
     CGFloat rounded = floor(value / 2.0) * 2.0;
     return MAX(rounded, minimum);
@@ -29,8 +28,7 @@ static CGFloat SPKTrimCropEven(CGFloat value, CGFloat minimum) {
     if (self.rotationQuarters != 0 || self.mirrored)
         return NO;
     CGRect r = self.normalizedRect;
-    // Sub-pixel slack: a "full frame" selection that is off by a rounding error
-    // isn't worth a re-encode pass.
+    // A tiny difference does not count.
     const CGFloat epsilon = 0.002;
     return (r.origin.x <= epsilon && r.origin.y <= epsilon &&
             r.size.width >= 1.0 - epsilon && r.size.height >= 1.0 - epsilon);
@@ -55,8 +53,7 @@ static CGFloat SPKTrimCropEven(CGFloat value, CGFloat minimum) {
     CGFloat y = SPKTrimCropEven(r.origin.y * rotated.height, 0.0);
     CGFloat w = SPKTrimCropEven(r.size.width * rotated.width, 2.0);
     CGFloat h = SPKTrimCropEven(r.size.height * rotated.height, 2.0);
-    // Clamp inside the frame after the even-snapping, which can push the far edge
-    // past the boundary on a selection that already reached it.
+    // Never outside of the picture.
     w = MIN(w, SPKTrimCropEven(rotated.width - x, 2.0));
     h = MIN(h, SPKTrimCropEven(rotated.height - y, 2.0));
     return CGRectMake(x, y, w, h);
@@ -66,9 +63,7 @@ static CGFloat SPKTrimCropEven(CGFloat value, CGFloat minimum) {
     if (self.isIdentity)
         return nil;
     NSMutableArray<NSString *> *filters = [NSMutableArray array];
-    // FFmpeg decodes with the container's display matrix already applied, so the
-    // frame it hands us is the oriented one — the same space the crop rect is in.
-    // transpose=1 is a single 90° clockwise turn.
+    // FFmpeg already turns the video the right way. One step is a quarter turn to the right.
     for (NSInteger i = 0; i < self.rotationQuarters; i++) {
         [filters addObject:@"transpose=1"];
     }

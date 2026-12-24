@@ -3,10 +3,8 @@
 #import <objc/runtime.h>
 #import <substrate.h>
 
-// Sparkle's injection point for IG's native Direct menus: the composer's plus/
-// overflow menu and the per-message long-press menu. Each row's domain logic
-// lives in a coordinator or resolver; this file only decides which rows exist
-// and splices them into IG's element arrays.
+// The rows added to the + menu of a chat and to the menu of a message. What each one does is
+// written in other files.
 
 #import "../../AssetUtils.h"
 #import "../../Shared/Audio/SPKAudioDMUploadCoordinator.h"
@@ -25,9 +23,7 @@
 #import "DMGifTitle.h"
 
 static __unsafe_unretained id sSPKDMComposerForOverflowMenu = nil;
-// Tracked per row: IGDSMenu renders through a prism menu it builds itself, so the
-// same composer menu passes through both injection points and each row must be
-// claimed by exactly one of them.
+// The + menu goes through two places, so each row is added in one of them only.
 static BOOL sSPKDMComposerAudioInjected = NO;
 static BOOL sSPKDMComposerMediaInjected = NO;
 static BOOL sSPKDMComposerFileInjected = NO;
@@ -44,8 +40,7 @@ static id SPKDMComposerSenderTarget(id composer) {
     if ([composer respondsToSelector:@selector(buttonDelegate)]) {
         return ((id (*)(id, SEL))objc_msgSend)(composer, @selector(buttonDelegate));
     }
-    // IG 435+: the overflow controller holds a delegate that may be a wrapper
-    // around the composer rather than the composer itself.
+    // The real message field can be inside another object.
     id innerComposer = SPKDirectValueForSelectorNamed(composer, @"composer");
     if ([innerComposer respondsToSelector:@selector(buttonDelegate)]) {
         return ((id (*)(id, SEL))objc_msgSend)(innerComposer, @selector(buttonDelegate));
@@ -53,12 +48,8 @@ static id SPKDMComposerSenderTarget(id composer) {
     return nil;
 }
 
-// The overflow controller's link back to the composer: `_composer` up to IG 434,
-// `_delegate` from IG 435 (which is the composer, conforming to the new
-// IGDirectComposerOverflowControllerDelegate protocol).
 static id SPKDMComposerFromOverflowController(id overflowController) {
-    return SPKDirectIvarValue(overflowController, "_composer")
-               ?: SPKDirectIvarValue(overflowController, "_delegate");
+    return SPKDirectIvarValue(overflowController, "_delegate");
 }
 
 static BOOL SPKDMUploadMenuEnabled(void) {
@@ -67,47 +58,18 @@ static BOOL SPKDMUploadMenuEnabled(void) {
            [SPKUtils getBoolPref:@"msgs_send_files"];
 }
 
-static id SPKDMComposerFromView(id view) {
-    if ([view isKindOfClass:%c(IGDirectComposer)])
-        return view;
-    if ([view isKindOfClass:UIView.class]) {
-        for (UIView *candidate = (UIView *)view; candidate; candidate = candidate.superview) {
-            if ([candidate isKindOfClass:%c(IGDirectComposer)])
-                return candidate;
-        }
-    }
-    return nil;
-}
-
 static id SPKDMMenuItem(NSString *title, UIImage *image, void (^handler)(id item)) {
     Class menuItemClass = NSClassFromString(@"IGDSMenuItem");
-    SEL titleImageHandler = NSSelectorFromString(@"menuItemWithTitle:image:handler:");
-    if (menuItemClass && [menuItemClass respondsToSelector:titleImageHandler]) {
-        return ((id (*)(id, SEL, id, id, id))objc_msgSend)(menuItemClass, titleImageHandler, title, image, handler);
-    }
-
-    SEL initTitleImageHandler = NSSelectorFromString(@"initWithTitle:image:handler:");
-    if (menuItemClass && [menuItemClass instancesRespondToSelector:initTitleImageHandler]) {
-        return ((id (*)(id, SEL, id, id, id))objc_msgSend)([menuItemClass alloc], initTitleImageHandler, title, image, handler);
-    }
-
-    SEL initTitleImageStyleHandler = NSSelectorFromString(@"initWithTitle:image:style:handler:");
-    if (menuItemClass && [menuItemClass instancesRespondToSelector:initTitleImageStyleHandler]) {
-        return ((id (*)(id, SEL, id, id, NSInteger, id))objc_msgSend)([menuItemClass alloc], initTitleImageStyleHandler, title, image, 0, handler);
-    }
-
-    SEL itemTitleStyleBlock = NSSelectorFromString(@"itemWithTitle:style:block:");
-    if (menuItemClass && [menuItemClass respondsToSelector:itemTitleStyleBlock]) {
-        return ((id (*)(id, SEL, id, NSInteger, id))objc_msgSend)(menuItemClass, itemTitleStyleBlock, title, 0, handler);
-    }
-    return nil;
+    SEL initializer = NSSelectorFromString(@"initWithTitle:image:handler:");
+    if (![menuItemClass instancesRespondToSelector:initializer])
+        return nil;
+    return ((id (*)(id, SEL, id, id, id))objc_msgSend)([menuItemClass alloc], initializer, title, image, handler);
 }
 
 static id SPKDMUploadAudioMenuItemForComposer(id composer) {
     id senderTarget = SPKDMComposerSenderTarget(composer);
     BOOL supports = [SPKAudioDMUploadCoordinator senderTargetSupportsAudioUpload:senderTarget];
     if (!supports) {
-        SPKWarnLog(@"AudioUpload", @"Missing direct audio sender on composer delegate: %@", senderTarget);
         return nil;
     }
 
@@ -128,7 +90,6 @@ static id SPKDMUploadMediaMenuItemForComposer(id composer) {
     id senderTarget = SPKDMComposerSenderTarget(composer);
     BOOL supports = [SPKMediaDMUploadCoordinator senderTargetSupportsMediaUpload:senderTarget];
     if (!supports) {
-        SPKWarnLog(@"MediaUpload", @"Missing direct media sender on composer delegate: %@", senderTarget);
         return nil;
     }
 
@@ -145,7 +106,7 @@ static id SPKDMUploadMediaMenuItemForComposer(id composer) {
     });
 }
 
-// What the file row of the composer menu does, or nil when the menu gets none.
+// What the file row does, or nil when there is none.
 static void (^SPKDMUploadFileHandler(id composer))(void) {
     if (sSPKDMComposerFileInjected)
         return nil;
@@ -167,11 +128,7 @@ static UIImage *SPKDMUploadFileIcon(void) {
     return [SPKAssetUtils instagramIconNamed:@"document" pointSize:24.0];
 }
 
-// Builds the Sparkle items appended to the composer overflow (+) menu, in order.
-//
-// IGDSMenu carries plain items with no submenu case, but it renders through a
-// prism menu it builds from them, so the audio row is left to that later stage
-// whenever it can be a submenu there.
+// The rows of the + menu. The audio row is added later when it can open inside the menu.
 static NSArray *SPKDMComposerExtraMenuItems(id composer) {
     NSMutableArray *items = [NSMutableArray array];
     BOOL audioPref = [SPKUtils getBoolPref:@"msgs_upload_audio_messages"];
@@ -203,8 +160,7 @@ static NSArray *SPKDMComposerExtraMenuItems(id composer) {
     return items;
 }
 
-// The audio rows, in the order they appear in both the submenu and the fallback
-// action sheet. Resolution is deferred to tap time so building the menu stays cheap.
+// The audio rows. The sound is looked for only after a tap.
 static void SPKDMRunAudioAction(id viewModel, SPKAudioAction action, NSString *notificationIdentifier);
 
 static NSArray<SPKDirectMenuAction *> *SPKDMAudioActionsForViewModel(id viewModel) {
@@ -262,7 +218,7 @@ static void SPKDMRunAudioAction(id viewModel, SPKAudioAction action, NSString *n
                         notificationIdentifier:notificationIdentifier];
 }
 
-// Fallback for builds where the menu cannot carry a submenu.
+// For a menu that cannot open another one inside.
 static void SPKDMPresentDownloadAudioActionsForViewModel(id viewModel) {
     UIViewController *presenter = topMostController();
     if (![SPKAudioDownloadCoordinator bestAudioURLFromMediaObject:viewModel]) {
@@ -291,27 +247,12 @@ static void SPKDMPresentDownloadAudioActionsForViewModel(id viewModel) {
                                                       actions:[alertActions copy]];
 }
 
-static id SPKDMDownloadAudioMenuItemForViewModel(id viewModel) {
-    if (![SPKUtils getBoolPref:@"downloads_audio_enabled"])
-        return nil;
-    if (![SPKUtils getBoolPref:@"msgs_download_audio_messages"])
-        return nil;
-    if (![SPKAudioDownloadCoordinator bestAudioURLFromMediaObject:viewModel])
-        return nil;
-
-    __strong id capturedViewModel = viewModel;
-    return SPKDMMenuItem(@"Audio actions", [SPKAssetUtils instagramIconNamed:@"action" pointSize:24.0], ^(__unused id item) {
-        SPKDMPresentDownloadAudioActionsForViewModel(capturedViewModel);
-    });
-}
-
 static id SPKDMPrismAudioDownloadElement(id templateElement, id viewModel) {
     Class builderClass = NSClassFromString(@"IGDSPrismMenuItemBuilder");
     if (!builderClass || !templateElement || !viewModel)
         return nil;
 
-    // Preferred shape: the actions expand in place, the way IG's own "More" row
-    // does, instead of covering the thread with an action sheet.
+    // Opens inside the menu, like Instagram's own "More".
     id submenu = SPKDirectPrismSubmenuElement(templateElement,
                                               @"Audio actions",
                                               [SPKAssetUtils instagramIconNamed:@"action" pointSize:24.0],
@@ -355,7 +296,7 @@ static id SPKDMPrismAudioDownloadElement(id templateElement, id viewModel) {
     return element;
 }
 
-// The three audio sources as submenu rows, each opening its picker directly.
+// The three sources of a sound.
 static NSArray<SPKDirectMenuAction *> *SPKDMAudioUploadSourceActionsForComposer(id composer, id senderTarget) {
     NSArray<NSArray *> *specs = @[
         @[ @"Select from Photos", @"photo", @(SPKAudioDMUploadSourcePhotos) ],
@@ -398,8 +339,7 @@ static NSArray *SPKDMPrismUploadElementsForComposer(id composer, id templateElem
         [SPKUtils getBoolPref:@"msgs_upload_audio_messages"] &&
         [SPKAudioDMUploadCoordinator senderTargetSupportsAudioUpload:senderTarget]) {
         __weak id weakComposer = composer;
-        // The source picker is a submenu where the menu supports one, so choosing
-        // a source no longer costs an extra action sheet.
+        // The sources open inside the menu.
         id audioElement = SPKDirectPrismSubmenuElement(templateElement,
                                                        @"Upload audio",
                                                        [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0],
@@ -475,9 +415,7 @@ static NSArray *SPKDMPrismMenuElementsWithAudioDownload(NSArray *elements) {
     if (!newElement)
         return elements;
 
-    // A submenu row goes last, where IG puts its own: the overflow panel is
-    // anchored to the parent row and expands from the bottom of the menu, so a
-    // submenu placed first lands on top of the menu it belongs to.
+    // Last, since it opens upward and would cover the menu.
     NSMutableArray *updated = [NSMutableArray arrayWithArray:elements];
     if (SPKDirectMenuContainsSparkleSubmenu(@[ newElement ])) {
         [updated addObject:newElement];
@@ -487,7 +425,7 @@ static NSArray *SPKDMPrismMenuElementsWithAudioDownload(NSArray *elements) {
     return [updated copy];
 }
 
-// The rows of a GIF message: its title, then Save.
+// For a GIF: its name, then Save.
 static NSArray *SPKDMPrismMenuElementsWithGifRows(NSArray *elements) {
     if (![elements isKindOfClass:NSArray.class] || elements.count == 0)
         return elements;
@@ -513,8 +451,7 @@ static NSArray *SPKDMPrismMenuElementsWithInjections(NSArray *elements) {
     return [merged copy];
 }
 
-// IG's overflow panel inherits the parent menu's width, which clips Sparkle rows
-// that are longer than IG's own. The view can size a submenu to its contents.
+// Lets the inner menu be wider than the first one, or long rows would be cut.
 static void SPKDMAllowSubmenuDynamicWidth(id view, NSArray *elements) {
     SEL selector = @selector(setShouldAllowSubmenuDynamicWidth:);
     if (!SPKDirectMenuContainsSparkleSubmenu(elements) || ![view respondsToSelector:selector])
@@ -544,7 +481,7 @@ static id SPKDMPrismMenuInit3(id self, SEL _cmd, NSArray *elements, id headerTex
     return menu;
 }
 
-// The init IGDSMenu uses for the prism menu behind a composer menu.
+// Instagram draws the + menu with this one.
 static id SPKDMPrismMenuInit6(id self,
                               SEL _cmd,
                               NSArray *elements,
@@ -579,8 +516,7 @@ static void SPKDMClearUploadComposerContext(void) {
     sSPKDMComposerFileInjected = NO;
 }
 
-// Records the message a long-press menu is being built for, so the prism menu
-// init that follows can add the rows that depend on it.
+// Remembers the message whose menu is about to open.
 static void SPKDMNoteMessageMenuViewModel(id viewModel) {
     SPKDMGifTitleNoteMenuViewModel(viewModel);
     SPKDMGifSaveNoteMenuViewModel(viewModel);
@@ -606,70 +542,6 @@ static void SPKDMNoteMessageMenuViewModel(id viewModel) {
     id result = %orig;
     SPKDMClearUploadComposerContext();
     return result;
-}
-
-%end
-
-%hook IGDirectComposer
-
-- (void)menuDidDismiss {
-    SPKDMClearUploadComposerContext();
-    %orig;
-}
-
-- (void)_didTapRedesignOverflowButton:(id)button {
-    if (!SPKDMUploadMenuEnabled()) {
-        %orig;
-        return;
-    }
-    SPKDMSetUploadComposerContext(self);
-    %orig;
-}
-
-%end
-
-%hook IGDirectThreadViewController
-
-- (void)inputView:(id)view didTapMoreButton:(id)button {
-    id composer = SPKDMComposerFromView(view);
-    if (!SPKDMUploadMenuEnabled() || !composer) {
-        %orig;
-        return;
-    }
-    SPKDMSetUploadComposerContext(composer);
-    %orig;
-}
-
-- (void)inputView:(id)view didTapPlusButton:(id)button isExpanded:(_Bool)expanded layoutSpec:(id)layoutSpec {
-    id composer = SPKDMComposerFromView(view);
-    if (!SPKDMUploadMenuEnabled() || !composer) {
-        if (!expanded)
-            SPKDMClearUploadComposerContext();
-        %orig;
-        return;
-    }
-    if (expanded) {
-        SPKDMSetUploadComposerContext(composer);
-        %orig;
-        return;
-    }
-    %orig;
-    SPKDMClearUploadComposerContext();
-}
-
-- (void)composerOverflowButtonMenuWillPrepareExpandWithPlusButton:(id)button {
-    id composer = SPKDMComposerFromView(button);
-    if (!composer && [button isKindOfClass:UIView.class]) {
-        for (UIView *candidate = (UIView *)button; candidate; candidate = candidate.superview) {
-            composer = SPKDMComposerFromView(candidate);
-            if (composer)
-                break;
-        }
-    }
-    if (SPKDMUploadMenuEnabled() && composer) {
-        SPKDMSetUploadComposerContext(composer);
-    }
-    %orig;
 }
 
 %end
@@ -719,38 +591,6 @@ static id SPKDMProcessMenuItems(id menuItems) {
                             isMusicSticker:(_Bool)isMusicSticker
                           directNuxManager:(id)directNuxManager
                        sessionUserDefaults:(id)sessionUserDefaults
-                               launcherSet:(id)launcherSet
-                               userSession:(id)userSession
-                                tapHandler:(id)tapHandler {
-    id config = %orig(options, viewModel, contentType, isSticker, isMusicSticker, directNuxManager, sessionUserDefaults, launcherSet, userSession, tapHandler);
-    SPKDMNoteMessageMenuViewModel(viewModel);
-    return config;
-}
-
-// IG 448 renamed the launcherSet: argument to mobileConfig: with the same shape.
-+ (id)menuConfigurationWithEligibleOptions:(id)options
-                          messageViewModel:(id)viewModel
-                               contentType:(id)contentType
-                                 isSticker:(_Bool)isSticker
-                            isMusicSticker:(_Bool)isMusicSticker
-                          directNuxManager:(id)directNuxManager
-                       sessionUserDefaults:(id)sessionUserDefaults
-                              mobileConfig:(id)mobileConfig
-                               userSession:(id)userSession
-                                tapHandler:(id)tapHandler {
-    id config = %orig(options, viewModel, contentType, isSticker, isMusicSticker, directNuxManager, sessionUserDefaults, mobileConfig, userSession, tapHandler);
-    SPKDMNoteMessageMenuViewModel(viewModel);
-    return config;
-}
-
-// IG 456 appended the More submenu tap handlers.
-+ (id)menuConfigurationWithEligibleOptions:(id)options
-                          messageViewModel:(id)viewModel
-                               contentType:(id)contentType
-                                 isSticker:(_Bool)isSticker
-                            isMusicSticker:(_Bool)isMusicSticker
-                          directNuxManager:(id)directNuxManager
-                       sessionUserDefaults:(id)sessionUserDefaults
                               mobileConfig:(id)mobileConfig
                                userSession:(id)userSession
                                 tapHandler:(id)tapHandler
@@ -767,8 +607,7 @@ static id SPKDMProcessMenuItems(id menuItems) {
 %end
 
 extern "C" void SPKInstallDirectMessageMenuHooksIfNeeded(void) {
-    // Audio download/upload features sit behind the audio-downloads master switch;
-    // sending photos and files is independent of it.
+    // Sounds depend on the audio downloads switch; photos and files do not.
     BOOL audioFeatureEnabled = [SPKUtils getBoolPref:@"downloads_audio_enabled"] &&
                                ([SPKUtils getBoolPref:@"msgs_download_audio_messages"] ||
                                 [SPKUtils getBoolPref:@"msgs_download_notes_audio"] ||

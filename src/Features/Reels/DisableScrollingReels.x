@@ -1,25 +1,19 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 %group SPKDisableScrollingReelsHooks
 
 %hook IGUnifiedVideoCollectionView
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"DisableScrollingReels.didMoveToWindow");
 
     if ([SPKUtils getBoolPref:@"reels_disable_scrolling"]) {
-        SPKLog(@"General", @"[Sparkle] Disabling scrolling reels");
-
         self.scrollEnabled = false;
     }
 }
 
 - (void)setScrollEnabled:(BOOL)arg1 {
     if ([SPKUtils getBoolPref:@"reels_disable_scrolling"]) {
-        SPKLog(@"General", @"[Sparkle] Disabling scrolling reels");
-
         return %orig(NO);
     }
 
@@ -27,8 +21,22 @@
 }
 %end
 
-// The auto scroll toggle in Reels goes through this setter, so One reel at a
-// time keeps it off.
+// The auto scroll buttons do nothing while "One reel at a time" is on.
+%hook IGSundialFeedViewController
+- (void)viewerNavigationBarDidTapAutoScrollButton:(id)navigationBar buttonView:(id)buttonView {
+    if (![SPKUtils getBoolPref:@"reels_disable_scrolling"])
+        %orig;
+}
+%end
+
+%hook _TtC30IGSundialViewerControlsOverlay41IGSundialViewerAutoScrollButtonController
+- (void)autoScrollButtonTapped {
+    if (![SPKUtils getBoolPref:@"reels_disable_scrolling"])
+        %orig;
+}
+%end
+
+// Keeps auto scroll off while "One reel at a time" is on.
 %hook _TtC19IGSundialAutoScroll19IGSundialAutoScroll
 - (void)setUserEnabled:(BOOL)enabled {
     %orig([SPKUtils getBoolPref:@"reels_disable_scrolling"] ? NO : enabled);

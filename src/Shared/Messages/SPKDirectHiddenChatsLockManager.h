@@ -2,13 +2,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Passcode or biometric lock over revealing hidden chats, with its own keychain record.
-/// Device wide rather than per account, since the account switcher cannot scope a reveal.
+/// The lock of the hidden chats, with its own code. The same for all accounts.
 @interface SPKDirectHiddenChatsLockManager : SPKGalleryManager
 
 + (instancetype)sharedManager;
 
-/// YES when a reveal has to pass authentication first.
+/// YES when it must be asked.
 - (BOOL)requiresAuthentication;
 
 @end

@@ -31,22 +31,21 @@ void SPKStoryAdvanceContextIfNeeded(SPKStoryContext *_Nullable context, NSString
 NSString *_Nullable SPKStoryUsernameForContext(SPKStoryContext *_Nullable context);
 NSString *_Nullable SPKStoryFullNameForContext(SPKStoryContext *_Nullable context);
 NSURL *_Nullable SPKStoryURLForContext(SPKStoryContext *_Nullable context);
-/// The reel the viewer is showing: a user PK for a live story, "highlight:<id>"
-/// for a highlight, "archiveDay:<id>" for the archive.
+/// What the viewer shows: a person's number, "highlight:<id>" or "archiveDay:<id>".
 NSString *_Nullable SPKStoryReelPKForContext(SPKStoryContext *_Nullable context);
 BOOL SPKStoryReelPKIsHighlight(NSString *_Nullable reelPK);
-/// Instagram's own share link for a highlight, optionally pinned to one story.
+/// The link of a highlight, and of one of its stories.
 NSURL *_Nullable SPKStoryHighlightURLForReelPK(NSString *_Nullable reelPK, NSString *_Nullable mediaPK);
 NSString *_Nullable SPKStoryMediaIdentifierForContext(SPKStoryContext *_Nullable context);
 
 BOOL SPKStoryManualSeenAppliesToContext(SPKStoryContext *_Nullable context);
-/// Manually mark seen is on, in the tap or the toggle mode.
+/// YES when stories are marked as seen by hand.
 BOOL SPKStoryManualSeenEnabled(void);
 BOOL SPKStoryEyeButtonTogglesSeenReceipts(void);
 BOOL SPKStorySeenReceiptsSessionEnabled(void);
-/// Starts a seen receipts session scoped to `viewer`, or ends it when nil.
+/// Stories of this viewer are reported as seen. nil stops it.
 void SPKStorySetSeenReceiptsSessionViewer(UIViewController *_Nullable viewer);
-/// Ends the session if `viewer` owns it.
+/// Stops it for this viewer.
 void SPKStoryEndSeenReceiptsSessionForViewer(UIViewController *viewer);
 NSArray *SPKStoryManualSeenUserList(BOOL manualSeenEnabled);
 void SPKStorySetManualSeenUserList(NSArray *users, BOOL manualSeenEnabled);

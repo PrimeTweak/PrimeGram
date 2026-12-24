@@ -23,7 +23,7 @@ longPress.minimumPressDuration = 0.5;
 if (sender.state != UIGestureRecognizerStateBegan)
     return;
 
-// Remove hashtags at end of string
+// Removes the hashtags at the end.
 NSRegularExpression *regex =
     [NSRegularExpression regularExpressionWithPattern:@"\\s*(?:#[^\\s]+\\s*)+$"
                                               options:0
@@ -35,9 +35,6 @@ NSString *result = [[regex stringByReplacingMatchesInString:self.text
                                                withTemplate:@""]
     stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
-SPKLog(@"General", @"[Sparkle] Copying description");
-
-// Copy text to system clipboard
 UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
 pasteboard.string = result;
 

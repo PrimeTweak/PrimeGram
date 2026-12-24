@@ -95,8 +95,8 @@ void SPKInstallSaveOnLikeHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKSaveOnLikeHooks,
-                       IGFeedItemPhotoCellDelegateImpl = SPKResolveIGClass(@"IGFeedItemPhotoCellDelegate.IGFeedItemPhotoCellDelegateImpl", nil),
-                       IGFeedItemPageCellDelegateImpl = SPKResolveIGClass(@"IGFeedItemPageCellDelegate.IGFeedItemPageCellDelegateImpl", nil),
-                       IGFeedItemModernVideoCellDelegateImpl = SPKResolveIGClass(@"IGFeedItemModernVideoCellDelegate.IGFeedItemModernVideoCellDelegateImpl", nil));
+                       IGFeedItemPhotoCellDelegateImpl = SPKResolveIGClass(@"IGFeedItemPhotoCellDelegate.IGFeedItemPhotoCellDelegateImpl"),
+                       IGFeedItemPageCellDelegateImpl = SPKResolveIGClass(@"IGFeedItemPageCellDelegate.IGFeedItemPageCellDelegateImpl"),
+                       IGFeedItemModernVideoCellDelegateImpl = SPKResolveIGClass(@"IGFeedItemModernVideoCellDelegate.IGFeedItemModernVideoCellDelegateImpl"));
     });
 }

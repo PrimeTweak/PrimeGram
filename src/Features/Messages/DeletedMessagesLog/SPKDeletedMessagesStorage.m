@@ -99,16 +99,14 @@ static NSMutableDictionary *spkReadDictionary(NSString *path) {
 
 #pragma mark - Pending store cache
 
-// Pending stores live in memory, loaded once per file and written back off the
-// calling thread, instead of a full rewrite per synced message. The on-disk
-// format is unchanged. Everything below runs on spkDMQueue.
+// Kept in memory and written to disk a moment later, rather than at each message.
 
 static const NSTimeInterval kSPKDMCandidateFlushDelay = 1.5;
 static const NSUInteger kSPKDMCandidateLimit = 2500;
 static const NSUInteger kSPKDMCandidatePruneSlack = 250;
 static const NSTimeInterval kSPKDMCandidateMaxAge = 14 * 24 * 60 * 60;
 static NSString *const kSPKDMCandidateCapturedAtKey = @"captured_at";
-// An unsend still unresolved after this long never will be.
+// After this long, the message will never be found.
 static const NSTimeInterval kSPKDMRemovalMaxAge = 30 * 24 * 60 * 60;
 
 static NSMutableDictionary<NSString *, NSMutableDictionary *> *spkPendingStores;
@@ -126,8 +124,7 @@ static dispatch_queue_t spkPendingWriterQueue(void) {
     return q;
 }
 
-// Flushes outstanding changes and waits for the writes to land, when the app
-// leaves the foreground, the last point it reliably gets to run.
+// Writes everything now, as the app leaves the screen.
 static void spkPendingFlushAndWait(void) {
     dispatch_sync(spkDMQueue(), ^{
         spkPendingFlushOnQueue();
@@ -155,9 +152,8 @@ static NSNumber *spkPendingTimestamp(id value) {
     return [value isKindOfClass:[NSNumber class]] ? value : nil;
 }
 
-// Drops candidates past the age limit, then the oldest beyond the count limit.
-// Candidates a recorded unsend still waits on are kept; the log itself is never
-// touched. Returns YES if anything changed.
+// Removes the oldest messages waiting. The log itself is never touched. YES when something
+// changed.
 static BOOL spkPruneCandidates(NSMutableDictionary *candidates, NSDictionary *removals, NSString *pk) {
     NSTimeInterval now = [NSDate date].timeIntervalSince1970;
     BOOL changed = NO;
@@ -168,8 +164,7 @@ static BOOL spkPruneCandidates(NSMutableDictionary *candidates, NSDictionary *re
         NSMutableDictionary *entry = candidates[messageId];
         if (![entry isKindOfClass:[NSMutableDictionary class]])
             continue;
-        // Entries from older builds get the current time, so upgrading never
-        // ages anything out at once.
+        // Messages without a date get the current one, so an update never removes them all.
         if (!spkPendingTimestamp(entry[kSPKDMCandidateCapturedAtKey])) {
             entry[kSPKDMCandidateCapturedAtKey] = @(now);
             changed = YES;
@@ -196,8 +191,7 @@ static BOOL spkPruneCandidates(NSMutableDictionary *candidates, NSDictionary *re
     if (!dropped.count)
         return changed;
 
-    // Staged media belongs to its candidate alone; the log keeps its own copy in
-    // a different directory once a message is finalized.
+    // The log has its own copy of these files.
     NSString *stagedDir = spkStagedMediaDirForOwner(pk);
     NSMutableArray<NSString *> *stagedFiles = [NSMutableArray array];
     for (NSString *messageId in dropped) {
@@ -257,7 +251,7 @@ static void spkPendingFlushOnQueue(void) {
     [spkPendingDirtyPaths removeAllObjects];
 }
 
-// Returns the live, mutable store for one pending file, loading it on first use.
+// Reads a file once, then keeps it in memory.
 static NSMutableDictionary *spkPendingStoreOnQueue(NSString *directory, NSString *pk) {
     NSString *path = spkPendingJSONPath(directory, pk);
     NSMutableDictionary *store = spkPendingStores[path];
@@ -275,7 +269,7 @@ static NSMutableDictionary *spkPendingStoreOnQueue(NSString *directory, NSString
             if ([obj isKindOfClass:[NSMutableDictionary class]]) {
                 store = obj;
             } else {
-                // Keep an unreadable file instead of overwriting it with an empty store.
+                // An unreadable file is kept, not replaced by an empty one.
                 NSString *backup = [path stringByAppendingFormat:@".unreadable-%.0f", [NSDate date].timeIntervalSince1970];
                 [[NSFileManager defaultManager] moveItemAtPath:path toPath:backup error:nil];
             }
@@ -321,9 +315,7 @@ static unsigned long long spkDirectorySize(NSString *dir) {
     return total;
 }
 
-// Sender flags are read on every unsend, often on the main thread, so the file
-// stays in memory. Writes go through spkWriteFlags; code replacing the file by
-// other means calls spkInvalidateFlagsCacheOnQueue. Use on spkDMQueue only.
+// Read often, so kept in memory.
 static NSMutableDictionary *spkFlagsCache;
 
 static void spkInvalidateFlagsCacheOnQueue(void) {
@@ -347,8 +339,7 @@ static NSMutableDictionary *spkReadFlags(void) {
 static BOOL spkWriteFlags(NSMutableDictionary *flags) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:(flags ?: @{}) options:0 error:nil];
     BOOL written = data ? [data writeToFile:spkFlagsPath() atomically:YES] : NO;
-    // A failed write reloads from disk next time, so memory never claims a
-    // change the file doesn't have.
+    // After a failure, reads the file again next time.
     spkFlagsCache = written ? flags : nil;
     return written;
 }
@@ -391,7 +382,7 @@ static void spkPostChanged(NSString *ownerPK) {
     });
 }
 
-// Newest-first order. capturedAt is required; deletedAt is the truer key when present.
+// The latest first, by the date it was deleted.
 static NSDate *spkSortKey(SPKDeletedMessage *m) {
     return m.deletedAt ?: (m.capturedAt ?: m.sentAt);
 }
@@ -461,8 +452,7 @@ static NSArray<NSDictionary *> *spkEncode(NSArray<SPKDeletedMessage *> *msgs) {
         if ([m.threadId isEqualToString:threadId])
             [out addObject:m];
     }
-    // Chronological by original send time (fall back to deletion time) so the
-    // conversation reads top-to-bottom like a real chat.
+    // In the order they were sent, like a real chat.
     [out sortUsingComparator:^NSComparisonResult(SPKDeletedMessage *a, SPKDeletedMessage *b) {
         NSDate *da = a.sentAt ?: a.deletedAt ?
                              : a.capturedAt  ?
@@ -475,8 +465,7 @@ static NSArray<NSDictionary *> *spkEncode(NSArray<SPKDeletedMessage *> *msgs) {
     return out;
 }
 
-// Best display label for a sender, from any captured message by them. Prefer
-// the full name (IG titles untitled groups with participant names, not handles).
+// The full name if known, as Instagram does for groups.
 static NSString *spkSenderLabel(SPKDeletedMessage *m) {
     if (m.senderFullName.length)
         return m.senderFullName;
@@ -485,9 +474,7 @@ static NSString *spkSenderLabel(SPKDeletedMessage *m) {
     return nil;
 }
 
-// Generated group title from the distinct non-owner sender labels — used when
-// the real thread name wasn't captured (e.g. messages logged before the chat
-// was opened with the tweak active).
+// A name made of the members, when the group's own is unknown.
 static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSString *ownerPK) {
     NSMutableArray<NSString *> *labels = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
@@ -510,9 +497,9 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
 }
 
 + (NSArray<SPKDeletedMessageGroup *> *)groupedForOwnerPK:(NSString *)ownerPK {
-    NSArray<SPKDeletedMessage *> *all = [self allMessagesForOwnerPK:ownerPK]; // newest-first
+    NSArray<SPKDeletedMessage *> *all = [self allMessagesForOwnerPK:ownerPK]; // latest first
 
-    // First pass: per-thread aggregates that decide group-ness and title.
+    // First, which chats are groups
     NSMutableDictionary<NSString *, NSMutableArray<SPKDeletedMessage *> *> *byThread = [NSMutableDictionary dictionary];
     NSMutableDictionary<NSString *, NSMutableSet<NSString *> *> *nonOwnerSenders = [NSMutableDictionary dictionary];
     NSMutableSet<NSString *> *flaggedGroupThreads = [NSMutableSet set];
@@ -553,7 +540,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
 
     NSMutableArray<SPKDeletedMessageGroup *> *groups = [NSMutableArray array];
 
-    // Group-thread entries — one per thread.
+    // One entry per group
     for (NSString *tid in groupThreads) {
         NSArray<SPKDeletedMessage *> *msgs = byThread[tid];
         if (!msgs.count)
@@ -570,7 +557,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
         [groups addObject:g];
     }
 
-    // 1:1 entries — bucket the rest by sender (legacy behaviour).
+    // One entry per person
     NSMutableDictionary<NSString *, NSMutableArray<SPKDeletedMessage *> *> *byPk = [NSMutableDictionary dictionary];
     for (SPKDeletedMessage *m in all) {
         if (m.threadId.length && [groupThreads containsObject:m.threadId])
@@ -615,7 +602,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
     NSArray<SPKDeletedMessage *> *msgs = [self messagesForSenderPK:senderPK ownerPK:ownerPK];
     if (!msgs.count)
         return nil;
-    SPKDeletedMessage *latest = msgs.firstObject; // already newest-first
+    SPKDeletedMessage *latest = msgs.firstObject; // the latest one
     SPKDeletedMessageGroup *g = [SPKDeletedMessageGroup new];
     g.senderPk = senderPK;
     g.senderUsername = latest.senderUsername;
@@ -631,7 +618,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
 + (SPKDeletedMessageGroup *)groupForThreadId:(NSString *)threadId ownerPK:(NSString *)ownerPK {
     if (!threadId.length)
         return nil;
-    NSArray<SPKDeletedMessage *> *all = [self allMessagesForOwnerPK:ownerPK]; // newest-first
+    NSArray<SPKDeletedMessage *> *all = [self allMessagesForOwnerPK:ownerPK]; // latest first
     NSMutableArray<SPKDeletedMessage *> *msgs = [NSMutableArray array];
     NSMutableSet<NSString *> *nonOwner = [NSMutableSet set];
     BOOL flagged = NO;
@@ -669,7 +656,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
         return g;
     }
 
-    // 1:1 — prefer the non-owner sender, else whatever sender we have.
+    // The other person, if known.
     NSString *senderPK = nonOwner.anyObject ?: fallbackSender;
     return senderPK.length ? [self groupForSenderPK:senderPK ownerPK:ownerPK] : nil;
 }
@@ -711,7 +698,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
                 m.stagedThumbnailPath = existing.stagedThumbnailPath;
             [incomingIds addObject:m.messageId];
         }
-        // Drop any existing record for the incoming ids (replace semantics).
+        // A message replaces the one with the same number.
         NSMutableArray<SPKDeletedMessage *> *kept = [NSMutableArray arrayWithCapacity:cur.count];
         for (SPKDeletedMessage *m in cur) {
             if (![incomingIds containsObject:m.messageId])
@@ -732,45 +719,6 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
     if (ok)
         spkPostChanged(ownerPK);
     return ok;
-}
-
-+ (BOOL)applySenderInfo:(NSDictionary *)info
-            forSenderPK:(NSString *)senderPK
-                ownerPK:(NSString *)ownerPK {
-    if (!senderPK.length || ![info isKindOfClass:[NSDictionary class]])
-        return NO;
-    NSString *u = [info[@"username"] isKindOfClass:[NSString class]] ? info[@"username"] : nil;
-    NSString *fn = [info[@"full_name"] isKindOfClass:[NSString class]] ? info[@"full_name"] : nil;
-    NSString *p = [info[@"profile_pic_url"] isKindOfClass:[NSString class]] ? info[@"profile_pic_url"] : nil;
-    if (!u.length && !fn.length && !p.length)
-        return NO;
-
-    __block BOOL touched = NO;
-    dispatch_sync(spkDMQueue(), ^{
-        NSString *path = spkJSONPathForOwner(ownerPK);
-        NSMutableArray<SPKDeletedMessage *> *cur = [spkDecode(spkReadArray(path)) mutableCopy];
-        for (SPKDeletedMessage *m in cur) {
-            if (![m.senderPk isEqualToString:senderPK])
-                continue;
-            if (u.length && !m.senderUsername.length) {
-                m.senderUsername = u;
-                touched = YES;
-            }
-            if (fn.length && !m.senderFullName.length) {
-                m.senderFullName = fn;
-                touched = YES;
-            }
-            if (p.length && !m.senderProfilePicURL.length) {
-                m.senderProfilePicURL = p;
-                touched = YES;
-            }
-        }
-        if (touched)
-            spkWriteArray(path, spkEncode(cur));
-    });
-    if (touched)
-        spkPostChanged(ownerPK);
-    return touched;
 }
 
 + (BOOL)backfillThreadTitle:(NSString *)title
@@ -806,19 +754,13 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
     if (changed)
         spkPostChanged(ownerPK);
 
-    // This runs from the thread-metadata resolver with a *fresh* group-photo URL
-    // (the live thread object). Group-photo CDN URLs can't be re-resolved by PK
-    // like user avatars, so warm the shared cache now while the URL is valid —
-    // the downloaded jpg then survives the URL's later expiry.
+    // The address of a group's picture works only for a while, so the picture is downloaded
+    // now.
     if (isGroup && photoURL.length && threadId.length) {
         NSString *key = [@"grp_" stringByAppendingString:threadId];
         [[SPKAvatarCache shared] avatarForPK:key urlString:photoURL forceRefresh:YES completion:nil];
     }
     return changed;
-}
-
-+ (BOOL)isSenderPinned:(NSString *)senderPK ownerPK:(NSString *)ownerPK {
-    return [spkSenderFlags(senderPK, ownerPK)[@"pinned"] boolValue];
 }
 
 + (BOOL)isSenderBlocked:(NSString *)senderPK ownerPK:(NSString *)ownerPK {
@@ -936,7 +878,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
     NSString *safeId = [messageId stringByReplacingOccurrencesOfString:@"/" withString:@"_"];
     NSString *cleanExt = ext.length ? ([ext hasPrefix:@"."] ? [ext substringFromIndex:1] : ext) : @"bin";
     NSString *fname = [NSString stringWithFormat:@"%@.%@", safeId, cleanExt];
-    // Touch the dir so callers can write straight away.
+    // Creates the folder.
     (void)spkMediaDirForOwner(ownerPK);
     return fname;
 }
@@ -995,8 +937,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
             return;
         [candidate addEntriesFromDictionary:values];
         all[messageId] = candidate;
-        // A staged media path is what lets an unsend keep its media, so it is
-        // persisted at once rather than on the batched flush.
+        // Written now: without it, the photo would be lost.
         spkPendingMarkDirtyOnQueue(spkPendingJSONPath(kSPKDMPendingCandidatesDir, ownerPK), stagesMedia);
         ok = YES;
     });
@@ -1034,8 +975,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
         if (!entry[@"created_at"])
             entry[@"created_at"] = @([NSDate date].timeIntervalSince1970);
         all[messageId] = entry;
-        // A recorded unsend is the only trace of that deletion until resolved,
-        // so it is written immediately.
+        // Written now: nothing else remembers this message.
         spkPendingMarkDirtyOnQueue(spkPendingJSONPath(kSPKDMPendingRemovalsDir, ownerPK), YES);
     });
     return YES;
@@ -1129,25 +1069,6 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
     return spkStorageDir();
 }
 
-+ (BOOL)replaceStorageWithDirectoryAtPath:(NSString *)sourcePath error:(NSError **)error {
-    if (sourcePath.length == 0)
-        return NO;
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *destination = spkStorageDir();
-    if ([fm fileExistsAtPath:destination] && ![fm removeItemAtPath:destination error:error]) {
-        return NO;
-    }
-    NSString *parent = [destination stringByDeletingLastPathComponent];
-    [fm createDirectoryAtPath:parent withIntermediateDirectories:YES attributes:nil error:nil];
-    BOOL copied = [fm copyItemAtPath:sourcePath toPath:destination error:error];
-    dispatch_sync(spkDMQueue(), ^{
-        spkInvalidateFlagsCacheOnQueue();
-    });
-    if (copied)
-        spkPostChanged(nil);
-    return copied;
-}
-
 + (NSInteger)mergeFromStorageDirectory:(NSString *)sourcePath
                          ownerFilterPK:(NSString *)ownerFilterPK
                                  error:(NSError **)error {
@@ -1164,7 +1085,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
             continue;
         if ([entry isEqualToString:kSPKDMSenderFlagsFile])
             continue;
-        NSString *ownerPK = [entry stringByDeletingPathExtension]; // "<pk>.json"
+        NSString *ownerPK = [entry stringByDeletingPathExtension]; // "<account>.json"
         if (ownerFilterPK.length > 0 && ![ownerPK isEqualToString:spkSafePK(ownerFilterPK)])
             continue;
 
@@ -1172,7 +1093,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
         if (incoming.count == 0)
             continue;
 
-        // Count genuinely-new messages (saveMessages: replaces by id, so existing ones don't grow the log).
+        // Counts only the new ones.
         NSMutableSet<NSString *> *existingIds = [NSMutableSet set];
         for (SPKDeletedMessage *m in [self allMessagesForOwnerPK:ownerPK]) {
             if (m.messageId.length)
@@ -1183,7 +1104,7 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
                 added++;
         }
 
-        // Copy this owner's media before saving the records that reference it.
+        // The files first, then the messages that use them.
         NSString *srcMediaDir = [[sourcePath stringByAppendingPathComponent:kSPKDMMediaDir] stringByAppendingPathComponent:ownerPK];
         NSString *dstMediaDir = spkMediaDirForOwner(ownerPK);
         for (NSString *file in [fm contentsOfDirectoryAtPath:srcMediaDir error:nil]) {
@@ -1193,10 +1114,10 @@ static NSString *spkGeneratedGroupTitle(NSArray<SPKDeletedMessage *> *msgs, NSSt
             }
         }
 
-        [self saveMessages:incoming forOwnerPK:ownerPK]; // merges by messageId
+        [self saveMessages:incoming forOwnerPK:ownerPK]; // replaces the same messages
     }
 
-    // Sender flags: fill in entries we don't already have (never overwrite local).
+    // Never replaces a choice made on this phone.
     NSString *srcFlags = [sourcePath stringByAppendingPathComponent:kSPKDMSenderFlagsFile];
     if ([fm fileExistsAtPath:srcFlags]) {
         dispatch_sync(spkDMQueue(), ^{

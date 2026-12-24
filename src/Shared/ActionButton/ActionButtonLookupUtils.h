@@ -7,15 +7,12 @@ extern "C" {
 
 id SPKObjectForSelector(id target, NSString *selectorName);
 id SPKKVCObject(id target, NSString *key);
-/// YES when `-valueForKey:` would resolve `key` on `target` instead of throwing. Mirrors
-/// Foundation's accessor search, so a guarded read returns the same value without the cost
-/// of a thrown and caught NSUnknownKeyException on each miss.
+/// YES when `key` can be read on `target`. Asking first is much faster than failing.
 BOOL SPKKVCKeyIsResolvable(id target, NSString *key);
 NSArray *SPKArrayFromCollection(id collection);
 NSURL *SPKURLFromValue(id value);
 NSString *SPKStringFromValue(id value);
-NSString *SPKClassName(id object);
-/// The IGMedia a reels viewer cell (video or carousel) is showing, or nil.
+/// The post shown by a cell of the reels, or nil.
 id SPKSundialCellMedia(id cell);
 
 NSString *SPKUsernameFromMediaObject(id media);

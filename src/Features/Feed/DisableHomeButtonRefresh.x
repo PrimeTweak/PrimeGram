@@ -1,7 +1,5 @@
 #import "../../Utils.h"
 
-static NSInteger const kSPKFeedRefreshReasonHomeButton = 5;
-
 static BOOL spkShouldBlockFeedRefresh(void) {
     return [SPKUtils getBoolPref:@"feed_disable_home_refresh"];
 }
@@ -22,17 +20,6 @@ static BOOL spkScrollViewToTopWithoutRefresh(UIScrollView *scrollView) {
 
 %group SPKDisableHomeButtonRefreshHooks
 
-%hook IGMainFeedViewController
-- (void)refreshFeedWithFetchReason:(NSInteger)reason animated:(BOOL)animated {
-    if (spkShouldBlockFeedRefresh() && reason == kSPKFeedRefreshReasonHomeButton) {
-        SPKLog(@"General", @"[Sparkle] Blocking home-button feed refresh");
-        return;
-    }
-
-    %orig;
-}
-%end
-
 %hook IGMainFeedScrollViewDelegateDistributor
 - (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView {
     if (spkShouldBlockFeedRefresh()) {
@@ -43,7 +30,6 @@ static BOOL spkScrollViewToTopWithoutRefresh(UIScrollView *scrollView) {
 }
 %end
 
-// Swift class from IGHomeSundialFeedScrollOrchestrator.
 %hook _TtC35IGHomeSundialFeedScrollOrchestrator35IGHomeSundialFeedScrollOrchestrator
 - (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView {
     if (spkShouldBlockFeedRefresh()) {

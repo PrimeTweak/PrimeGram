@@ -1,7 +1,6 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "../../App/SPKPerfMeter.h"
 #import "../../InstagramHeaders.h"
 #import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 #import "../../Shared/Playback/SPKPlaybackPanel.h"
@@ -10,19 +9,16 @@
 
 static NSString *const kSPKReelsMoreButtonIdentifier = @"more-options-button";
 static NSInteger const kSPKReelsSpeedBadgeTag = 926012;
-// Sparkle's Reels action button; the speed text sits above it when present.
+// The action button; the speed is written above it.
 static NSInteger const kSPKReelsActionButtonTag = 921342;
 static const void *kSPKReelsMoreLongPressAssocKey = &kSPKReelsMoreLongPressAssocKey;
 static const void *kSPKReelsSpeedLabelAssocKey = &kSPKReelsSpeedLabelAssocKey;
 
-// Set while Sparkle drives the cell, so the hooks below can tell its own calls
-// from Instagram's.
+// YES while the tweak changes the speed, to tell it apart from Instagram.
 static BOOL sSPKReelsPlaybackApplyingSpeed = NO;
 static BOOL sSPKReelsPlaybackTogglingPlayback = NO;
 
-// Instagram's playback reason codes are an unexported enum that differs between
-// versions. Reusing the codes Instagram itself last passed to the cell keeps a
-// Sparkle pause/play indistinguishable from the app's own.
+// The reason Instagram gave for its last pause or play, given again here.
 static long long sSPKReelsLastPauseReason = 0;
 static long long sSPKReelsLastPlayReason = 0;
 static const void *kSPKReelsPausedByPanelAssocKey = &kSPKReelsPausedByPanelAssocKey;
@@ -62,10 +58,9 @@ static NSHashTable<UIView *> *SPKReelsPlaybackLiveUFIs(void) {
     return table;
 }
 
-// MARK: - Cell access
+// MARK: - The reel
 
-/// The reel cell that contains `view`, resolved by walking up from the UFI rather
-/// than picking the centered cell, which drifts while the feed scrolls.
+/// The reel a view belongs to. The one at the center can differ while scrolling.
 static UICollectionViewCell *SPKReelsPlaybackVideoCellForView(UIView *view) {
     Class videoCellClass = NSClassFromString(@"IGSundialViewerVideoCell");
     if (!videoCellClass)
@@ -135,27 +130,19 @@ static void SPKReelsPlaybackSendReason(UICollectionViewCell *cell, NSString *sel
     sSPKReelsPlaybackTogglingPlayback = NO;
 }
 
-/// The cell's media gesture controller. IG 452 rewrote the cell in Swift and made
-/// it a lazy var, so its storage ivar lost the plain `_gestureController` name.
+/// Instagram's object for taps on the reel.
 static id SPKReelsPlaybackGestureController(UICollectionViewCell *cell) {
-    return [SPKUtils getIvarForObj:cell name:"_gestureController"]
-               ?: [SPKUtils getIvarForObj:cell name:"$__lazy_storage_$_gestureController"];
+    return [SPKUtils getIvarForObj:cell name:"$__lazy_storage_$_gestureController"];
 }
 
-/// The cell's own single-tap recognizer, which Instagram's tap handler expects.
+/// Its tap.
 static UIGestureRecognizer *SPKReelsPlaybackSingleTapRecognizer(id gestureController) {
-    // A Swift stored property on current versions, an Objective-C ivar on older ones.
-    for (NSString *name in @[ @"singleTapRecognizer", @"_singleTapRecognizer" ]) {
-        id recognizer = [SPKUtils getIvarForObj:gestureController name:name.UTF8String];
-        if ([recognizer isKindOfClass:[UIGestureRecognizer class]])
-            return recognizer;
-    }
-    return nil;
+    id recognizer = [SPKUtils getIvarForObj:gestureController name:"singleTapRecognizer"];
+    return [recognizer isKindOfClass:[UIGestureRecognizer class]] ? recognizer : nil;
 }
 
-/// Toggles playback the way a tap does with Instagram's tap-to-pause on, so its
-/// paused overlay and resume tap stay in step with the panel. NO when a tap does
-/// something else (such as muting) or the pieces are missing.
+/// Pauses or plays the way a tap does, so Instagram shows its paused look. NO when a tap does
+/// something else, such as muting.
 static BOOL SPKReelsPlaybackToggleThroughTap(UICollectionViewCell *cell) {
     id sectionController = SPKReelsPlaybackSend(cell, @"delegate");
     id configuration = SPKReelsPlaybackSend(sectionController, @"playbackControlsTestConfiguration")
@@ -173,7 +160,7 @@ static BOOL SPKReelsPlaybackToggleThroughTap(UICollectionViewCell *cell) {
     @try {
         ((void (*)(id, SEL, id, id))objc_msgSend)(cell, singleTap, gestureController, recognizer);
     } @catch (NSException *exception) {
-        SPKLog(@"ReelsPlayback", @"Tap toggle failed: %@", exception);
+        SPKLog(@"Reels", @"Could not pause or resume the reel: %@", exception);
         return NO;
     }
     return YES;
@@ -198,19 +185,13 @@ static SPKPlaybackTarget *SPKReelsPlaybackTargetForCell(UICollectionViewCell *ce
     target.seek = ^(double time, void (^completion)(void)) {
         UICollectionViewCell *strongCell = weakCell;
         SEL cellSeek = NSSelectorFromString(@"seekToTime:preciseTime:trigger:isSeekingOnTap:completionHandler:");
-        SEL viewSeek = NSSelectorFromString(@"seekToTime:preciseTime:trigger:completionHandler:");
-        // The handler's arguments differ between versions and are not needed.
+        // Its details are not needed.
         id handler = ^{
             completion();
         };
         @try {
             if ([strongCell respondsToSelector:cellSeek]) {
                 ((void (*)(id, SEL, double, BOOL, long long, BOOL, id))objc_msgSend)(strongCell, cellSeek, time, YES, 0, NO, handler);
-                return;
-            }
-            id videoView = SPKReelsPlaybackVideoView(strongCell);
-            if ([videoView respondsToSelector:viewSeek]) {
-                ((void (*)(id, SEL, double, BOOL, long long, id))objc_msgSend)(videoView, viewSeek, time, YES, 0, handler);
                 return;
             }
         } @catch (__unused NSException *exception) {
@@ -226,16 +207,14 @@ static SPKPlaybackTarget *SPKReelsPlaybackTargetForCell(UICollectionViewCell *ce
             SPKReelsPlaybackSendReason(strongCell, @"pauseWithReason:", sSPKReelsLastPauseReason);
         else
             SPKReelsPlaybackSendReason(strongCell, @"playWithReason:", sSPKReelsLastPlayReason);
-        // Instagram's own tap handler doesn't recognise a pause it didn't start,
-        // so remember it and let the next tap on the reel resume.
+        // Instagram does not know about this pause, so the next tap on the reel plays it.
         objc_setAssociatedObject(strongCell, kSPKReelsPausedByPanelAssocKey, pausing ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     };
     target.resumeAfterSeek = ^{
         UICollectionViewCell *strongCell = weakCell;
-        // A pause the panel holds is intentional; only a stalled player is restarted.
+        // Paused on purpose: stays paused.
         if (objc_getAssociatedObject(strongCell, kSPKReelsPausedByPanelAssocKey))
             return;
-        SPKLog(@"ReelsPlayback", @"Restarting playback stalled after seek");
         SPKReelsPlaybackSendReason(strongCell, @"playWithReason:", sSPKReelsLastPlayReason);
     };
     target.speedItem = ^id {
@@ -247,8 +226,7 @@ static SPKPlaybackTarget *SPKReelsPlaybackTargetForCell(UICollectionViewCell *ce
     return target;
 }
 
-/// The speed to pass on for one Instagram sets on `view`: its 1x resets (after hold-for-2x,
-/// on reuse, when a reel starts) keep the chosen speed; its own 2x passes through.
+/// Instagram sets the speed back to 1x often: the chosen speed is kept. Its own 2x stays.
 static float SPKReelsPlaybackIncomingSpeed(UIView *view, float speed) {
     if (sSPKReelsPlaybackApplyingSpeed || !SPKPlaybackSpeedIsNormal(speed) || !SPKReelsPlaybackEnabled())
         return speed;
@@ -258,7 +236,6 @@ static float SPKReelsPlaybackIncomingSpeed(UIView *view, float speed) {
     double wanted = SPKPlaybackSpeedEffective(SPKPlaybackSurfaceReels, SPKReelsPlaybackItem(cell));
     if (SPKPlaybackSpeedIsNormal(wanted))
         return speed;
-    SPKLog(@"ReelsPlayback", @"Kept %.2fx over a 1x reset on %@", wanted, NSStringFromClass(view.class));
     return (float)wanted;
 }
 
@@ -266,14 +243,14 @@ static void SPKReelsPlaybackSyncSpeed(UICollectionViewCell *cell) {
     if (!SPKReelsPlaybackEnabled() || !cell)
         return;
     double wanted = SPKPlaybackSpeedEffective(SPKPlaybackSurfaceReels, SPKReelsPlaybackItem(cell));
-    // The cell reports its speed as a boxed number that can be nil before playback.
+    // The speed is unknown before the reel plays.
     id reported = SPKReelsPlaybackSend(cell, @"playbackSpeed");
     double current = [reported respondsToSelector:@selector(doubleValue)] ? [reported doubleValue] : 1.0;
     if (fabs(current - wanted) > 0.001)
         SPKReelsPlaybackApplySpeed(cell, wanted);
 }
 
-// MARK: - More button + badge
+// MARK: - The "…" button and the speed
 
 static UIView *SPKReelsSearchMoreButton(UIView *root, NSUInteger depth) {
     if (!root)
@@ -290,8 +267,7 @@ static UIView *SPKReelsSearchMoreButton(UIView *root, NSUInteger depth) {
     return nil;
 }
 
-/// The reel's more button. It is a UIControl (not a UIButton) exposed by the
-/// vertical UFI on every supported version; the identifier search is a fallback.
+/// The "…" button of the reel.
 static UIView *SPKReelsFindMoreButton(UIView *verticalUFI) {
     id button = SPKReelsPlaybackSend(verticalUFI, @"moreOptionsButton");
     if ([button isKindOfClass:[UIView class]])
@@ -308,9 +284,6 @@ static UIView *SPKReelsFindMoreButton(UIView *verticalUFI) {
 static void SPKReelsPresentPanel(UIView *anchor, UIView *source) {
     UICollectionViewCell *cell = SPKReelsPlaybackVideoCellForView(anchor);
     if (!SPKReelsPlaybackEnabled() || !SPKReelsPlaybackVideoView(cell)) {
-        SPKLog(@"ReelsPlayback", @"Panel unavailable: enabled=%d cell=%@ videoView=%@",
-               SPKReelsPlaybackEnabled(), NSStringFromClass(cell.class),
-               NSStringFromClass([SPKReelsPlaybackSend(cell, @"videoView") class]));
         return;
     }
     [[UISelectionFeedbackGenerator new] selectionChanged];
@@ -335,9 +308,7 @@ static void SPKReelsPresentPanel(UIView *anchor, UIView *source) {
 }
 
 - (void)handleBadgeTap:(UIButton *)badge {
-    // Grow out of the speed text, but tie the panel's lifetime to the more button:
-    // the text disappears as soon as the speed returns to 1x, which would take the
-    // panel down with it.
+    // Opens from the speed, but stays as long as the "…" button: the speed disappears at 1x.
     UIView *moreButton = SPKReelsFindMoreButton(badge.superview);
     SPKReelsPresentPanel(moreButton.window ? moreButton : badge, badge);
 }
@@ -346,9 +317,7 @@ static void SPKReelsPresentPanel(UIView *anchor, UIView *source) {
     return SPKReelsPlaybackEnabled();
 }
 
-// Wins against Instagram's recognizers on the button and the column (such as its
-// hold-for-2x gesture); the feed's scroll pan is left alone so a swipe starting on
-// the button still scrolls.
+// Goes before Instagram's own gestures on the button. Scrolling still works from there.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
     shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
     return ![otherGestureRecognizer.view isKindOfClass:[UIScrollView class]];
@@ -360,8 +329,7 @@ static void SPKReelsPresentPanel(UIView *anchor, UIView *source) {
 }
 @end
 
-/// The speed text inside the indicator. It lives in an SPKChromeCanvas rather
-/// than being the button's own title, so "Hide UI on Capture" redacts it.
+/// The speed, hidden from screenshots with the rest of the tweak.
 static UILabel *SPKReelsSpeedIndicatorLabel(UIButton *indicator) {
     return objc_getAssociatedObject(indicator, kSPKReelsSpeedLabelAssocKey);
 }
@@ -371,7 +339,7 @@ static UIButton *SPKReelsSpeedIndicator(UIView *verticalUFI) {
     if ([existing isKindOfClass:[UIButton class]])
         return (UIButton *)existing;
 
-    // The button stays the tap target; only the visible text is redacted.
+    // The button receives the tap; only its text is hidden from screenshots.
     UIButton *indicator = [UIButton buttonWithType:UIButtonTypeCustom];
     indicator.tag = kSPKReelsSpeedBadgeTag;
     indicator.adjustsImageWhenHighlighted = NO;
@@ -388,7 +356,7 @@ static UIButton *SPKReelsSpeedIndicator(UIView *verticalUFI) {
     label.font = [UIFont monospacedDigitSystemFontOfSize:16.0 weight:UIFontWeightBold];
     label.textAlignment = NSTextAlignmentCenter;
     label.translatesAutoresizingMaskIntoConstraints = NO;
-    // Matches the shadow Instagram puts under the UFI glyphs over bright video.
+    // The same shadow as Instagram's icons.
     label.layer.shadowColor = UIColor.blackColor.CGColor;
     label.layer.shadowOpacity = 0.24;
     label.layer.shadowRadius = 1.8;
@@ -396,8 +364,7 @@ static UIButton *SPKReelsSpeedIndicator(UIView *verticalUFI) {
     label.layer.masksToBounds = NO;
     [canvas.contentContainer addSubview:label];
 
-    // Pinned to the canvas itself, never to contentContainer: the canvas
-    // re-parents its children once the secure layer materialises.
+    // Attached to this view, since the inner one is replaced later.
     [NSLayoutConstraint activateConstraints:@[
         [canvas.leadingAnchor constraintEqualToAnchor:indicator.leadingAnchor],
         [canvas.trailingAnchor constraintEqualToAnchor:indicator.trailingAnchor],
@@ -412,7 +379,7 @@ static UIButton *SPKReelsSpeedIndicator(UIView *verticalUFI) {
     return indicator;
 }
 
-/// The Reels UFI glyph tint, which Instagram lifts into extended range on HDR reels.
+/// The color of Instagram's buttons, brighter over an HDR video.
 static UIColor *SPKReelsNativeUFITint(UIView *verticalUFI) {
     id likeButton = SPKReelsPlaybackSend(verticalUFI, @"ufiLikeButton");
     if (![likeButton isKindOfClass:[UIButton class]])
@@ -421,8 +388,7 @@ static UIColor *SPKReelsNativeUFITint(UIView *verticalUFI) {
     return like.imageView.tintColor ?: like.tintColor ?: UIColor.whiteColor;
 }
 
-/// Copies the action button's glyph shadow, which itself mirrors the UFI's, so
-/// the speed text and the button read as one column.
+/// The same shadow as the action button.
 static void SPKReelsMirrorShadow(CALayer *source, CALayer *target) {
     if (!source || !target || !source.shadowColor)
         return;
@@ -436,12 +402,9 @@ static void SPKReelsMirrorShadow(CALayer *source, CALayer *target) {
         target.shadowColor = source.shadowColor;
 }
 
-/// The topmost element of the action column the indicator sits above: Sparkle's
-/// action button when it is shown, otherwise Instagram's like button.
+/// What the speed is placed above: the action button, or the like button without it.
 static UIView *SPKReelsIndicatorAnchor(UIView *verticalUFI) {
-    // The action button is hosted outside the UFI, in an ancestor a few levels
-    // up (beside the overlay's Metal layer view), so search the ancestors'
-    // direct children rather than only the UFI's siblings.
+    // The action button is a few levels up.
     UIView *actionButton = nil;
     UIView *ancestor = verticalUFI.superview;
     for (NSInteger depth = 0; ancestor && !actionButton && depth < 5; depth++) {
@@ -453,17 +416,14 @@ static UIView *SPKReelsIndicatorAnchor(UIView *verticalUFI) {
         }
         ancestor = ancestor.superview;
     }
-    // Alpha is deliberately ignored: the button follows the UFI's fades, and a
-    // layout pass at the start of a fade-in would otherwise anchor to the like
-    // button and overlap the action button until the next pass.
+    // Even when faded, or the speed would cover it for a moment.
     if (actionButton && !actionButton.hidden)
         return actionButton;
     id likeButton = SPKReelsPlaybackSend(verticalUFI, @"ufiLikeButton");
     return [likeButton isKindOfClass:[UIView class]] ? (UIView *)likeButton : nil;
 }
 
-/// Plain speed text over the action column, tinted and EDR-composited like the
-/// column's glyphs.
+/// Writes the speed above the buttons, with their color.
 static void SPKReelsUpdateSpeedBadge(UIView *verticalUFI, UIView *moreButton) {
     UICollectionViewCell *cell = SPKReelsPlaybackVideoCellForView(verticalUFI);
     double speed = cell ? SPKPlaybackSpeedEffective(SPKPlaybackSurfaceReels, SPKReelsPlaybackItem(cell)) : 1.0;
@@ -490,8 +450,7 @@ static void SPKReelsUpdateSpeedBadge(UIView *verticalUFI, UIView *moreButton) {
         SPKReelsMirrorShadow(((SPKChromeButton *)anchor).iconView.layer, textLabel.layer);
     SPKChromeEnableExtendedDynamicRangeContent(indicator);
     SPKChromeEnableExtendedDynamicRangeContent(textLabel);
-    // The UFI rasterizes. With an EDR sublayer but no EDR on the UFI layer
-    // itself, its cache clamps Instagram's HDR glyphs until something redraws it.
+    // Keeps Instagram's buttons bright over an HDR video.
     SPKChromeEnableExtendedDynamicRangeContent(verticalUFI);
 
     CGSize size = [textLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, 28.0)];
@@ -516,8 +475,6 @@ static void SPKReelsInstallPlaybackControls(UIView *verticalUFI) {
 
     [SPKReelsPlaybackLiveUFIs() addObject:verticalUFI];
     UIView *moreButton = SPKReelsFindMoreButton(verticalUFI);
-    if (!moreButton && SPKReelsPlaybackEnabled())
-        SPKLog(@"ReelsPlayback", @"No more button in %@", NSStringFromClass(verticalUFI.class));
     if (moreButton && !objc_getAssociatedObject(moreButton, kSPKReelsMoreLongPressAssocKey)) {
         SPKReelsPlaybackGestureHandler *handler = [SPKReelsPlaybackGestureHandler shared];
         UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:handler
@@ -546,15 +503,13 @@ static void SPKReelsRefreshAllPlaybackControls(void) {
 %hook IGSundialViewerVerticalUFI
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"ReelsPlaybackControls.layoutSubviews");
     SPKReelsInstallPlaybackControls((UIView *)self);
 }
 %end
 
 %end
 
-// Speed and play are caught on the reel's video view: since IG 452's Swift cell, Instagram's
-// own calls no longer pass through the cell's Objective-C methods. One group per view class.
+// Instagram sets the speed on the video itself. It has two kinds of videos.
 %group SPKReelsPlaybackVideoViewHooks
 %hook SPKReelsPlaybackVideoViewClass
 - (void)setPlaybackSpeed:(float)speed {
@@ -579,15 +534,6 @@ static void SPKReelsRefreshAllPlaybackControls(void) {
     %orig(reason);
     if (SPKReelsPlaybackEnabled())
         SPKReelsPlaybackSyncSpeed(SPKReelsPlaybackVideoCellForView((UIView *)self));
-}
-%end
-%end
-
-// Fallback when neither video view class resolves.
-%group SPKReelsPlaybackCellSpeedHooks
-%hook IGSundialViewerVideoCell
-- (void)setPlaybackSpeed:(float)speed {
-    %orig(SPKReelsPlaybackIncomingSpeed((UIView *)self, speed));
 }
 %end
 %end
@@ -635,14 +581,12 @@ static void SPKReelsRefreshAllPlaybackControls(void) {
 %end
 
 extern "C" void SPKInstallReelsPlaybackControlsHooksIfEnabled(void) {
-    // IG 436+ registers the Reels UFI under a Swift-mangled name; bail without
-    // burning the once token so a later surface pass can retry.
+    // This class can be ready later, so the installation is tried again.
     Class ufiClass = SPKReelsVerticalUFIClass();
     if (!ufiClass)
         return;
 
-    // Installed regardless of the preference so it can be toggled while Reels is
-    // open; every hook re-checks the preference at call time.
+    // Always installed, since the option is read each time.
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKPlaybackSpeedDidChangeNotification
@@ -657,18 +601,13 @@ extern "C" void SPKInstallReelsPlaybackControlsHooksIfEnabled(void) {
             return;
         %init(SPKReelsPlaybackControlsHooks);
 
-        Class videoViewClass = SPKResolveIGClass(@"IGSundialCommonUIVideoPlayback.IGSundialVideoPlaybackView",
-                                                 @"IGSundialVideoPlaybackView");
-        Class modernVideoViewClass = SPKResolveIGClass(@"IGSundialCommonUIVideoPlayback.IGSundialModernVideoPlaybackView",
-                                                       @"IGSundialModernVideoPlaybackView");
+        Class videoViewClass = SPKResolveIGClass(@"IGSundialCommonUIVideoPlayback.IGSundialVideoPlaybackView");
+        Class modernVideoViewClass = SPKResolveIGClass(@"IGSundialCommonUIVideoPlayback.IGSundialModernVideoPlaybackView");
         if (videoViewClass) {
             %init(SPKReelsPlaybackVideoViewHooks, SPKReelsPlaybackVideoViewClass = videoViewClass);
         }
         if (modernVideoViewClass) {
             %init(SPKReelsPlaybackModernVideoViewHooks, SPKReelsPlaybackModernVideoViewClass = modernVideoViewClass);
-        }
-        if (!videoViewClass && !modernVideoViewClass) {
-            %init(SPKReelsPlaybackCellSpeedHooks);
         }
     });
 }

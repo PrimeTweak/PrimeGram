@@ -1,18 +1,10 @@
 #import "../../Utils.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
-#import "../../App/SPKPerfMeter.h"
 
-// IG 436+ : the reels vertical UFI no longer drives the visible counts through
-// its setNumLikes:/setNumComments:/... setters. Counts are rendered by per-type
-// lazy count buttons (IGSundialLikeCountButton / IGSundialUFIButtonWithCount)
-// that the UFI configures from an immutable IGSundialViewerUFIViewModel. We can't
-// mutate that value object, so instead we reach the type-specific buttons after
-// the UFI configures/lays out and suppress just their count display.
+// Hides the numbers beside a reel. Each number belongs to its own view.
 
-// Hides a lazily-created count button (stored as an IGLazyView ivar). The like
-// and repost counts live in dedicated count buttons, so hiding the whole lazy
-// view removes only the number, not the action button.
+// Likes and reposts have a view for the number alone, so it is hidden.
 static void SPKHideLazyCountView(id owner, const char *ivarName) {
     id lazy = [SPKUtils getIvarForObj:owner name:ivarName];
     if (!lazy)
@@ -22,8 +14,7 @@ static void SPKHideLazyCountView(id owner, const char *ivarName) {
     }
 }
 
-// Clears the count label on an IGSundialUFIButtonWithCount-style button (save /
-// comment / reshare counts share the icon button, so we blank just the label).
+// Saves, comments and shares have the number on the button, so only the text is cleared.
 static void SPKHideButtonCountLabel(id button) {
     if (!button || ![button respondsToSelector:@selector(label)])
         return;
@@ -76,7 +67,6 @@ static void SPKApplyReelsMetricHiding(id ufi) {
 }
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"HideMetrics.layoutSubviews");
     SPKApplyReelsMetricHiding(self);
 }
 %end

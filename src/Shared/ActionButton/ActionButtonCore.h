@@ -59,8 +59,7 @@ FOUNDATION_EXPORT NSString *const kSPKActionInstantsMarkSeen;
 FOUNDATION_EXPORT NSString *const SPKActionButtonConfigurationDidChangeNotification;
 
 @interface SPKActionMenuButton : SPKChromeButton
-/// When set, the button's alpha always mirrors this view's effective visibility,
-/// whoever writes it, so hosts that fade their subviews wholesale cannot strand it.
+/// The button is always as visible as this view.
 @property (nonatomic, weak, nullable) UIView *spk_alphaSource;
 @end
 
@@ -92,27 +91,21 @@ extern "C" {
 UIButton *SPKActionButtonWithTag(UIView *container, NSInteger tag);
 void SPKApplyButtonStyle(UIButton *button, SPKActionButtonSource source);
 BOOL SPKIsDirectVisualViewerAncestor(UIView *view);
-// YES from the moment an action button's menu opens until its close animation ends:
-// UIKit animates a stand-in meanwhile, so hosts must not touch frame, alpha or z-order.
+// YES from the opening of a menu to the end of its closing. The button must not be touched
+// meanwhile, since iOS animates a copy of it.
 BOOL SPKActionButtonMenuIsTransitioning(UIView *button);
 void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context);
 SPKActionButtonContext *SPKActionButtonContextFromButton(UIButton *button);
 NSString *SPKActionButtonTitleForIdentifier(NSString *identifier);
-UIImage *SPKActionButtonMenuIconForIdentifier(NSString *identifier, CGFloat size);
-// Glyph name shown on the action button when its default tap action is "Open
-// Menu" (kSPKActionNone). User-configurable; defaults to "action".
+UIImage *SPKActionButtonMenuIconForIdentifier(NSString *identifier);
+// The icon of the button when a tap opens the menu.
 NSString *SPKActionButtonOpenMenuIconName(void);
 BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *context, BOOL isDefaultTap);
-/// Whether the "Fetching 4K candidates" pill shows ahead of `identifier`. Edit & Save
-/// has no notification toggle and its own progress pills always show, so this one does too.
+/// Whether a message shows while the 4K versions are looked for. Always for "Edit and save",
+/// which has no option for it.
 BOOL SPKActionShowsCandidateFetchPill(NSString *identifier);
-/// Resolves `media` down to the photo/video URLs and gallery metadata a manual save
-/// would produce. Lets non-action-button callers (auto-save) reuse the action button's
-/// own resolution instead of duplicating it, so their files carry identical metadata
-/// and the quality manager sees exactly what it sees on a manual save.
-///
-/// Either URL may come back nil (a photo has no videoURL, and vice versa). Returns NO
-/// when neither resolves.
+/// Finds the photo, the video and their details as a manual save would. Used by auto-save. NO
+/// when there is neither.
 BOOL SPKResolveGalleryDownloadForMedia(id _Nullable media,
                                        SPKActionButtonSource source,
                                        NSString *_Nullable fallbackUsername,
@@ -120,9 +113,8 @@ BOOL SPKResolveGalleryDownloadForMedia(id _Nullable media,
                                        NSURL *_Nullable *_Nullable outVideoURL,
                                        SPKGallerySaveMetadata *_Nullable *_Nullable outMetadata);
 NSArray<NSString *> *SPKConfiguredBulkActionIdentifiersForSource(SPKActionButtonSource source);
-/// Bulk download of resolved media objects (a carousel's children) through the action button's
-/// batch path, so photo quality, Always Ask, 4K and metadata apply. `parentMedia` is their post
-/// (nil when unknown). Returns NO, doing nothing, when any object cannot be resolved.
+/// Downloads several photos or videos, such as a carousel, with the usual quality options. NO
+/// when one of them cannot be found.
 BOOL SPKPerformBulkDownloadForMediaObjects(NSArray *mediaObjects,
                                            SPKActionButtonSource source,
                                            NSString *_Nullable username,

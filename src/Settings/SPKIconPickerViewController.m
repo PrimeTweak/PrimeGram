@@ -32,8 +32,7 @@ static NSString *const kSPKIconPickerHeaderIdentifier = @"SPKIconPickerHeader";
 
 #pragma mark - Title formatting
 
-// Breaks a long underscore-delimited glyph name (e.g. "carousel_prism_outline")
-// onto two balanced lines so it fits the cell; leaves plain titles untouched.
+// Splits a long icon name over two lines of similar length.
 static NSString *SPKIconPickerWrappedTitle(NSString *title) {
     if (title.length == 0 || ![title containsString:@"_"]) {
         return title ?: @"";
@@ -245,17 +244,14 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
     return @[];
 }
 - (UIImage *)imageForItem:(SPKIconPickerItem *)item {
-    (void)item;
     return nil;
 }
 - (void)didSelectItem:(SPKIconPickerItem *)item {
-    (void)item;
 }
 - (SPKIconPickerCellStyle)cellStyle {
     return SPKIconPickerCellStyleGlyph;
 }
 - (NSInteger)columnCountForWidth:(CGFloat)width {
-    (void)width;
     return 3;
 }
 - (CGFloat)itemHeight {
@@ -351,8 +347,6 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
     for (NSUInteger s = 0; s < self.filteredSections.count; s++) {
         NSArray<SPKIconPickerItem *> *items = self.filteredSections[s].items;
         NSUInteger index = [items indexOfObjectPassingTest:^BOOL(SPKIconPickerItem *item, NSUInteger idx, BOOL *stop) {
-            (void)idx;
-            (void)stop;
             return [self isSelectedItem:item];
         }];
         if (index != NSNotFound) {
@@ -413,12 +407,10 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
 #pragma mark UICollectionViewDataSource
 
 - (NSInteger)numberOfSectionsInCollectionView:(UICollectionView *)collectionView {
-    (void)collectionView;
     return self.filteredSections.count;
 }
 
 - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
-    (void)collectionView;
     return self.filteredSections[section].items.count;
 }
 
@@ -445,8 +437,6 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
 - (CGSize)collectionView:(UICollectionView *)collectionView
                              layout:(UICollectionViewLayout *)collectionViewLayout
     referenceSizeForHeaderInSection:(NSInteger)section {
-    (void)collectionView;
-    (void)collectionViewLayout;
     NSString *title = self.filteredSections[section].title;
     return title.length > 0 ? CGSizeMake(1.0, 42.0) : CGSizeZero;
 }
@@ -454,7 +444,6 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
 #pragma mark UICollectionViewDelegate
 
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
-    (void)collectionView;
     SPKIconPickerItem *item = self.filteredSections[indexPath.section].items[indexPath.item];
     [self didSelectItem:item];
 }

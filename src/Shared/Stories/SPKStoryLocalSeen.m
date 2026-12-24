@@ -11,9 +11,8 @@
 #import "../UI/SPKMediaChrome.h"
 #import "../UI/SPKUserListViewController.h"
 
-// Writes a story's seen state the way Instagram's own mark does (media seen date,
-// reel's seen media ids, reel's latest seen date), which never queues a receipt.
-// Each touched reel is recorded per account with its previous date, for reset.
+// Marks a story as seen on this phone, the way Instagram does, without telling its author. The
+// previous date is kept, to undo it.
 
 static NSString *const kSPKStoryLocalSeenRecordsKey = @"stories_local_seen_reels";
 static NSString *const kSPKStoryLocalSeenPreviousDateKey = @"previousDate";
@@ -21,8 +20,7 @@ static NSString *const kSPKStoryLocalSeenMediaIdsKey = @"mediaIds";
 static NSString *const kSPKStoryLocalSeenUpdatedKey = @"updatedAt";
 static NSString *const kSPKStoryLocalSeenOwnerPKKey = @"ownerPK";
 static NSString *const kSPKStoryLocalSeenUsernameKey = @"username";
-// A record outlives its stories by a day, so a reel open across the expiry can
-// still be reset.
+// Kept one day more than the story.
 static const NSTimeInterval kSPKStoryLocalSeenRecordLifetime = 48 * 60 * 60;
 
 BOOL SPKStoryLocalSeenEnabled(void) {
@@ -45,20 +43,17 @@ static NSString *SPKStoryLocalSeenMediaID(id item) {
         pk = [pk stringValue];
     if (![pk isKindOfClass:NSString.class] || [pk length] == 0)
         return nil;
-    // Story pks read "<media id>_<owner pk>"; the seen state uses the media id.
+    // The number of the story, without the account.
     return [pk componentsSeparatedByString:@"_"].firstObject;
 }
 
-static NSString *SPKStoryLocalSeenReelPK(id viewer, id sectionController) {
+static NSString *SPKStoryLocalSeenReelPK(id sectionController) {
     NSString *reelPK = SPKStoryLocalSeenObject(SPKStoryLocalSeenObject(sectionController, @"viewModel"), @"reelPK");
-    if (![reelPK isKindOfClass:NSString.class] || reelPK.length == 0)
-        reelPK = SPKStoryLocalSeenObject(SPKStoryLocalSeenObject(viewer, @"currentViewModel"), @"reelPK");
     return [reelPK isKindOfClass:NSString.class] && reelPK.length > 0 ? reelPK : nil;
 }
 
-static IGStorySeenStateStore *SPKStoryLocalSeenStore(id viewer) {
-    id session = SPKStoryLocalSeenObject(viewer, @"userSession") ?: [SPKUtils activeUserSession];
-    id store = SPKStoryLocalSeenObject(session, @"storySeenStateStore");
+static IGStorySeenStateStore *SPKStoryLocalSeenStore(void) {
+    id store = SPKStoryLocalSeenObject([SPKUtils activeUserSession], @"storySeenStateStore");
     return [store isKindOfClass:NSClassFromString(@"IGStorySeenStateStore")] ? store : nil;
 }
 
@@ -69,8 +64,7 @@ static IGStoryPogSeenStateStore *SPKStoryLocalSeenPogStore(IGStorySeenStateStore
 
 #pragma mark - Records
 
-// Only a person's own reel, keyed by their numeric pk: highlights ("highlight:<id>")
-// always show a grey ring, so there is nothing to keep locally for them.
+// Only for a person: a highlight is always gray.
 static BOOL SPKStoryLocalSeenIsUserReel(NSString *reelPK) {
     if (reelPK.length == 0)
         return NO;
@@ -85,8 +79,7 @@ static NSString *SPKStoryLocalSeenRecordKey(NSString *accountPK, NSString *reelP
     return [NSString stringWithFormat:@"%@|%@", accountPK, reelPK];
 }
 
-// Stored outside the per-account preference namespace: the records are data,
-// already scoped by account in their keys.
+// The same storage for all accounts, since each entry names its own.
 static NSMutableDictionary<NSString *, NSDictionary *> *SPKStoryLocalSeenRecords(void) {
     NSDictionary *stored = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kSPKStoryLocalSeenRecordsKey];
     NSMutableDictionary *records = [NSMutableDictionary dictionary];
@@ -94,7 +87,7 @@ static NSMutableDictionary<NSString *, NSDictionary *> *SPKStoryLocalSeenRecords
     [stored enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSDictionary *record, BOOL *stop) {
         if (![key isKindOfClass:NSString.class] || ![record isKindOfClass:NSDictionary.class])
             return;
-        // Drops any record that is not a user reel.
+        // Leaves out anything else.
         NSRange separator = [key rangeOfString:@"|"];
         if (separator.location == NSNotFound || !SPKStoryLocalSeenIsUserReel([key substringFromIndex:NSMaxRange(separator)]))
             return;
@@ -118,19 +111,18 @@ static void SPKStoryLocalSeenSaveRecords(NSDictionary *records) {
 
 #pragma mark - Marking
 
-void SPKStoryLocalSeenMarkItem(id viewer, id sectionController, id item) {
+void SPKStoryLocalSeenMarkItem(id sectionController, id item) {
     NSString *accountPK = SPKStoryLocalSeenAccountPK();
-    NSString *reelPK = SPKStoryLocalSeenReelPK(viewer, sectionController);
+    NSString *reelPK = SPKStoryLocalSeenReelPK(sectionController);
     if (reelPK && !SPKStoryLocalSeenIsUserReel(reelPK))
         return;
     NSString *mediaID = SPKStoryLocalSeenMediaID(item);
-    IGStorySeenStateStore *store = SPKStoryLocalSeenStore(viewer);
+    IGStorySeenStateStore *store = SPKStoryLocalSeenStore();
     IGStoryPogSeenStateStore *pogStore = SPKStoryLocalSeenPogStore(store);
     id mediaStore = store ? [SPKUtils getIvarForObj:store name:"_mediaSeenStateStore"] : nil;
     NSDate *takenAt = SPKStoryLocalSeenObject(item, @"takenAtDate");
     if (accountPK.length == 0 || !reelPK || !mediaID || !pogStore || ![mediaStore respondsToSelector:@selector(setSeenMediaId:forReelPK:)] ||
         ![takenAt isKindOfClass:NSDate.class]) {
-        SPKLog(@"Stories", @"[Sparkle LocalSeen] Unable to mark locally reel=%@ media=%@ store=%@ pog=%@ mediaStore=%@", reelPK, mediaID, store, pogStore, mediaStore);
         return;
     }
 
@@ -143,7 +135,7 @@ void SPKStoryLocalSeenMarkItem(id viewer, id sectionController, id item) {
         if ([previousDate isKindOfClass:NSDate.class])
             record[kSPKStoryLocalSeenPreviousDateKey] = previousDate;
     }
-    // Who the stories belong to, for the list of locally seen stories.
+    // Whose stories they are, for the list.
     NSString *ownerPK = SPKStoryUserPKFromMediaObject(item);
     NSString *username = SPKUsernameFromMediaObject(item);
     if (ownerPK.length > 0)
@@ -156,23 +148,21 @@ void SPKStoryLocalSeenMarkItem(id viewer, id sectionController, id item) {
     record[kSPKStoryLocalSeenUpdatedKey] = [NSDate date];
     records[recordKey] = record;
 
-    // Same writes, in the same order, as Instagram's own mark; the latest seen
-    // date only moves forward, so an older story does not unsee newer ones.
+    // The date only moves forward.
     @try {
         [store addSeenDateForStoryItem:item reelPK:reelPK];
         [pogStore setLatestSeenMediaDate:takenAt forReelPK:reelPK];
         [mediaStore setSeenMediaId:mediaID forReelPK:reelPK];
     } @catch (NSException *exception) {
-        SPKLog(@"Stories", @"[Sparkle LocalSeen] Marking reel=%@ media=%@ failed: %@", reelPK, mediaID, exception.reason);
+        SPKLog(@"Stories", @"Could not mark a story as seen: %@", exception.reason);
         return;
     }
     SPKStoryLocalSeenSaveRecords(records);
-    SPKLog(@"Stories", @"[Sparkle LocalSeen] Marked reel=%@ media=%@ locally", reelPK, mediaID);
 }
 
-void SPKStoryLocalSeenNoteItemSent(id viewer, id sectionController, id item) {
+void SPKStoryLocalSeenNoteItemSent(id sectionController, id item) {
     NSString *accountPK = SPKStoryLocalSeenAccountPK();
-    NSString *reelPK = SPKStoryLocalSeenReelPK(viewer, sectionController);
+    NSString *reelPK = SPKStoryLocalSeenReelPK(sectionController);
     NSString *mediaID = SPKStoryLocalSeenMediaID(item);
     if (accountPK.length == 0 || !reelPK || !mediaID)
         return;
@@ -183,8 +173,7 @@ void SPKStoryLocalSeenNoteItemSent(id viewer, id sectionController, id item) {
     if (!record)
         return;
 
-    // The owner now knows this story was seen, so a reset must not move the
-    // reel's seen date back past it.
+    // Its author knows, so it cannot be undone.
     NSMutableArray *mediaIDs = [record[kSPKStoryLocalSeenMediaIdsKey] mutableCopy] ?: [NSMutableArray array];
     [mediaIDs removeObject:mediaID];
     NSDate *takenAt = SPKStoryLocalSeenObject(item, @"takenAtDate");
@@ -220,46 +209,41 @@ NSUInteger SPKStoryLocalSeenUserCount(void) {
     return SPKStoryLocalSeenRecordKeysForAccount(SPKStoryLocalSeenRecords(), SPKStoryLocalSeenAccountPK()).count;
 }
 
-// Puts the reels behind `keys` back as they were before the local marks. Keys of
-// another account are skipped: only the current account's store is reachable.
+// Makes these stories unseen again, for this account only.
 static void SPKStoryLocalSeenResetRecordKeys(NSArray<NSString *> *keys) {
     NSString *accountPK = SPKStoryLocalSeenAccountPK();
-    IGStorySeenStateStore *store = SPKStoryLocalSeenStore(nil);
+    IGStorySeenStateStore *store = SPKStoryLocalSeenStore();
     IGStoryPogSeenStateStore *pogStore = SPKStoryLocalSeenPogStore(store);
     if (accountPK.length == 0 || !pogStore) {
-        SPKLog(@"Stories", @"[Sparkle LocalSeen] Unable to reset account=%@ store=%@", accountPK, store);
         return;
     }
 
     NSString *prefix = [accountPK stringByAppendingString:@"|"];
     NSMutableDictionary *records = SPKStoryLocalSeenRecords();
-    NSUInteger resetCount = 0;
     for (NSString *key in keys) {
         NSDictionary *record = records[key];
         if (!record || ![key hasPrefix:prefix])
             continue;
         NSString *reelPK = [key substringFromIndex:prefix.length];
-        // A reel never seen before has no date; the distant past reads as unseen.
+        // Never seen before: a very old date.
         NSDate *previousDate = record[kSPKStoryLocalSeenPreviousDateKey] ?: [NSDate distantPast];
         NSArray *mediaIDs = record[kSPKStoryLocalSeenMediaIdsKey] ?: @[];
         @try {
-            // The forced update notifies every ring listener itself.
+            // The rings update by themselves.
             [pogStore setLatestSeenMediaDateForceUpdate:previousDate forReelPK:reelPK];
-            // The store subtracts these as a set; an array throws.
+            // A list without order is expected here.
             [store removeSeenMediaIds:[NSSet setWithArray:mediaIDs] forReelPk:reelPK];
         } @catch (NSException *exception) {
-            SPKLog(@"Stories", @"[Sparkle LocalSeen] Resetting reel=%@ failed: %@", reelPK, exception.reason);
+            SPKLog(@"Stories", @"Could not reset a story: %@", exception.reason);
         }
         [records removeObjectForKey:key];
-        resetCount++;
     }
     @try {
         [pogStore archive];
     } @catch (NSException *exception) {
-        SPKLog(@"Stories", @"[Sparkle LocalSeen] Saving the reset failed: %@", exception.reason);
+        SPKLog(@"Stories", @"Could not save the reset stories: %@", exception.reason);
     }
     SPKStoryLocalSeenSaveRecords(records);
-    SPKLog(@"Stories", @"[Sparkle LocalSeen] Reset %lu reels", (unsigned long)resetCount);
 }
 
 #pragma mark - List
@@ -310,7 +294,7 @@ static void SPKStoryLocalSeenResetRecordKeys(NSArray<NSString *> *keys) {
     self.resetAllItem.enabled = count > 0;
 }
 
-// Swiping a person away makes just their stories unseen again.
+// Only the stories of this person.
 - (void)didDeleteItem:(SPKUserListItem *)item {
     if ([item.representedObject isKindOfClass:NSString.class])
         SPKStoryLocalSeenResetRecordKeys(@[ item.representedObject ]);

@@ -10,8 +10,6 @@
 #import "../UI/SPKNotificationCenter.h"
 #import "SPKDirectReflection.h"
 
-static id SPKDirectAudioCandidateObject(UIView *view);
-
 static BOOL SPKDirectAudioUsernameLooksUsable(NSString *username) {
     if (username.length == 0)
         return NO;
@@ -83,7 +81,7 @@ static NSString *SPKDirectAudioSenderPKFromObject(id object, NSMutableSet<NSValu
     if (!object || depth > 5)
         return nil;
     if ([object isKindOfClass:NSDictionary.class]) {
-        NSString *direct = SPKDirectAudioPKForNames(object, @[ @"senderPk", @"senderPK", @"senderId", @"senderID", @"messageSenderId", @"messageSenderID" ]);
+        NSString *direct = SPKDirectAudioPKForNames(object, @[ @"senderPk", @"senderId", @"senderID", @"messageSenderId" ]);
         if (direct)
             return direct;
         for (NSString *key in @[ @"messageMetadata", @"metadata", @"messageCellViewModel", @"viewModel", @"message", @"item" ]) {
@@ -101,7 +99,7 @@ static NSString *SPKDirectAudioSenderPKFromObject(id object, NSMutableSet<NSValu
         return nil;
     [visited addObject:identity];
 
-    NSString *direct = SPKDirectAudioPKForNames(object, @[ @"senderPk", @"senderPK", @"senderId", @"senderID", @"messageSenderId", @"messageSenderID" ]);
+    NSString *direct = SPKDirectAudioPKForNames(object, @[ @"senderPk", @"senderId", @"senderID", @"messageSenderId" ]);
     if (direct)
         return direct;
 
@@ -134,12 +132,12 @@ static NSString *SPKDirectAudioUsernameForPKFromObject(id object, NSString *pk, 
 
         NSString *dictPK = SPKDirectAudioPKForNames(dict, @[ @"pk", @"PK", @"userPk", @"userPK", @"userId", @"userID", @"id", @"identifier" ]);
         if (SPKDirectAudioStringMatchesPK(dictPK, pk)) {
-            NSString *direct = SPKDirectAudioStringForNames(dict, @[ @"username", @"userName", @"profileUsername", @"displayUsername" ]);
+            NSString *direct = SPKDirectAudioStringForNames(dict, @[ @"username", @"userName", @"profileUsername" ]);
             if (direct)
                 return direct;
         }
 
-        for (NSString *key in @[ @"sender", @"senderUser", @"user", @"author", @"owner", @"participant", @"profile", @"threadUsers", @"users", @"participants", @"userMap" ]) {
+        for (NSString *key in @[ @"sender", @"user", @"author", @"owner", @"participant", @"profile", @"threadUsers", @"users", @"participants", @"userMap" ]) {
             username = SPKDirectAudioUsernameForPKFromObject([dict objectForKey:key], pk, visited, depth + 1);
             if (username)
                 return username;
@@ -176,18 +174,17 @@ static NSString *SPKDirectAudioUsernameForPKFromObject(id object, NSString *pk, 
     [visited addObject:identity];
 
     if (SPKDirectAudioObjectMatchesPK(object, pk)) {
-        NSString *direct = SPKDirectAudioStringForNames(object, @[ @"username", @"userName", @"profileUsername", @"displayUsername" ]);
+        NSString *direct = SPKDirectAudioStringForNames(object, @[ @"username", @"userName", @"profileUsername" ]);
         if (direct)
             return direct;
     }
 
     for (NSString *name in @[
-             @"sender", @"senderUser", @"senderInfo", @"senderViewModel", @"messageSender",
-             @"threadMessageSenderViewModel", @"messageSenderViewModel", @"user", @"author",
-             @"owner", @"participant", @"profile", @"threadUsers", @"users", @"participants",
-             @"userMap", @"message", @"messageMetadata", @"metadata", @"viewModel",
-             @"messageViewModel", @"audioMessageViewModel", @"messageCellViewModel", @"model", @"item"
-         ]) {
+        @"sender", @"senderInfo", @"senderViewModel", @"messageSender", @"user", @"author", @"owner",
+        @"participant", @"profile", @"threadUsers", @"users", @"participants", @"userMap", @"message",
+        @"messageMetadata", @"metadata", @"viewModel", @"messageViewModel", @"audioMessageViewModel",
+        @"messageCellViewModel", @"model", @"item"
+    ]) {
         id nested = SPKDirectValueForSelectorNamed(object, name) ?: SPKDirectValueForKey(object, name);
         if (nested && nested != object) {
             NSString *username = SPKDirectAudioUsernameForPKFromObject(nested, pk, visited, depth + 1);
@@ -233,10 +230,10 @@ static NSString *SPKDirectAudioUsernameFromObject(id object, NSMutableSet<NSValu
     if (!object || depth > 6)
         return nil;
     if ([object isKindOfClass:NSDictionary.class]) {
-        NSString *direct = SPKDirectAudioStringForNames(object, @[ @"username", @"userName", @"senderUsername", @"senderUserName", @"sender_name" ]);
+        NSString *direct = SPKDirectAudioStringForNames(object, @[ @"username", @"userName", @"senderUsername", @"sender_name" ]);
         if (direct)
             return direct;
-        for (NSString *key in @[ @"sender", @"senderUser", @"user", @"author", @"owner", @"participant", @"profile", @"message", @"viewModel", @"messageMetadata" ]) {
+        for (NSString *key in @[ @"sender", @"user", @"author", @"owner", @"participant", @"profile", @"message", @"viewModel", @"messageMetadata" ]) {
             id nested = [(NSDictionary *)object objectForKey:key];
             NSString *username = SPKDirectAudioUsernameFromObject(nested, visited, depth + 1);
             if (username)
@@ -264,18 +261,17 @@ static NSString *SPKDirectAudioUsernameFromObject(id object, NSMutableSet<NSValu
     [visited addObject:identity];
 
     NSString *direct = SPKDirectAudioStringForNames(object, @[
-        @"username", @"userName", @"senderUsername", @"senderUserName",
-        @"senderName", @"senderDisplayName", @"displayUsername", @"profileUsername"
+        @"username", @"userName", @"senderUsername", @"senderName", @"senderDisplayName",
+        @"profileUsername"
     ]);
     if (direct)
         return direct;
 
     for (NSString *name in @[
-             @"sender", @"senderUser", @"senderInfo", @"senderViewModel", @"messageSender",
-             @"threadMessageSenderViewModel", @"messageSenderViewModel", @"user", @"author",
-             @"owner", @"participant", @"profile", @"message", @"messageMetadata", @"viewModel",
-             @"messageViewModel", @"audioMessageViewModel", @"model", @"item"
-         ]) {
+        @"sender", @"senderInfo", @"senderViewModel", @"messageSender", @"user", @"author", @"owner",
+        @"participant", @"profile", @"message", @"messageMetadata", @"viewModel", @"messageViewModel",
+        @"audioMessageViewModel", @"model", @"item"
+    ]) {
         id nested = SPKDirectValueForSelectorNamed(object, name) ?: SPKDirectValueForKey(object, name);
         if (nested && nested != object) {
             NSString *username = SPKDirectAudioUsernameFromObject(nested, visited, depth + 1);
@@ -328,104 +324,3 @@ NSString *SPKDirectAudioResolvedUsername(id object) {
     return SPKDirectAudioUsernameForPKFromObject(object, senderPK, [NSMutableSet set], 0);
 }
 
-static NSString *SPKDirectAudioResolvedUsernameNearView(UIView *view, id primaryObject) {
-    NSString *username = SPKDirectAudioResolvedUsername(primaryObject);
-    if (username)
-        return username;
-
-    NSString *senderPK = SPKDirectAudioSenderPKFromObject(primaryObject, [NSMutableSet set], 0);
-    for (UIView *candidateView = view; candidateView && candidateView != candidateView.window; candidateView = candidateView.superview) {
-        id candidateObject = SPKDirectAudioCandidateObject(candidateView);
-        username = SPKDirectAudioResolvedUsername(candidateObject);
-        if (username)
-            return username;
-
-        if (senderPK.length > 0) {
-            username = SPKDirectAudioUsernameForPKFromObject(candidateObject, senderPK, [NSMutableSet set], 0);
-            if (username)
-                return username;
-        }
-    }
-    return nil;
-}
-
-static id SPKDirectAudioCandidateObject(UIView *view) {
-    NSArray<NSString *> *selectors = @[ @"viewModel", @"messageViewModel", @"audioMessageViewModel", @"model", @"message", @"item" ];
-    for (NSString *selector in selectors) {
-        id value = SPKDirectValueForSelectorNamed(view, selector);
-        if (value)
-            return value;
-    }
-    for (NSString *ivar in @[ @"_viewModel", @"_messageViewModel", @"_audioMessageViewModel", @"_model", @"_message", @"_item" ]) {
-        id value = SPKDirectIvarValue(view, ivar.UTF8String);
-        if (value)
-            return value;
-    }
-    return view;
-}
-
-SPKAudioItem *SPKDirectAudioItemForView(UIView *view, SPKAudioSource source) {
-    id object = SPKDirectAudioCandidateObject(view);
-    SPKAudioItem *item = [SPKAudioDownloadCoordinator audioItemFromMediaObject:object source:source];
-    if (!item && view.superview) {
-        item = [SPKAudioDownloadCoordinator audioItemFromMediaObject:SPKDirectAudioCandidateObject(view.superview) source:source];
-    }
-    if (!item)
-        return nil;
-    NSString *username = SPKDirectAudioResolvedUsernameNearView(view, object);
-    if (username.length > 0) {
-        item.artist = username;
-    } else if (!item.artist.length) {
-        item.artist = @"direct";
-    }
-    return item;
-}
-
-void SPKDirectPresentAudioActions(UIView *view, SPKAudioSource source) {
-    SPKAudioItem *item = SPKDirectAudioItemForView(view, source);
-    if (!item) {
-        SPKNotify(kSPKNotificationDownloadShare, @"Could not find audio URL", @"Refresh the thread and try again if the URL expired.", @"error_filled", SPKNotificationToneError);
-        return;
-    }
-
-    SPKGallerySaveMetadata *metadata = [[SPKGallerySaveMetadata alloc] init];
-    metadata.source = (int16_t)[item gallerySource];
-    metadata.sourceUsername = item.artist.length > 0 ? item.artist : @"direct";
-    metadata.sourceMediaPK = item.mediaIdentifier;
-    metadata.sourceMediaURLString = item.sourceURLString ?: item.url.absoluteString;
-
-    UIViewController *presenter = [SPKUtils viewControllerForAncestralView:view] ?: topMostController();
-    [SPKIGAlertPresenter presentActionSheetFromViewController:presenter
-                                                        title:@"Audio"
-                                                      message:nil
-                                                      actions:@[
-                                                          [SPKIGAlertAction actionWithTitle:@"Save audio to Files"
-                                                                                      style:SPKIGAlertActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionSaveToFiles item:item presenter:presenter sourceView:view metadata:metadata notificationIdentifier:kSPKNotificationDownloadAudio];
-                                                                                    }],
-                                                          [SPKIGAlertAction actionWithTitle:@"Share audio"
-                                                                                      style:SPKIGAlertActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionConvertAndShare item:item presenter:presenter sourceView:view metadata:metadata notificationIdentifier:kSPKNotificationDownloadAudioShare];
-                                                                                    }],
-                                                          [SPKIGAlertAction actionWithTitle:@"Save audio to Gallery"
-                                                                                      style:SPKIGAlertActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionConvertAndSaveToGallery item:item presenter:presenter sourceView:view metadata:metadata notificationIdentifier:kSPKNotificationDownloadAudioGallery];
-                                                                                    }],
-                                                          [SPKIGAlertAction actionWithTitle:@"Play audio"
-                                                                                      style:SPKIGAlertActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionPlay item:item presenter:presenter sourceView:view metadata:metadata notificationIdentifier:kSPKNotificationPlayAudio];
-                                                                                    }],
-                                                          [SPKIGAlertAction actionWithTitle:@"Copy audio download URL"
-                                                                                      style:SPKIGAlertActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionCopyURL item:item presenter:presenter sourceView:view metadata:metadata notificationIdentifier:kSPKNotificationCopyAudioURL];
-                                                                                    }],
-                                                          [SPKIGAlertAction actionWithTitle:@"Cancel"
-                                                                                      style:SPKIGAlertActionStyleCancel
-                                                                                    handler:nil]
-                                                      ]];
-}

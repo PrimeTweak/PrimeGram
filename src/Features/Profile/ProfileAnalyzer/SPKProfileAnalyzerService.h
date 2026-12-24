@@ -11,28 +11,23 @@ typedef NS_ENUM(NSInteger, SPKProfileAnalyzerError) {
     SPKProfileAnalyzerErrorAlreadyRunning,
 };
 
-// Hard cap — refuse to run beyond this connection count to dodge IG rate limits.
+// Above this many accounts, no scan: Instagram would block the requests.
 extern const NSInteger SPKProfileAnalyzerMaxConnectionCount;
 
-// Posted (main queue) whenever scan progress changes, and on start/finish.
-// userInfo: @"fraction" (NSNumber 0–1), @"status" (NSString), @"running" (NSNumber).
-// Lets observers (e.g. the dashboard) restore progress UI without owning the run.
+// Sent while the scan moves on. Has "fraction" (0 to 1), "status" and "running".
 extern NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification;
 
 typedef void (^SPKPAProgress)(NSString *status, double fraction);
 typedef void (^SPKPACompletion)(SPKProfileAnalyzerSnapshot *_Nullable snapshot, NSError *_Nullable error);
-// Fires once after the self-user-info call so the header can paint immediately.
+// Called first, with the account itself.
 typedef void (^SPKPAHeaderInfo)(NSDictionary *userInfo);
 
-// Singleton that runs a full followers + following scan for the logged-in
-// account. The run is independent of any view controller's lifetime — starting
-// a scan and leaving the screen does NOT cancel it. Progress/result are surfaced
-// to callers via the blocks below (all delivered on the main queue).
+// Reads all the followers and following. It continues when its page is closed. Every answer
+// comes on the main thread.
 @interface SPKProfileAnalyzerService : NSObject
 
 @property (nonatomic, readonly) BOOL isRunning;
-// Snapshot of the last reported progress (0–1) and status, for late observers
-// (e.g. a VC that re-appears mid-scan).
+// The last progress, for a page opened during the scan.
 @property (nonatomic, readonly) double currentFraction;
 @property (nonatomic, readonly, copy, nullable) NSString *currentStatus;
 

@@ -1,35 +1,26 @@
 name: 🐛 Bug Report
-description: "Notice something isn't working quite right? Help improve the tweak by reporting issues that you experience."
+description: "Report something that does not work."
 title: 'bug: '
 labels:
   - bug
-assignees:
-  - efibalogh
 body:
   - type: checkboxes
     id: before-start
     attributes:
-      label: Before creating a bug report...
-      description: 'Please make sure you have done the following steps:'
+      label: Before the report
+      description: 'Required steps:'
       options:
-        - label: I have made sure this issue has not already been reported previously
+        - label: This issue has not been reported yet
           required: true
-        - label: >-
-            I have made sure this issue is present in the latest version of
-            Sparkle
+        - label: This issue is present in the latest version of PrimeGram
           required: true
-        - label: >-
-            I am confident that this bug presents unintended behaviour within
-            the tweak
+        - label: This issue comes from the tweak, not from Instagram
           required: true
   - type: textarea
     id: description
     attributes:
       label: Description
       description: A clear and concise description of the problem
-      placeholder: >-
-        Provide as much information about the issue you are experiencing as
-        possible!
     validations:
       required: true
   - type: textarea
@@ -37,19 +28,17 @@ body:
     attributes:
       label: Minimal Reproduction
       description: Provide steps and relevant information to reproduce the problem
-      placeholder: >-
-        If possible, providing screenshots & videos are extremely helpful when
-        trying to fix an issue
+      placeholder: Screenshots and videos help
     validations:
       required: true
   - type: markdown
     attributes:
       value: '---'
   - type: input
-    id: info-sparkle-version
+    id: info-primegram-version
     attributes:
-      label: Sparkle Version
-      description: This can be found at the bottom of the tweak settings
+      label: PrimeGram Version
+      description: The version of the release that is installed
       placeholder: e.g. v1.0.0
     validations:
       required: true
@@ -57,15 +46,15 @@ body:
     id: info-instagram-version
     attributes:
       label: Instagram Version
-      description: This can be found as well at the bottom of the tweak settings
-      placeholder: e.g. 437.2.0
+      description: The version of the Instagram IPA
+      placeholder: e.g. 457.0.0
     validations:
       required: true
   - type: dropdown
     id: info-install-type
     attributes:
       label: Install Type
-      description: The method used to use to install Sparkle
+      description: How PrimeGram was installed
       options:
         - Sideloaded
         - TrollStore

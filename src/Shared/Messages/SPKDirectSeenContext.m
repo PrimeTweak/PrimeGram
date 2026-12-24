@@ -24,10 +24,8 @@
 static SPKDirectThreadContext *SPKDirectActiveContext;
 static NSArray<NSDictionary *> *SPKDirectManualSeenThreadsCache;
 static NSSet<NSString *> *SPKDirectManualSeenThreadIdsCache;
-// Effective defaults key the caches were built from; when the current mode or
-// account produces a different key, the caches are rebuilt.
+// The list in memory belongs to this mode and account.
 static NSString *SPKDirectManualSeenCachedKey;
-BOOL SPKDirectSeenDebugPrintEnabled = NO;
 
 static id SPKDirectKVCObject(id target, NSString *key) {
     if (!target || key.length == 0)
@@ -156,13 +154,7 @@ static NSArray *SPKDirectArrayFromCollection(id collection) {
 
 static NSArray<NSDictionary *> *SPKDirectUsersFromObject(id object) {
     NSMutableArray<NSDictionary *> *users = [NSMutableArray array];
-    NSArray<NSString *> *selectors = @[
-        @"users",
-        @"threadUsers",
-        @"recentlyActiveUsers",
-        @"participants",
-        @"recipientUsers"
-    ];
+    NSArray<NSString *> *selectors = @[ @"users", @"threadUsers", @"recentlyActiveUsers", @"participants", @"recipientUsers" ];
 
     for (NSString *selectorName in selectors) {
         id collection = SPKDirectObjectForSelector(object, selectorName);
@@ -197,9 +189,7 @@ static NSArray<NSDictionary *> *SPKDirectUsersFromObject(id object) {
     return users.copy;
 }
 
-// Pulls the group's custom photo URL from a thread / metadata object via
-// groupMetadata → groupPhotoIdentifier → groupImageSpecifier → remoteImageURL.
-// `target` may be the thread, its provider, or the thread metadata itself.
+// The picture of a group.
 static NSString *SPKDirectGroupPhotoURLFromTarget(id target) {
     if (!target)
         return nil;
@@ -257,7 +247,7 @@ static SPKDirectThreadContext *SPKDirectContextDirectlyFromObject(id object) {
 
     id target = object;
 
-    // Resolve threadInfoProvider (e.g. from IGDirectThreadViewController, or via _threadSession)
+    // The object that knows the chat.
     id provider = [SPKUtils getIvarForObj:object name:"_threadInfoProvider"];
     if (!provider) {
         provider = SPKDirectObjectForSelector(object, @"threadInfoProvider");
@@ -282,11 +272,9 @@ static SPKDirectThreadContext *SPKDirectContextDirectlyFromObject(id object) {
         target = provider;
     }
 
-    id metadata = nil;
     if ([target respondsToSelector:NSSelectorFromString(@"threadMetadata")]) {
         id meta = SPKDirectObjectForSelector(target, @"threadMetadata");
         if (meta) {
-            metadata = meta;
             target = meta;
         }
     }
@@ -332,18 +320,6 @@ static SPKDirectThreadContext *SPKDirectContextDirectlyFromObject(id object) {
     }
     if (!isGroupValue && target != object) {
         isGroupValue = SPKDirectFirstNumberForSelectors(object, @[ @"isGroup", @"isGroupThread", @"groupThread" ]);
-    }
-
-    if (SPKDirectSeenDebugPrintEnabled) {
-        SPKLog(@"Messages", @"SPKDirectContextDirectlyFromObject: object=%@ provider=%@ metadata=%@ target=%@ threadId=%@ name=%@ usersCount=%lu users=%@",
-               NSStringFromClass([object class]),
-               provider ? NSStringFromClass([provider class]) : @"nil",
-               metadata ? NSStringFromClass([metadata class]) : @"nil",
-               NSStringFromClass([target class]),
-               threadId,
-               threadName,
-               (unsigned long)users.count,
-               users);
     }
 
     SPKDirectThreadContext *context = [SPKDirectThreadContext new];
@@ -395,31 +371,12 @@ static SPKDirectThreadContext *SPKDirectThreadContextFromSourceInternal(id sourc
     }
 
     for (NSString *key in @[
-             @"_thread",
-             @"thread",
-             @"_directThread",
-             @"directThread",
-             @"_threadInfoProvider",
-             @"threadInfoProvider",
-             @"_threadViewController",
-             @"threadViewController",
-             @"_messageListViewController",
-             @"messageListViewController",
-             @"_directMessageListViewController",
-             @"directMessageListViewController",
-             @"_messageListDataSource",
-             @"messageListDataSource",
-             @"_dataSource",
-             @"dataSource",
-             @"_stateProvider",
-             @"stateProvider",
-             @"_delegate",
-             @"delegate",
-             @"_viewModel",
-             @"viewModel",
-             @"_item",
-             @"item"
-         ]) {
+        @"_thread", @"thread", @"_threadInfoProvider",
+        @"threadInfoProvider", @"_threadViewController", @"threadViewController",
+        @"_messageListViewController", @"messageListViewController", @"_messageListDataSource",
+        @"messageListDataSource", @"_dataSource", @"dataSource", @"_stateProvider", @"stateProvider",
+        @"_delegate", @"delegate", @"_viewModel", @"viewModel", @"_item", @"item"
+    ]) {
         id candidate = [key hasPrefix:@"_"] ? [SPKUtils getIvarForObj:source name:key.UTF8String] : SPKDirectKVCObject(source, key);
         context = SPKDirectThreadContextFromSourceInternal(candidate, visited, NO);
         if (context.threadId.length > 0)
@@ -429,11 +386,7 @@ static SPKDirectThreadContext *SPKDirectThreadContextFromSourceInternal(id sourc
     return allowActiveFallback ? SPKDirectActiveContext : nil;
 }
 
-// A source deep in the DM stack -- the visual-message viewer, a cell -- can usually reach
-// a thread id but nothing else: only the thread view controller owns the info provider
-// that carries the title and roster. The active context IS that controller's, so borrow
-// what's missing from it whenever the ids agree. Without this the viewer resolves a
-// nameless context and every prompt/list row built from it reads "Unknown Chat".
+// Some screens only know the number of the chat: the rest comes from the open one.
 static SPKDirectThreadContext *SPKDirectContextEnrichedFromActiveContext(SPKDirectThreadContext *context) {
     SPKDirectThreadContext *active = SPKDirectActiveContext;
     if (!context || !active || context == active)
@@ -471,7 +424,7 @@ NSString *SPKDirectDisplayNameForThreadEntry(NSDictionary *entry) {
 NSString *SPKDirectHandleNameForThreadEntry(NSDictionary *entry) {
     if (![entry isKindOfClass:[NSDictionary class]])
         return nil;
-    // A group has no handle, so its own title is already the most recognisable name.
+    // A group has no username.
     if (![entry[@"isGroup"] boolValue]) {
         NSArray *users = [entry[@"users"] isKindOfClass:[NSArray class]] ? entry[@"users"] : @[];
         for (NSDictionary *user in users) {
@@ -495,8 +448,7 @@ NSString *SPKDirectParticipantSubtitleForThreadEntry(NSDictionary *entry) {
     if (count == 0)
         return nil;
 
-    // IG's recipient list excludes the current user, so add yourself back to report the
-    // real member count. Only when we actually have the roster.
+    // Instagram leaves the account out of the list.
     NSString *currentPk = [SPKUtils currentUserPK];
     if (currentPk.length > 0) {
         BOOL includesSelf = NO;
@@ -638,22 +590,8 @@ static SPKDirectThreadContext *SPKDirectContextFromShallowInboxCandidate(id cand
         return context;
 
     NSArray<NSString *> *keys = @[
-        @"_thread",
-        @"thread",
-        @"_directThread",
-        @"directThread",
-        @"_threadInfo",
-        @"threadInfo",
-        @"_threadSummary",
-        @"threadSummary",
-        @"_threadMetadata",
-        @"threadMetadata",
-        @"_threadViewModel",
-        @"threadViewModel",
-        @"_inboxItem",
-        @"inboxItem",
-        @"_item",
-        @"item"
+        @"_thread", @"thread", @"_threadInfo", @"threadInfo",
+        @"_threadMetadata", @"threadMetadata", @"_item", @"item"
     ];
 
     for (NSString *key in keys) {
@@ -691,17 +629,7 @@ NSDictionary *SPKDirectThreadEntryFromContext(SPKDirectThreadContext *context) {
 }
 
 void SPKDirectSetActiveThreadContext(SPKDirectThreadContext *context) {
-    NSString *oldThreadId = SPKDirectActiveContext.threadId ?: @"";
-    NSString *newThreadId = context.threadId ?: @"";
     SPKDirectActiveContext = context;
-    if (newThreadId.length > 0 && ![oldThreadId isEqualToString:newThreadId]) {
-        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Active thread context set threadId=%@ threadName=%@ isGroup=%d",
-               newThreadId,
-               context.threadName ?: @"",
-               context.isGroup);
-    } else if (newThreadId.length == 0 && oldThreadId.length > 0) {
-        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Active thread context cleared threadId=%@", oldThreadId);
-    }
 }
 
 SPKDirectThreadContext *SPKDirectActiveThreadContext(void) {
@@ -748,15 +676,14 @@ static void SPKDirectUpdateManualSeenThreadCaches(NSArray<NSDictionary *> *threa
 }
 
 static NSString *SPKDirectManualSeenThreadsKeyForMode(BOOL manualSeenEnabled) {
-    // Separate lists per mode: ON → Excluded (chats using default seen),
-    // OFF → Included (chats requiring manual seen).
+    // One list for each mode.
     return manualSeenEnabled ? @"msgs_manual_seen_excluded" : @"msgs_manual_seen_included";
 }
 
 NSArray<NSDictionary *> *SPKDirectManualSeenThreadList(BOOL manualSeenEnabled) {
     NSString *baseKey = SPKDirectManualSeenThreadsKeyForMode(manualSeenEnabled);
     NSString *effectiveKey = SPKEffectivePreferenceKey(baseKey);
-    // Rebuild when the mode or account changes (effective key differs).
+    // Another mode or account: reads the list again.
     if (!SPKDirectManualSeenThreadsCache || ![effectiveKey isEqualToString:SPKDirectManualSeenCachedKey]) {
         SPKDirectManualSeenCachedKey = effectiveKey;
         SPKDirectUpdateManualSeenThreadCaches(SPKDirectManualSeenThreadListFromRawValue(SPKPreferenceObjectForKey(baseKey)));
@@ -776,8 +703,7 @@ BOOL SPKDirectManualSeenListContainsThreadId(NSString *threadId, BOOL manualSeen
     NSString *normalizedThreadId = SPKDirectStringFromValue(threadId);
     if (normalizedThreadId.length == 0)
         return NO;
-    // Always go through the list (cheap when cached) so the membership set
-    // matches the current mode/account, not a stale one.
+    // The list of this mode and account.
     (void)SPKDirectManualSeenThreadList(manualSeenEnabled);
     return [SPKDirectManualSeenThreadIdsCache containsObject:normalizedThreadId];
 }
@@ -785,7 +711,6 @@ BOOL SPKDirectManualSeenListContainsThreadId(NSString *threadId, BOOL manualSeen
 void SPKDirectAddOrUpdateManualSeenThreadEntry(NSDictionary *entry, BOOL manualSeenEnabled) {
     NSString *threadId = SPKDirectStringFromValue(entry[@"threadId"]);
     if (threadId.length == 0) {
-        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Ignored add/update for manual seen list: missing threadId entry=%@", entry);
         return;
     }
 
@@ -826,32 +751,18 @@ void SPKDirectAddOrUpdateManualSeenThreadEntry(NSDictionary *entry, BOOL manualS
         [threads addObject:merged.copy];
     }
     SPKDirectSetManualSeenThreadList(threads, manualSeenEnabled);
-    SPKLog(@"Messages", @"[Sparkle MessagesSeen] %@ manual seen list entry threadId=%@ threadName=%@ list=%@ count=%lu",
-           existingIndex >= 0 ? @"Updated" : @"Added",
-           threadId,
-           merged[@"threadName"] ?: @"",
-           SPKDirectManualSeenListTitle(manualSeenEnabled),
-           (unsigned long)threads.count);
 }
 
 void SPKDirectRemoveManualSeenThreadId(NSString *threadId, BOOL manualSeenEnabled) {
     NSString *normalizedThreadId = SPKDirectStringFromValue(threadId);
     if (normalizedThreadId.length == 0) {
-        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Ignored remove for manual seen list: missing threadId");
         return;
     }
     NSMutableArray<NSDictionary *> *threads = [SPKDirectManualSeenThreadList(manualSeenEnabled) mutableCopy];
-    NSUInteger beforeCount = threads.count;
     [threads filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *entry, NSDictionary *bindings) {
-                 (void)bindings;
                  return ![entry[@"threadId"] isEqualToString:normalizedThreadId];
              }]];
     SPKDirectSetManualSeenThreadList(threads, manualSeenEnabled);
-    SPKLog(@"Messages", @"[Sparkle MessagesSeen] Removed manual seen list entry threadId=%@ list=%@ before=%lu after=%lu",
-           normalizedThreadId,
-           SPKDirectManualSeenListTitle(manualSeenEnabled),
-           (unsigned long)beforeCount,
-           (unsigned long)threads.count);
 }
 
 static void SPKDirectEnrichManualSeenThreadEntryIfNeeded(NSDictionary *entry, BOOL manualSeenEnabled) {
@@ -881,15 +792,11 @@ static void SPKDirectEnrichManualSeenThreadEntryIfNeeded(NSDictionary *entry, BO
     if (threadId.length == 0 || username.length == 0)
         return;
     if (pk.length > 0 && profilePicUrl.length > 0)
-        return; // already fully enriched!
+        return; // already complete
 
     [SPKInstagramAPI resolveUserForUsername:username
                                   completion:^(NSDictionary *resolvedUser, NSError *error) {
                                     if (![resolvedUser isKindOfClass:[NSDictionary class]] || error) {
-                                        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Thread metadata enrichment failed threadId=%@ username=%@ error=%@",
-                                               threadId,
-                                               username,
-                                               error);
                                         return;
                                     }
 
@@ -1039,23 +946,6 @@ NSString *SPKDirectCurrentThreadRuleActionTitle(SPKDirectThreadContext *context)
     return applies ? @"Start marking as seen" : @"Stop marking as seen";
 }
 
-NSString *SPKDirectCurrentThreadRuleConfirmationTitle(SPKDirectThreadContext *context) {
-    if (!context)
-        return nil;
-    BOOL applies = SPKDirectManualSeenAppliesToSource(context);
-    return applies ? @"Confirm start marking as seen" : @"Confirm stop marking as seen";
-}
-
-NSString *SPKDirectCurrentThreadRuleConfirmationMessage(SPKDirectThreadContext *context) {
-    NSString *threadName = nil;
-    if (!SPKDirectCurrentThreadRuleState(context, NULL, &threadName, NULL, NULL, NULL))
-        return nil;
-    BOOL applies = SPKDirectManualSeenAppliesToSource(context);
-    return applies
-               ? [NSString stringWithFormat:@"Messages from %@ are marked as seen from now on.", threadName]
-               : [NSString stringWithFormat:@"Messages from %@ stop being marked as seen.", threadName];
-}
-
 BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString **notificationTitle, NSString **notificationSubtitle) {
     NSString *threadId = nil;
     NSString *threadName = nil;
@@ -1063,7 +953,6 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
     BOOL listed = NO;
     BOOL manualSeenEnabled = NO;
     if (!SPKDirectCurrentThreadRuleState(context, &threadId, &threadName, &listTitle, &listed, &manualSeenEnabled)) {
-        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Toggle thread rule failed: missing current thread context=%@", context);
         return NO;
     }
 
@@ -1078,12 +967,6 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
         SPKDirectAddOrUpdateManualSeenThreadEntry(entry, manualSeenEnabled);
         SPKDirectEnrichManualSeenThreadEntryIfNeeded(entry, manualSeenEnabled);
     }
-    SPKLog(@"Messages", @"[Sparkle MessagesSeen] %@ %@ threadId=%@ threadName=%@ manualSeenEnabled=%d",
-           listed ? @"Removed from" : @"Added to",
-           listTitle,
-           threadId,
-           threadName,
-           manualSeenEnabled);
 
     if (notificationTitle) {
         *notificationTitle = applies
@@ -1152,8 +1035,7 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
             item.isGroup = YES;
             item.title = [self displayNameForEntry:entry];
             item.subtitle = [self subtitleForEntry:entry];
-            // Shared cache key matches Deleted Messages' group photos; a synthetic
-            // "grp_" PK can't self-heal, but SPKAvatarView draws the group glyph.
+            // The same picture as in the other lists.
             NSString *threadId = [entry[@"threadId"] isKindOfClass:[NSString class]] ? entry[@"threadId"] : nil;
             NSString *groupPhotoUrl = [entry[@"groupPhotoUrl"] isKindOfClass:[NSString class]] ? entry[@"groupPhotoUrl"] : nil;
             if (threadId.length) {
@@ -1243,9 +1125,6 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
         return;
     }
 
-    SPKLog(@"Messages", @"[Sparkle MessagesSeen] Settings add chat lookup started username=%@ list=%@",
-           username, SPKDirectManualSeenListTitle(self.manualSeenEnabled));
-
     __weak typeof(self) weakSelf = self;
     [SPKInstagramAPI resolveUserForUsername:username
                                   completion:^(NSDictionary *user, NSError *error) {
@@ -1253,7 +1132,6 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
                                       if (!strongSelf)
                                           return;
                                       if (![user isKindOfClass:[NSDictionary class]] || error) {
-                                          SPKLog(@"Messages", @"[Sparkle MessagesSeen] Settings add chat user lookup failed username=%@ error=%@", username, error);
                                           [strongSelf presentError:[NSString stringWithFormat:@"User '%@' was not found.", username]];
                                           return;
                                       }
@@ -1262,7 +1140,6 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
                                       NSString *fullName = SPKDirectStringFromValue(user[@"full_name"] ?: user[@"fullName"]) ?: @"";
                                       NSString *profilePicUrl = SPKDirectStringFromValue(user[@"profile_pic_url"] ?: user[@"profile_pic_url_hd"]);
                                       if (pk.length == 0) {
-                                          SPKLog(@"Messages", @"[Sparkle MessagesSeen] Settings add chat user lookup missing pk username=%@ response=%@", username, user);
                                           [strongSelf presentError:@"Could not resolve this user's Instagram id."];
                                           return;
                                       }
@@ -1282,13 +1159,11 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
                                         return;
                                     NSDictionary *thread = threadResponse[@"thread"];
                                     if (![thread isKindOfClass:[NSDictionary class]] || threadError) {
-                                        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Settings add chat thread lookup failed username=%@ pk=%@ error=%@", resolvedUsername, pk, threadError);
                                         [innerSelf presentError:[NSString stringWithFormat:@"No 1:1 DM thread was found with @%@.", resolvedUsername]];
                                         return;
                                     }
                                     NSString *threadId = SPKDirectStringFromValue(thread[@"thread_id"] ?: thread[@"threadId"]);
                                     if (threadId.length == 0) {
-                                        SPKLog(@"Messages", @"[Sparkle MessagesSeen] Settings add chat thread lookup missing threadId username=%@ pk=%@ response=%@", resolvedUsername, pk, thread);
                                         [innerSelf presentError:[NSString stringWithFormat:@"No 1:1 DM thread was found with @%@.", resolvedUsername]];
                                         return;
                                     }

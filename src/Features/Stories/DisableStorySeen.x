@@ -8,9 +8,8 @@ static inline BOOL SPKShouldBlockStoryAutoAdvance(void) {
     return [SPKUtils getBoolPref:@"stories_stop_auto_advance"] && !SPKForceStoryAutoAdvance;
 }
 
-// Shared by both seen entry points. A nil viewer is fine: seen locally then reads
-// the active session and the section controller's reel.
-static void SPKHandleStorySeenReport(id viewer, id sectionController, id item, void (^orig)(void)) {
+// Decides whether a story is reported as seen.
+static void SPKHandleStorySeenReport(id sectionController, id item, void (^orig)(void)) {
     BOOL forcedStoryMatches = SPKForceMarkStoryAsSeen;
     if (forcedStoryMatches && SPKForcedStorySeenMediaPK.length > 0) {
         NSString *mediaPK = SPKStoryMediaIdentifier(item);
@@ -20,39 +19,23 @@ static void SPKHandleStorySeenReport(id viewer, id sectionController, id item, v
     BOOL shouldBlockSeen = !SPKStorySeenReceiptsSessionEnabled() &&
                            SPKStoryManualSeenAppliesToContext(SPKStoryContextFromMedia(item));
     if (shouldBlockSeen && !forcedStoryMatches) {
-        SPKLog(@"General", @"[Sparkle] Prevented automatic story seen marking");
-        // Keep seen locally: the story still turns seen on this device, without
-        // the receipt Instagram's own mark would queue.
+        // Still shown as seen on this phone, without telling its author.
         if (SPKStoryLocalSeenEnabled())
-            SPKStoryLocalSeenMarkItem(viewer, sectionController, item);
+            SPKStoryLocalSeenMarkItem(sectionController, item);
         return;
     }
 
     orig();
     if (shouldBlockSeen)
-        SPKStoryLocalSeenNoteItemSent(viewer, sectionController, item);
+        SPKStoryLocalSeenNoteItemSent(sectionController, item);
 }
 
-// Up to IG 453 the viewer view controller receives the seen callback.
-%group SPKDisableStorySeenLegacyHooks
-
-%hook IGStoryViewerViewController
-- (void)fullscreenSectionController:(id)arg1 didMarkItemAsSeen:(id)arg2 {
-    SPKHandleStorySeenReport(self, arg1, arg2, ^{
-        %orig;
-    });
-}
-%end
-
-%end
-
-// IG 454+ reports seen items through a dedicated reporter. Its viewer context is a
-// weak Swift field, so it is not read.
+// Instagram reports the stories seen here.
 %group SPKDisableStorySeenReporterHooks
 
 %hook IGStoryViewerItemSeenReporter
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController {
-    SPKHandleStorySeenReport(nil, sectionController, item, ^{
+    SPKHandleStorySeenReport(sectionController, item, ^{
         %orig;
     });
 }
@@ -71,8 +54,7 @@ static void SPKHandleStorySeenReport(id viewer, id sectionController, id item, v
 
 %end
 
-// Auto-advance hooks install unconditionally and read the pref per item, so the toggle
-// works when turned on mid-session or on another account.
+// Always installed, since the option is read for each story.
 %group SPKStoryAutoAdvanceHooks
 
 %hook IGStoryFullscreenSectionController
@@ -84,29 +66,6 @@ static void SPKHandleStorySeenReport(id viewer, id sectionController, id item, v
     %orig;
 }
 
-- (void)advanceToNextReelForAutoScroll {
-    if (SPKShouldBlockStoryAutoAdvance()) {
-        return;
-    }
-
-    %orig;
-}
-%end
-
-%end
-
-// IG 450-454 can serve a Swift section controller, chosen per account by the server,
-// that receives the same play-to-end callback.
-%group SPKStoryAutoAdvanceSwiftHooks
-
-%hook SPKStoryFullscreenSectionControllerSwift
-- (void)storyPlayerMediaViewDidPlayToEnd:(id)arg1 {
-    if (SPKShouldBlockStoryAutoAdvance()) {
-        return;
-    }
-
-    %orig;
-}
 %end
 
 %end
@@ -117,9 +76,6 @@ void SPKInstallDisableStorySeenHooksIfNeeded(void) {
         Class sectionController = SPKStoryFullscreenSectionControllerClass();
         if (sectionController)
             %init(SPKStoryAutoAdvanceHooks, IGStoryFullscreenSectionController = sectionController);
-        Class swiftSectionController = objc_getClass("_TtC39IGStoryFullscreenSectionControllerSwift39IGStoryFullscreenSectionControllerSwift");
-        if (swiftSectionController)
-            %init(SPKStoryAutoAdvanceSwiftHooks, SPKStoryFullscreenSectionControllerSwift = swiftSectionController);
     });
 
     if (!SPKStoryManualSeenEnabled() && SPKStoryManualSeenUserList(NO).count == 0) {
@@ -129,9 +85,6 @@ void SPKInstallDisableStorySeenHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKDisableStorySeenHooks);
-        Class viewerClass = objc_getClass("IGStoryViewerViewController");
-        if (viewerClass && class_getInstanceMethod(viewerClass, NSSelectorFromString(@"fullscreenSectionController:didMarkItemAsSeen:")))
-            %init(SPKDisableStorySeenLegacyHooks);
         Class reporterClass = SPKStoryViewerItemSeenReporterClass();
         if (reporterClass && class_getInstanceMethod(reporterClass, @selector(reportSeenItem:sectionController:)))
             %init(SPKDisableStorySeenReporterHooks, IGStoryViewerItemSeenReporter = reporterClass);

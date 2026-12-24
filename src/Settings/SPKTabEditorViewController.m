@@ -20,7 +20,7 @@ static CGFloat const kSPKTabEditorCaptionInset = 16.0;
 static CGFloat const kSPKTabEditorChipBarHeight = 50.0;
 static CGFloat const kSPKTabEditorVisibilityGlyphSize = 22.0;
 
-// Rows carry their tab or menu here, so taps and drops map back to the staged state.
+// The tab or menu of a row.
 static NSString *const kSPKTabEditorTabKey = @"spk_tabIdentifier";
 static NSString *const kSPKTabEditorMenuKey = @"spk_tabEditorMenu";
 static NSString *const kSPKTabEditorLaunchMenu = @"launch";
@@ -50,7 +50,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
 
 #pragma mark - Preview
 
-// A still miniature of the bar being staged, with the tab it opens on marked.
+// A small drawing of the tab bar being edited, with the opening tab marked.
 @interface SPKTabEditorPreviewView : UIView
 - (void)configureWithIcons:(NSArray<NSString *> *)icons selectedIndex:(NSUInteger)selectedIndex showsHeaderLink:(BOOL)showsHeaderLink;
 @end
@@ -76,7 +76,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
     _card.clipsToBounds = YES;
     [self addSubview:_card];
 
-    // Classic keeps Messages in the feed header, drawn here above the bar.
+    // The Classic layout keeps Messages in the feed header.
     _headerLink = [UIView new];
     _headerLink.translatesAutoresizingMaskIntoConstraints = NO;
     [_card addSubview:_headerLink];
@@ -160,7 +160,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
     return self;
 }
 
-// Layer colors do not follow the appearance on their own.
+// Layer colors do not follow the light or dark mode by themselves.
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
     [super traitCollectionDidChange:previousTraitCollection];
     _card.layer.borderColor = [SPKTabEditorStrokeColor() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
@@ -231,7 +231,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
 @implementation SPKTabEditorViewController
 
 - (instancetype)init {
-    self = [super initWithTitle:@"Tab editor" sections:@[] reduceMargin:NO];
+    self = [super initWithTitle:@"Tab editor" sections:@[]];
     if (self) {
         [self spk_loadPersistedValues];
         [self replaceSections:[self spk_sections]];
@@ -243,15 +243,14 @@ static UIColor *SPKTabEditorStrokeColor(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    // Too few rows to need a search field.
+    // Too few rows for a search.
     self.navigationItem.searchController = nil;
     [self spk_buildHeader];
     [self spk_refreshHeader];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
-    // Staged edits survive leaving the page, unless the stored setup changed in
-    // the meantime (an import, for one).
+    // Changes not applied yet are kept, unless the saved tabs changed in the meantime.
     if (self.isMovingToParentViewController &&
         (![self spk_isDirty] || ![self.persistedSnapshot isEqual:[self spk_storedSnapshot]])) {
         [self spk_loadPersistedValues];
@@ -301,7 +300,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
     self.tableView.tableHeaderView = self.headerContainer;
 }
 
-// Frame-based: a table header view is sized by its frame.
+// A table header needs a fixed size.
 - (void)spk_layoutHeader {
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
     if (!self.headerContainer || width <= 0.0)
@@ -337,7 +336,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
         if (![self spk_isHidden:identifier])
             [shown addObject:identifier];
     }
-    // Without a launch tab, the first destination is where the app opens.
+    // Without a launch tab, the app opens on the first one.
     NSString *highlighted = SPKTabIdentifierForLaunchPreference(self.launchTab);
     if (!highlighted || ![shown containsObject:highlighted]) {
         highlighted = nil;
@@ -383,7 +382,7 @@ static UIColor *SPKTabEditorStrokeColor(void) {
     return [self.layoutMode isEqualToString:SPKTabLayoutClassic];
 }
 
-// Not -getBoolPref:, whose disable-all overlay reports values the user never set.
+// Reads what is saved, even when all settings are turned off.
 static BOOL SPKTabEditorStoredBool(NSString *key) {
     id value = SPKPreferenceObjectForKey(key);
     return [value respondsToSelector:@selector(boolValue)] && [value boolValue];
@@ -437,8 +436,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     self.savedCarrier = stored[@"saved"];
     self.hidesTabBarWhenSingle = [stored[@"hidesBar"] boolValue];
     self.persistedSnapshot = stored;
-    // A setup left inconsistent elsewhere is repaired here, which leaves the page
-    // dirty on purpose: applying stores the repaired values.
+    // Repairs a setup that is not valid. The page then offers to apply it.
     [self spk_normalize];
 }
 
@@ -495,13 +493,13 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 }
 
 - (void)spk_normalize {
-    // Saved only borrows a hidden slot of the Custom layout.
+    // Saved uses the place of a hidden tab.
     if ([self spk_savedEnabled]) {
         BOOL keepsSlot = [self spk_usesCustomLayout] && [self.hidden containsObject:self.savedCarrier];
         if (!keepsSlot)
             self.savedCarrier = ([self spk_usesCustomLayout] ? [self spk_availableSavedCarrier] : nil) ?: SPKTabSavedCarrierNone;
     }
-    // Instagram falls back to Feed when no destination is left.
+    // With no tab left, Instagram shows the feed.
     if ([self spk_visibleDestinationCount] == 0 && ![self spk_savedEnabled])
         [self.hidden removeObject:SPKTabIdentifierFeed];
     NSString *launch = SPKTabIdentifierForLaunchPreference(self.launchTab);
@@ -509,8 +507,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         self.launchTab = @"default";
 }
 
-// The last destination cannot be hidden, and Saved cannot show without a hidden
-// slot to borrow.
+// The last tab cannot be hidden, and Saved needs the place of a hidden one.
 - (BOOL)spk_isLocked:(NSString *)identifier {
     if ([identifier isEqualToString:SPKTabIdentifierSaved])
         return [self spk_savedEnabled] ? [self spk_visibleDestinationCount] == 0 : ![self spk_availableSavedCarrier];
@@ -629,7 +626,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     };
     row.switchChangeHandler = ^(BOOL isOn) {
         weakSelf.hidesTabBarWhenSingle = isOn;
-        // Rebuilt once the switch has finished sliding: a reload swaps in a still one.
+        // Waits for the switch to finish its animation.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [weakSelf spk_reload];
         });
@@ -660,7 +657,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         cell.accessoryView = visibility;
         cell.accessibilityValue = hidden ? @"Hidden" : @"Shown";
     } else if (row.userInfo[kSPKTabEditorMenuKey] && [cell.accessoryView isKindOfClass:[UIButton class]]) {
-        // The picker writes nothing: the choice is staged like every other edit.
+        // The choice waits for Apply, like the others.
         UIButton *button = (UIButton *)cell.accessoryView;
         [button removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
         objc_setAssociatedObject(button, kSPKTabEditorMenuButtonRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -680,7 +677,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     if (order.count == 0)
         return;
     self.order = [SPKNormalizeTabOrder(order) mutableCopy];
-    // The table is mid-update here; the page is rebuilt once the drop has landed.
+    // Waits for the drop to finish.
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         [weakSelf spk_reload];
@@ -815,7 +812,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     SPKPreferenceSetObject(self.swipeMode, SPKPrefSwipeTabs);
     SPKPreferenceSetObject(self.savedCarrier, SPKPrefSavedTabCarrier);
     SPKPreferenceSetObject(@(self.hidesTabBarWhenSingle), SPKPrefHideTabBarWhenSingle);
-    // The restart prompt can end the process, so the values are flushed first.
+    // The restart can close the app, so the values are saved first.
     [NSUserDefaults.standardUserDefaults synchronize];
 
     self.persistedSnapshot = [self spk_snapshot];

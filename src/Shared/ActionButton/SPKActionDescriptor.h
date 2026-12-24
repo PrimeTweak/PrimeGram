@@ -15,7 +15,6 @@ NS_ASSUME_NONNULL_BEGIN
                                 iconName:(NSString *)iconName;
 
 + (nullable instancetype)descriptorForIdentifier:(NSString *)identifier;
-+ (NSArray<SPKActionDescriptor *> *)availableSectionIconDescriptors;
 
 @end
 

@@ -7,62 +7,54 @@ NS_ASSUME_NONNULL_BEGIN
 
 @protocol SPKTrimScrubberViewDelegate <NSObject>
 @optional
-/// Fired when the user first touches a handle or the track.
+/// The finger touches the bar.
 - (void)trimScrubberDidBeginInteraction:(SPKTrimScrubberView *)scrubber;
-/// Selection start (in) moved. `startTime` is seconds on the source timeline.
+/// The start moved, in seconds.
 - (void)trimScrubber:(SPKTrimScrubberView *)scrubber didChangeStartTime:(NSTimeInterval)startTime;
-/// Selection end (out) moved.
+/// The end moved.
 - (void)trimScrubber:(SPKTrimScrubberView *)scrubber didChangeEndTime:(NSTimeInterval)endTime;
-/// Playhead (or single-frame marker) scrubbed to `time`.
+/// The position moved.
 - (void)trimScrubber:(SPKTrimScrubberView *)scrubber didScrubToTime:(NSTimeInterval)time;
-/// Fired when the active touch ends.
+/// The finger leaves the bar.
 - (void)trimScrubberDidEndInteraction:(SPKTrimScrubberView *)scrubber;
 @end
 
-/// Photos-style trim bar: a filmstrip of thumbnails with two draggable in/out
-/// handles, a dimmed region outside the selection, and a draggable playhead.
-/// Dragging inside the selection slides it along the clip, and dragging away
-/// from the track vertically slows every drag down for fine placement.
-/// Toggling `frameOnlyMode` collapses the UI to a frame-picker marker.
+/// The bar where a part of a video is chosen: two handles, a position, and images behind.
+/// Moving the finger away from the bar makes the movement slower. `frameOnlyMode` chooses one
+/// image.
 @interface SPKTrimScrubberView : UIView
 
 @property (nonatomic, weak) id<SPKTrimScrubberViewDelegate> delegate;
 
-/// Total asset duration in seconds. Set once the asset is loaded.
+/// The duration, in seconds.
 @property (nonatomic, assign) NSTimeInterval duration;
-/// Shortest selectable clip in seconds.
+/// The shortest part.
 @property (nonatomic, assign) NSTimeInterval minimumDuration;
-/// Longest selectable clip in seconds; 0 means no ceiling. Dragging a handle past
-/// it pushes the opposite handle along instead of widening the selection, so the
-/// window slides rather than growing.
+/// The longest part, 0 for no limit. Past it, the other handle follows.
 @property (nonatomic, assign) NSTimeInterval maximumDuration;
 
 @property (nonatomic, assign, readonly) NSTimeInterval startTime;
 @property (nonatomic, assign, readonly) NSTimeInterval endTime;
 
-/// Moves the playhead indicator without notifying the delegate. Use to reflect
-/// playback position. In frame only mode this is the picked frame time.
+/// The position. Setting it does not call the delegate.
 @property (nonatomic, assign) NSTimeInterval playheadTime;
 
-/// When YES, hides the in/out handles and shows a frame-picker marker.
+/// YES chooses one image.
 @property (nonatomic, assign, getter=isFrameOnlyMode) BOOL frameOnlyMode;
 
-/// When YES, the track renders an audio waveform instead of a video filmstrip.
-/// Set implicitly by `loadWaveformForAsset:`. Frame only mode is not used with
-/// audio.
+/// YES draws the waves of a sound.
 @property (nonatomic, assign, getter=isWaveformMode) BOOL waveformMode;
 
-/// Convenience: the frame time when in frame only mode (== playheadTime).
+/// The time of the image.
 @property (nonatomic, assign, readonly) NSTimeInterval frameTime;
 
-/// Kicks off async thumbnail generation for the filmstrip.
+/// Loads the images.
 - (void)loadThumbnailsForAsset:(AVAsset *)asset;
 
-/// Kicks off async waveform sampling for the audio track and switches the track
-/// into waveform mode. Use instead of `loadThumbnailsForAsset:` for audio.
+/// Loads the waves of a sound.
 - (void)loadWaveformForAsset:(AVAsset *)asset;
 
-/// Sets both handles at once (e.g. to initialize the full range).
+/// Sets both handles.
 - (void)setStartTime:(NSTimeInterval)start endTime:(NSTimeInterval)end;
 
 @end

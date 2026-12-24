@@ -3,8 +3,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface SPKProfileAnalyzerViewController : UIViewController
-// Presents the analyzer modally from the top-most controller. Used by the
-// notification pill (tap during progress / on completion) to jump straight in.
+// Opens the page from anywhere, such as the banner of a scan.
 + (void)presentFromTop;
 @end
 

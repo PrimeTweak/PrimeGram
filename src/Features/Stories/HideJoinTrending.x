@@ -1,14 +1,5 @@
-// Hide story midcards — the interstitial "Recommended for you" / suggested-user
-// (SU) and "Add Yours" (AY) promo cards Instagram injects into the stories tray.
-//
-// IGStoriesMidcardsController fetches these units. We short-circuit the fetch and
-// the two eligibility checks so no midcard is ever produced. Hooks are installed
-// at dylib load (%ctor) — the first fetch can fire very early with the feed, so a
-// staged surface installer risks being too late. Each method re-checks the pref
-// at call time, so the toggle takes effect without a restart.
-//
-// The controller class only exists on modern IG (435+/436+); on 410 the stories
-// midcard architecture is different, so the class guard makes this a clean no-op.
+// Hides the cards that Instagram inserts between stories, such as suggested people and "Add
+// yours". Installed at launch, since they are loaded early.
 
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
@@ -23,8 +14,7 @@
     %orig;
 }
 
-// IG 448 passes a score into the fetch and SU eligibility paths. The bare
-// variants above and below still cover older builds.
+// Same, with the score that Instagram now gives.
 - (void)fetchMidcardsWithLness28Score:(id)score {
     if ([SPKUtils getBoolPref:@"stories_hide_join_trending"])
         return;
@@ -32,12 +22,6 @@
 }
 
 - (BOOL)_isEligibleForAYPromo {
-    if ([SPKUtils getBoolPref:@"stories_hide_join_trending"])
-        return NO;
-    return %orig;
-}
-
-- (BOOL)_isEligibleForSUMidcard {
     if ([SPKUtils getBoolPref:@"stories_hide_join_trending"])
         return NO;
     return %orig;
@@ -51,7 +35,7 @@
 
 %end
 
-%end // group SPKHideStoryMidcardsHooks
+%end
 
 %ctor {
     if (NSClassFromString(@"IGStoriesMidcardsController")) {

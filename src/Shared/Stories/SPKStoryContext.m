@@ -60,8 +60,7 @@ static UIViewController *SPKStoryViewerControllerFromController(UIViewController
     return nil;
 }
 
-// The story viewer itself, found through the responder chain first: the seen
-// receipts session of the eye button's toggle mode is keyed by it.
+// The viewer of a story.
 static UIViewController *SPKStoryViewerControllerFromOverlay(UIView *overlayView) {
     if (!overlayView)
         return nil;
@@ -86,8 +85,6 @@ static UIViewController *SPKStoryViewerControllerFromOverlay(UIView *overlayView
 
 static id SPKStorySectionControllerFromOverlay(UIView *overlayView, UIViewController *viewerController) {
     id sectionController = SPKStoryFirstObjectForSelectors(viewerController, @[ @"currentlyDisplayedSectionController", @"currentSectionController" ]);
-    if (!sectionController)
-        sectionController = [SPKUtils getIvarForObj:viewerController name:"_currentSectionController"];
     if (sectionController)
         return sectionController;
 
@@ -131,7 +128,7 @@ static NSArray *SPKStoryItemsFromCandidate(id candidate) {
         } @catch (__unused NSException *exception) {
         }
     }
-    // Dynamic ivar fallback scanning
+    // Searches everything the object holds.
     for (Class cls = [candidate class]; cls && cls != [NSObject class]; cls = class_getSuperclass(cls)) {
         unsigned int ivarCount = 0;
         Ivar *ivars = class_copyIvarList(cls, &ivarCount);
@@ -154,13 +151,8 @@ static NSArray *SPKStoryItemsFromCandidate(id candidate) {
     return nil;
 }
 
-// `currentIndex` is only ever used to index `allMedia`, so locating the displayed item in
-// that array beats asking IG for a number: IG's `currentIndex` & friends count the
-// viewer's own item list, while `allMedia` is filtered to the current user below, so a
-// single foreign item ahead of the displayed one shifts IG's number out of range. Which of
-// those four selectors answers at all also varies with the story type, which is what made
-// the mismatch look random rather than systematic. The reported index stays as the
-// fallback for when the displayed media isn't in the list.
+// The place of the story in the list. Instagram's own number can count other stories, so the
+// story itself is looked for first.
 static NSInteger SPKStoryCurrentIndexFromControllerOrSection(id sectionController, UIViewController *controller, id currentMedia, NSArray *allMedia) {
     if (currentMedia && allMedia.count > 0) {
         NSUInteger idx = [allMedia indexOfObjectIdenticalTo:currentMedia];
@@ -213,23 +205,14 @@ static NSURL *SPKStoryURLForMedia(id media) {
     return [NSURL URLWithString:[NSString stringWithFormat:@"https://www.instagram.com/stories/%@/%@/", encodedUsername, encodedIdentifier]];
 }
 
-// Cache the last fully-built context on the overlay, keyed by the resolved
-// media object. `IGStoryFullscreenOverlayView -layoutSubviews` fires many
-// times per displayed item (and repeatedly during user-to-user transitions),
-// but the cheap responder/selector probes below resolve the same `media`
-// pointer each time. The expensive part — the O(items) allMedia loop plus
-// username/full-name/URL resolution — only needs to run once per item, so we
-// memoize it and reuse it while the displayed media is unchanged.
-// SPKStoryContext.overlayView is weak, so retaining the context as an
-// associated object on the overlay does not create a retain cycle.
+// The answer is remembered for each story, since this is asked at every layout.
 static const void *kSPKStoryContextCacheKey = &kSPKStoryContextCacheKey;
 
-// IG 454+ reports seen items through a reporter the section controller holds:
-// itemSeenReporter on the Swift controller (IG 455+), _itemSeenReporter before.
+// The object that reports stories as seen.
 static id SPKStoryItemSeenReporter(id sectionController) {
     if (!sectionController)
         return nil;
-    id reporter = [SPKUtils getIvarForObj:sectionController name:"itemSeenReporter"] ?: [SPKUtils getIvarForObj:sectionController name:"_itemSeenReporter"];
+    id reporter = [SPKUtils getIvarForObj:sectionController name:"itemSeenReporter"];
     return [reporter respondsToSelector:@selector(reportSeenItem:sectionController:)] ? reporter : nil;
 }
 
@@ -241,54 +224,25 @@ SPKStoryContext *SPKStoryContextFromOverlay(UIView *overlayView) {
     context.viewerController = SPKStoryViewerControllerFromOverlay(overlayView);
     context.sectionController = SPKStorySectionControllerFromOverlay(overlayView, context.viewerController);
 
-    SEL markSelector = NSSelectorFromString(@"fullscreenSectionController:didMarkItemAsSeen:");
-    id sectionDelegate = SPKObjectForSelector(context.sectionController, @"delegate");
-    if ([sectionDelegate respondsToSelector:markSelector]) {
-        context.markSeenTarget = sectionDelegate;
-    } else if ([context.viewerController respondsToSelector:markSelector]) {
-        context.markSeenTarget = context.viewerController;
-    } else {
-        id ancestor = SPKObjectForSelector(overlayView, @"_viewControllerForAncestor");
-        if ([ancestor respondsToSelector:markSelector])
-            context.markSeenTarget = ancestor;
-    }
-    if (!context.markSeenTarget)
-        context.markSeenTarget = SPKStoryItemSeenReporter(context.sectionController);
-
-    if (!context.sectionController && context.markSeenTarget) {
-        context.sectionController = SPKStoryFirstObjectForSelectors(context.markSeenTarget, @[ @"currentlyDisplayedSectionController", @"currentSectionController" ]) ?: [SPKUtils getIvarForObj:context.markSeenTarget name:"_currentSectionController"];
-    }
+    context.markSeenTarget = SPKStoryItemSeenReporter(context.sectionController);
 
     id media = SPKStoryFirstObjectForSelectors(context.sectionController, @[ @"currentStoryItem", @"currentItem", @"item" ]);
     if (!media)
         media = SPKStoryFirstObjectForSelectors(context.viewerController, @[ @"currentStoryItem", @"currentItem", @"item" ]);
     id currentViewModel = SPKStoryFirstObjectForSelectors(context.viewerController, @[ @"currentViewModel" ]);
-    if (!media && currentViewModel) {
-        SEL currentItemSelector = NSSelectorFromString(@"currentStoryItemForViewModel:");
-        if ([context.viewerController respondsToSelector:currentItemSelector]) {
-            @try {
-                media = ((id (*)(id, SEL, id))objc_msgSend)(context.viewerController, currentItemSelector, currentViewModel);
-            } @catch (__unused NSException *exception) {
-            }
-        }
-    }
     if (!media) {
         id itemContext = SPKStoryFirstObjectForSelectors(overlayView, @[ @"currentStoryItemContext", @"_currentStoryItemContext" ]);
         media = SPKStoryFirstObjectForSelectors(itemContext, @[ @"storyItem", @"item", @"media" ]);
     }
     if (!media)
         media = SPKStoryFirstObjectForSelectors(overlayView, @[ @"currentStoryItem", @"currentItem", @"item" ]);
-    if (!media)
-        media = SPKStoryFirstObjectForSelectors(context.markSeenTarget, @[ @"currentStoryItem", @"currentItem", @"item" ]);
     context.media = SPKStoryMediaFromAnyObject(media);
-
     if (!context.media) {
         objc_setAssociatedObject(overlayView, kSPKStoryContextCacheKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return nil;
     }
 
-    // Fast path: same media as last build → reuse the expensive fields and skip
-    // the allMedia item loop and username/full-name/URL resolution entirely.
+    // Same story: the previous answer is used.
     SPKStoryContext *cached = objc_getAssociatedObject(overlayView, kSPKStoryContextCacheKey);
     if (cached && cached.media == context.media) {
         context.allMedia = cached.allMedia;
@@ -353,22 +307,9 @@ SPKStoryContext *SPKStoryContextFromMedia(id media) {
 }
 
 BOOL SPKStoryMarkContextAsSeen(SPKStoryContext *context) {
-    SEL markSelector = NSSelectorFromString(@"fullscreenSectionController:didMarkItemAsSeen:");
-    // The IG 454+ reporter takes the same two arguments in the other order.
-    BOOL usesReporter = context.markSeenTarget && ![context.markSeenTarget respondsToSelector:markSelector];
-    if (usesReporter)
-        markSelector = @selector(reportSeenItem:sectionController:);
-    if (!context.markSeenTarget || !context.sectionController || !context.media || ![context.markSeenTarget respondsToSelector:markSelector]) {
-        SPKLog(@"Stories",
-               @"[Sparkle StorySeen] Unable to mark seen viewer=%@ section=%@ target=%@ media=%@",
-               context.viewerController ? NSStringFromClass(context.viewerController.class) : @"nil",
-               context.sectionController ? NSStringFromClass([context.sectionController class]) : @"nil",
-               context.markSeenTarget ? NSStringFromClass([context.markSeenTarget class]) : @"nil",
-               context.media ? NSStringFromClass([context.media class]) : @"nil");
+    if (!context.markSeenTarget || !context.sectionController || !context.media)
         return NO;
-    }
-    // IG reports each story separately, so every story up to the displayed one is
-    // marked, oldest first, and the reel's seen date only moves forward.
+    // Marks every story up to this one, the oldest first.
     NSMutableArray *itemsToMark = [NSMutableArray array];
     NSString *currentID = SPKStoryMediaID(context.media);
     NSInteger currentIndex = context.currentIndex;
@@ -378,8 +319,7 @@ BOOL SPKStoryMarkContextAsSeen(SPKStoryContext *context) {
     }
     [itemsToMark addObject:context.media];
 
-    // Earlier stories already reported by a previous tap are skipped; keyed by
-    // account because accounts share story ids.
+    // Those already marked, for each account.
     static NSMutableSet<NSString *> *markedKeys;
     static dispatch_once_t markedOnceToken;
     dispatch_once(&markedOnceToken, ^{
@@ -397,23 +337,18 @@ BOOL SPKStoryMarkContextAsSeen(SPKStoryContext *context) {
         SPKForcedStorySeenMediaPK = [SPKStoryMediaIdentifier(item) copy];
         SPKForceMarkStoryAsSeen = YES;
         @try {
-            if (usesReporter)
-                ((void (*)(id, SEL, id, id))objc_msgSend)(context.markSeenTarget, markSelector, item, context.sectionController);
-            else
-                ((void (*)(id, SEL, id, id))objc_msgSend)(context.markSeenTarget, markSelector, context.sectionController, item);
+            ((void (*)(id, SEL, id, id))objc_msgSend)(context.markSeenTarget, @selector(reportSeenItem:sectionController:), item, context.sectionController);
         } @catch (NSException *exception) {
-            SPKLog(@"Stories", @"[Sparkle StorySeen] Marking an earlier story failed: %@", exception.reason);
+            SPKLog(@"Stories", @"Could not mark an earlier story as seen: %@", exception.reason);
         } @finally {
             SPKForceMarkStoryAsSeen = NO;
             SPKForcedStorySeenMediaPK = nil;
         }
     }
-    SPKLog(@"Stories", @"[Sparkle StorySeen] Marked %lu stories up to index %ld", (unsigned long)itemsToMark.count, (long)currentIndex);
     return YES;
 }
 
-// Advancing only queues the next video, which loads on the first play call a tap would send.
-// Resume once the new item is bound, and again if it has not started by normal load time.
+// The next story must be started by hand.
 static void SPKStoryResumeAfterAdvance(id sectionController) {
     SEL resumeSelector = NSSelectorFromString(@"tryResumePlaybackWithReason:");
     if (![sectionController respondsToSelector:resumeSelector])
@@ -423,7 +358,7 @@ static void SPKStoryResumeAfterAdvance(id sectionController) {
         id strongSectionController = weakSectionController;
         if (!strongSectionController || UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
             return;
-        // Past the reel's last story the next reel plays on its own; the old controller must not resume.
+        // The next person starts alone.
         SPKStoryContext *activeContext = SPKStoryContextFromOverlay(SPKStoryActiveOverlay());
         if (activeContext.sectionController != strongSectionController)
             return;
@@ -433,7 +368,7 @@ static void SPKStoryResumeAfterAdvance(id sectionController) {
         @try {
             ((void (*)(id, SEL, long long))objc_msgSend)(strongSectionController, resumeSelector, 0);
         } @catch (NSException *exception) {
-            SPKLog(@"Stories", @"[Sparkle StorySeen] Resuming after advance failed: %@", exception.reason);
+            SPKLog(@"Stories", @"Could not resume after advancing: %@", exception.reason);
         }
     };
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -489,8 +424,7 @@ BOOL SPKStoryReelPKIsHighlight(NSString *reelPK) {
     return [reelPK hasPrefix:@"highlight:"];
 }
 
-// A highlight's share link is /s/<base64 of "highlight:<id>">/?story_media_id=<pk>; the
-// /stories/<user>/<pk>/ form targets the live reel and reads "expired" for a highlight.
+// A highlight has its own kind of link.
 NSURL *SPKStoryHighlightURLForReelPK(NSString *reelPK, NSString *mediaPK) {
     if (!SPKStoryReelPKIsHighlight(reelPK))
         return nil;
@@ -506,7 +440,7 @@ NSURL *SPKStoryHighlightURLForReelPK(NSString *reelPK, NSString *mediaPK) {
 }
 
 NSURL *SPKStoryURLForContext(SPKStoryContext *context) {
-    // Not cached in storyURL: the same media is reached through the live reel or a highlight.
+    // The same story can come from two places.
     NSURL *highlightURL = SPKStoryHighlightURLForReelPK(SPKStoryReelPKForContext(context), SPKStoryMediaID(context.media));
     if (highlightURL)
         return highlightURL;
@@ -518,8 +452,7 @@ NSString *SPKStoryMediaIdentifierForContext(SPKStoryContext *context) {
 }
 
 static NSString *SPKStoryManualSeenListKey(BOOL manualSeenEnabled) {
-    // Separate lists per mode: ON → Excluded (users using default seen),
-    // OFF → Included (users requiring manual seen).
+    // One list for each mode.
     return manualSeenEnabled ? @"stories_manual_seen_excluded" : @"stories_manual_seen_included";
 }
 
@@ -580,9 +513,7 @@ static void SPKStoryResolveAndRememberManualSeenUserName(NSString *username, voi
                                         NSString *resolvedUsername = SPKStringFromValue(user[@"username"]) ?: normalized;
                                         NSString *fullName = SPKStringFromValue(user[@"full_name"] ?: user[@"fullName"]);
                                         SPKStoryRememberManualSeenUserName(resolvedUsername, fullName);
-                                    } else {
-                                        SPKLog(@"Stories", @"[Sparkle StorySeen] User display-name lookup failed username=%@ error=%@", normalized, error);
-                                    }
+                                    } 
                                     if (completion)
                                         completion();
                                 }];
@@ -607,7 +538,7 @@ static NSString *SPKStoryFullNameFromMediaObject(id media) {
     if (name.length > 0)
         return name;
 
-    for (NSString *userSelector in @[ @"user", @"owner", @"author", @"sender", @"fromUser", @"userObject" ]) {
+    for (NSString *userSelector in @[ @"user", @"owner", @"author", @"sender", @"fromUser" ]) {
         id user = SPKStoryFirstObjectForSelectors(media, @[ userSelector ]);
         name = SPKStoryFullNameFromUserObject(user);
         if (name.length > 0)
@@ -633,12 +564,12 @@ static id SPKStoryUserFromMediaObject(id media) {
     if (userClass && [media isKindOfClass:userClass]) {
         return media;
     }
-    for (NSString *userSelector in @[ @"user", @"owner", @"author", @"sender", @"fromUser", @"userObject" ]) {
+    for (NSString *userSelector in @[ @"user", @"owner", @"author", @"sender", @"fromUser" ]) {
         id user = SPKStoryFirstObjectForSelectors(media, @[ userSelector ]);
         if (user)
             return user;
     }
-    for (NSString *nestedSelector in @[ @"media", @"item", @"storyItem", @"reelShare", @"currentStoryItem", @"currentItem" ]) {
+    for (NSString *nestedSelector in @[ @"media", @"item", @"storyItem", @"currentStoryItem", @"currentItem" ]) {
         id nested = SPKStoryFirstObjectForSelectors(media, @[ nestedSelector ]);
         if (!nested || nested == media)
             continue;
@@ -700,7 +631,6 @@ NSArray *SPKStoryManualSeenUserList(BOOL manualSeenEnabled) {
 }
 
 void SPKStorySetManualSeenUserList(NSArray *users, BOOL manualSeenEnabled) {
-    (void)manualSeenEnabled;
     NSArray *normalized = SPKStoryManualSeenUserListFromRawValue(users);
     SPKPreferenceSetObject(normalized, SPKStoryManualSeenListKey(manualSeenEnabled));
 }
@@ -718,9 +648,7 @@ BOOL SPKStoryManualSeenListContainsUser(NSString *pk, BOOL manualSeenEnabled) {
     return NO;
 }
 
-// Not persisted and scoped to one story viewer, so leaving stories or a relaunch
-// always returns to blocking receipts; the weak reference also ends the session
-// if the viewer goes away without a disappearance callback.
+// Ends with the viewer.
 static __weak UIViewController *SPKStorySeenReceiptsSessionViewer = nil;
 
 BOOL SPKStoryManualSeenEnabled(void) {
@@ -759,7 +687,7 @@ static void SPKStoryEnrichManualSeenUserEntryIfNeeded(NSDictionary *entry, BOOL 
     if (pk.length == 0 || username.length == 0)
         return;
     if (profilePicUrl.length > 0)
-        return; // already fully enriched!
+        return; // already complete
 
     [SPKInstagramAPI resolveUserForUsername:username
                                  completion:^(NSDictionary *resolvedUser, NSError *error) {
@@ -996,7 +924,7 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
     NSMutableArray<NSDictionary *> *users = [SPKStoryManualSeenUserList(self.manualSeenEnabled) mutableCopy];
     for (NSDictionary *u in users) {
         if ([u[@"pk"] isEqualToString:pk] || [u[@"username"] isEqualToString:username])
-            return; // already listed
+            return; // already there
     }
     NSMutableDictionary *entry = [NSMutableDictionary dictionary];
     entry[@"pk"] = pk;

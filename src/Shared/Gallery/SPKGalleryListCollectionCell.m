@@ -3,13 +3,12 @@
 #import "../../Utils.h"
 #import "SPKGalleryFile.h"
 
-/// The row's more button. Its menu morphs back into a view UIKit asks for after the action ran,
-/// when a reload may have given this cell to another row: it returns to the row now showing the
-/// menu's file instead, and fades in place when that row is off screen.
+/// The "…" button of a row. When its menu closes after a change of the list, it goes back to
+/// the row that now shows the file.
 @interface SPKGalleryRowMenuButton : UIButton
-// The file whose row opened the menu, held until the menu has finished closing.
+// The file of the open menu.
 @property (nonatomic, strong, nullable) SPKGalleryFile *menuFile;
-// Runs once the menu has finished closing.
+// Called once the menu has closed.
 @property (nonatomic, copy, nullable) void (^menuDidEnd)(void);
 @end
 
@@ -30,17 +29,14 @@
 @property (nonatomic, strong) NSLayoutConstraint *folderContextChipLeadingConstraint;
 @property (nonatomic, strong) UIImageView *favoriteIcon;
 @property (nonatomic, strong) SPKGalleryRowMenuButton *moreButton;
-// Fixed slot that carries the more button's layout. The button sits in its own
-// wrapper inside it, so a button whose menu is still closing can be retired
-// (wrapper faded out) and replaced without touching the row's constraints.
+// The place of the button, which can be replaced while its menu closes.
 @property (nonatomic, strong) UIView *moreButtonSlot;
 @property (nonatomic, strong) UIView *moreButtonWrapper;
 @property (nonatomic, strong) UIImageView *selectionIndicator;
 @property (nonatomic, strong) UIView *highlightOverlay;
 @property (nonatomic, strong) UIView *separator;
 @property (nonatomic, strong) NSLayoutConstraint *thumbnailLeadingConstraint;
-/// Bumped on every reconfigure so an async thumbnail that finishes after the cell
-/// has been recycled is dropped instead of painted onto the wrong row.
+/// Changes each time the row is used again, so a late preview is not shown on the wrong file.
 @property (nonatomic, assign) NSUInteger thumbnailToken;
 
 @end
@@ -160,8 +156,7 @@
 
     self.thumbnailLeadingConstraint = [self.thumbnailView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16];
 
-    // Folder context chip trails the date on the third row; hidden when the cell
-    // isn't showing a search result's home folder.
+    // The folder, after the date.
     self.folderContextChipLeadingConstraint = [self.folderContextChip.leadingAnchor constraintEqualToAnchor:self.dateLabel.trailingAnchor constant:8];
 
     self.separator = [[UIView alloc] init];
@@ -270,16 +265,11 @@
 
 - (void)prepareForReuse {
     [super prepareForReuse];
-    // Minimal for the same reason as SPKGalleryGridCell: configureWithGalleryFile:
-    // (plus the setMoreActionsMenu: that callers pair with it) reassigns all of
-    // this immediately after dequeue, and clearing it here costs an Auto Layout
-    // invalidation per property, per cell -- which measured as essentially the
-    // entire dequeue cost while scrolling.
+    // The rest is filled right after, so nothing else is cleared.
     self.thumbnailToken++;
     self.file = nil;
     self.thumbnailView.image = nil;
-    // A stale menu would attach the previous row's actions to this cell. A menu still open or
-    // closing keeps its button; configureWithGalleryFile: retires it if the file changed.
+    // An open menu keeps its button.
     if (!self.moreButton.menuFile) {
         self.moreButton.menu = nil;
         self.moreButton.showsMenuAsPrimaryAction = NO;
@@ -316,9 +306,7 @@
     self.moreButton = button;
 }
 
-/// UIKit reveals the button a menu grew out of once the menu closes, which would play on an
-/// unrelated row after a reload. The button stays hidden in its faded wrapper until its menu is
-/// done, while a fresh button takes its place.
+/// The button stays hidden until its menu has closed, and a new one takes its place.
 - (void)retireMoreButtonWhileMenuCloses {
     SPKGalleryRowMenuButton *retired = self.moreButton;
     UIView *retiredWrapper = self.moreButtonWrapper;
@@ -340,8 +328,7 @@
 }
 
 - (void)setFolderContextName:(NSString *)folderName {
-    // The home folder of a search result is shown as a chip at the tail of the
-    // third row (after the source pill and date), led by a folder glyph.
+    // The folder of a result, at the end of the third line.
     if (folderName.length == 0) {
         self.folderContextChip.hidden = YES;
         self.folderContextLabel.text = nil;
@@ -377,8 +364,7 @@
 
     [self setSelectionMode:selectionMode selected:selected animated:NO];
 
-    // In-memory hits only on the main thread; disk reads and decodes happen on a
-    // background queue so scrolling never stalls on them. See the grid cell.
+    // In memory: shown now. Otherwise loaded away from the screen.
     NSUInteger token = ++self.thumbnailToken;
     UIImage *thumb = [SPKGalleryFile cachedThumbnailForFile:file];
     if (thumb) {
@@ -436,10 +422,7 @@
 
     BOOL hidden = (menu == nil);
     self.moreButton.hidden = hidden;
-    // Callers configure the cell first and attach the menu second, so
-    // setSelectionMode:selected:animated: has already run and computed the
-    // button's alpha from a menu that was still nil -- leaving it at 0. Without
-    // re-deriving alpha here the button unhides but stays fully transparent.
+    // The menu comes after the rest, so the button is shown here.
     self.moreButton.alpha = hidden ? 0.0 : 1.0;
 }
 
@@ -483,8 +466,7 @@
     }
 }
 
-/// Whether `button` sits inside the visible part of `collectionView`, excluding
-/// the area under the navigation bar and toolbar.
+/// Whether the button is on screen, outside of the bars.
 static BOOL SPKGalleryRowMenuButtonIsOnScreen(UIButton *button, UICollectionView *collectionView) {
     if (!button.window || button.hidden || button.alpha <= 0.01) {
         return NO;
@@ -504,8 +486,7 @@ static BOOL SPKGalleryRowMenuButtonIsOnScreen(UIButton *button, UICollectionView
     }
     UICollectionView *collectionView = (UICollectionView *)container;
 
-    // Resolve any reload the action just issued, so each visible cell already shows
-    // the row it will show once the menu is gone.
+    // The rows get their final place first.
     [collectionView layoutIfNeeded];
 
     SPKGalleryListCollectionCell *target = nil;
@@ -517,7 +498,7 @@ static BOOL SPKGalleryRowMenuButtonIsOnScreen(UIButton *button, UICollectionView
         }
     }
     if (!target || !SPKGalleryRowMenuButtonIsOnScreen(target.moreButton, collectionView)) {
-        // nil: the menu animates away without morphing into a view.
+        // nil: the menu fades away.
         return nil;
     }
     if (target.moreButton == self) {

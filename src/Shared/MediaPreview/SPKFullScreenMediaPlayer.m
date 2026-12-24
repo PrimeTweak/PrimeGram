@@ -46,7 +46,7 @@ static CGFloat const kDismissFinalBackdropAlpha = 0.1;
 static NSTimeInterval const kPresentationFadeDuration = 0.22;
 static NSTimeInterval const kDismissFadeDuration = 0.18;
 
-// Absolute medium-style date ("8 Jul 2026") for the preview metadata overlay.
+// "8 Jul 2026"
 static NSString *SPKPreviewMediumDateString(NSDate *date) {
     if (!date)
         return nil;
@@ -60,8 +60,7 @@ static NSString *SPKPreviewMediumDateString(NSDate *date) {
     return [fmt stringFromDate:date];
 }
 static UIImage *SPKGalleryPreviewMenuIcon(NSString *resourceName) {
-    // menuIconNamed: avoids the UIGraphicsImageRenderer downscale that iOS 16's
-    // UIMenu renders blank for vector-backed (.svg) glyphs. See SPKAssetUtils.
+    // Shown smaller by iOS itself, or it would be empty on iOS 16.
     return [SPKAssetUtils menuIconNamed:(resourceName.length > 0 ? resourceName : @"more")];
 }
 
@@ -165,17 +164,11 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     UIViewControllerAnimatedTransitioning,
     UIViewControllerInteractiveTransitioning, SPKFullScreenContentDelegate>
 
-// Eager item list. Every entry point except the gallery hands us a small,
-// already-built array (a carousel, a story tray, one file), so those keep using
-// it directly.
+// The items, except from the Gallery.
 @property (nonatomic, strong) NSArray<SPKMediaItem *> *items;
-// Gallery browsing spans the whole current scope, which with flat browsing on is
-// the entire gallery -- thousands of files. Building an SPKMediaItem per file up
-// front cost a stat() and a full Core Data fault each, on the main thread, before
-// the first page could even be shown. Hold the files instead and build items on
-// demand around the visible page (-itemAtIndex:), so opening a photo is O(1).
+// The files of the Gallery. Their items are created when needed, since there can be thousands.
 @property (nonatomic, strong, nullable) NSArray<SPKGalleryFile *> *galleryFiles;
-// index -> item, populated by -itemAtIndex: and trimmed with the controller cache.
+// The items created so far.
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, SPKMediaItem *> *lazyItems;
 @property (nonatomic, assign) NSInteger currentIndex;
 @property (nonatomic, strong)
@@ -186,7 +179,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 @property (nonatomic, strong) UIBarButtonItem *topFavoriteItem;
 
 @property (nonatomic, strong) UIBarButtonItem *savePhotosItem;
-// Takes Save to Photos' slot for audio, which Photos cannot hold.
+// Replaces "Save to Photos" for a sound.
 @property (nonatomic, strong) UIBarButtonItem *saveFilesItem;
 @property (nonatomic, strong) UIBarButtonItem *saveGalleryItem;
 @property (nonatomic, strong) UIBarButtonItem *deleteGalleryItem;
@@ -204,7 +197,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 @property (nonatomic, assign) BOOL isToolbarVisible;
 @property (nonatomic, assign) BOOL isSingleItemMode;
-// Bare local-file preview: no bottom action toolbar, no metadata/remote resolution.
+// A file only: no button, no details.
 @property (nonatomic, assign) BOOL previewOnly;
 
 @property (nonatomic, assign) BOOL dismissPanDecided;
@@ -221,55 +214,39 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                        sourceSurface:(SPKDownloadSourceSurface)surface;
 
 @property (nonatomic, assign) SPKFullScreenPlaybackSource playbackSource;
-@property (nonatomic, weak, nullable) UIView *playbackSourceView;
-@property (nonatomic, weak, nullable) UIViewController *playbackSourceController;
 @property (nonatomic, copy, nullable)
     SPKMediaPreviewPlaybackBlock pausePlaybackBlock;
 @property (nonatomic, copy, nullable)
     SPKMediaPreviewPlaybackBlock resumePlaybackBlock;
 @property (nonatomic, assign) BOOL explicitPlaybackPauseActive;
-/// Set when playback was paused for a screen pushed over this player, so returning resumes it.
+/// YES when it was paused for another screen.
 @property (nonatomic, assign) BOOL pausedForNavigationAway;
 
-/// Opaque black behind page content (letterboxing); alpha fades during
-/// interactive dismiss.
+/// The black background, which fades while closing.
 @property (nonatomic, strong) UIView *presentationBackdropView;
 
-/// Fixed insets (top/bottom bar heights) applied to media content on
-/// non-notched devices so it sits between the bars. Captured only while the
-/// chrome is visible so the value survives a chrome toggle.
+/// The height of the bars, on an iPhone with a Home button.
 @property (nonatomic, assign) UIEdgeInsets mediaContentBarInsets;
 
-/// Set while a page's video plays in a Picture in Picture window and this viewer
-/// has stepped off screen for it. The dismissal skipped its usual cleanup, so the
-/// pages (and the player the window is drawing) are still alive to be restored.
+/// YES while the video plays in a small window.
 @property (nonatomic, assign) BOOL pictureInPictureHandoffActive;
-/// Keeps the viewer alive while it is off screen for the window, and remembers
-/// what to present again when the restore button is pressed.
+/// Keeps the viewer ready meanwhile.
 @property (nonatomic, strong, nullable) SPKFullScreenMediaPlayer *pictureInPictureSelfRetain;
 @property (nonatomic, strong, nullable) UIViewController *pictureInPicturePresentation;
 
-/// The content insets actually applied right now: the bar heights while the
-/// chrome is visible, zero (full-screen) while it's hidden. Animated alongside
-/// the bar fade in toggleToolbar so the media expands/contracts smoothly.
+/// The space of the bars now, 0 when they are hidden.
 @property (nonatomic, assign) UIEdgeInsets currentContentInsets;
 
-/// Suppresses safe-area-driven inset recomputation while a chrome toggle
-/// animation is running (the toggle drives the insets explicitly).
+/// YES while the bars move.
 @property (nonatomic, assign) BOOL chromeToggleInProgress;
 
-/// Overlay showing author/date on the live media preview (photos only).
-/// Non-interactive; its visibility tracks the chrome (fades with the bars on tap).
+/// The author and the date, over a photo.
 @property (nonatomic, strong, nullable) SPKMediaPreviewInfoOverlay *infoOverlay;
-/// Bottom pin for the overlay, frozen to the toolbar-visible position so the overlay
-/// fades in place rather than sliding as the chrome (and its safe-area inset) moves.
+/// Its place, which stays the same when the bars hide.
 @property (nonatomic, strong, nullable) NSLayoutConstraint *infoOverlayBottomConstraint;
-/// Live Text is highlighting text on the visible photo. VisionKit's "Copy All" action
-/// then lands under the info overlay in the same spot, so the overlay yields.
+/// YES while text is selected: iOS shows its own button there.
 @property (nonatomic, assign) BOOL liveTextHighlightActive;
-/// Distance from the bottom of the player's view to the top of the action toolbar,
-/// captured while the chrome is visible. Pages anchor their own floating controls to
-/// it so they stay put when the chrome toggles instead of riding the safe area.
+/// Where the bottom bar starts.
 @property (nonatomic, assign) CGFloat chromeBottomLimit;
 @property (nonatomic, assign) BOOL hasChromeBottomLimit;
 
@@ -281,19 +258,6 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 + (void)showFileURL:(NSURL *)fileURL {
     [self showFileURL:fileURL fromGallery:NO];
-}
-
-+ (void)showFileURL:(NSURL *)fileURL
-           metadata:(SPKGallerySaveMetadata *)metadata {
-    SPKMediaItem *item = [SPKMediaItem itemWithFileURL:fileURL];
-    item.isFromGallery = NO;
-    item.galleryMetadata = metadata;
-
-    SPKFullScreenMediaPlayer *player = [[SPKFullScreenMediaPlayer alloc] init];
-    player.isFromGallery = NO;
-
-    UIViewController *presenter = topMostController();
-    [player playItems:@[ item ] startingAtIndex:0 fromViewController:presenter];
 }
 
 + (void)showFileURL:(NSURL *)fileURL fromGallery:(BOOL)fromGallery {
@@ -308,12 +272,9 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 }
 
 + (void)showLocalFilePreview:(NSURL *)fileURL mediaType:(SPKMediaItemType)mediaType {
-    // A read-only look at a local file (Files-import queue): just the media, close button,
-    // and pinch/zoom. Pre-resolve the on-disk URL so the video path never falls through the cache
-    // manager to its "Missing remote media URL" branch (there is no remote for an import preview).
+    // The file is on the phone, so nothing is downloaded.
     SPKMediaItem *item = [SPKMediaItem itemWithFileURL:fileURL];
-    // Trust the caller's type over the extension: Regram stores audio in .mp4, which would
-    // otherwise play as a black video with no audio artwork overlay.
+    // The given type comes first.
     item.mediaType = mediaType;
     item.resolvedFileURL = fileURL;
     item.isFromGallery = NO;
@@ -332,11 +293,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     if (files.count == 0)
         return;
 
-    // No existence pre-pass here: it cost one stat() plus a fired Core Data fault
-    // per file, on the main thread, which is what made opening a photo in a large
-    // gallery take seconds. A file that went missing behind the gallery's back is
-    // rare and its page already shows the load-failure state, so let the page that
-    // actually gets displayed discover it.
+    // Missing files are found when they are shown, since checking thousands of them is slow.
     NSInteger adjustedIndex = MAX(0, MIN(index, (NSInteger)files.count - 1));
     SPKNotify(kSPKNotificationMediaPreviewOpenGallery, @"Opened Gallery media",
               nil, @"media", SPKNotificationToneInfo);
@@ -348,51 +305,10 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
           fromViewController:presenter];
 }
 
-+ (void)showPhotoURLs:(NSArray<NSURL *> *)urls initialIndex:(NSInteger)index {
-    [self showPhotoURLs:urls initialIndex:index metadata:nil];
-}
-
-+ (void)showPhotoURLs:(NSArray<NSURL *> *)urls
-         initialIndex:(NSInteger)index
-             metadata:(SPKGallerySaveMetadata *)metadata {
-    if (urls.count == 0)
-        return;
-
-    NSMutableArray<SPKMediaItem *> *items =
-        [NSMutableArray arrayWithCapacity:urls.count];
-    for (NSURL *url in urls) {
-        SPKMediaItem *item = [SPKMediaItem itemWithFileURL:url];
-        item.galleryMetadata = metadata;
-        [items addObject:item];
-    }
-
-    NSInteger adjustedIndex = MAX(0, MIN(index, (NSInteger)items.count - 1));
-
-    SPKFullScreenMediaPlayer *player = [[SPKFullScreenMediaPlayer alloc] init];
-    UIViewController *presenter = topMostController();
-    [player playItems:items
-           startingAtIndex:adjustedIndex
-        fromViewController:presenter];
-}
-
-+ (void)showMediaItems:(NSArray<SPKMediaItem *> *)items
-       startingAtIndex:(NSInteger)index
-              metadata:(SPKGallerySaveMetadata *)metadata {
-    [self showMediaItems:items
-         startingAtIndex:index
-                metadata:metadata
-          playbackSource:SPKFullScreenPlaybackSourceUnknown
-              sourceView:nil
-              controller:nil
-           pausePlayback:nil
-          resumePlayback:nil];
-}
-
 + (void)showMediaItems:(NSArray<SPKMediaItem *> *)items
        startingAtIndex:(NSInteger)index
               metadata:(SPKGallerySaveMetadata *)metadata
         playbackSource:(SPKFullScreenPlaybackSource)playbackSource
-            sourceView:(UIView *)sourceView
             controller:(UIViewController *)controller
          pausePlayback:(SPKMediaPreviewPlaybackBlock)pausePlayback
         resumePlayback:(SPKMediaPreviewPlaybackBlock)resumePlayback {
@@ -412,8 +328,6 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     SPKFullScreenMediaPlayer *player = [[SPKFullScreenMediaPlayer alloc] init];
     player.isFromGallery = NO;
     [player configurePlaybackContextWithSource:playbackSource
-                                    sourceView:sourceView
-                                    controller:controller
                                  pausePlayback:pausePlayback
                                 resumePlayback:resumePlayback];
     UIViewController *presenter =
@@ -423,24 +337,9 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         fromViewController:presenter];
 }
 
-+ (void)showImage:(UIImage *)image {
-    [self showImage:image metadata:nil];
-}
-
-+ (void)showImage:(UIImage *)image metadata:(SPKGallerySaveMetadata *)metadata {
-    [self showImage:image
-              metadata:metadata
-        playbackSource:SPKFullScreenPlaybackSourceUnknown
-            sourceView:nil
-            controller:nil
-         pausePlayback:nil
-        resumePlayback:nil];
-}
-
 + (void)showImage:(UIImage *)image
           metadata:(SPKGallerySaveMetadata *)metadata
     playbackSource:(SPKFullScreenPlaybackSource)playbackSource
-        sourceView:(UIView *)sourceView
         controller:(UIViewController *)controller
      pausePlayback:(SPKMediaPreviewPlaybackBlock)pausePlayback
     resumePlayback:(SPKMediaPreviewPlaybackBlock)resumePlayback {
@@ -455,8 +354,6 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
     SPKFullScreenMediaPlayer *player = [[SPKFullScreenMediaPlayer alloc] init];
     [player configurePlaybackContextWithSource:playbackSource
-                                    sourceView:sourceView
-                                    controller:controller
                                  pausePlayback:pausePlayback
                                 resumePlayback:resumePlayback];
     UIViewController *presenter =
@@ -464,25 +361,9 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [player playItems:@[ item ] startingAtIndex:0 fromViewController:presenter];
 }
 
-+ (void)showRemoteImageURL:(NSURL *)url {
-    [self showRemoteImageURL:url metadata:nil];
-}
-
-+ (void)showRemoteImageURL:(NSURL *)url
-                  metadata:(SPKGallerySaveMetadata *)metadata {
-    [self showRemoteImageURL:url
-                    metadata:metadata
-              playbackSource:SPKFullScreenPlaybackSourceUnknown
-                  sourceView:nil
-                  controller:nil
-               pausePlayback:nil
-              resumePlayback:nil];
-}
-
 + (void)showRemoteImageURL:(NSURL *)url
                   metadata:(SPKGallerySaveMetadata *)metadata
             playbackSource:(SPKFullScreenPlaybackSource)playbackSource
-                sourceView:(UIView *)sourceView
                 controller:(UIViewController *)controller
              pausePlayback:(SPKMediaPreviewPlaybackBlock)pausePlayback
             resumePlayback:(SPKMediaPreviewPlaybackBlock)resumePlayback {
@@ -498,24 +379,11 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
     SPKFullScreenMediaPlayer *player = [[SPKFullScreenMediaPlayer alloc] init];
     [player configurePlaybackContextWithSource:playbackSource
-                                    sourceView:sourceView
-                                    controller:controller
                                  pausePlayback:pausePlayback
                                 resumePlayback:resumePlayback];
     UIViewController *presenter =
         SPKPreviewPresenterForContext(playbackSource, controller);
     [player playItems:@[ item ] startingAtIndex:0 fromViewController:presenter];
-}
-
-+ (void)showRemoteImageURL:(NSURL *)url profileUsername:(NSString *)username {
-    if (!url)
-        return;
-    SPKGallerySaveMetadata *meta = [[SPKGallerySaveMetadata alloc] init];
-    meta.source = (int16_t)SPKGallerySourceProfile;
-    [SPKGalleryOriginController populateProfileMetadata:meta
-                                               username:username
-                                                   user:nil];
-    [self showRemoteImageURL:url metadata:meta];
 }
 
 + (void)showRemoteImageURLPreview:(NSURL *)url {
@@ -530,17 +398,10 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 #pragma mark - Playback Context
 
-- (void)configurePlaybackContextWithSource:
-            (SPKFullScreenPlaybackSource)playbackSource
-                                sourceView:(UIView *)sourceView
-                                controller:(UIViewController *)controller
-                             pausePlayback:
-                                 (SPKMediaPreviewPlaybackBlock)pausePlayback
-                            resumePlayback:
-                                (SPKMediaPreviewPlaybackBlock)resumePlayback {
+- (void)configurePlaybackContextWithSource:(SPKFullScreenPlaybackSource)playbackSource
+                             pausePlayback:(SPKMediaPreviewPlaybackBlock)pausePlayback
+                            resumePlayback:(SPKMediaPreviewPlaybackBlock)resumePlayback {
     self.playbackSource = playbackSource;
-    self.playbackSourceView = sourceView;
-    self.playbackSourceController = controller;
     self.pausePlaybackBlock = pausePlayback;
     self.resumePlaybackBlock = resumePlayback;
     self.explicitPlaybackPauseActive = NO;
@@ -609,18 +470,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self updateUI];
 }
 
-// Metadata overlay over the media: author + subtitle (post date, or full name for
-// profile pictures; source + both dates in the gallery). Shown for the live
-// action-button preview path and the gallery — not the bare local-file preview — and
-// only when the corresponding pref is enabled.
-//
-// PHOTOS ONLY: on video the bottom is occupied by AVPlayerViewController's scrubber
-// and the top-right by its route/cast button, so there is no non-colliding spot; we
-// skip the overlay for video pages entirely (see refreshInfoOverlay).
-//
-// Anchored to the bottom, but its bottom constraint is frozen at the toolbar-visible
-// position (updateInfoOverlayPositionIfNeeded) so it fades in place instead of
-// sliding as the chrome and its safe-area inset move.
+// The author and the date, over a photo only: a video has its own controls there.
 - (void)setupInfoOverlay {
     if (_previewOnly)
         return;
@@ -643,9 +493,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self refreshInfoOverlay];
 }
 
-// Freeze the overlay just above the action toolbar. Only recompute while the chrome
-// is visible and not mid-toggle, so the position is captured once from the
-// toolbar-visible layout and never shifts as the toolbar animates away.
+// Placed once, above the bar.
 - (void)updateInfoOverlayPositionIfNeeded {
     if (!_infoOverlayBottomConstraint)
         return;
@@ -668,9 +516,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     }
 }
 
-// Same frozen measurement the info overlay uses, handed to the pages so their own
-// floating controls (the Live Text button) sit at a fixed height. Recomputed only
-// while the chrome is visible and settled, so toggling it never moves anything.
+// Same place, for the buttons over the photo.
 - (void)updateChromeBottomLimitIfNeeded {
     if (!_isToolbarVisible || self.chromeToggleInProgress)
         return;
@@ -703,8 +549,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     }
 }
 
-// The overlay is visible only while the chrome is and Live Text is not drawing its
-// own quick action over the same corner.
+// Hidden with the bars, and while text is selected.
 - (CGFloat)infoOverlayVisibleAlpha {
     return (_isToolbarVisible && !_liveTextHighlightActive) ? 1.0 : 0.0;
 }
@@ -712,15 +557,14 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 - (void)refreshInfoOverlay {
     if (!_infoOverlay)
         return;
-    // A new page carries no highlight of its own; the page left behind keeps its
-    // VisionKit state but is no longer on screen.
+    // Another photo has nothing selected.
     if (_liveTextHighlightActive) {
         _liveTextHighlightActive = NO;
         _infoOverlay.alpha = [self infoOverlayVisibleAlpha];
     }
 
     SPKMediaItem *item = [self currentItem];
-    // Photos only — the video transport bar has no free space for it.
+    // A video has no room for it.
     if (item.mediaType != SPKMediaItemTypeImage) {
         _infoOverlay.hidden = YES;
         return;
@@ -734,8 +578,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     NSString *subtitle = nil;
 
     if (self.isFromGallery) {
-        // Gallery: "@user · Feed" (or just the source when there's no username),
-        // subtitle "Posted <date> · Saved <date>".
+        // "@user · Feed", then "Posted <date> · Saved <date>".
         SPKGalleryFile *file = item.galleryFile;
         NSString *sourceLabel =
             [SPKGalleryFile shortLabelForSource:(SPKGallerySource)meta.source];
@@ -746,15 +589,13 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         }
 
         NSDate *savedDate = file.dateAdded;
-        // The posted date isn't persisted, but Sparkle filenames encode it as a
-        // trailing compact segment — recover it with the shared parser.
+        // The date it was posted is in the name of the file.
         SPKGallerySaveMetadata *parsed = [[SPKGallerySaveMetadata alloc] init];
         SPKGalleryApplyImportHeuristicsFromFilename(file.relativePath, parsed);
         NSDate *postedDate = parsed.importPostedDate;
 
         NSMutableArray<NSString *> *parts = [NSMutableArray array];
-        // Only surface "Posted" when it meaningfully differs from "Saved" (the
-        // generator writes posted == saved when IG exposed no taken_at).
+        // Only when both dates are different.
         if (postedDate &&
             (!savedDate || ABS([postedDate timeIntervalSinceDate:savedDate]) > 120.0)) {
             [parts addObject:[NSString stringWithFormat:@"Posted %@",
@@ -766,7 +607,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         }
         subtitle = [parts componentsJoinedByString:@" · "];
     } else {
-        // Live preview: "@user"; subtitle = post date + time (hour), or full name for profile pics.
+        // "@user", then the date, or the full name for a profile picture.
         title = handle;
         subtitle = [SPKUtils spk_formattedDateHeader:meta.importPostedDate];
         if (subtitle.length == 0) {
@@ -785,9 +626,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self prepareAdjacentViewControllersAroundIndex:self.currentIndex];
 }
 
-// Called when a screen pushed over this player is closed. It cannot be done in
-// -viewDidAppear:, which never fires again: the pushed screen is presented *over*
-// the player, so the player never disappears in the first place.
+// Called by hand, since iOS says nothing here.
 - (void)resumeAfterNavigationBack {
     if (!self.pausedForNavigationAway)
         return;
@@ -795,13 +634,12 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [[self currentVideoViewController] play];
 }
 
-// Pauses the preview for a screen pushed over it, remembering that it was us, so
-// -viewDidAppear: knows whether resuming is correct.
+// Pauses, and remembers it.
 - (void)pauseForNavigationAway {
     SPKFullScreenVideoViewController *video = [self currentVideoViewController];
     if (!video)
         return;
-    // A video the viewer already paused is not ours to resume.
+    // Already paused: stays so.
     self.pausedForNavigationAway = video.isPlaybackActive;
     [video pause];
 }
@@ -814,10 +652,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self updateCurrentVideoPlayerControlInsetsAnimated:NO];
 }
 
-// On non-notched devices the opaque top/bottom bars overlap edge-to-edge media,
-// so we inset the content between them while the chrome is visible. The bar
-// heights are captured only while the chrome is visible; the chrome toggle then
-// animates the applied inset between those heights and zero (full-screen).
+// The photo stays between the bars while they show, and uses the whole screen when they hide.
 - (void)updateMediaContentBarInsetsIfNeeded {
     if (!SPKFullScreenPreviewShouldInsetMediaBetweenBars())
         return;
@@ -849,10 +684,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 - (void)didReceiveMemoryWarning {
     [super didReceiveMemoryWarning];
-    // NSCache sheds its own entries under pressure, but the images parked on the
-    // items are strong references it cannot reach. Drop the pages outside the
-    // usual window, then the images of everything but the page on screen and the
-    // two it can be swiped onto.
+    // Frees the memory of the photos that are far away.
     [self trimControllerCacheAroundIndex:_currentIndex];
     for (NSNumber *builtIndex in self.lazyItems.allKeys.copy) {
         if (ABS(builtIndex.integerValue - _currentIndex) <= 1)
@@ -921,7 +753,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 - (void)setupBottomBar {
     UINavigationController *nav = self.navigationController;
     if (_previewOnly) {
-        // No action toolbar in bare preview mode — keep it hidden and skip item setup.
+        // Without buttons.
         [nav setToolbarHidden:YES animated:NO];
         SPKMediaChromeSetBarsMaterialActive(nav, NO);
         return;
@@ -941,8 +773,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     _editItem = SPKMediaChromeBottomBarButtonItem(@"crop", @"Edit", self,
                                                   @selector(editCurrentItem));
 
-    // The bulk actions menu sits in the top trailing corner: the bottom row is
-    // at its width limit where UIKit widens item slots.
+    // The actions for several photos, at the top: the bottom is full.
     if (!_isFromGallery && [self itemCount] > 1) {
         _bulkActionsItem = [[UIBarButtonItem alloc] initWithImage:SPKMediaChromeTopBarIcon(@"more")
                                                             style:UIBarButtonItemStylePlain
@@ -970,8 +801,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self rebuildBottomToolbarItems];
     [nav setToolbarHidden:NO animated:NO];
 
-    // Start with transparent bars (letterboxed content). On iOS <= 18 we switch
-    // to a material backing when the image is zoomed in behind the bars.
+    // Clear bars at first.
     SPKMediaChromeSetBarsMaterialActive(nav, NO);
 }
 
@@ -984,22 +814,18 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [primary addObject:_shareItem];
     [primary addObject:_clipboardItem];
 
-    // Trim (video or audio) breaks out into its own trailing capsule so it reads
-    // as a distinct action rather than crowding the save/share group.
+    // "Trim" is on its own.
     if (_trimItem && (currentType == SPKMediaItemTypeVideo ||
                       currentType == SPKMediaItemTypeAudio)) {
         [editing addObject:_trimItem];
     }
-    // Photos get an Edit (crop / rotate / flip) action in the same trailing
-    // capsule the video/audio Trim uses — both Gallery items (Replace / Copy) and
-    // expanded Instagram photos (destination menu), mirroring Trim's availability.
+    // "Edit" is on its own too.
     if (_editItem && currentType == SPKMediaItemTypeImage) {
         [editing addObject:_editItem];
     }
 
     if (_isFromGallery) {
-        // Delete stays in the primary group; "more" breaks out into its own
-        // capsule after Trim / Edit, so the two never share a bubble.
+        // "More" is on its own too.
         if (_deleteGalleryItem) {
             [primary addObject:_deleteGalleryItem];
         }
@@ -1010,7 +836,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         if (_saveGalleryItem) {
             [primary addObject:_saveGalleryItem];
         }
-        // Copy Download URL is the last action in the primary (first) group.
+        // "Copy download URL" is the last one.
         if (_downloadURLItem) {
             [primary addObject:_downloadURLItem];
         }
@@ -1020,7 +846,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self updateTrailingTopBarItems];
 }
 
-// Gallery items show Favorite, expanded Instagram media the bulk actions menu.
+// A favorite button in the Gallery, the actions for several photos elsewhere.
 - (void)updateTrailingTopBarItems {
     NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
     if (_topFavoriteItem && [self currentItem].galleryFile)
@@ -1030,7 +856,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, items);
 }
 
-/// Anchor view for popovers/action sheets presented from the bottom toolbar.
+/// Where a menu comes from.
 - (UIView *)bottomBarAnchorView {
     return self.navigationController.toolbar ?: self.view;
 }
@@ -1070,12 +896,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         }
     }
 
-    // The video page (and the embedded AVPlayerViewController transport controls)
-    // live inside this paging scroll view. With delaysContentTouches = YES (the
-    // default) the scroll view withholds touch-began from those controls while it
-    // decides whether a scroll is starting, which on iOS 18 and lower leaves the
-    // player controls unresponsive to taps. Deliver touches immediately; paging
-    // still works because canCancelContentTouches stays on for actual drags.
+    // Touches go straight to the video, or its buttons would not answer.
     _pageScrollView.delaysContentTouches = NO;
 
     UIViewController *initialVC = [self viewControllerForIndex:_currentIndex];
@@ -1094,9 +915,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     return _galleryFiles ? (NSInteger)_galleryFiles.count : (NSInteger)_items.count;
 }
 
-/// The item for `index`, built on first use when browsing the gallery. Items stay
-/// cached for as long as their page controller does, so paging back and forth
-/// across the same few pages doesn't rebuild them.
+/// Creates the item of a page when it is needed.
 - (SPKMediaItem *)itemAtIndex:(NSInteger)index {
     if (index < 0 || index >= [self itemCount])
         return nil;
@@ -1120,8 +939,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     if (!_galleryFiles)
         return [_items indexOfObjectIdenticalTo:item];
 
-    // Built items are trimmed in lockstep with the controller cache, so any page
-    // that can ask for its index still has its item here (a handful of entries).
+    // Same limit as the pages.
     for (NSNumber *key in _lazyItems) {
         if (_lazyItems[key] == item)
             return key.integerValue;
@@ -1129,9 +947,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     return NSNotFound;
 }
 
-/// Drops the full-size image an item is holding. Only safe for items that can
-/// reload it from disk -- an item created straight from a UIImage (no file behind
-/// it) would lose its only copy.
+/// Frees a large image, when it can be read again.
 - (void)releaseImageForItem:(SPKMediaItem *)item {
     if (item.fileURL || item.resolvedFileURL) {
         item.image = nil;
@@ -1206,7 +1022,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         [(SPKFullScreenImageViewController *)controller preloadContent];
     }
 
-    // Keep the fixed between-bars inset applied to whatever page is shown.
+    // Between the bars.
     [controller loadViewIfNeeded];
     [self applyMediaContentBarInsetsToController:controller];
     [self applyChromeBottomLimitToController:controller];
@@ -1229,8 +1045,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                        isKindOfClass:[SPKFullScreenImageViewController class]]) {
             [(SPKFullScreenImageViewController *)controller preloadContent];
         }
-        // Pre-apply the inset so paging onto this page shows content already
-        // fitted between the bars (no full-bleed flash on arrival).
+        // Before it shows, or it would jump.
         [controller loadViewIfNeeded];
         [self applyMediaContentBarInsetsToController:controller];
     }
@@ -1252,9 +1067,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         [self.controllerCache removeObjectForKey:cachedIndex];
     }
 
-    // Built items go with their page. They must be trimmed on exactly the same
-    // window as the controllers, because -indexOfItem: resolves a page back to
-    // its index through this dictionary.
+    // Same limit as the pages.
     NSArray<NSNumber *> *builtIndexes = self.lazyItems.allKeys.copy;
     for (NSNumber *builtIndex in builtIndexes) {
         if (ABS(builtIndex.integerValue - index) <= 2)
@@ -1272,8 +1085,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                : nil;
 }
 
-/// Whether the currently visible page (image or video) is zoomed in. Used to
-/// suppress paging/dismiss and drive the bar material.
+/// Whether this page is zoomed.
 - (BOOL)isViewControllerZoomed:(UIViewController *)vc {
     if ([vc isKindOfClass:[SPKFullScreenImageViewController class]]) {
         return ((SPKFullScreenImageViewController *)vc).isZoomed;
@@ -1359,7 +1171,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self prepareViewControllerForDisplay:currentVC];
     [self prepareAdjacentViewControllersAroundIndex:newIndex];
 
-    // Match the bar material to the newly visible page's zoom state.
+    // For the new page.
     BOOL zoomed = [self isViewControllerZoomed:currentVC];
     SPKMediaChromeSetBarsMaterialActive(self.navigationController, zoomed);
 
@@ -1382,7 +1194,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 - (void)mediaContent:(UIViewController *)controller
     didChangeZoomState:(BOOL)isZoomed {
-    // Only adapt for the visible page.
+    // Only for the page on screen.
     if (controller != self.pageViewController.viewControllers.firstObject)
         return;
     SPKMediaChromeSetBarsMaterialActive(self.navigationController, isZoomed);
@@ -1402,13 +1214,10 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     self.pictureInPictureSelfRetain = self;
     self.pictureInPicturePresentation = presented;
 
-    // The zoom transition targets the view the media came from, but the window takes
-    // its place: a plain dismissal for this trip, the delegate returning on restore
-    // since it also drives the interactive swipe.
+    // A simple animation this time.
     presented.transitioningDelegate = nil;
 
-    // None of the usual dismissal cleanup: the pages stay built and the host's own
-    // playback stays suppressed until the window closes or the viewer is restored.
+    // Nothing is cleaned up: the video still plays.
     [presented dismissViewControllerAnimated:YES completion:nil];
 }
 
@@ -1416,7 +1225,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     restorePictureInPictureWithCompletion:(void (^)(BOOL restored))completion {
     UIViewController *presented = self.pictureInPicturePresentation ?: (self.navigationController ?: self);
     if (!self.pictureInPictureHandoffActive || presented.presentingViewController) {
-        // Never stepped aside (or already back): the content is in a window already.
+        // It never left.
         completion(presented.view.window != nil);
         return;
     }
@@ -1430,8 +1239,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [presenter presentViewController:presented
                             animated:YES
                           completion:^{
-                              // Back on screen: the zoom transition applies again and
-                              // vends the interaction controller the swipe down tracks.
+                              // The usual animation again.
                               presented.transitioningDelegate = weakSelf;
                               completion(YES);
                           }];
@@ -1445,13 +1253,12 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     UIViewController *presented = self.pictureInPicturePresentation;
     self.pictureInPicturePresentation = nil;
     if (presented.presentingViewController) {
-        // Restored: the viewer is back on screen and owns the player again.
+        // Back on screen.
         [self releasePictureInPictureRetain];
         return;
     }
 
-    // The window closed without coming back, so this is where the dismissal that
-    // started the handoff actually finishes.
+    // Closed for good: cleans up now.
     [self cleanupAll];
     dispatch_async(dispatch_get_main_queue(), ^{
         [self restorePreviewPlaybackIfNeeded];
@@ -1462,8 +1269,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     [self releasePictureInPictureRetain];
 }
 
-// Dropping the self-reference inline can be the last release, running -dealloc
-// inside this call. Hand it to the next main-queue turn instead.
+// A moment later, since this object can be freed by it.
 - (void)releasePictureInPictureRetain {
     SPKFullScreenMediaPlayer *retained = self.pictureInPictureSelfRetain;
     _pictureInPictureSelfRetain = nil;
@@ -1474,8 +1280,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 - (void)mediaContent:(UIViewController *)controller
     didChangeLiveTextHighlight:(BOOL)highlighted {
-    // Only the visible page owns the chrome; a page being torn down or preloaded
-    // off screen must not fade the overlay for the photo the user is looking at.
+    // Only the page on screen counts.
     if (controller != self.pageViewController.viewControllers.firstObject)
         return;
     if (_liveTextHighlightActive == highlighted)
@@ -1483,7 +1288,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     _liveTextHighlightActive = highlighted;
     if (!_infoOverlay || _infoOverlay.hidden)
         return;
-    // Match the chrome toggle so the two never look like separate events.
+    // Together with the bars.
     [UIView animateWithDuration:UINavigationControllerHideShowBarDuration
                           delay:0.0
                         options:UIViewAnimationOptionCurveEaseInOut |
@@ -1507,8 +1312,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         self.bulkActionsItemVisible = (menu != nil);
         [self rebuildBottomToolbarItems];
     } else if (!_isFromGallery) {
-        // The save slot and Trim follow the current item's type. Gallery pages
-        // rebuild through updateGalleryOriginButton.
+        // These buttons depend on the type.
         [self rebuildBottomToolbarItems];
     }
 }
@@ -1597,14 +1401,12 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 - (void)openOriginalPostForCurrentGalleryItem {
     SPKGalleryFile *file = self.currentItem.galleryFile;
     __weak __typeof(self) weakSelf = self;
-    // Named for what the item is (story, reel, post), as the Gallery list does.
+    // "Open story", "Open reel" or "Open post".
     NSString *actionTitle = [file openOriginalActionTitle];
     NSString *noun = [actionTitle hasPrefix:@"Open "] ? [actionTitle substringFromIndex:5].lowercaseString : @"original post";
-    // The post is pushed over the player rather than replacing it, so the preview
-    // stays alive behind it and would otherwise keep playing audio under the post.
+    // Pauses, or the sound would continue under the post.
     [self pauseForNavigationAway];
-    // Pushed over the player, so closing the post comes back to it. See the note
-    // in -openOriginalPostForFile:.
+    // Over the viewer, so closing the post comes back here.
     if ([SPKGalleryOriginController openOriginalPostForGalleryFile:file
                                                fromViewController:self
                                                    legacyFallback:^{
@@ -1617,7 +1419,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                                         onDismiss:^{
                                                             [weakSelf resumeAfterNavigationBack];
                                                         }]) {
-        // Nothing to announce: the post is on screen.
+        // The post is on screen.
     } else {
         [self showGalleryOpenFailureMessage:[NSString stringWithFormat:@"Unable to open %@", noun]
                            actionIdentifier:kSPKNotificationGalleryOpenOriginal];
@@ -1626,16 +1428,15 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 - (void)openProfileForCurrentGalleryItem {
     SPKGalleryFile *file = self.currentItem.galleryFile;
-    // Completion, not the return value: see the note in -openProfileForFile:.
+    // Once the profile is open.
     __weak __typeof(self) weakSelf = self;
-    // The profile is pushed over the player, which stays alive behind it, so its
-    // audio has to be stopped explicitly.
+    // Pauses, or the sound would continue under the profile.
     [self pauseForNavigationAway];
     [SPKGalleryOriginController openProfileForGalleryFile:file
                                       fromViewController:self
                                               completion:^(BOOL success, BOOL didLink) {
                                                   if (success) {
-                                                      // Quiet when a link was just made: that toast already said it.
+                                                      // Another message says it already.
                                                       if (!didLink)
                                                           SPKNotify(kSPKNotificationGalleryOpenProfile, @"Opened profile", nil,
                                                                     @"user_circle",
@@ -1710,9 +1511,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     NSURL *url = item.resolvedFileURL ?: item.fileURL;
     BOOL fromGallery = (item.galleryFile != nil);
 
-    // Expanded Instagram video: the on-screen file is the playback rendition, so the
-    // action button's flow renders the cut from the quality the download settings pick,
-    // scrubbing the on-screen copy meanwhile.
+    // The editor shows this file, but saves from the quality chosen in the settings.
     if (!fromGallery && !isAudio && item.sourceMediaObject && item.fileURL && !item.fileURL.isFileURL) {
         [[self currentVideoViewController] pause];
         [SPKTrimEntry beginTrimAndSaveForMediaObject:item.sourceMediaObject
@@ -1731,22 +1530,18 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                   SPKNotificationToneError);
         return;
     }
-    // Pause the preview's playback so its audio stops while the editor is open.
+    // Pauses while the editor is open.
     [[self currentVideoViewController] suspendPlayback];
 
     SPKTrimConfiguration *config = isAudio
                                        ? [SPKTrimConfiguration configurationWithAudioURL:url]
                                        : [SPKTrimConfiguration configurationWithVideoURL:url];
 
-    // Gallery-origin files keep the Replace / Save-as-Copy flow (handled after
-    // dismiss). Other media (audio, or video with no remote source) instead pick
-    // a destination in-editor — Photos / Gallery / Share / Copy — exactly like the
-    // "Trim & Save" action button, so it no longer silently dumps a copy into the
-    // Gallery (and carries source attribution so the filename isn't media_other_...).
+    // From the Gallery: replace or copy, asked at the end. Elsewhere: the place is chosen in
+    // the editor.
     if (!fromGallery) {
         NSMutableArray<SPKTrimDoneOption *> *options = [NSMutableArray array];
-        // Photos can't hold an audio file, so for audio offer "Save Audio to Files"
-        // (broadly available for audio) in its place.
+        // A sound goes to Files, since Photos refuses it.
         if (isAudio) {
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Save audio to Files" identifier:@"files" iconName:@"audio_download"]];
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Share audio" identifier:@"share" iconName:@"share"]];
@@ -1766,7 +1561,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                                      from:self
                                                completion:^(SPKTrimResult *result) {
                                                    if (!result) {
-                                                       return; // Cancelled.
+                                                       return; // cancelled
                                                    }
                                                    if (fromGallery) {
                                                        [weakSelf saveTrimResultToGallery:result fromItem:item];
@@ -1791,17 +1586,13 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
     BOOL fromGallery = (item.galleryFile != nil);
 
-    // Resolve a source image. Gallery items decode from disk (freshest after an
-    // in-place Replace). Expanded Instagram photos (feed/stories/DMs) reuse the
-    // bitmap already on screen; if that's somehow missing, hand off to the
-    // download+edit entry (which fetches the remote original).
+    // From the disk in the Gallery, else the photo on screen, else downloaded.
     UIImage *source = nil;
     if (fromGallery) {
         NSURL *url = [item.galleryFile fileURL];
         source = url ? [UIImage imageWithContentsOfFile:url.path] : nil;
     } else {
-        // Reuse the bitmap that's already been fetched for display (the cache
-        // manager keeps a local copy) so we don't re-download what's on screen.
+        // Already downloaded.
         source = item.image;
         if (!source) {
             NSURL *cached = [[SPKMediaCacheManager sharedManager] bestAvailableFileURLForItem:item];
@@ -1812,9 +1603,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         }
     }
 
-    // An expanded Instagram photo goes through the Edit & Save entry, which picks the
-    // source by the photo quality preference (asking when it is Always Ask) and only
-    // reuses the on-screen bitmap when that choice is the file already displayed.
+    // The quality chosen in the settings.
     if (!fromGallery && item.sourceMediaObject && item.fileURL && !item.fileURL.isFileURL) {
         __weak typeof(self) weakSelf = self;
         if ([self beginFetching4KCandidatesForItem:item
@@ -1848,7 +1637,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
     __weak typeof(self) weakSelf = self;
     if (fromGallery) {
-        // Gallery origin: edit, then offer Replace / Save-as-Copy and re-display.
+        // In the Gallery: replace or copy.
         [SPKPhotoEditorViewController presentWithSourceImage:source
                                                configuration:[SPKPhotoEditorConfiguration freeformConfiguration]
                                                         from:self
@@ -1861,9 +1650,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                                                                    folderPath:nil
                                                                                     presenter:weakSelf
                                                                                    completion:^(BOOL didChange) {
-                                                                                       // On a Replace, the current item's media changed on disk; re-display it so
-                                                                                       // the preview shows the edit without needing to reopen the viewer. (On a
-                                                                                       // Copy the media is unchanged, so this harmlessly re-shows the original.)
+                                                                                       // Shows the new photo.
                                                                                        if (didChange)
                                                                                            [weakSelf refreshDisplayedImageForItem:item];
                                                                                    }];
@@ -1871,9 +1658,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         return;
     }
 
-    // Non-gallery expanded media: pick a destination in-editor (Photos / Gallery /
-    // Share / Copy), mirroring the "Edit & Save" action button and the non-gallery
-    // trim flow — no silent Gallery dump.
+    // Elsewhere: the place is chosen in the editor.
     SPKPhotoEditorConfiguration *config = [SPKPhotoEditorConfiguration freeformConfiguration];
     config.doneOptions = @[
         [SPKPhotoEditorDoneOption optionWithTitle:@"Save to Photos"
@@ -1903,9 +1688,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                    }];
 }
 
-// Re-decodes the item's media straight from disk (bypassing the in-memory /
-// cached image, which the edit made stale) and re-displays it in the current
-// image page.
+// Reads the photo again from the disk.
 - (void)refreshDisplayedImageForItem:(SPKMediaItem *)item {
     if (!item)
         return;
@@ -1924,8 +1707,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
 - (void)saveTrimResultToGallery:(SPKTrimResult *)result
                        fromItem:(SPKMediaItem *)item {
-    // When the trimmed video came from the Gallery, the coordinator may offer to
-    // replace the original in place; otherwise it saves a new copy.
+    // In the Gallery, the original can be replaced.
     __weak typeof(self) weakSelf = self;
     [SPKTrimSaveCoordinator saveResult:result
                             originFile:item.galleryFile
@@ -1933,9 +1715,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                             folderPath:nil
                              presenter:self
                             completion:^(BOOL didChange) {
-                                // A Replace renames the file on disk; resync the item's canonical URL so a
-                                // follow-up Trim/Edit doesn't resolve the stale (deleted) original path, and
-                                // reload the live player so it stops playing the now-replaced original.
+                                // The file has another name now.
                                 if (didChange) {
                                     [weakSelf syncItemFileURLToGalleryFile:item];
                                     [weakSelf refreshDisplayedVideoForItem:item];
@@ -1943,9 +1723,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                             }];
 }
 
-// Rebuilds the on-screen video/audio player from the item's live Gallery path
-// after an in-place Replace (the AVPlayer otherwise keeps the old asset until
-// the page is re-prepared). Mirrors refreshDisplayedImageForItem: for stills.
+// Loads the new video.
 - (void)refreshDisplayedVideoForItem:(SPKMediaItem *)item {
     if (!item.galleryFile)
         return;
@@ -1958,9 +1736,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     }
 }
 
-// After an in-place Gallery Replace the media is renamed on disk, leaving
-// item.fileURL pointing at the deleted original. Repoint it at the live gallery
-// path so subsequent Edit/Trim/save actions resolve the new file.
+// The file has another name now.
 - (void)syncItemFileURLToGalleryFile:(SPKMediaItem *)item {
     if (!item.galleryFile)
         return;
@@ -1984,7 +1760,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     _galleryOriginItem.target = nil;
     _galleryOriginItem.action = nil;
 
-    // With neither a profile nor a post to open there is nothing to offer.
+    // Nothing can be opened.
     if (actionCount <= 0) {
         _galleryOriginItemVisible = NO;
         _galleryOriginItem.menu = nil;
@@ -2023,22 +1799,16 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     navigationController.toolbar.userInteractionEnabled = visible;
     [self updateCurrentVideoPlayerControlInsetsAnimated:YES];
 
-    // Expand the media to full-screen when hiding the chrome, or back between the
-    // bars when showing it. The inset is decoupled from the safe area (driven by
-    // explicit constraint constants), so it animates smoothly in lockstep with
-    // the bars below.
+    // Uses the whole screen without the bars, together with them.
     self.chromeToggleInProgress = YES;
     self.currentContentInsets =
         visible ? self.mediaContentBarInsets : UIEdgeInsetsZero;
 
-    // Slide the bars in/out via the navigation controller's own hide transition.
-    // This is OS-agnostic: it works identically on every version, including iOS
-    // 26's floating glass toolbar (which ignores alpha), so there's no per-OS
-    // special-casing. Content resize runs at the matching system bar duration.
+    // iOS moves the bars itself, which works on every version.
     navigationController.navigationBar.alpha = 1.0;
     navigationController.toolbar.alpha = 1.0;
     [navigationController setNavigationBarHidden:!visible animated:YES];
-    // Preview mode never has a bottom toolbar; keep it hidden when toggling chrome.
+    // Without buttons.
     [navigationController setToolbarHidden:(_previewOnly ? YES : !visible) animated:YES];
 
     [UIView animateWithDuration:UINavigationControllerHideShowBarDuration
@@ -2131,8 +1901,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     }
 }
 
-// Audio leaves the player through the audio pipeline: an audio-only .mp4 would be filed as a
-// video by the generic paths, while the audio flow saves it as .m4a. Returns NO for other items.
+// A sound is saved as a sound. NO for anything else.
 - (BOOL)performAudioActionForCurrentItem:(SPKAudioAction)action identifier:(NSString *)identifier {
     SPKMediaItem *item = [self currentItem];
     if (item.mediaType != SPKMediaItemTypeAudio)
@@ -2155,12 +1924,12 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     return YES;
 }
 
-// Audio's stand-in for Save to Photos.
+// For a sound, instead of Photos.
 - (void)saveAudioToFiles {
     [self performAudioActionForCurrentItem:SPKAudioActionSaveToFiles identifier:kSPKNotificationDownloadAudio];
 }
 
-// Copies the played file as audio. A track not cached locally has nothing to copy.
+// Copies the sound. It must be on the phone.
 - (BOOL)copyAudioForCurrentItem {
     SPKMediaItem *item = [self currentItem];
     if (item.mediaType != SPKMediaItemTypeAudio)
@@ -2173,7 +1942,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         return YES;
     }
     UTType *type = [UTType typeWithFilenameExtension:url.pathExtension.lowercaseString];
-    // An audio-only .mp4 is MPEG-4 audio, not a movie.
+    // A video file can hold only a sound.
     if (!type || ![type conformsToType:UTTypeAudio])
         type = UTTypeMPEG4Audio;
     [UIPasteboard generalPasteboard].items = @[ @{type.identifier : data} ];
@@ -2186,29 +1955,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     return [self metadataForMediaItem:[self currentItem]];
 }
 
-- (void)showCompletedPillForActionIdentifier:(NSString *)identifier
-                                       title:(NSString *)title
-                                    subtitle:(NSString *)subtitle
-                                completedTap:(void (^)(void))completedTap {
-    SPKNotificationPillView *pill = SPKNotifyProgress(identifier, title, nil);
-    if (!pill) {
-        SPKNotificationTriggerHaptic(identifier, SPKNotificationToneSuccess);
-        return;
-    }
-    [pill setProgress:1.0f animated:NO];
-    [pill showSuccessWithTitle:title subtitle:subtitle icon:nil];
-    pill.onTapWhenCompleted = completedTap;
-    dispatch_after(
-        dispatch_time(DISPATCH_TIME_NOW,
-                      (int64_t)(SPKNotificationPillDuration() * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-            [pill dismiss];
-        });
-}
-
-// Cleanup of `fileURL` is not ours: the submission is asynchronous (a duplicate prompt can hold
-// it up). The scheduler clears sources in tmp with the job and copies any other one (a Gallery
-// original), leaving it untouched.
+// The download deletes its own temporary file.
 - (void)saveLocalFileURLToPhotos:(NSURL *)fileURL {
     if (!fileURL)
         return;
@@ -2314,9 +2061,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     [haptic impactOccurred];
 }
 
-// Bulk actions ("Download All") only exist off the gallery -- the gallery grid has
-// its own selection mode -- so these walk the eager item list directly. Gallery
-// playback leaves `items` nil and builds pages lazily instead (see -itemAtIndex:).
+// Never from the Gallery, which has its own selection.
 - (NSArray<SPKDownloadItemRequest *> *)bulkDownloadItemsForPreview {
     NSMutableArray<SPKDownloadItemRequest *> *items = [NSMutableArray array];
     NSInteger index = 0;
@@ -2378,9 +2123,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     return items;
 }
 
-// Remote photos and videos with a source media pick their link through the
-// download-quality preferences, like a download does. Local files, audio and bare
-// URLs copy as they are.
+// The link for the chosen quality. A file or a sound is copied as it is.
 - (nullable NSString *)downloadLinkStringForItem:(SPKMediaItem *)item {
     NSURL *fileURL = item.fileURL;
     BOOL isImage = item.mediaType == SPKMediaItemTypeImage;
@@ -2481,9 +2224,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     [self copyDownloadLinks:linkString.length > 0 ? @[ linkString ] : @[]];
 }
 
-// Bulk saves of Instagram media (Copy Download URLs included) go through the action button's
-// batch path, so photo quality, Always Ask and 4K apply as there. Returns NO for local files,
-// rendered images and Gallery items, which have no Instagram media to re-resolve.
+// Saves several items with the usual quality options. NO for files.
 - (BOOL)performNativeBulkIdentifier:(NSString *)identifier
                        forBulkItems:(NSArray<SPKDownloadItemRequest *> *)bulkItems
                       sourceSurface:(SPKDownloadSourceSurface)surface {
@@ -2529,7 +2270,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     for (NSString *identifier in identifiers) {
         NSString *title = SPKActionButtonTitleForIdentifier(identifier);
-        UIImage *image = SPKActionButtonMenuIconForIdentifier(identifier, 22.0);
+        UIImage *image = SPKActionButtonMenuIconForIdentifier(identifier);
         UIAction *action = [UIAction
             actionWithTitle:title
                       image:image
@@ -2558,7 +2299,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         [children addObject:action];
     }
 
-    // Mirror the action-button bulk menu: let the user hand-pick a subset.
+    // Chooses some of the photos.
     UIAction *selectMediaAction = [UIAction
         actionWithTitle:[NSString stringWithFormat:@"Select media • %lu",
                                                    (unsigned long)bulkItems.count]
@@ -2587,10 +2328,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
 - (void)presentBulkSelectionForItems:(NSArray<SPKDownloadItemRequest *> *)bulkItems
                          identifiers:(NSArray<NSString *> *)identifiers
                        sourceSurface:(SPKDownloadSourceSurface)surface {
-    // Build the destination buttons and selection thumbnails 1:1 with bulkItems.
-    // The picker's bottom toolbar uses a fixed order matching the preview screen's
-    // own toolbar (download, share, copy, gallery, url), independent of the user's
-    // configured bulk-action order; only the actually-available destinations show.
+    // The buttons in a fixed order, only those that can be used.
     NSArray<NSString *> *selectMediaOrder = @[
         kSPKActionDownloadAllLibrary, kSPKActionDownloadAllShare,
         kSPKActionDownloadAllClipboard, kSPKActionDownloadAllGallery,
@@ -2710,27 +2448,8 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
          sourceSurface:SPKDownloadSurfaceForPlaybackSource(self.playbackSource)];
 }
 
-- (void)showSaveResult:(BOOL)success error:(NSError *)error {
-    if (success) {
-        SPKNotify(kSPKNotificationMediaPreviewSavePhotos, @"Saved to Photos", nil,
-                  @"circle_check_filled", SPKNotificationToneSuccess);
-    } else {
-        SPKNotify(kSPKNotificationMediaPreviewSavePhotos, @"Failed to save",
-                  error.localizedDescription, @"error_filled",
-                  SPKNotificationToneError);
-    }
-}
-
-// The 4K web candidates are fetched lazily, once per post, by whoever needs them
-// first — and the action button only does so for its own download/copy actions.
-// A download or copy started from inside the preview reaches
-// SPKMediaQualityManager directly, bypassing that fetch, so unless the action
-// button happened to fetch them for this post already, "Max" quality would
-// silently fall back to the mobile-sized variant. Fetch them here too.
-//
-// Returns YES when a fetch was started; `retry` re-runs the operation once the
-// candidates have landed (or the request failed, which is marked so it is not
-// retried on every tap).
+// The 4K versions are looked for once per post. YES when it has started: `retry` runs again at
+// the end.
 - (BOOL)beginFetching4KCandidatesForItem:(SPKMediaItem *)item
                               identifier:(NSString *)identifier
                                    retry:(void (^)(void))retry {
@@ -2739,15 +2458,12 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     if (![SPKUtils getBoolPref:@"downloads_fetch_4k_images"])
         return NO;
 
-    // Same gate the action button applies: the candidates only change the result
-    // for quality modes that can pick them.
+    // Only when the quality needs them.
     NSString *photoQuality = [SPKUtils getStringPref:@"downloads_photo_quality"] ?: @"high";
     if (![photoQuality isEqualToString:@"max"] && ![photoQuality isEqualToString:@"always_ask"])
         return NO;
 
-    // For a carousel child this is the parent post's PK (the metadata is
-    // populated from the top-level media), which is what the web media endpoint
-    // expects — a child PK does not resolve there.
+    // The post, not the photo of the carousel.
     NSString *mediaPK = [self metadataForCurrentItem].sourceMediaPK;
     if (mediaPK.length == 0)
         return NO;
@@ -2879,10 +2595,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
                     [[NSUUID UUID].UUIDString stringByAppendingPathExtension:@"jpg"]];
             NSURL *tempURL = [NSURL fileURLWithPath:tempPath];
             [jpegData writeToURL:tempURL atomically:YES];
-            // No delete here: submitting is asynchronous (a duplicate prompt can sit in
-            // front of the copy for as long as the user leaves it there), and the download
-            // scheduler owns a job's local source file — it consumes it on finalize and
-            // clears it when the job leaves history.
+            // The download deletes its own temporary file.
             [self gallerySaveLocalFile:tempURL mediaType:SPKGalleryMediaTypeImage];
             return;
         }
@@ -3102,8 +2815,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         }
     }
     [self.controllerCache removeAllObjects];
-    // Removing a file shifts every index after it, so the built items no longer
-    // line up with their keys -- drop them all and let them rebuild.
+    // The numbers have changed, so the items are created again.
     [self.lazyItems removeAllObjects];
 
     _currentIndex = MIN(deletedIndex, [self itemCount] - 1);
@@ -3217,8 +2929,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
             duration = MIN(duration, kDismissMaximumDuration);
             duration = MAX(kDismissMinimumDuration, duration);
 
-            // iOS 26's glass toolbar ignores alpha; hide its platter directly
-            // so it doesn't linger over the dismissing content.
+            // The glass of iOS 26 has to be hidden apart.
             if (@available(iOS 26.0, *)) {
                 [self.navigationController setToolbarHidden:YES animated:YES];
             }
@@ -3352,8 +3063,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     CGFloat fade = (self.isToolbarVisible ? 1.0 : 0.0) * backdropAlpha;
     self.navigationController.navigationBar.alpha = MAX(0.0, fade);
     self.navigationController.toolbar.alpha = MAX(0.0, fade);
-    // Keep the info overlay attached to the media: translate with it and fade
-    // together with the chrome.
+    // Moves and fades with the photo.
     self.infoOverlay.transform = CGAffineTransformMakeTranslation(0.0, verticalDelta);
     self.infoOverlay.alpha = MAX(0.0, fade) * [self infoOverlayVisibleAlpha];
 }
@@ -3455,14 +3165,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         [transitionContext viewForKey:UITransitionContextFromViewKey];
     UIView *toView = [transitionContext viewForKey:UITransitionContextToViewKey];
 
-    // Reveal the real screen behind the preview during the tap-X fade. The blind
-    // fade (fromView.alpha = 0) faded the whole opaque preview as one unit: under
-    // UIModalPresentationFullScreen the presenting screen is no longer in the
-    // hierarchy, so it faded through black and snapped. Drop the real screen
-    // behind the preview into the transition container, then fade the page
-    // content and black backdrop out so the underlying screen is progressively
-    // revealed (a cross-fade rather than a black flash) while keeping content in
-    // place — no slide.
+    // Shows the screen behind during the fade, or it would be black.
     if (toView && !toView.superview) {
         UIViewController *toViewController = [transitionContext
             viewControllerForKey:UITransitionContextToViewControllerKey];
@@ -3474,8 +3177,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         [transitionContext.containerView bringSubviewToFront:fromView ?: self.view];
     }
 
-    // iOS 26's glass toolbar ignores alpha; hide its platter directly so it
-    // doesn't linger over the dismissing content.
+    // The glass of iOS 26 has to be hidden apart.
     if (@available(iOS 26.0, *)) {
         [self.navigationController setToolbarHidden:YES animated:YES];
     }

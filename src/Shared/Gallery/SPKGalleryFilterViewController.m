@@ -126,7 +126,7 @@ static CGFloat const kSPKGalleryFilterChipIconPointSize = 14.0;
         if (folderPath.length > 0) {
             [parts addObject:[NSPredicate predicateWithFormat:@"folderPath == %@", folderPath]];
         } else {
-            // Root: only items not stored inside a folder (nil or empty string).
+            // Only what is outside of any folder.
             [parts addObject:[NSPredicate predicateWithFormat:@"(folderPath == nil) OR (folderPath == %@)", @""]];
         }
     }
@@ -160,12 +160,10 @@ static CGFloat const kSPKGalleryFilterChipIconPointSize = 14.0;
     [self updateScrollAvailability];
 }
 
-// Height the content needs at `width`: the content stack's fitting height plus
-// its 12pt top/bottom insets. Excludes the nav bar and bottom safe area, which
-// the presenter adds.
+// The height it needs, margins included.
 - (CGFloat)spkContentHeightForWidth:(CGFloat)width {
     [self loadViewIfNeeded];
-    CGFloat innerWidth = MAX(0.0, width - 32.0); // 16pt leading + 16pt trailing
+    CGFloat innerWidth = MAX(0.0, width - 32.0); // the side margins
     CGFloat stackHeight = [self.contentStack systemLayoutSizeFittingSize:CGSizeMake(innerWidth, 0.0)
                                            withHorizontalFittingPriority:UILayoutPriorityRequired
                                                  verticalFittingPriority:UILayoutPriorityFittingSizeLevel]
@@ -328,7 +326,7 @@ static CGFloat const kSPKGalleryFilterChipIconPointSize = 14.0;
         visibleIndex += 1;
     }
 
-    // Pad last row so chips have equal width
+    // An empty place, so every button has the same width.
     while (currentRow && currentRow.arrangedSubviews.count % columns != 0) {
         UIView *spacer = [[UIView alloc] init];
         [currentRow addArrangedSubview:spacer];
@@ -336,8 +334,7 @@ static CGFloat const kSPKGalleryFilterChipIconPointSize = 14.0;
     return grid;
 }
 
-// A disclosure row that pushes a full-screen searchable multi-select picker —
-// scales to hundreds of users, unlike the old horizontal chip strip.
+// Opens the list of usernames.
 - (UIView *)createUsernameRow {
     UIControl *row = [[UIControl alloc] init];
     row.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
@@ -407,9 +404,7 @@ static CGFloat const kSPKGalleryFilterChipIconPointSize = 14.0;
         [weakSelf updateUsernameSectionTitle];
         [weakSelf notifyFilterStateChanged];
     };
-    // Present as its own full-height sheet rather than pushing into the filter's
-    // single-size sheet, so the searchable list gets full height and the filter
-    // sheet keeps one fixed size.
+    // In its own sheet, to have the full height.
     UINavigationController *nav = [[SPKChromeNavigationController alloc] initWithRootViewController:picker];
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
     if (@available(iOS 16.0, *)) {
@@ -538,8 +533,7 @@ static CGFloat const kSPKGalleryFilterChipIconPointSize = 14.0;
 }
 
 - (void)updateUsernameSectionTitle {
-    // Static header like the other sections; the selection count lives on the row
-    // itself, so don't duplicate it here.
+    // The number is in the row.
     if (!self.usernameSectionTitle)
         return;
     self.usernameSectionTitle.text = @"Username";

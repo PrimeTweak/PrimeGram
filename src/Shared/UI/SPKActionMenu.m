@@ -1,17 +1,8 @@
 #import "SPKActionMenu.h"
 
-// The same numbers SPKToggleMenu draws with, kept here rather than imported so
-// this menu never depends on the settings tree.
-//
-// Floor and ceiling meet: every menu is this wide. A floor above the ceiling
-// would have been silently clamped, so the two are one value and the card no
-// longer changes size with its contents.
+// The same width for every menu.
 static CGFloat const kSPKActionMenuMinWidth = 240.0;
-// A ceiling as well as a floor. Without one the widest row set the width for
-// every other and the card ran to 343 pt on a 440 pt screen, past what a system
-// menu occupies — measured at 250 pt in Files. This sits a little under that,
-// which is the narrowest every title still fits: the longest, "Stop marking
-// messages", needs 238.5 pt. Rows longer than this truncate, as the system's do.
+// The longest title fits; a longer one is cut.
 static CGFloat const kSPKActionMenuMaxWidth = 240.0;
 static CGFloat const kSPKActionMenuRowHeight = 44.0;
 static CGFloat const kSPKActionMenuCornerRadius = 13.0;
@@ -62,7 +53,7 @@ static CGFloat const kSPKActionMenuChevronWidth = 18.0;
 typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     SPKActionMenuRowKindLeaf = 0,
     SPKActionMenuRowKindBranch,
-    SPKActionMenuRowKindHeader   // the submenu's own row, tapped to go back
+    SPKActionMenuRowKindHeader   // goes back
 };
 
 @interface SPKActionMenuRow : UIControl
@@ -70,8 +61,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UIImageView *chevronView;
 @property (nonatomic, assign) SPKActionMenuRowKind kind;
-/// Same shape as SPKToggleMenu's controls: a block set by the presenter, fired
-/// through addTarget:action: — the only control pattern this project uses.
+/// What a tap does.
 @property (nonatomic, copy, nullable) dispatch_block_t tapHandler;
 @end
 
@@ -89,7 +79,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
         _titleLabel = [UILabel new];
         _titleLabel.text = node.title;
         _titleLabel.textColor = UIColor.labelColor;
-        // The header names the level you are in, so it carries the weight.
+        // In bold, since it names the level.
         _titleLabel.font = (kind == SPKActionMenuRowKindHeader)
             ? [UIFont systemFontOfSize:kSPKActionMenuTitleSize weight:UIFontWeightSemibold]
             : [UIFont systemFontOfSize:kSPKActionMenuTitleSize];
@@ -108,7 +98,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
         [self addTarget:self action:@selector(didTap) forControlEvents:UIControlEventTouchUpInside];
 
-        // A leaf with no handler is information, not a control.
+        // Without an action, it is only a text.
         if (kind == SPKActionMenuRowKindLeaf && node.handler == nil) {
             self.userInteractionEnabled = NO;
             self.alpha = 0.45;
@@ -131,7 +121,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     CGFloat h = self.bounds.size.height;
     CGFloat w = self.bounds.size.width;
 
-    // A row without a glyph reserves no column — same rule as the settings menu.
+    // Without an icon, the text starts at the edge.
     BOOL hasIcon = (self.iconView.image != nil);
     self.iconView.hidden = !hasIcon;
     self.iconView.frame = hasIcon
@@ -165,7 +155,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 @property (nonatomic, strong, nullable) UIView *menuContainer;
 @property (nonatomic, copy, nullable) void (^onDismiss)(void);
 @property (nonatomic, copy, nullable) dispatch_block_t pendingAction;
-/// Kept so the header row can walk back up without rebuilding the tree.
+/// To go back up.
 @property (nonatomic, copy, nullable) NSArray<SPKActionMenuNode *> *rootNodes;
 - (void)dismiss;
 @end
@@ -175,12 +165,10 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 - (void)dismiss {
     UIView *container = self.menuContainer;
     void (^finished)(BOOL) = ^(BOOL done) {
-        (void)done;
         [self removeFromSuperview];
         if (self.onDismiss)
             self.onDismiss();
-        // The action runs after the menu is gone, so anything it presents does
-        // not fight this overlay for the window.
+        // Once the menu is gone, so another window can open.
         if (self.pendingAction)
             self.pendingAction();
     };
@@ -245,15 +233,12 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     container.layer.shadowOffset = CGSizeMake(0, 10);
     overlay.menuContainer = container;
 
-    // Same material as the system's menus: glass on iOS 26+, system material
-    // before that.
+    // Glass since iOS 26, a blur before.
     Class glassEffectClass = NSClassFromString(@"UIGlassEffect");
     UIVisualEffect *effect = glassEffectClass
         ? [[glassEffectClass alloc] init]
         : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
-    // Interactive glass is what deforms under a finger instead of sitting flat.
-    // Set through KVC and guarded: on a system without the property this is a
-    // no-op rather than a crash, and it compiles against any SDK.
+    // The glass moves under the finger, where iOS allows it.
     if ([effect respondsToSelector:NSSelectorFromString(@"setInteractive:")])
         [effect setValue:@YES forKey:@"interactive"];
     UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:effect];
@@ -277,8 +262,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
     container.alpha = 0.0;
     container.transform = CGAffineTransformMakeScale(0.82, 0.82);
-    // Damping below 0.7 with launch velocity overshoots and settles back, which
-    // is what reads as a bounce.
+    // A small bounce.
     UISpringTimingParameters *openTiming =
         [[UISpringTimingParameters alloc] initWithMass:1.0
                                              stiffness:200.0
@@ -294,8 +278,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     [openAnimator startAnimation];
 }
 
-// Draws one level. `header` is nil at the top; inside a submenu it is that
-// submenu's own node, drawn as the first row and tapped to come back.
+// Draws one level. `header` is the row that goes back, nil at the first level.
 + (void)fillMenu:(UIVisualEffectView *)blurView
          overlay:(SPKActionMenuOverlay *)overlay
        container:(UIView *)container
@@ -305,9 +288,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
            nodes:(NSArray<SPKActionMenuNode *> *)nodes
           header:(SPKActionMenuNode *)header
         animated:(BOOL)animated {
-    // Cross-fade: the outgoing level is photographed and faded out over the new
-    // one, so the rows dissolve while the box resizes instead of being swapped
-    // under it in a single frame.
+    // The old rows fade over the new ones.
     UIView *outgoing = nil;
     if (animated && blurView.contentView.subviews.count > 0) {
         outgoing = [blurView.contentView snapshotViewAfterScreenUpdates:NO];
@@ -326,9 +307,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     CGFloat y = kSPKActionMenuContentPadding;
     __weak SPKActionMenuOverlay *weakOverlay = overlay;
 
-    // The position is an argument: a block captures a plain local by value at
-    // creation, so reading the running offset from inside would pin every
-    // hairline to the first row.
+    // Given each time, or every line would be at the same place.
     void (^addSeparator)(CGFloat) = ^(CGFloat lineY) {
         UIView *separator = [UIView new];
         separator.backgroundColor = UIColor.separatorColor;
@@ -396,8 +375,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
         }
     }
 
-    // Placement: below the anchor when it fits, above otherwise, then clamped
-    // into the safe area on both axes.
+    // Under the button if it fits, else above, always on the screen.
     CGRect anchorFrame = [anchorView convertRect:anchorView.bounds toView:overlay];
     UIEdgeInsets safe = window.safeAreaInsets;
     CGFloat minX = safe.left + kSPKActionMenuScreenMargin;
@@ -416,7 +394,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     CGRect target = CGRectMake(x, menuY, width, height);
     CGRect glassTarget = CGRectMake(0, 0, width, height);
     if (animated) {
-        // Stiffness 210 / damping 19: a 0.43 s response at a 0.66 damping ratio.
+        // Fast, with a small bounce.
         UISpringTimingParameters *timing =
             [[UISpringTimingParameters alloc] initWithMass:1.0
                                                  stiffness:210.0
@@ -426,8 +404,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
             [[UIViewPropertyAnimator alloc] initWithDuration:0.0 timingParameters:timing];
         [animator addAnimations:^{
             container.frame = target;
-            // The glass resizes inside the animation so it travels with the
-            // container rather than snapping ahead of it.
+            // The glass grows with the menu.
             blurView.frame = glassTarget;
             outgoing.alpha = 0.0;
         }];
@@ -436,8 +413,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
         }];
         [animator startAnimation];
 
-        // The rows arrive one behind the other rather than all at once — the
-        // detail that makes a system menu feel alive instead of redrawn.
+        // One row after the other.
         NSInteger step = 0;
         for (UIView *row in blurView.contentView.subviews) {
             if (row == outgoing)
@@ -450,8 +426,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
             step++;
         }
     } else {
-        // First present: the anchor corner must be set BEFORE the frame, or the
-        // layer shifts by half its size when the anchor point moves.
+        // Set before the size, or the menu would jump.
         container.layer.anchorPoint = CGPointMake(1.0, (belowY <= maxY) ? 0.0 : 1.0);
         container.frame = target;
         blurView.frame = glassTarget;

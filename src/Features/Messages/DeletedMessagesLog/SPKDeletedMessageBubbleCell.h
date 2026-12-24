@@ -8,14 +8,11 @@ extern NSString *const SPKDeletedMessageBubbleCellReuseID;
 @class SPKDeletedMessageBubbleCell;
 
 @protocol SPKDeletedMessageBubbleCellDelegate <NSObject>
-// Tapping a media bubble (photo/video/voice/etc) should open the full preview.
+// A tap opens the photo, video or voice message.
 - (void)bubbleCell:(SPKDeletedMessageBubbleCell *)cell didTapMediaForMessage:(SPKDeletedMessage *)message;
 @end
 
-// Incoming-style message bubble for the per-sender detail view. Renders the
-// captured content by kind: text bubble, media thumbnail with kind chip, voice
-// pill with a play affordance + duration, or share/link card. The deleted
-// timestamp sits under each bubble.
+// A deleted message: its text, picture, sound or link, with the time it was deleted.
 @interface SPKDeletedMessageBubbleCell : UITableViewCell
 
 @property (nonatomic, weak) id<SPKDeletedMessageBubbleCellDelegate> delegate;
@@ -25,14 +22,12 @@ extern NSString *const SPKDeletedMessageBubbleCellReuseID;
             mediaUnavailable:(BOOL)mediaUnavailable
                     outgoing:(BOOL)outgoing;
 
-// Show a sender avatar + name above the bubble (group detail, incoming messages).
-// Pass nil to hide — outgoing messages or consecutive messages from the same sender.
+// The name and picture above the message, in a group. nil hides them.
 - (void)applySenderName:(nullable NSString *)name
                senderPk:(nullable NSString *)senderPk
               avatarURL:(nullable NSString *)avatarURL;
 
-// Apply a thumbnail that arrived asynchronously, if the cell still shows
-// `messageId`. Avoids a full row reload (which can miss during initial layout).
+// Shows a picture that arrived later, if the row still shows the same message.
 - (void)applyLoadedThumbnail:(UIImage *)thumbnail forMessageId:(NSString *)messageId;
 
 - (UITargetedPreview *)contextMenuTargetedPreview;

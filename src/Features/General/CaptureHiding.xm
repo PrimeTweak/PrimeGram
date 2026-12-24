@@ -4,16 +4,13 @@
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Utils.h"
 #import "CaptureHiding.h"
-#import "../../App/SPKPerfMeter.h"
 
 static const void *kSPKCaptureFieldKey = &kSPKCaptureFieldKey;
 static const void *kSPKCaptureCanvasKey = &kSPKCaptureCanvasKey;
 
 const NSInteger kSPKCaptureFollowIndicatorTag = 926003;
 
-// All capture tags fall within [921341, 926003]. A fast integer range check lets
-// the vast majority of views (tag == 0) exit without boxing an NSNumber or
-// touching the NSSet.
+// The marks are all in this range, so other views are skipped with a simple comparison.
 #define SPK_CAPTURE_TAG_MIN 921341
 #define SPK_CAPTURE_TAG_MAX 926003
 
@@ -60,22 +57,6 @@ static UIView *SPKFindCanvasView(UIView *root, int depth) {
     return nil;
 }
 
-static NSString *SPKCaptureSubviewSummary(UIView *view) {
-    if (!view)
-        return @"(nil)";
-
-    NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    for (UIView *subview in view.subviews) {
-        [parts addObject:[NSString stringWithFormat:@"%@<%p> tag=%ld hidden=%@ alpha=%.2f",
-                                                    NSStringFromClass(subview.class),
-                                                    subview,
-                                                    (long)subview.tag,
-                                                    subview.hidden ? @"YES" : @"NO",
-                                                    subview.alpha]];
-    }
-    return parts.count ? [parts componentsJoinedByString:@", "] : @"(none)";
-}
-
 static void SPKEnsureSecureCanvas(UIView *button) {
     if (!button || !button.window)
         return;
@@ -84,18 +65,15 @@ static void SPKEnsureSecureCanvas(UIView *button) {
     if (![SPKUtils getBoolPref:@"interface_hide_ui_on_capture"])
         return;
 
-    // Check if secure field already exists
+    // Already protected
     UITextField *field = objc_getAssociatedObject(button, kSPKCaptureFieldKey);
     if (field)
         return;
 
-    SPKLog(@"Capture", @"Creating secure canvas for tag=%ld class=%@",
-           (long)button.tag, NSStringFromClass([button class]));
-
-    // 1. Create secure text field
+    // iOS hides the content of a password field from screenshots, so one holds the view's
+    // content.
     field = [UITextField new];
-    // Marked before it turns secure, or the Instants screenshot bypass would switch it
-    // off and the Instants eye and action buttons would show in screenshots.
+    // Marked first, so the Instants screenshot option leaves this field alone.
     SPKChromeMarkSecureFieldOwned(field);
     field.secureTextEntry = YES;
     field.userInteractionEnabled = NO;
@@ -105,10 +83,10 @@ static void SPKEnsureSecureCanvas(UIView *button) {
     field.tintColor = [UIColor clearColor];
     field.translatesAutoresizingMaskIntoConstraints = NO;
 
-    // Associate it BEFORE adding as subview so the addSubview: hook recognizes it
+    // Known before it is added, so the code below recognizes it.
     objc_setAssociatedObject(button, kSPKCaptureFieldKey, field, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    // 2. Snapshot existing children (if any were added before didMoveToWindow)
+    // What the view already contains.
     NSMutableArray<UIView *> *existing = [NSMutableArray array];
     for (UIView *child in button.subviews) {
         if (child != field) {
@@ -116,7 +94,6 @@ static void SPKEnsureSecureCanvas(UIView *button) {
         }
     }
 
-    // 3. Add secure field to button
     [button addSubview:field];
     [NSLayoutConstraint activateConstraints:@[
         [field.leadingAnchor constraintEqualToAnchor:button.leadingAnchor],
@@ -127,16 +104,15 @@ static void SPKEnsureSecureCanvas(UIView *button) {
     [field setNeedsLayout];
     [field layoutIfNeeded];
 
-    // 4. Locate CanvasView
+    // The part of the field that iOS hides.
     UIView *canvas = SPKFindCanvasView(field, 0);
     if (!canvas) {
-        SPKWarnLog(@"Capture", @"CanvasView not found for tag=%ld", (long)button.tag);
+        SPKLog(@"General", @"A button stays visible in screenshots (tag %ld)", (long)button.tag);
         [field removeFromSuperview];
         objc_setAssociatedObject(button, kSPKCaptureFieldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
 
-    // 5. Configure Canvas
     canvas.userInteractionEnabled = YES;
     canvas.clipsToBounds = NO;
     canvas.translatesAutoresizingMaskIntoConstraints = NO;
@@ -149,26 +125,11 @@ static void SPKEnsureSecureCanvas(UIView *button) {
 
     objc_setAssociatedObject(button, kSPKCaptureCanvasKey, canvas, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    // 6. Migrate pre-existing subviews to canvas
+    // Moves the existing content inside.
     for (UIView *child in existing) {
         [child removeFromSuperview];
         [canvas addSubview:child];
     }
-
-    SPKLog(@"Capture", @"Secure canvas successfully applied to tag=%ld (%lu pre-existing children moved)",
-           (long)button.tag, (unsigned long)existing.count);
-    SPKLog(@"Capture", @"button=%@<%p> subviews=%@",
-           NSStringFromClass(button.class), button, SPKCaptureSubviewSummary(button));
-    if ([button isKindOfClass:UIButton.class]) {
-        UIButton *uiButton = (UIButton *)button;
-        SPKLog(@"Capture", @"imageView=%@<%p> imageSuperview=%@<%p>",
-               NSStringFromClass(uiButton.imageView.class),
-               uiButton.imageView,
-               NSStringFromClass(uiButton.imageView.superview.class),
-               uiButton.imageView.superview);
-    }
-    SPKLog(@"Capture", @"canvas=%@<%p> canvasSubviews=%@",
-           NSStringFromClass(canvas.class), canvas, SPKCaptureSubviewSummary(canvas));
 }
 
 %group SPKCaptureHidingHooks
@@ -177,8 +138,7 @@ static void SPKEnsureSecureCanvas(UIView *button) {
 
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"CaptureHiding.didMoveToWindow");
-    // Fast path: 99.9% of views have tag 0 — exit without any ObjC messaging.
+    // Almost every view leaves here.
     if (!SPKCaptureTagMayMatch(self.tag))
         return;
     if (self.window &&
@@ -189,36 +149,26 @@ static void SPKEnsureSecureCanvas(UIView *button) {
 }
 
 - (void)addSubview:(UIView *)view {
-    // Deliberately unscoped: this hooks every UIView in the process, so a scope
-    // spanning %orig bills UIKit's own addSubview: work to Sparkle. Our share is
-    // the two integer compares below, and measuring those would cost more than
-    // they do. The redirect branch, which is the only part that does real work,
-    // is scoped instead.
     if (!SPKCaptureTagMayMatch(self.tag)) {
         %orig;
         return;
     }
-    SPK_PERF_SCOPE(@"CaptureHiding.redirect");
     if (![self isKindOfClass:SPKChromeButtonClass()] &&
         [SPKCaptureHiddenTags() containsObject:@(self.tag)]) {
-        // If this is the secure field itself, let it pass
+        // The field itself is added normally.
         UITextField *secureField = objc_getAssociatedObject(self, kSPKCaptureFieldKey);
         if (view == secureField) {
             %orig;
             return;
         }
 
-        // Ensure canvas is instantiated
         SPKEnsureSecureCanvas(self);
 
         UIView *canvas = objc_getAssociatedObject(self, kSPKCaptureCanvasKey);
         if (canvas) {
-            // Intercept and redirect the subview into the secure canvas
+            // Anything else goes inside the field.
             [canvas addSubview:view];
-            SPKLog(@"Capture", @"Redirected subview class=%@ tag=%ld into secure canvas",
-                   NSStringFromClass([view class]), (long)self.tag);
         } else {
-            // Fallback
             %orig;
         }
     } else {
@@ -233,7 +183,6 @@ static void SPKEnsureSecureCanvas(UIView *button) {
 extern "C" void SPKInstallCaptureHidingHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        SPKLog(@"Capture", @"Installing capture hiding hooks...");
         %init(SPKCaptureHidingHooks);
     });
 }

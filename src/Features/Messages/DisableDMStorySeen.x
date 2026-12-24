@@ -40,8 +40,7 @@ static inline BOOL SPKShouldPassThroughManualDirectSeen(id message) {
 
 %end
 
-// The DM visual-message viewer auto-advances (or dismisses) when the media plays to end.
-// Installed unconditionally and checked per item, so the toggle works without a restart.
+// Keeps the viewer on a video that ends. The option is read each time.
 %group SPKDMVisualAutoAdvanceHooks
 
 %hook IGDirectVisualMessageViewerController

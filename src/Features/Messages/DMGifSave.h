@@ -6,11 +6,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT BOOL SPKDMGifSaveEnabled(void);
 
-/// Records the message Instagram is about to build a menu for.
+/// Remembers the message whose menu is about to open.
 FOUNDATION_EXPORT void SPKDMGifSaveNoteMenuViewModel(id _Nullable viewModel);
 
-/// The row for the recorded message, or an empty array. Instagram builds a menu
-/// several times from its own output: a menu that already has PrimeGram rows gets none.
+/// The row for that message, or nothing. Instagram builds a menu several times, so a menu that
+/// already has the row gets none.
 FOUNDATION_EXPORT NSArray *SPKDMGifSaveElementsForMenu(NSArray *_Nullable elements);
 
 NS_ASSUME_NONNULL_END

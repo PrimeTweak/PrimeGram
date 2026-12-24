@@ -63,16 +63,14 @@ static NSString *SPKDMCurrentUserPK(void) {
 
 @implementation SPKDeletedMessagesViewController
 
-// Chip filter columns. Multi-select; an empty selection means "show all", so
-// there's no dedicated "All" chip. Index maps to an explicit kind so chip order
-// is decoupled from the enum's numeric values.
+// The types that can be filtered. With none, everything is shown.
 static NSArray<NSString *> *SPKDMChipTitles(void) {
     return @[ @"Text", @"Photo", @"Video", @"Voice", @"GIF", @"Sticker", @"Shares", @"Link", @"Reaction" ];
 }
 static NSArray<NSString *> *SPKDMChipSymbols(void) {
     return @[ @"message", @"photo", @"video", @"voice", @"gif", @"sticker", @"shares", @"link", @"reactions" ];
 }
-// Filled variants used when a chip is selected.
+// The icons of the filters that are on.
 static NSArray<NSString *> *SPKDMChipSelectedSymbols(void) {
     return @[ @"message", @"photo_filled", @"video_filled", @"voice_filled", @"gif_filled", @"sticker_filled", @"shares_filled", @"link", @"reactions" ];
 }
@@ -122,7 +120,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
     UINavigationController *nav = [[SPKChromeNavigationController alloc] initWithRootViewController:list];
     nav.modalPresentationStyle = UIModalPresentationPageSheet;
 
-    // Prefer threadId (reliable from an open chat); fall back to senderPK.
+    // By chat first, then by person.
     NSString *ownerPK = SPKDMCurrentUserPK();
     SPKDeletedMessageGroup *group = nil;
     if (threadId.length) {
@@ -161,8 +159,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
 
     UIBarButtonItem *moreItem = SPKMediaChromeTopBarMenuButtonItem(@"more", [self moreMenu], @"More");
     UIBarButtonItem *sortItem = SPKMediaChromeTopBarMenuButtonItem(@"sort", [self sortMenu], @"Sort and filter");
-    // More button is always rightmost (last in trailing-group order), matching
-    // the downloads history convention.
+    // The menu is always last, as on the downloads page.
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ sortItem, moreItem ]);
     if (self.navigationController.viewControllers.firstObject == self) {
         SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ SPKMediaChromeTopBarButtonItem(@"xmark", self, @selector(close)) ]);
@@ -282,14 +279,13 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
     NSArray<SPKDeletedMessageGroup *> *allGroups = [SPKDeletedMessagesStorage groupedForOwnerPK:self.ownerPK];
     NSMutableArray<SPKDeletedMessageGroup *> *filtered = [NSMutableArray array];
     for (SPKDeletedMessageGroup *g in allGroups) {
-        // Hide the owner's own 1:1 bucket (self-thread); group threads always show.
+        // Leaves out the chat of the account with itself.
         if (!g.isGroup && [g.senderPk isEqualToString:self.ownerPK])
             continue;
         [filtered addObject:g];
     }
     self.groups = [filtered copy];
     [self applyFilter];
-    [self rebuildMenus];
 }
 
 - (void)applyFilter {
@@ -299,8 +295,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
     [self.tableView reloadData];
 }
 
-// Distinct message kinds present across all unfiltered groups. Drives whether
-// the kind chip bar is worth showing at all.
+// How many types there are.
 - (NSUInteger)distinctKindCount {
     NSMutableSet<NSNumber *> *kinds = [NSMutableSet set];
     for (SPKDeletedMessageGroup *group in self.groups) {
@@ -312,8 +307,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
 }
 
 - (void)updateChipBarVisibility {
-    // Show when there's something to filter (2+ kinds), OR when a filter is
-    // currently active / hiding everything so the user can change it.
+    // Filters are useful with at least two types, or while one is on.
     BOOL hasActiveKindFilter = [self.filter hasKindFilter];
     BOOL show = ([self distinctKindCount] >= 2) || hasActiveKindFilter;
     BOOL hidden = !show;
@@ -348,10 +342,6 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
     }
 }
 
-- (void)rebuildMenus {
-    // Menus are deferred (self-refreshing), so nothing to reassign here.
-}
-
 - (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
     self.filter.searchText = searchController.searchBar.text;
     [self applyFilter];
@@ -371,9 +361,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
 
 #pragma mark - Menus
 
-// Both top-bar menus resolve their children fresh each open (via a deferred
-// element), so checkmarks / titles always reflect current state without
-// reassigning the button's menu.
+// Built each time it opens, so its checkmarks are right.
 - (UIMenu *)sortMenu {
     __weak typeof(self) weakSelf = self;
     UIDeferredMenuElement *deferred = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
@@ -472,7 +460,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
                                                  handler:^(__unused UIAction *a) {
                                                      [weakSelf confirmClearAll];
                                                  }];
-    /// A native UIMenu's destructive tint is not customizable: UIMenuElement exposes no supported color API.
+    /// iOS chooses this red.
     clearAllAction.attributes = UIMenuElementAttributesDestructive;
 
     UIMenu *destructiveSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ clearAllAction ]];

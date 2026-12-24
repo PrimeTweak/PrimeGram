@@ -38,14 +38,11 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
                       from:(UIViewController *)presenter
                 completion:(void (^)(SPKTrimCrop *_Nullable))completion {
     if (!videoURL || !presenter) {
-        SPKLog(@"Crop", @"[Sparkle] crop editor not presented (url=%d presenter=%d)", videoURL != nil, presenter != nil);
         if (completion)
             completion(nil);
         return;
     }
-    // Presenting onto a controller that is still finishing a dismissal is
-    // silently refused by UIKit, which looks exactly like the editor opening and
-    // closing again. Go to whatever is actually frontmost instead.
+    // A screen that is closing cannot open another one.
     while (presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed) {
         presenter = presenter.presentedViewController;
     }
@@ -55,8 +52,7 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
     editor.initialCrop = initialCrop;
     editor.completion = completion;
     editor.title = title.length > 0 ? title : @"Crop";
-    // Same chrome as the trim and photo editors: native bars (Liquid Glass on
-    // iOS 26), always dark so the black canvas and light controls read correctly.
+    // With the bars of iOS, always dark.
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:editor];
     nav.modalPresentationStyle = UIModalPresentationFullScreen;
     nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -94,8 +90,7 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
 - (void)setupChrome {
     UIBarButtonItem *cancelItem = SPKMediaChromeTopBarButtonItem(@"close", self, @selector(cancelTapped));
     cancelItem.accessibilityLabel = @"Cancel";
-    // Plain and untinted: confirming here returns the framing to the trim
-    // editor, whose own Done is the one that commits the edit.
+    // A simple button, since the editor has the final one.
     UIBarButtonItem *doneItem = SPKMediaChromeTopBarButtonItem(@"check", self, @selector(confirmTapped));
     doneItem.accessibilityLabel = @"Done";
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ cancelItem ]);
@@ -129,7 +124,7 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
 
 - (void)setupAspectChipsIfNeeded {
     if (self.lockedAspectRatio > 0.0) {
-        // Locked ratio: no picker, the canvas pins straight above the tools.
+        // A fixed shape has no choice.
         [_canvas.bottomAnchor constraintEqualToAnchor:_toolRow.topAnchor constant:-8.0].active = YES;
         return;
     }
@@ -144,7 +139,7 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
         [titles addObject:SPKCropAspectTitle(SPKCropAspectPresetAtIndex(i))];
     }
     [_aspectChips setItems:titles symbols:@[]];
-    _aspectChips.selectedIndex = 0; // Original (first)
+    _aspectChips.selectedIndex = 0; // Original
     [self.view addSubview:_aspectChips];
     [NSLayoutConstraint activateConstraints:@[
         [_aspectChips.leadingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.leadingAnchor],
@@ -169,27 +164,23 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
 
 - (void)assetTracksLoaded {
     NSError *error = nil;
-    AVKeyValueStatus status = [self.asset statusOfValueForKey:@"tracks" error:&error];
+    [self.asset statusOfValueForKey:@"tracks" error:&error];
     AVAssetTrack *videoTrack = [self.asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
     if (!videoTrack) {
-        SPKLog(@"Crop", @"[Sparkle] crop editor closing: no video track (status=%ld err=%@ url=%@)", (long)status,
-               error.localizedDescription, self.videoURL.lastPathComponent);
+        SPKLog(@"Trim", @"No video track to crop: %@", error.localizedDescription);
         [self cancelTapped];
         return;
     }
     CGSize rendered = CGSizeApplyAffineTransform(videoTrack.naturalSize, videoTrack.preferredTransform);
     _orientedSize = CGSizeMake(fabs(rendered.width), fabs(rendered.height));
     if (_orientedSize.width <= 0.0 || _orientedSize.height <= 0.0) {
-        SPKLog(@"Crop", @"[Sparkle] crop editor closing: bad oriented size %@ (natural %@)",
-               NSStringFromCGSize(_orientedSize), NSStringFromCGSize(videoTrack.naturalSize));
         [self cancelTapped];
         return;
     }
 
     AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:self.asset];
     _player = [AVPlayer playerWithPlayerItem:item];
-    // Framing is a silent job, and staying muted keeps us out of the app's audio
-    // session entirely (IG is often mid-playback behind this screen).
+    // Without sound, so Instagram's own is not disturbed.
     _player.muted = YES;
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(playerItemDidReachEnd:)
@@ -242,8 +233,7 @@ static const CGFloat kSPKVideoCropControlsRow = 56.0;
     _rotationQuarters = ((_rotationQuarters % 4) + 4) % 4;
     _contentView.rotationQuarters = _rotationQuarters;
     _contentView.mirrored = _mirrored;
-    // A quarter turn swaps the frame's axes, so the canvas re-fits its crop around
-    // the new dimensions (same contract the photo editor uses after re-baking).
+    // A turn changes the size.
     [_canvas setContentSize:[self currentContentSize]];
     UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [fb impactOccurred];

@@ -5,47 +5,34 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A confirmed trim request from the editor. The editor returns this immediately
-/// on confirm (no rendering); the save coordinator renders it in the background
-/// and fills `outputURL`.
+/// What was chosen in the editor. The file is made later.
 @interface SPKTrimResult : NSObject
 
 @property (nonatomic, assign) SPKTrimResultMode mode;
 
-/// Source media to render from.
+/// The original.
 @property (nonatomic, copy) NSURL *sourceURL;
 
-/// Selection on the source timeline. For photo only, `startSeconds` is the
-/// frame time and `durationSeconds` is 0.
+/// The part, in seconds. For an image, its time and 0.
 @property (nonatomic, assign) NSTimeInterval startSeconds;
 @property (nonatomic, assign) NSTimeInterval durationSeconds;
 
-/// Optional render overrides (set by the save-flow entry to render the final
-/// cut from the chosen-quality stream(s) instead of the edited preview file).
-/// When `renderVideoURL` is set it replaces `sourceURL` for rendering; when
-/// `renderAudioURL` is also set, the two are merged (DASH) in one pass.
+/// The files of the chosen quality, used instead of the original. A separate sound is joined.
 @property (nonatomic, copy, nullable) NSURL *renderVideoURL;
 @property (nonatomic, copy, nullable) NSURL *renderAudioURL;
 @property (nonatomic, assign) NSInteger width;
 @property (nonatomic, assign) NSInteger height;
 
-/// Optional framing edit (crop / rotate / flip) applied in the same render pass
-/// as the trim, so a crop never costs a second encode. Nil means the full frame.
+/// The crop, or nil.
 @property (nonatomic, copy, nullable) SPKTrimCrop *crop;
 
-/// Filled by the renderer once the temp output exists.
+/// The final file, once made.
 @property (nonatomic, copy, nullable) NSURL *outputURL;
 
-/// Optional basename (no extension) for the rendered temp file. When set, the
-/// save coordinator names the render with it instead of a random `SPKTrim-<UUID>`,
-/// so destinations that hand the file off directly (Save Audio to Files, Share)
-/// carry the usual `epoch_username_source_date` name rather than the temp UUID.
-/// The Gallery path renames on import regardless, so it's only needed for the
-/// direct-handoff destinations.
+/// The name of the file, or a random one.
 @property (nonatomic, copy, nullable) NSString *preferredBasename;
 
-/// The destination chosen from the editor's Done menu (save flow), or nil when
-/// Done was a plain confirm (gallery flow).
+/// Where to save, nil when it was not asked.
 @property (nonatomic, copy, nullable) NSString *destinationTag;
 
 + (instancetype)requestWithMode:(SPKTrimResultMode)mode

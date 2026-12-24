@@ -63,8 +63,7 @@ static NSString *SPKCommentStringForSelector(id object, NSString *selectorName) 
 }
 
 static UIImage *SPKCommentIcon(NSString *name) {
-    // menuIconNamed: avoids the UIGraphicsImageRenderer downscale that iOS 16's
-    // UIMenu renders blank for vector-backed (.svg) glyphs. See SPKAssetUtils.
+    // Never redrawn: iOS 16 menus show a redrawn icon as blank.
     return [SPKAssetUtils menuIconNamed:name];
 }
 
@@ -165,7 +164,7 @@ static UIAction *SPKCommentAction(NSString *title, NSString *iconName, void (^ha
                              }];
 }
 
-// The GIF's name with its channel as subtitle; tapping copies the name.
+// The GIF's name, with its channel below. A tap copies the name.
 static UIAction *SPKCommentGIFTitleAction(SPKGiphyMetadata *metadata) {
     UIAction *action = SPKCommentAction(metadata.title, @"info", ^{
         UIPasteboard.generalPasteboard.string = metadata.title;
@@ -182,8 +181,7 @@ static UIAction *SPKCommentGIFTitleUnavailableAction(void) {
     return action;
 }
 
-// Resolved only once the menu opens: the lookup asks giphy.com, so it stays
-// tied to that deliberate action rather than to GIFs scrolling past.
+// Asks giphy.com for the name only once the menu opens.
 static NSArray<UIMenuElement *> *SPKCommentGIFTitleElements(NSString *gifID) {
     if (gifID.length == 0 || ![SPKUtils getBoolPref:kSPKCommentGIFTitlePref])
         return @[];
@@ -264,7 +262,7 @@ static id SPKCommentContextMenu(id self, SEL _cmd, id collectionView, id indexPa
         offersPhotoActions = mediaActionsEnabled && (isPhotoComment || photoURLString.length > 0 || photoLocalImage != nil);
     }
 
-    // Independent of the media actions toggle.
+    // Does not depend on the media actions.
     NSArray<UIMenuElement *> *gifTitleElements = SPKCommentGIFTitleElements(gifID);
 
     BOOL offersCopyText = text.length > 0 && [SPKUtils getBoolPref:kSPKCommentCopyTextPref];

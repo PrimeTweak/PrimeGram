@@ -3,11 +3,9 @@
 #import "../../Networking/SPKInstagramAPI.h"
 #import "../../Utils.h"
 
-// Safety cap so a malformed/looping cursor can never spin forever. 200 pages ×
-// ~50/page comfortably exceeds any real viewer list.
+// A limit, in case the list never ends.
 static const NSInteger kSPKViewersMaxPages = 200;
-// friendships/show_many batch size — IG throttles /friendships/, 50/request is
-// the same cushion the Profile Analyzer list uses.
+// Instagram limits these requests, so 50 accounts are asked at once.
 static const NSInteger kSPKViewersFriendshipBatch = 50;
 
 @implementation SPKStoryViewerModel
@@ -80,8 +78,7 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
         return;
 
     if (![response isKindOfClass:[NSDictionary class]]) {
-        // Only surface an error if we got nothing at all; a mid-pagination
-        // hiccup still returns what we have so far.
+        // An error only when there is nothing to show.
         [self finishWithError:(firstPage ? (error ?: [NSError errorWithDomain:@"SPKStoryViewers" code:2 userInfo:@{NSLocalizedDescriptionKey : @"Could not load viewers"}]) : nil)];
         return;
     }
@@ -93,9 +90,7 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
             self.totalCount = reported;
     }
 
-    // The endpoint returns `viewers`, each entry a wrapper
-    // { has_liked, is_spam_viewer, reply_text, user: { … friendship_status … } }.
-    // Older/alt shapes may return a flat `users` array of user dicts directly.
+    // The list can have either name.
     id entries = response[@"viewers"] ?: response[@"users"];
     if ([entries isKindOfClass:[NSArray class]]) {
         for (id entry in (NSArray *)entries) {
@@ -127,8 +122,7 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
 }
 
 - (SPKStoryViewerModel *)modelFromViewerEntry:(NSDictionary *)entry {
-    // Unwrap the per-viewer envelope: the user lives under `user` (with
-    // has_liked/reply_text on the envelope); a flat entry is the user itself.
+    // The account is inside each entry, or is the entry.
     NSDictionary *dict = entry;
     BOOL liked = [entry[@"has_liked"] boolValue];
     id nestedUser = entry[@"user"];
@@ -157,8 +151,7 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
     return model;
 }
 
-// After paging completes, fill in following/followedBy for any viewers whose
-// entry lacked friendship_status, in throttle-safe batches. Then deliver.
+// Asks who is followed when it is missing.
 - (void)finishWithError:(NSError *)error {
     if (self.cancelled)
         return;
@@ -212,8 +205,7 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
                                                     }
                                                 }
                                             }
-                                            // Continue with the remaining batches regardless of a
-                                            // single batch failing — partial follow state is fine.
+                                            // Goes on even if one request fails.
                                             [self backfillFriendshipsForPKs:pending];
                                         }];
 }

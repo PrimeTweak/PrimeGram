@@ -3,34 +3,12 @@
 static NSString * const SPKOriginalInstagramBundleIdentifier = @"com.burbn.instagram";
 
 static BOOL SPKIsMainBundle(NSBundle *bundle) {
-	// Never in an app extension. Inside an appex process the appex's own bundle
-	// IS the main bundle, so this used to spoof the extension's identifier too --
-	// and ExtensionFoundation derives its XPC listener name from it. The
-	// notification extension ended up listening on
-	// "com.burbn.instagram.apple-extension-service" (Operation not permitted)
-	// while SpringBoard connected to
-	// "com.burbn.instagram.notificationextension.apple-extension-service", so
-	// nothing ever answered and the extension was killed after burning its full
-	// 30 second budget:
-	//
-	//     Extension will be killed because it used its runtime in starting up
-	//     Did not mutate content ... runtime: 30.013551
-	//
-	// which meant no lock-screen previews and no Instagram-side notification
-	// dedupe (hence duplicate banners).
+	// Not in the notification extension, which has its own identifier: with another one, iOS
+	// cannot reach it and closes it after 30 seconds.
 	if (isAppExtensionProcess()) {
 		return NO;
 	}
 	return bundle != nil && bundle == [NSBundle mainBundle];
-}
-
-static void SPKLogBundleIdentitySpoofOnce(NSString *runtimeIdentifier) {
-	static dispatch_once_t onceToken;
-	dispatch_once(&onceToken, ^{
-		SPKSideloadLog(@"Normalizing duplicate-app runtime bundle identity original=%@ runtime=%@",
-			SPKOriginalInstagramBundleIdentifier,
-			runtimeIdentifier.length > 0 ? runtimeIdentifier : @"unavailable");
-	});
 }
 
 static NSURL *redirectedAppGroupURL(NSString *groupIdentifier) {
@@ -48,6 +26,7 @@ static NSURL *redirectedAppGroupURL(NSString *groupIdentifier) {
 	return [NSURL fileURLWithPath:fakePath];
 }
 
+// iCloud needs a permission that a sideloaded app does not have, so it is turned off.
 %hook CKContainer
 - (id)_setupWithContainerID:(id)a options:(id)b { return nil; }
 - (id)_initWithContainerIdentifier:(id)a { return nil; }
@@ -58,10 +37,11 @@ static NSURL *redirectedAppGroupURL(NSString *groupIdentifier) {
 	NSMutableDictionary *mutEntitlements = [entitlements mutableCopy];
 	[mutEntitlements removeObjectForKey:@"com.apple.developer.icloud-container-environment"];
 	[mutEntitlements removeObjectForKey:@"com.apple.developer.icloud-services"];
-	return %orig([mutEntitlements copy]);  // why? whatever
+	return %orig([mutEntitlements copy]);
 }
 %end
 
+// The folder shared with the extensions, or a folder of the app when there is none.
 %hook NSFileManager
 - (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)groupIdentifier {
 	if (NSURL *fakeAppGroupURL = redirectedAppGroupURL(groupIdentifier)) {
@@ -82,6 +62,7 @@ BOOL isAppExtensionProcess(void) {
 	return cached;
 }
 
+// The extensions read the settings from the same shared folder.
 %hook NSUserDefaults
 - (id)_initWithSuiteName:(NSString *)suiteName container:(NSURL *)container {
 	if (!isAppExtensionProcess()) {
@@ -94,24 +75,21 @@ BOOL isAppExtensionProcess(void) {
 
 	if (NSURL *customContainerURL = redirectedAppGroupURL(suiteName)) {
 		createDirectoryIfNotExists(customContainerURL.path);
-		SPKSideloadLog(@"Redirecting extension defaults suite=%@ to app group container", suiteName);
 		return %orig(suiteName, customContainerURL);
 	}
 
-	SPKSideloadLog(@"Unable to construct app group container for suite=%@; using original container", suiteName);
+	SPKSideloadLog(@"No shared folder for the settings %@", suiteName);
 	return %orig(suiteName, container);
 }
 %end
 
-// Keep the install-time identifier on disk, but present Instagram's original
-// identifier to code querying the main bundle. Restrict this to the main bundle
-// so embedded frameworks and resources retain their real identities.
+// A copy of Instagram installed under another identifier still answers with the original one,
+// which its saved data depends on. Only for the app itself.
 %hook NSBundle
 - (NSString *)bundleIdentifier {
 	NSString *runtimeIdentifier = %orig;
 	if (SPKIsMainBundle(self) &&
 		![runtimeIdentifier isEqualToString:SPKOriginalInstagramBundleIdentifier]) {
-		SPKLogBundleIdentitySpoofOnce(runtimeIdentifier);
 		return SPKOriginalInstagramBundleIdentifier;
 	}
 	return runtimeIdentifier;
@@ -122,7 +100,6 @@ BOOL isAppExtensionProcess(void) {
 	if (SPKIsMainBundle(self) &&
 		[key isEqualToString:@"CFBundleIdentifier"] &&
 		![value isEqual:SPKOriginalInstagramBundleIdentifier]) {
-		SPKLogBundleIdentitySpoofOnce([value isKindOfClass:[NSString class]] ? value : nil);
 		return SPKOriginalInstagramBundleIdentifier;
 	}
 	return value;

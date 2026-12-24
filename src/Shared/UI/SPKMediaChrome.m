@@ -4,19 +4,11 @@
 #import "../../Settings/SPKPreferences.h"
 #import <objc/message.h>
 
-CGFloat const SPKMediaChromeTopBarContentHeight = 44.0;
 
 static CGFloat const kSPKMediaChromeTopIconPointSize = 24.0;
 static CGFloat const kSPKMediaChromeBottomIconPointSize = 24.0;
 
-// iOS 18 and lower: solid, opaque background used for Sparkle's list/settings
-// chrome (navigation bar + bottom toolbar). Matches the settings view's own
-// background (the plain view background, not the cell colour) so the bars read
-// as a seamless extension of the content instead of the default scroll-driven
-// translucent material. The custom full-screen media preview opts out of this
-// and keeps its transparent/material behaviour via
-// SPKMediaChromeSetBarsMaterialActive. No-op on iOS 26+, where Liquid Glass
-// manages the bar background itself.
+// The color of the bars before iOS 26, the same as the page.
 static UIColor *SPKMediaChromeSolidBarColor(void) {
     return [SPKUtils SPKColor_InstagramGroupedBackground];
 }
@@ -26,21 +18,16 @@ void SPKApplyMediaChromeNavigationBar(UINavigationBar *bar) {
         return;
     }
 
-    // Neutral, non-blue bar tint on every OS version (including iOS 26, where the
-    // back chevron and any system-tinted items would otherwise use the accent).
+    // Never blue.
     bar.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 
-    // Sparkle's custom back chevron (the same glyph used to back out of a Gallery
-    // folder), applied to every navigation state so the system blue chevron with
-    // the previous screen's title never shows.
+    // The tweak's own back arrow.
     UIImage *chevron = [SPKAssetUtils instagramIconNamed:@"chevron_left"
                                                pointSize:24.0
                                            renderingMode:UIImageRenderingModeAlwaysTemplate];
 
     if (@available(iOS 26.0, *)) {
-        // iOS 26 Liquid Glass manages the bar background (and adapts on scroll) on
-        // its own — don't reconfigure it, just swap the chevron on copies of the
-        // existing appearances so the glass look is preserved.
+        // Since iOS 26, only the arrow changes.
         UINavigationBarAppearance *standard = [bar.standardAppearance copy] ?: [[UINavigationBarAppearance alloc] init];
         UINavigationBarAppearance *scrollEdge = [(bar.scrollEdgeAppearance ?: bar.standardAppearance) copy] ?: standard;
         UINavigationBarAppearance *compact = [(bar.compactAppearance ?: bar.standardAppearance) copy] ?: standard;
@@ -55,19 +42,11 @@ void SPKApplyMediaChromeNavigationBar(UINavigationBar *bar) {
         return;
     }
 
-    // iOS 18 and lower: a solid background matching the settings/list view
-    // background in every state (standard/compact and at the scroll edge)
-    // instead of the default scroll-driven translucent material, so the bar
-    // reads as a seamless extension of the content. A neutral non-blue tint and
-    // the custom chevron are applied in every state. (The full-screen media
-    // preview uses its own plain navigation controller and drives its bars
-    // through SPKMediaChromeSetBarsMaterialActive, so it is unaffected here.)
+    // Before iOS 26, the color of the page.
     UINavigationBarAppearance *solid = [[UINavigationBarAppearance alloc] init];
     [solid configureWithOpaqueBackground];
     solid.backgroundColor = SPKMediaChromeSolidBarColor();
-    // Matching hairline separator, shown only once content scrolls behind the
-    // bar (standard/compact); hidden at the scroll edge so the bar stays
-    // seamless with the content when nothing is behind it.
+    // A line, once the page has scrolled.
     solid.shadowColor = [SPKUtils SPKColor_InstagramSeparator];
     if (chevron) {
         [solid setBackIndicatorImage:chevron transitionMaskImage:chevron];
@@ -81,10 +60,7 @@ void SPKApplyMediaChromeNavigationBar(UINavigationBar *bar) {
     bar.scrollEdgeAppearance = solidScrollEdge;
 }
 
-// Match iOS 26's title-less back button on iOS 18 and lower (it already does this
-// natively on iOS 26). The back button shown on a pushed controller is derived
-// from the previous controller's navigation item, so applying it to every
-// controller in the stack covers every transition, including back to the root.
+// The back button has no title.
 static void SPKApplyMediaChromeBackButtonDisplayMode(UIViewController *viewController) {
     if (@available(iOS 26.0, *))
         return;
@@ -146,7 +122,6 @@ static UIImage *SPKMediaChromeNormalizedTopIcon(NSString *resourceName) {
 
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvasSize];
     UIImage *normalized = [renderer imageWithActions:^(UIGraphicsImageRendererContext *_Nonnull context) {
-        (void)context;
         [source drawInRect:CGRectIntegral(drawRect)];
     }];
     return [normalized imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -163,22 +138,6 @@ UIBarButtonItem *SPKMediaChromeTopBarButtonItem(NSString *resourceName, id targe
                                                    UIBarButtonItemStylePlain,
                                                    [SPKUtils SPKColor_InstagramPrimaryText],
                                                    nil);
-}
-
-// A top bar item at a size of the caller's choosing.
-//
-// The shared top icon size suits the media screens it was written for; the
-// settings close mark reads better a few points smaller, and changing the
-// constant would resize every top bar in the tweak.
-UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithPointSize(NSString *resourceName, CGFloat pointSize, id target, SEL action) {
-    UIImage *icon = [SPKAssetUtils instagramIconNamed:resourceName
-                                            pointSize:pointSize];
-    UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithImage:[icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
-                                                             style:UIBarButtonItemStylePlain
-                                                            target:target
-                                                            action:action];
-    item.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    return item;
 }
 
 UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithTint(NSString *resourceName, id target, SEL action, UIColor *tintColor, NSString *accessibilityLabel) {
@@ -208,9 +167,7 @@ UIBarButtonItem *SPKMediaChromeTopBarMenuButtonItemWithTint(NSString *resourceNa
     button.configuration = config;
     button.menu = menu;
     button.showsMenuAsPrimaryAction = YES;
-    // Force the menu to keep the order we declare (navigation first, destructive last)
-    // instead of iOS reordering by proximity/priority — which on iOS 26 floated the
-    // destructive group to the top depending on how the popover opened.
+    // In the order given, or iOS would change it.
     if (@available(iOS 16.0, *)) {
         button.preferredMenuElementOrder = UIContextMenuConfigurationElementOrderFixed;
     }
@@ -232,11 +189,7 @@ void SPKMediaChromeSetLeadingTopBarItems(UINavigationItem *navigationItem, NSArr
                                                : @[];
         return;
     }
-    // `leftBarButtonItem` and `leftBarButtonItems` share the same backing storage
-    // (the singular is a convenience for the first element), so clear the singular
-    // *before* assigning the plural — doing it after would wipe what we just set,
-    // leaving iOS 15 with no leading items. (The iOS 16 branch above already nils
-    // both before setting the groups, which is why only iOS 15 was affected.)
+    // Emptied first, or it would erase the list on iOS 15.
     navigationItem.leftBarButtonItem = nil;
     navigationItem.leftBarButtonItems = items.count > 0 ? items : nil;
 }
@@ -253,8 +206,7 @@ void SPKMediaChromeSetTrailingTopBarItems(UINavigationItem *navigationItem, NSAr
                                                 : @[];
         return;
     }
-    // See SPKMediaChromeSetLeadingTopBarItems: clear the singular before the plural
-    // so the assignment isn't wiped on iOS 15.
+    // Same as above.
     navigationItem.rightBarButtonItem = nil;
     navigationItem.rightBarButtonItems = items.count > 0 ? items : nil;
 }
@@ -268,8 +220,7 @@ void SPKMediaChromeSetTrailingTopBarItemGroups(UINavigationItem *navigationItem,
         for (NSArray<UIBarButtonItem *> *items in groups) {
             if (items.count == 0)
                 continue;
-            // iOS 26 can merge adjacent groups into one glass capsule; a fixed-space group keeps
-            // them apart. Called dynamically: the build uses the iOS 16.2 SDK.
+            // A space keeps the groups apart.
             if (itemGroups.count > 0) {
                 SEL fixedSpaceSelector = NSSelectorFromString(@"groupWithFixedSpace");
                 if ([UIBarButtonItemGroup respondsToSelector:fixedSpaceSelector]) {
@@ -285,10 +236,7 @@ void SPKMediaChromeSetTrailingTopBarItemGroups(UINavigationItem *navigationItem,
         navigationItem.trailingItemGroups = itemGroups;
         return;
     }
-    // Pre-16 has no item groups; fall back to one flat list (see the singular/plural
-    // ordering note in SPKMediaChromeSetLeadingTopBarItems). `rightBarButtonItems`
-    // runs trailing-to-leading, the opposite of the visual order the groups are
-    // given in, so the flattened list is reversed to keep the same arrangement.
+    // iOS 15 has no groups. Its list goes from right to left.
     NSMutableArray<UIBarButtonItem *> *flat = [NSMutableArray array];
     for (NSArray<UIBarButtonItem *> *items in groups) {
         [flat addObjectsFromArray:items];
@@ -333,15 +281,14 @@ NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItems(NSArray<UIBarButton
     NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
 
     if (@available(iOS 26.0, *)) {
-        // Keep the content items adjacent so they share a single Liquid Glass
-        // capsule, and center the capsule with a flexible spacer on each end.
+        // Together, in the center.
         [items addObject:SPKMediaChromeFlexibleSpace()];
         [items addObjectsFromArray:contentItems];
         [items addObject:SPKMediaChromeFlexibleSpace()];
         return items;
     }
 
-    // Legacy: distribute evenly across a standard full-width bottom bar.
+    // Spread over the bar.
     [items addObject:SPKMediaChromeFlexibleSpace()];
     for (UIBarButtonItem *item in contentItems) {
         [items addObject:item];
@@ -367,8 +314,7 @@ NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItemsWithGroups(NSArray<N
     NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
 
     if (@available(iOS 26.0, *)) {
-        // Every group stays centered (flexible spacers on the outer ends) while a
-        // fixed gap between neighbors splits the glass into separate capsules.
+        // In the center, with a space between them.
         [items addObject:SPKMediaChromeFlexibleSpace()];
         [nonEmpty enumerateObjectsUsingBlock:^(NSArray<UIBarButtonItem *> *group, NSUInteger idx, BOOL *stop) {
             if (idx > 0)
@@ -379,7 +325,7 @@ NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItemsWithGroups(NSArray<N
         return items;
     }
 
-    // Legacy: a single evenly-distributed bar containing every item.
+    // One bar with everything.
     NSMutableArray<UIBarButtonItem *> *combined = [NSMutableArray array];
     for (NSArray<UIBarButtonItem *> *group in nonEmpty)
         [combined addObjectsFromArray:group];
@@ -388,9 +334,7 @@ NSArray<UIBarButtonItem *> *SPKMediaChromeBottomToolbarItemsWithGroups(NSArray<N
 
 #pragma mark - Glass Title
 
-// A soft top edge fades out over the media instead of backing the bar, and Off
-// has no edge at all, so a plain title can land on a bright frame. The capsule
-// gives it its own glass.
+// Without a dark edge, the title could be over a bright image.
 static BOOL SPKMediaChromeWantsGlassTitle(void) {
     if (@available(iOS 26.0, *)) {
         if (!NSClassFromString(@"UIGlassEffect"))
@@ -398,7 +342,7 @@ static BOOL SPKMediaChromeWantsGlassTitle(void) {
         NSString *style = [SPKUtils getStringPref:kSPKPrefInterfaceScrollEdgeStyle];
         if ([style isEqualToString:@"soft"] || [style isEqualToString:@"off"])
             return YES;
-        // Default follows iOS, which is soft on iOS 26 and hard from iOS 27.
+        // Soft on iOS 26, hard since iOS 27.
         if ([style isEqualToString:@"default"])
             return ![NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){27, 0, 0}];
     }
@@ -422,8 +366,7 @@ static CGFloat const kSPKGlassTitleHeight = 36.0;
         Class glassClass = NSClassFromString(@"UIGlassEffect");
         if (glassClass)
             effect = [[glassClass alloc] init];
-        // Interactive glass gives the system press response under a finger, the
-        // same as Liquid Glass buttons.
+        // The glass moves under the finger.
         if ([effect respondsToSelector:@selector(setInteractive:)])
             ((void (*)(id, SEL, BOOL))objc_msgSend)(effect, @selector(setInteractive:), YES);
         if (![effect isKindOfClass:[UIVisualEffect class]])
@@ -485,7 +428,7 @@ void SPKMediaChromeSetGlassTitle(UIViewController *viewController, NSString *_Nu
         titleView = [[SPKMediaChromeGlassTitleView alloc] initWithFrame:CGRectZero];
         navigationItem.titleView = titleView;
     }
-    // Keep the plain title too: it names the screen for VoiceOver and the back menu.
+    // VoiceOver and the back menu still use it.
     viewController.title = title;
     if ([titleView.label.text isEqualToString:title])
         return;
@@ -502,22 +445,16 @@ void SPKMediaChromeConfigureBottomToolbar(UIToolbar *toolbar) {
     toolbar.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     toolbar.translucent = YES;
 
-    // iOS 26+ Liquid Glass renders its own capsule background; don't touch it.
+    // iOS 26 draws it itself.
     if (@available(iOS 26.0, *)) {
         return;
     }
 
-    // iOS 18 and lower: a solid background matching the settings/list view
-    // background in every state, mirroring the navigation bar so the top and
-    // bottom chrome share one flat colour instead of the default translucent
-    // material. The full-screen media preview calls this and then immediately
-    // overrides it back to transparent/material via
-    // SPKMediaChromeSetBarsMaterialActive, so the preview is unaffected.
+    // Before iOS 26, the color of the page.
     UIToolbarAppearance *solid = [[UIToolbarAppearance alloc] init];
     [solid configureWithOpaqueBackground];
     solid.backgroundColor = SPKMediaChromeSolidBarColor();
-    // Matching hairline separator along the toolbar's top edge, shown only once
-    // content scrolls behind it; hidden at the scroll edge so it stays seamless.
+    // A line, once the page has scrolled.
     solid.shadowColor = [SPKUtils SPKColor_InstagramSeparator];
 
     UIToolbarAppearance *solidScrollEdge = [solid copy];
@@ -532,7 +469,7 @@ void SPKMediaChromeSetBarsMaterialActive(UINavigationController *navigationContr
     if (!navigationController) {
         return;
     }
-    // iOS 26+ Liquid Glass adapts on its own; leave the system appearance alone.
+    // iOS 26 does it itself.
     if (@available(iOS 26.0, *)) {
         return;
     }

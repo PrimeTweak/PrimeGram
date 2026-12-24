@@ -89,5 +89,3 @@
 
 @end
 
-@implementation SPKDownloadMutableItemSnapshot
-@end

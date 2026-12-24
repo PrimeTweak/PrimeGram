@@ -22,12 +22,11 @@ static NSString *const kSPKStoryMentionsBarIconResource = @"mention";
 static NSInteger const kSPKActionButtonSourceDirect = 4;
 static NSInteger const kSPKStoryMentionsButtonTag = 926002;
 
-// Outside the capture-hiding tag range: the badge sits in the button's own
-// redaction canvas, so the tag-based interception must not claim it.
+// The badge is hidden from screenshots with its button, so it has no tag of its own for that.
 static NSInteger const kSPKStoryMentionsBadgeTag = 927001;
 static NSUInteger const kSPKStoryMentionsBadgeMaximum = 99;
 static CGFloat const kSPKStoryMentionsBadgeHeight = 16.0;
-// Pulled in from the corner so the badge overlaps the bubble and the glyph.
+// A little inside, so it touches the button.
 static CGFloat const kSPKStoryMentionsBadgeInset = 3.0;
 
 static const void *kSPKStoryMentionsBadgeCountKey = &kSPKStoryMentionsBadgeCountKey;
@@ -54,7 +53,7 @@ static UIButton *SPKStorySeenButtonWithTag(UIView *container, NSInteger tag) {
     }
     [existing removeFromSuperview];
 
-    SPKChromeButton *button = [[SPKChromeButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:44.0];
+    SPKChromeButton *button = [[SPKChromeButton alloc] initWithDiameter:44.0];
     button.tag = tag;
     button.adjustsImageWhenHighlighted = YES;
     button.showsMenuAsPrimaryAction = NO;
@@ -101,15 +100,14 @@ static void SPKApplyStoryMentionsBadgeDynamicRange(SPKChromeButton *button, UILa
         badge.backgroundColor = background;
     if (![badge.textColor isEqual:text])
         badge.textColor = text;
-    // The accent comes back unchanged on SDR stories.
+    // The usual accent color outside of HDR.
     if (background != accent) {
         SPKChromeEnableExtendedDynamicRangeContent(badge);
         SPKChromeEnableExtendedDynamicRangeContent(badge.superview);
     }
 }
 
-// Runs from the overlay's layout pass, so it exits early while the rendered
-// count is unchanged; the colours follow the button's SDR/EDR state every pass.
+// Stops when the number is the same. The colors still follow the story.
 static void SPKUpdateStoryMentionsBadge(UIButton *button, NSUInteger count) {
     if (![button isKindOfClass:SPKChromeButton.class])
         return;
@@ -177,8 +175,7 @@ void SPKRemoveStoryMentionsButton(UIView *overlayView) {
 }
 
 void SPKUpdateStoryMentionsButton(UIView *overlayView, CGFloat x, CGFloat y, CGFloat size) {
-    // Same deduped, per-media cached source as the mentions sheet, so the button only
-    // shows when the sheet has someone to list.
+    // The same list as the sheet, so the button never opens an empty one.
     NSUInteger mentionCount = SPKStoryMentionCountForOverlay(overlayView);
     BOOL showMentionsButton = SPKStoryMentionsButtonEnabled() && mentionCount > 0;
     UIButton *mentionsButton = (UIButton *)[overlayView viewWithTag:kSPKStoryMentionsButtonTag];
@@ -199,8 +196,7 @@ void SPKUpdateStoryMentionsButton(UIView *overlayView, CGFloat x, CGFloat y, CGF
     SPKApplyStoryMentionsButtonStyle(mentionsButton);
     SPKUpdateStoryMentionsBadge(mentionsButton, mentionCount);
 
-    // VoiceOver reads the uncapped count as the button's value; the badge itself
-    // is hidden from assistive tech.
+    // VoiceOver reads the full number on the button.
     mentionsButton.isAccessibilityElement = YES;
     mentionsButton.accessibilityLabel = @"Mentions";
     mentionsButton.accessibilityValue = SPKStoryMentionsLocalizedNumber(mentionCount);
@@ -213,7 +209,6 @@ void SPKUpdateStoryMentionsButton(UIView *overlayView, CGFloat x, CGFloat y, CGF
 
 %hook IGStoryFullscreenOverlayView
 %new - (void)spk_storyMentionsButtonTapped:(UIButton *)sender {
-(void)sender;
 SPKPlayButtonTappedHaptic();
 SPKPresentStoryMentionsSheet((UIView *)self);
 }

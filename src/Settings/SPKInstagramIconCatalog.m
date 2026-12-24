@@ -142,8 +142,4 @@ static NSArray<NSString *> *SPKInstagramIconCatalogRuntimeNames(void) {
     return [NSString stringWithFormat:@"%@ %@", [displayName lowercaseString], normalized];
 }
 
-+ (BOOL)isInstagramBundleIconName:(NSString *)iconName {
-    return [iconName hasPrefix:@"ig_icon_"];
-}
-
 @end

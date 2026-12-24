@@ -5,8 +5,6 @@
 %hook IGStoryViewerTapTarget
 - (void)_didTap:(id)arg1 forEvent:(id)arg2 {
     if ([SPKUtils getBoolPref:@"stories_confirm_sticker"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm sticker interact triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;

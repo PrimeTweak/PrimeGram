@@ -9,8 +9,7 @@
 @implementation SPKGallerySettingsProvider
 
 + (SPKSetting *)rootSetting {
-    // One screen instead of two: the gallery's own settings are the page, and
-    // the two rows that used to sit in front of them open it from the top.
+    // The Gallery's own settings, with a row at the top to open it.
     SPKSetting *page = [SPKSetting navigationCellWithTitle:@"Gallery"
                                                   subtitle:nil
                                                       icon:SPKSettingsIcon(@"sparkle_gallery")

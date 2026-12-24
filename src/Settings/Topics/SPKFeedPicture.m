@@ -3,7 +3,7 @@
 #import "../../Utils.h"
 #import "../SPKSettingsViewController.h"
 
-// The post takes what the other rows leave: 200 pt.
+// The post is 200 points high.
 static CGFloat const kSPKFeedPictureHeight = 521.0;
 static CGFloat const kSPKFeedHeaderHeight = 46.0;
 static CGFloat const kSPKFeedStorySide = 60.0;
@@ -134,7 +134,7 @@ static UIColor *SPKFeedColor(CGFloat red, CGFloat green, CGFloat blue) {
         [name setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         [columns addObject:SPKPictureColumn(@[ ring, name ], 4.0, UIStackViewAlignmentFill)];
     }
-    // The last ones on screen show what "Gray out watched stories" does.
+    // The last ones are watched, to show "Gray out watched stories".
     NSUInteger watched = MIN(2, rings.count - 1);
     _watchedStories = [rings subarrayWithRange:NSMakeRange(MIN(rings.count, 6) - watched, watched)];
 

@@ -5,9 +5,7 @@ static inline BOOL SPKHideReelsVisualSearchEnabled(void) {
     return [SPKUtils getBoolPref:@"reels_hide_visual_search_btn"];
 }
 
-// The reels column decides visibility inside its own Swift layout, so the view
-// model answer alone does not keep the button out. Hiding the lazy view before
-// layout runs lets the column close the gap by itself.
+// Hidden before the layout, so the other buttons take its place.
 static void SPKHideReelsVisualSearchButton(UIView *ufi) {
     if (!SPKHideReelsVisualSearchEnabled())
         return;

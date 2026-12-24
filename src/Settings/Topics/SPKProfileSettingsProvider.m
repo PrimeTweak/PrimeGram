@@ -51,8 +51,7 @@ static NSString *const kSPKFollowIndicatorModeText = @"text";
 static NSString *const kSPKFollowIndicatorModeIcon = @"icon";
 static NSString *const kSPKFollowIndicatorModeIconText = @"icontext";
 
-// Mirrors FollowIndicator.x: no default is registered for the mode key, so an
-// empty value means "use the legacy on/off bool" for pre-mode-menu users.
+// No value yet: follows the older on/off setting, as FollowIndicator.x does.
 static NSString *SPKFollowIndicatorEffectiveMode(void) {
     NSString *mode = [SPKUtils getStringPref:kSPKFollowIndicatorModeKey];
     if (mode.length > 0)
@@ -63,8 +62,7 @@ static NSString *SPKFollowIndicatorEffectiveMode(void) {
 
 static NSString *const kSPKFollowIndicatorColorfulKey = @"profile_follow_indicator_colorful";
 
-// Mirrors FollowIndicator.x: no default is registered, so a never-set value
-// falls back to the legacy bool (pre-menu enabled users keep colored).
+// No value yet: follows the older on/off setting, as FollowIndicator.x does.
 static BOOL SPKFollowIndicatorColorfulEnabled(void) {
     id value = SPKPreferenceObjectForKey(kSPKFollowIndicatorColorfulKey);
     if (value == nil)
@@ -72,8 +70,7 @@ static BOOL SPKFollowIndicatorColorfulEnabled(void) {
     return [value boolValue];
 }
 
-// No per-item icons: the menu is a plain title list. The cell keeps a static
-// leading icon instead of reflecting the selection.
+// The menu only has titles.
 static UICommand *SPKFollowIndicatorModeCommand(NSString *title, NSString *value, NSString *iconName) {
     return [UICommand commandWithTitle:title
                                  image:nil
@@ -100,7 +97,7 @@ static void SPKSetFollowIndicatorMode(NSString *mode) {
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKFollowIndicatorDidChangeNotification object:nil];
 }
 
-// One half of the badge as a switch. Neither half shown is the badge turned off.
+// Half of the badge, as a switch. With neither half, the badge is off.
 static SPKSetting *SPKFollowIndicatorPartSetting(NSString *title, NSString *iconName, NSString *part, NSString *otherPart) {
     SPKSetting *row = [SPKSetting switchCellWithTitle:title icon:SPKSettingsIcon(iconName) defaultsKey:kSPKFollowIndicatorModeKey];
     row.switchValueProvider = ^BOOL {
@@ -118,7 +115,7 @@ static SPKSetting *SPKFollowIndicatorPartSetting(NSString *title, NSString *icon
     return row;
 }
 
-// A setting of the Instagram account, not of the app: the switch asks Instagram for it.
+// A setting of the Instagram account: the switch asks Instagram for it.
 static SPKSetting *SPKFollowListsSetting(void) {
     SPKSetting *row = [SPKSetting switchCellWithTitle:@"Follower lists" icon:SPKSettingsIcon(@"users") defaultsKey:@""];
     row.helpText = @"Off, nobody else can open the lists of who follows you and who you follow. Instagram applies it to your account, so it holds even without PrimeGram.";
@@ -141,7 +138,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
 
 @implementation SPKProfileSettingsProvider
 
-// The switches the picture makes of the badge menu: shown or not, and each of its halves.
+// The badge as switches: shown or not, and each half.
 + (void)addBadgeSwitchesTo:(SPKProfilePictureRows *)rows {
     rows.followsBadge = [SPKSetting switchCellWithTitle:@"Follows you badge" icon:SPKSettingsIcon(@"user_check") defaultsKey:kSPKFollowIndicatorModeKey];
     rows.followsBadge.helpText = @"Marks profiles that already follow you, as an icon, a label, or both.";
@@ -169,7 +166,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     enlarge.helpText = @"Long-press the profile picture on a profile page to open it full screen. With a story ring and Preview without being seen on, the story preview comes first.";
     enlarge.searchKeywords = @"expand photo profile picture zoom";
 
-    // Search shows the badge as this menu; the picture splits it into switches.
+    // The search shows one menu; the picture shows switches.
     SPKSetting *badgeMenu = [SPKSetting menuCellWithTitle:@"Follows you badge"
                                                      icon:SPKSettingsIcon(@"user_check")
                                                      menu:SPKFollowIndicatorModeMenu()];
@@ -189,9 +186,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     SPKProfilePictureRows *shown = [SPKProfilePictureRows new];
     [self addBadgeSwitchesTo:shown];
 
-    // Off (default) = Instagram's native gray for both states, so it doesn't stand out as
-    // modded. The value provider reflects the legacy fallback: users who had the indicator
-    // on before the menu existed keep it colored.
+    // Off keeps Instagram's gray.
     shown.coloredBadge = [SPKSetting switchCellWithTitle:@"Colored badge"
                                                     icon:SPKSettingsIcon(@"palette")
                                              defaultsKey:kSPKFollowIndicatorColorfulKey];
@@ -213,7 +208,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.notesBubble.helpText = @"Off removes the note bubble above your own profile picture.";
     shown.threadsBadge = SPKVisibleSwitchSetting(@"Threads badge", @"threads", @"profile_hide_threads_btn", @"hide threads badge button");
     shown.threadsBadge.helpText = @"Off removes the Threads badge from the profile header.";
-    // A second way to a switch of Ads & suggestions.
+    // The same switch as on Ads & suggestions.
     shown.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_profile", nil);
     shown.actionButton = SPKActionButtonPictureSetting(@"profile_action_btn");
 
@@ -236,7 +231,6 @@ static SPKSetting *SPKFollowListsSetting(void) {
         SPKTopicSection(@"Photo", @[ enlarge, fullRes ], nil),
         SPKTopicSection(@"Layout", @[ shown.exactFollowers, shown.squareGrid ], nil),
         SPKTopicSection(@"Your profile", @[ SPKFollowListsSetting() ], nil),
-        // Convention v1.2 gate row — see SPKToggleMenu.h.
         SPKTopicSection(@"", @[
             SPKActionButtonRowSetting(@"profile_action_btn",
                                       @[
@@ -244,7 +238,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
                                            icon:SPKSettingsIcon(@"action")
                                     defaultsKey:@"profile_action_btn"],
                 SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceProfile),
-                SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceProfile, @"Profile", SPKActionButtonSupportedActionsForSource(SPKActionButtonSourceProfile), SPKActionButtonDefaultSectionsForSource(SPKActionButtonSourceProfile)),
+                SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceProfile, @"Profile"),
                 ({
                     SPKSetting *copyInfo = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Copy info default" icon:SPKSettingsIcon(@"copy") menu:SPKProfileDefaultCopyInfoMenu()], SPKSettingsIcon(@"copy"));
                     copyInfo.helpText = @"What the Copy info action copies.";

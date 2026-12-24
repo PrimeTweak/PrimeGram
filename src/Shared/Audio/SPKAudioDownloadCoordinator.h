@@ -36,8 +36,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (nullable NSURL *)bestAudioURLFromMediaObject:(nullable id)mediaObject;
 
-+ (nullable NSURL *)bestAudioDownloadURLFromMediaObject:(nullable id)mediaObject;
-
 + (NSString *)processingBasenameForAudioItem:(SPKAudioItem *)item;
 + (void)convertAudioAtURL:(NSURL *)sourceURL
                  basename:(NSString *)basename

@@ -4,11 +4,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Read-only gallery settings page: storage stats, lock configuration, clear gallery,
-/// delete by type / source.
+/// The settings of the Gallery: display, lock, import, delete and space used.
 @interface SPKGallerySettingsViewController : SPKSettingsViewController
 
-/// Destination folder for imports from Settings (same as current gallery folder when opened from the gallery).
+/// The folder of the imports.
 @property (nonatomic, copy, nullable) NSString *importDestinationFolderPath;
 
 + (NSArray *)searchSections;

@@ -17,7 +17,6 @@
     _updatedAt = _createdAt;
     NSMutableArray *items = [NSMutableArray array];
     [request.items enumerateObjectsUsingBlock:^(SPKDownloadItemRequest *itemRequest, NSUInteger idx, BOOL *stop) {
-        (void)stop;
         SPKDownloadItemRequest *copy = [itemRequest copy];
         if (copy.index == 0 && idx > 0)
             copy.index = (NSInteger)idx;
@@ -26,7 +25,7 @@
     }];
     _mutableItems = items;
     _title = request.titleOverride;
-    // Stamp the initiating account (overridden by fromDictionary for stored jobs).
+    // The current account, replaced below for a saved download.
     _ownerAccountPK = [SPKAccountManager currentAccountPK];
     [self recomputeDerivedState];
     return self;
@@ -90,7 +89,7 @@
     c.title = [_title copy];
     c.detail = [_detail copy];
     c.completionAction = [_completionAction copy];
-    c.ownerAccountPK = [_ownerAccountPK copy]; // preserve owner (init re-stamped it)
+    c.ownerAccountPK = [_ownerAccountPK copy]; // keeps its account
     NSMutableArray *items = [NSMutableArray array];
     for (SPKDownloadItem *item in self.items) {
         [items addObject:[item copy]];
@@ -135,11 +134,10 @@
     job.title = dict[@"title"];
     job.detail = dict[@"detail"];
     job.completionAction = dict[@"completionAction"];
-    job.ownerAccountPK = dict[@"ownerAccountPK"]; // nil for legacy/pre-feature jobs (overrides init stamp)
+    job.ownerAccountPK = dict[@"ownerAccountPK"]; // nil when unknown
     NSMutableArray *items = [NSMutableArray array];
     NSArray *storedItems = dict[@"items"] ?: @[];
     [storedItems enumerateObjectsUsingBlock:^(NSDictionary *entry, NSUInteger idx, BOOL *stop) {
-        (void)stop;
         SPKDownloadItemRequest *itemRequest = idx < request.items.count ? request.items[idx] : nil;
         SPKDownloadItem *item = [SPKDownloadItem fromDictionary:entry request:itemRequest];
         if (item)

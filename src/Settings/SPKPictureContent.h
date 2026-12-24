@@ -32,8 +32,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *saves;
 @end
 
-/// What the settings pictures are filled with: what Instagram has already loaded for this
-/// account. Examples take the place of whatever is missing.
+/// What fills the pictures of the settings: posts, stories and people that Instagram has
+/// already loaded. Examples replace what is missing.
 @interface SPKPictureContent : NSObject
 
 /// Six posts of the feed, without its ads.

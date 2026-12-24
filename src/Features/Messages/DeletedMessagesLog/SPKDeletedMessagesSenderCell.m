@@ -142,13 +142,12 @@ static NSString *SPKDeletedMessagesSenderPreview(SPKDeletedMessageGroup *group);
     }
 }
 
-// Latest message preview: text body when present, otherwise a kind label plus
-// a count suffix when the sender has more than one unsent message.
+// The last message, or its type and how many there are.
 static NSString *SPKDeletedMessagesSenderPreview(SPKDeletedMessageGroup *group) {
     SPKDeletedMessage *latest = group.latest;
     NSString *body = nil;
     if (latest.kind == SPKDeletedMessageKindShare) {
-        // "Reel • @author" / "Post • caption" so shares read by type at a glance.
+        // "Reel • @author" or "Post • text".
         NSString *type = SPKDeletedMessageShareSubtypeName(latest.shareSubtype);
         NSString *detail = latest.shareAuthor.length ? latest.shareAuthor
                                                      : (latest.text.length ? latest.text : latest.previewText);
@@ -162,7 +161,7 @@ static NSString *SPKDeletedMessagesSenderPreview(SPKDeletedMessageGroup *group) 
 
     body = [body stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
 
-    // In a group, lead with who sent the latest unsent message.
+    // In a group, starts with who sent it.
     if (group.isGroup) {
         NSString *who = latest.senderUsername.length ? latest.senderUsername
                                                      : (latest.senderFullName.length ? latest.senderFullName : nil);

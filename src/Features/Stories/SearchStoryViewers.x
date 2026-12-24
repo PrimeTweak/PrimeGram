@@ -3,20 +3,9 @@
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Utils.h"
 #import <objc/runtime.h>
-#import "../../App/SPKPerfMeter.h"
 
-// Sparkle-native "Search Viewer List". Instagram Plus's own viewer search is
-// server-enforced (the GraphQL search rejects non-subscribers), so instead of
-// unlocking it we add our own search entry point to your story's viewer list.
-// Tapping it fetches the full viewer list via the private list_reel_media_viewer
-// endpoint (see SPKStoryViewersFetcher) and opens a searchable/filterable sheet.
-//
-// The entry point is a magnifying-glass button pinned to the trailing edge of
-// the "Who viewed this story" section header (an IGLabelSupplementaryView),
-// vertically in line with the trash / reply buttons on the right. Living inside
-// that header keeps it native and scrolls it with the list instead of floating
-// over the viewer rows. We scope the injection to headers whose enclosing VC is
-// an IGStoryViewersListViewController and keep a single button per VC.
+// Adds a search button to the list of people who saw a story of the account. It loads the whole
+// list and opens it in a sheet with filters. The button sits in the title of the list.
 
 static char kSPKSearchButtonKey;
 
@@ -32,7 +21,7 @@ static inline BOOL SPKSearchViewerListEnabled(void) {
     return [SPKUtils getBoolPref:@"stories_search_viewer_list"];
 }
 
-// Walks the responder chain from a view up to its enclosing viewers-list VC.
+// The list a view belongs to.
 static UIViewController *SPKViewersListVCForView(UIView *view) {
     UIResponder *responder = view;
     NSInteger hops = 0;
@@ -44,7 +33,7 @@ static UIViewController *SPKViewersListVCForView(UIView *view) {
     return nil;
 }
 
-// Resolves the numeric media pk (no `_userid` suffix) from a story item object.
+// The number of the story, without the account.
 static NSString *SPKViewerMediaIDFromItem(id item) {
     if (!item)
         return nil;
@@ -79,7 +68,7 @@ static NSString *SPKViewerMediaIDFromItem(id item) {
     return nil;
 }
 
-// Returns YES when any visible control other than `ignored` lives under `view`.
+// YES when it holds another visible button.
 static BOOL SPKViewHasVisibleControl(UIView *view, UIView *ignored, NSInteger depth) {
     for (UIView *sub in view.subviews) {
         if (sub == ignored || sub.hidden || sub.alpha < 0.01)
@@ -92,8 +81,7 @@ static BOOL SPKViewHasVisibleControl(UIView *view, UIView *ignored, NSInteger de
     return NO;
 }
 
-// Only the viewer header is a bare title; the comment and reply headers carry a
-// trailing accessory such as "See all". Checked structurally, not by header text.
+// Only the title of the viewers has no button of its own; the comments and replies have one.
 static BOOL SPKHeaderCanHostSearchButton(UIView *header, UIView *button) {
     @try {
         UIView *rightView = [header valueForKey:@"_rightView"];
@@ -111,7 +99,6 @@ static BOOL SPKHeaderCanHostSearchButton(UIView *header, UIView *button) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"SearchStoryViewers.layoutSubviews");
     if (!SPKSearchViewerListEnabled())
         return;
     [self spk_maybeAddViewerSearchButton];
@@ -121,45 +108,37 @@ static BOOL SPKHeaderCanHostSearchButton(UIView *header, UIView *button) {
 - (void)spk_maybeAddViewerSearchButton {
     UIViewController *vc = SPKViewersListVCForView(self);
     if (!vc)
-        return; // not a story viewer list header
+        return; // another list
 
     SPKChromeButton *button = objc_getAssociatedObject(vc, &kSPKSearchButtonKey);
     if (!SPKHeaderCanHostSearchButton(self, button)) {
-        // A header with its own trailing control would sit under the glyph; a
-        // reused header that became one gives the button up.
+        // A title with a button leaves no room for this one.
         if (button.superview == self) {
             [button removeFromSuperview];
-            SPKLog(@"ViewerSearch", @"[Sparkle] Moved search button off a header with its own accessory");
         }
         return;
     }
     if (button.superview && button.superview != self && button.window)
-        return; // already placed on another eligible header
+        return; // already in another title
 
     if (!button) {
-        // SPKChromeButton keeps the glyph inside a secure canvas so it stays
-        // visible/tappable normally but is redacted from screenshots/recordings
-        // when "Hide UI on Capture" is on (same primitive as the seen buttons).
-        button = [[SPKChromeButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:44.0];
+        // Hidden from screenshots with the rest of the tweak.
+        button = [[SPKChromeButton alloc] initWithDiameter:44.0];
         button.bubbleColor = UIColor.clearColor;
         button.iconTint = [SPKUtils SPKColor_InstagramPrimaryText];
         UIImage *icon = [SPKAssetUtils instagramIconNamed:@"search" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate]
                             ?: [UIImage systemImageNamed:@"magnifyingglass"];
         button.iconView.image = [icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-        // Box sits flush to the trailing edge; nudge the glyph in so it lines up
-        // with the trash / reply column instead of hugging the screen edge.
+        // Lined up with the buttons below.
         button.iconOffset = UIOffsetMake(-6.0, 0.0);
         button.accessibilityLabel = @"Search viewers";
         [button addTarget:vc action:@selector(spk_openViewerSearch) forControlEvents:UIControlEventTouchUpInside];
         objc_setAssociatedObject(vc, &kSPKSearchButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    // The header lays out with frames, so constraints added from its layoutSubviews
-    // left the glyph at the top-left until a later pass. The button is placed by
-    // frame on every pass, flush to the trailing edge and vertically centered.
+    // Placed by hand each time, on the right and centered.
     if (button.superview != self) {
         [self addSubview:button];
-        SPKLog(@"ViewerSearch", @"[Sparkle] Pinned search button to viewers header");
     }
     button.translatesAutoresizingMaskIntoConstraints = YES;
     CGRect bounds = self.bounds;
@@ -175,12 +154,11 @@ static BOOL SPKHeaderCanHostSearchButton(UIView *header, UIView *button) {
 - (void)spk_openViewerSearch {
     id item = nil;
     @try {
-        item = [self valueForKey:@"item"]; // maps to the _item ivar
+        item = [self valueForKey:@"item"]; // read from the object's own storage
     } @catch (__unused NSException *e) {
     }
     NSString *mediaID = SPKViewerMediaIDFromItem(item);
     if (mediaID.length == 0) {
-        SPKLog(@"ViewerSearch", @"[Sparkle] Could not resolve media id from viewer list item");
         return;
     }
     [SPKStoryViewersSearchViewController presentForMediaID:mediaID title:@"Story viewers"];

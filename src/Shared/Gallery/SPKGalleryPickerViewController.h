@@ -6,10 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^SPKGalleryPickerCompletion)(NSArray<SPKGalleryFile *> *selectedFiles);
 
-/// Posted on the main queue once a presented picker has been dismissed for good.
-/// Surfaces that put the picker on top of live content (the story editor, which
-/// stays mounted because IG presents its tray overFullScreen) use this to undo
-/// whatever they did to quiet that content on the way in.
+/// Sent when the picker has closed, so the story under it can play again.
 FOUNDATION_EXPORT NSNotificationName const SPKGalleryPickerDidDismissNotification;
 
 @interface SPKGalleryPickerViewController : UIViewController

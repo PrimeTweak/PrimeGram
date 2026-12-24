@@ -54,11 +54,8 @@ NSString *SPKActionButtonDefaultActionIconNameForSource(SPKActionButtonSource so
     return [identifier isEqualToString:kSPKActionNone] ? @"action" : SPKActionDescriptorIconName(identifier);
 }
 
-// D1: the sections are HIS zones, in his order — the first level, then each
-// submenu by its own name. "Open Menu" opens the list on its own, without a
-// header, because it is the only choice that does not perform an action.
-// D3 follows from the model: an action filed under "Not in the Menu" cannot be
-// the tap action, since it is not in the menu at all.
+// The actions of the button's menu, in its order: the first level, then each submenu. "Open
+// Menu" stands alone at the top, since it runs no action.
 static NSArray<NSDictionary *> *SPKActionButtonDefaultActionSections(SPKActionButtonSource source) {
     NSArray<NSString *> *supportedActions = SPKActionButtonSupportedActionsForSource(source);
     SPKActionButtonConfiguration *configuration =
@@ -123,16 +120,14 @@ static NSArray<NSDictionary *> *SPKActionButtonDefaultActionSections(SPKActionBu
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    // No hairline between rows: the bands do the separating, like every other
-    // Sparkle screen (SPKSettingsViewController.m:553).
+    // No line between rows: gray bands separate the groups.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
     [self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:kSPKActionDefaultPickerCellIdentifier];
     [self.view addSubview:self.tableView];
 }
 
-// The 6 pt band the rest of Sparkle puts between groups. #EFEFF1 in hard code:
-// SPKColor_InstagramGroupedBackground returns white in this palette.
+// The band between groups. Its gray is fixed, because the palette gives white here.
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     return 6.0;
 }
@@ -167,7 +162,7 @@ static NSArray<NSDictionary *> *SPKActionButtonDefaultActionSections(SPKActionBu
     return title.length > 0 ? 36.0 : 0.0;
 }
 
-// The 44 pt pitch of the rest of the tweak.
+// Same row height as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     return 44.0;
 }
@@ -208,8 +203,7 @@ static NSArray<NSDictionary *> *SPKActionButtonDefaultActionSections(SPKActionBu
     config.image = SPKSettingsIcon(isNone ? @"action" : SPKActionDescriptorIconName(identifier));
     config.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 
-    // Convention v1.2: the same ink checkmark as the unified menus. The filled
-    // blue disc was the only blue selection control left in the tweak.
+    // Same checkmark as the menus of the tweak.
     if ([identifier isEqualToString:SPKActionButtonDefaultActionIdentifierForSource(self.source)]) {
         UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:14.0
                                                                                               weight:UIImageSymbolWeightSemibold];

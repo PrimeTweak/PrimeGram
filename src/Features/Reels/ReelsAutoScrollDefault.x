@@ -3,9 +3,8 @@
 #import "ReelsAutoScrollDefault.h"
 #import <objc/runtime.h>
 
-// Puts the reels auto scroll toggle into a chosen state once per controller, so it
-// starts on or off every launch while the in-reels toggle keeps working for the
-// rest of the session. Re-applies when the setting itself changes.
+// Starts auto scroll on or off as chosen. The button in the reel still changes it until the
+// next launch.
 
 static const void *kSPKAutoScrollAppliedModeKey = &kSPKAutoScrollAppliedModeKey;
 
@@ -35,11 +34,9 @@ static void SPKApplyReelsAutoScrollDefault(id controller) {
     objc_setAssociatedObject(controller, kSPKAutoScrollAppliedModeKey, mode, OBJC_ASSOCIATION_COPY_NONATOMIC);
 
     if (![controller respondsToSelector:@selector(setUserEnabled:)]) {
-        SPKLog(@"Reels", @"Auto scroll controller has no known setter");
         return;
     }
     [controller setUserEnabled:enable];
-    SPKLog(@"Reels", @"Auto scroll default applied: %@", mode);
 }
 
 %group SPKReelsAutoScrollDefaultHooks
@@ -67,7 +64,6 @@ void SPKInstallReelsAutoScrollDefaultHooksIfEnabled(void) {
     dispatch_once(&onceToken, ^{
         Class autoScrollClass = objc_getClass("_TtC19IGSundialAutoScroll19IGSundialAutoScroll");
         if (!autoScrollClass) {
-            SPKLog(@"Reels", @"Auto scroll controller class missing");
             return;
         }
         %init(SPKReelsAutoScrollDefaultHooks, _TtC19IGSundialAutoScroll19IGSundialAutoScroll = autoScrollClass);

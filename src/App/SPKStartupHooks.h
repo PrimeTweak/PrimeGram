@@ -2,8 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Installs optional feature hooks after Sparkle defaults have been registered.
-/// Installers must be idempotent and avoid constructing feature UI or opening persistent stores.
+/// Installs the hooks of the features. Installers can run twice safely and must not build any
+/// screen or open any database.
 FOUNDATION_EXPORT void SPKInstallEnabledFeatureHooks(void);
 FOUNDATION_EXPORT void SPKInstallLaunchCriticalHooks(void);
 FOUNDATION_EXPORT void SPKInstallFeedSurfaceHooksIfNeeded(void);

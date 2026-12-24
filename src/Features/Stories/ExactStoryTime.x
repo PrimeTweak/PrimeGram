@@ -7,7 +7,7 @@ static id SPKExactStoryTimeMatch(id item, NSString *mediaID) {
     return mediaID && [SPKDirectStringValue(SPKDirectValueForSelectorNamed(item, @"mediaId")) isEqualToString:mediaID] ? item : nil;
 }
 
-// When the story shown by `header` was posted.
+// When this story was posted.
 static NSDate *SPKExactStoryTimeDate(id header, id viewModel) {
     id context = SPKDirectValueForSelectorNamed(header, @"_currentStoryItemContext");
     NSString *mediaID = SPKDirectStringValue(SPKDirectValueForSelectorNamed(viewModel, @"mediaId"));
@@ -24,7 +24,7 @@ static NSDate *SPKExactStoryTimeDate(id header, id viewModel) {
     return [date isKindOfClass:NSDate.class] ? date : nil;
 }
 
-// Hours and minutes for a story, the day for a highlight. nil under a minute.
+// The hour for a story, the day for a highlight. nil under a minute.
 static NSString *SPKExactStoryTimeText(NSDate *date) {
     NSTimeInterval age = -date.timeIntervalSinceNow;
     if (age < 60.0)

@@ -21,8 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *suggestedAccounts;
 @end
 
-/// The home feed: header, stories, a post with its buttons, an ad and a suggestion, filled
-/// with what Instagram has loaded.
+/// The home feed with its header, stories, a post, an ad and a suggestion.
 @interface SPKFeedPicture : SPKSettingsPictureView
 - (instancetype)initWithRows:(SPKFeedPictureRows *)rows;
 @end

@@ -28,7 +28,7 @@
 @implementation SPKGalleryHiddenSourcesViewController
 
 - (instancetype)init {
-    return [super initWithTitle:@"Hidden sources" sections:@[] reduceMargin:NO];
+    return [super initWithTitle:@"Hidden sources" sections:@[]];
 }
 
 - (void)viewDidLoad {
@@ -69,8 +69,6 @@
 @end
 
 static NSString *const kFavoritesAtTopKey = @"gallery_show_favorites_top";
-static NSString *const kGalleryLongPressTabKey = @"gallery_quick_access_tab";
-static NSString *const kGalleryQuickAccessDisabledValue = @"none";
 
 @interface SPKGalleryStorageStats : NSObject
 @property (nonatomic, assign) NSInteger totalFiles;
@@ -83,8 +81,7 @@ static NSString *const kGalleryQuickAccessDisabledValue = @"none";
 @implementation SPKGalleryStorageStats
 @end
 
-// Which surfaces auto-save, named as the Auto-Save page names them, through their own filter
-// configs so per-account values resolve like everywhere else.
+// What is saved automatically, for this account.
 static NSString *SPKGalleryAutoSaveSummary(void) {
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     if (SPKAutoSaveFilterEnabled(SPKStoryAutoSaveFilterConfig()))
@@ -95,14 +92,14 @@ static NSString *SPKGalleryAutoSaveSummary(void) {
         [names addObject:@"Instants"];
     if (names.count == 0)
         return @"Off";
-    // Listing surfaces on the Gallery page would claim they fill the Gallery.
+    // Only when the Gallery receives it.
     if (SPKAutoSaveDestination() == SPKDownloadDestinationPhotos)
         return @"To Photos";
     return [names componentsJoinedByString:@", "];
 }
 
 static SPKSetting *SPKGalleryAutoSaveRow(void) {
-    // Opens the existing Auto-Save page rather than mirroring it.
+    // Opens the auto-save page.
     SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Auto-save"
                                                  subtitle:@""
                                                      icon:SPKSettingsIcon(@"download")
@@ -130,8 +127,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
 @implementation SPKGallerySettingsViewController
 
 + (NSArray *)searchSections {
-    // Search and the root counter read the real page. The owner outlives the
-    // call so the rows' actions still work from the results.
+    // Used by the search. Kept, so the rows still work from the results.
     static SPKGallerySettingsViewController *searchOwner;
     searchOwner = [self new];
     [searchOwner reloadStats];
@@ -139,7 +135,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
 }
 
 - (instancetype)init {
-    return [super initWithTitle:@"Gallery" sections:@[] reduceMargin:NO];
+    return [super initWithTitle:@"Gallery" sections:@[]];
 }
 
 - (void)viewDidLoad {
@@ -154,7 +150,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
     [self rebuildSections];
 }
 
-// One grouped aggregate fetch: counts and sizes per media type, without loading a file object.
+// Counts the files and their size without loading them.
 - (void)reloadStats {
     SPKGalleryStorageStats *stats = [SPKGalleryStorageStats new];
     self.stats = stats;
@@ -197,7 +193,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
     return [NSByteCountFormatter stringFromByteCount:bytes countStyle:NSByteCountFormatterCountStyleFile];
 }
 
-// The page shows when it is on screen; the search copy presents from the top.
+// From the search, opens from anywhere.
 - (UIViewController *)spk_presenter {
     return self.viewIfLoaded.window ? self : topMostController();
 }
@@ -220,7 +216,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
     favoritesRow.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
     };
-    // Defaults ON; the backing pref stores the *disabled* state, so the switch inverts.
+    // The saved value is the opposite of the switch.
     SPKSetting *pinFolderRow = [SPKSetting switchCellWithTitle:@"Pin folder bar" icon:SPKSettingsIcon(@"pin") defaultsKey:@""];
     pinFolderRow.helpText = @"Keep the subfolder bar pinned to the top while scrolling.";
     pinFolderRow.switchValueProvider = ^BOOL {
@@ -241,12 +237,11 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
                                                           action:^{
                                                               [SPKGalleryViewController presentGallery];
                                                           }];
-    // A padlock while the Gallery is locked.
+    // A closed padlock when locked.
     openGalleryRow.iconProvider = ^UIImage * {
         return SPKSettingsIcon([SPKGalleryManager sharedManager].isLockEnabled ? @"lock" : @"sparkle_gallery");
     };
-    // The two rows that opened this screen from the settings tree now open the
-    // gallery itself, at the top of the page they used to hide behind.
+    // These rows open the Gallery.
     SPKSetting *shortcutRow = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Gallery shortcut"
                                                                                        icon:SPKSettingsIcon(@"circle_off")
                                                                                        menu:SPKGalleryShortcutTargetMenu()],
@@ -276,8 +271,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
                                                         viewController:[SPKGalleryHiddenSourcesViewController new]];
     hiddenSourcesRow.helpText = @"Keep sources out of the grid without deleting anything.";
 
-    // Grid section: pinch-to-zoom toggle. Defaults ON; the backing pref stores
-    // the *disabled* state, so the switch inverts.
+    // The saved value is the opposite of the switch.
     SPKSetting *pinchRow = [SPKSetting switchCellWithTitle:@"Pinch to resize grid" icon:SPKSettingsIcon(@"pinch") defaultsKey:@""];
     pinchRow.helpText = @"Pinch the grid to change density (2, 3 or 5 columns).";
     pinchRow.searchKeywords = @"pinch to zoom columns density";
@@ -305,10 +299,9 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
                                                           icon:SPKSettingsIcon(@"info")
                                                    defaultsKey:@"gallery_preview_show_metadata"];
 
-    // Browsing, Grid and Preview asked the same question — what the grid shows
-    // and how you move in it — under three headers.
+    // What the Gallery shows and how it moves.
     [sections addObject:SPKTopicSection(@"Browsing",
-                                        // What the grid shows, then how it behaves.
+                                        // What it shows first.
                                         @[favoritesRow, flatBrowsingRow, sourceUsernameRow,
                                           mediaInfoRow, pinFolderRow, pinchRow],
                                         nil)];
@@ -342,8 +335,7 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
     changePasscode.requirementText = @"Turn on Passcode lock";
     [lockRows addObject:changePasscode];
 
-    // Visibility and Lock answered one question: who gets to see this gallery.
-    // R2: switches first, then the row that leads elsewhere.
+    // Who can see it. The switches first.
     NSMutableArray *privacyRows = [@[accountFilterRow] mutableCopy];
     [privacyRows addObjectsFromArray:lockRows];
     [privacyRows addObject:hiddenSourcesRow];
@@ -375,15 +367,13 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
     deleteRow.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     deleteRow.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
 
-    // Editing, Import and Delete were three sections of one row each: what
-    // happens to the files, destructive last.
+    // What happens to the files. Deleting is last.
     [sections addObject:SPKTopicSection(@"Files",
                                         @[replaceOriginalRow, importRow, SPKGalleryBackUpRow(), deleteRow],
                                         nil)];
 
     [sections addObject:SPKTopicSection(@"", @[
-                  // Storage is read, not set: one line at the end of the page
-                  // instead of four rows and a header at the top of it.
+                  // The space used, on one line at the end.
                   [SPKSetting storageBarCellWithFractions:@[ @(self.stats.imageCount),
                                                             @(self.stats.videoCount),
                                                             @(self.stats.audioCount) ]

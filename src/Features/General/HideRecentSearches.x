@@ -5,16 +5,7 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
-// Hide saved recent searches and disable logging of new searches.
-//
-// The relevant classes were migrated Obj-C -> Swift around IG 434, so the
-// plain class names (IGRecentSearchStore, IGSearchEntityRouter) no longer
-// exist at runtime on newer builds — they're registered under their mangled
-// Swift names instead, which made the old static hook on IGRecentSearchStore
-// silently bind to nothing. We resolve each class by trying the legacy Obj-C name
-// and the Swift-mangled name, and hook selectors that are stable across
-// versions (addItem:, _processRecentlySelectedRecipients:, and the
-// shouldAddToRecents init) via MSHookMessageEx.
+// Hides the recent searches and stops Instagram from saving new ones.
 
 static BOOL gSPKHideRecentSearchesActive = NO;
 
@@ -50,10 +41,7 @@ static BOOL replaced_recentStoreAddItem(id self, SEL _cmd, id item) {
     return orig_recentStoreAddItem(self, _cmd, item);
 }
 
-// Hide already-saved recents (loaded from disk) without deleting them, so the
-// list also disappears for users who enabled the toggle after searches were
-// stored. These are the readonly getters the search UI reads; returning empty
-// remains active for the process lifetime, matching the restart-required row.
+// Searches already saved are hidden, not deleted.
 static id (*orig_recentStoreRecentItems)(id, SEL) = NULL;
 static id replaced_recentStoreRecentItems(id self, SEL _cmd) {
     if (gSPKHideRecentSearchesActive) {
@@ -80,10 +68,7 @@ static id replaced_recentStoreSetOfAllItems(id self, SEL _cmd) {
 
 #pragma mark - IGBlendedSearchRecentItemsOrderStore (main search null state)
 
-// Newer Instagram versions build the visible main-search list from this
-// blended store's cached ordering rather than reading each underlying
-// IGRecentSearchStore directly. Hiding only the individual stores therefore
-// leaves an already-populated Recent list on screen.
+// The main search reads its list from here.
 static id (*orig_blendedStoreRecentItems)(id, SEL) = NULL;
 static id replaced_blendedStoreRecentItems(id self, SEL _cmd) {
     if (gSPKHideRecentSearchesActive) {
@@ -92,13 +77,6 @@ static id replaced_blendedStoreRecentItems(id self, SEL _cmd) {
     return orig_blendedStoreRecentItems(self, _cmd);
 }
 
-static id (*orig_blendedStoreRecentAudioItems)(id, SEL) = NULL;
-static id replaced_blendedStoreRecentAudioItems(id self, SEL _cmd) {
-    if (gSPKHideRecentSearchesActive) {
-        return @[];
-    }
-    return orig_blendedStoreRecentAudioItems(self, _cmd);
-}
 
 #pragma mark - IGDirectRecipientRecentSearchStorage (DM recipient search bar)
 
@@ -110,8 +88,7 @@ static void replaced_directProcessRecents(id self, SEL _cmd, id recipients) {
     orig_directProcessRecents(self, _cmd, recipients);
 }
 
-// Report the recipient store as empty so the recent-recipients section is also
-// hidden for previously-saved entries.
+// The recent people of the message search.
 static BOOL (*orig_directIsEmpty)(id, SEL) = NULL;
 static BOOL replaced_directIsEmpty(id self, SEL _cmd) {
     if (gSPKHideRecentSearchesActive) {
@@ -120,16 +97,50 @@ static BOOL replaced_directIsEmpty(id self, SEL _cmd) {
     return orig_directIsEmpty(self, _cmd);
 }
 
-#pragma mark - Installation
+#pragma mark - IGAudioSearchResultsViewController (music search)
 
-static Class SPKResolveClass(NSArray<NSString *> *candidateNames) {
-    for (NSString *name in candidateNames) {
-        Class cls = NSClassFromString(name);
-        if (cls)
-            return cls;
-    }
-    return Nil;
+// Instagram asks its server for the recent music searches, unless this value is off.
+static void (*orig_audioSearchViewDidLoad)(id, SEL) = NULL;
+static void replaced_audioSearchViewDidLoad(id self, SEL _cmd) {
+    Ivar enabled = gSPKHideRecentSearchesActive ? class_getInstanceVariable(object_getClass(self), "_recentsEnabled") : NULL;
+    if (enabled)
+        *(BOOL *)((uint8_t *)(__bridge void *)self + ivar_getOffset(enabled)) = NO;
+    orig_audioSearchViewDidLoad(self, _cmd);
 }
+
+// The other design of this page: the recent searches come first, then the moods. What is between
+// their two titles is hidden, and the rest moves up.
+static void (*orig_audioNullStateLayout)(id, SEL) = NULL;
+static void replaced_audioNullStateLayout(id self, SEL _cmd) {
+    orig_audioNullStateLayout(self, _cmd);
+
+    UIView *title = [SPKUtils getIvarForObj:self name:"recentsHeader"];
+    UIView *nextTitle = [SPKUtils getIvarForObj:self name:"vibesHeader"];
+    if (![title isKindOfClass:UIView.class] || !title.superview)
+        return;
+
+    CGFloat top = CGRectGetMinY(title.frame);
+    CGFloat bottom = CGFLOAT_MAX;
+    if ([nextTitle isKindOfClass:UIView.class] && nextTitle.superview == title.superview && !nextTitle.hidden) {
+        bottom = CGRectGetMinY(nextTitle.frame);
+        if (bottom <= top + 0.5)
+            return;
+    }
+
+    for (UIView *view in title.superview.subviews) {
+        CGRect frame = view.frame;
+        if (CGRectGetMinY(frame) < top)
+            continue;
+        if (CGRectGetMinY(frame) < bottom) {
+            view.hidden = YES;
+        } else {
+            frame.origin.y -= bottom - top;
+            view.frame = frame;
+        }
+    }
+}
+
+#pragma mark - Installation
 
 static void SPKHookIfPresent(Class cls, NSString *selectorName, IMP replacement, void *origStore) {
     if (!cls)
@@ -147,12 +158,8 @@ void SPKInstallHideRecentSearchesHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         gSPKHideRecentSearchesActive = YES;
-        // IGSearchEntityRouter — force shouldAddToRecents off in every init variant.
-        Class routerClass = SPKResolveClass(@[
-            @"IGSearchEntityRouter",
-            @"IGSearchEntityRouter.IGSearchEntityRouter",
-            @"_TtC20IGSearchEntityRouter20IGSearchEntityRouter",
-        ]);
+        // A search is never added to the recents.
+        Class routerClass = SPKResolveIGClass(@"IGSearchEntityRouter.IGSearchEntityRouter");
         SPKHookIfPresent(routerClass,
                          @"initWithUserSession:analyticsModule:shouldAddToRecents:",
                          (IMP)replaced_searchRouterInit3, &orig_searchRouterInit3);
@@ -160,12 +167,8 @@ void SPKInstallHideRecentSearchesHooksIfEnabled(void) {
                          @"initWithUserSession:analyticsModule:shouldAddToRecents:mode:",
                          (IMP)replaced_searchRouterInit4, &orig_searchRouterInit4);
 
-        // IGRecentSearchStore — block new entries from being recorded.
-        Class recentStoreClass = SPKResolveClass(@[
-            @"IGRecentSearchStore",
-            @"IGRecentSearchStore.IGRecentSearchStore",
-            @"_TtC19IGRecentSearchStore19IGRecentSearchStore",
-        ]);
+        // New searches are not saved.
+        Class recentStoreClass = SPKResolveIGClass(@"IGRecentSearchStore.IGRecentSearchStore");
         SPKHookIfPresent(recentStoreClass, @"addItem:",
                          (IMP)replaced_recentStoreAddItem, &orig_recentStoreAddItem);
         SPKHookIfPresent(recentStoreClass, @"recentItems",
@@ -175,31 +178,23 @@ void SPKInstallHideRecentSearchesHooksIfEnabled(void) {
         SPKHookIfPresent(recentStoreClass, @"setOfAllItems",
                          (IMP)replaced_recentStoreSetOfAllItems, &orig_recentStoreSetOfAllItems);
 
-        // IGBlendedSearchRecentItemsOrderStore — hide the cached list used by
-        // the main search null state on current Instagram versions.
-        Class blendedStoreClass = SPKResolveClass(@[
-            @"_TtC20IGRecentSearchStores36IGBlendedSearchRecentItemsOrderStore",
-            @"IGRecentSearchStores.IGBlendedSearchRecentItemsOrderStore",
-        ]);
+        // The list shown before typing.
+        Class blendedStoreClass = SPKResolveIGClass(@"IGRecentSearchStores.IGBlendedSearchRecentItemsOrderStore");
         SPKHookIfPresent(blendedStoreClass, @"recentItems",
                          (IMP)replaced_blendedStoreRecentItems, &orig_blendedStoreRecentItems);
-        SPKHookIfPresent(blendedStoreClass, @"recentAudioItems",
-                         (IMP)replaced_blendedStoreRecentAudioItems, &orig_blendedStoreRecentAudioItems);
 
-        // IGDirectRecipientRecentSearchStorage — block recent DM recipients.
-        // (Still a plain Obj-C class on both 410 and 435.)
-        Class directStorageClass = SPKResolveClass(@[
-            @"IGDirectRecipientRecentSearchStorage",
-        ]);
+        // Recent people in messages are not saved.
+        Class directStorageClass = NSClassFromString(@"IGDirectRecipientRecentSearchStorage");
         SPKHookIfPresent(directStorageClass, @"_processRecentlySelectedRecipients:",
                          (IMP)replaced_directProcessRecents, &orig_directProcessRecents);
         SPKHookIfPresent(directStorageClass, @"isEmpty",
                          (IMP)replaced_directIsEmpty, &orig_directIsEmpty);
 
-        SPKLog(@"General", @"[Sparkle HideRecentSearches] hooks installed router=%@ recentStore=%@ blendedStore=%@ directStore=%@",
-               routerClass ? NSStringFromClass(routerClass) : @"missing",
-               recentStoreClass ? NSStringFromClass(recentStoreClass) : @"missing",
-               blendedStoreClass ? NSStringFromClass(blendedStoreClass) : @"missing",
-               directStorageClass ? NSStringFromClass(directStorageClass) : @"missing");
+        // Recent music searches are not shown.
+        SPKHookIfPresent(NSClassFromString(@"IGAudioSearchResultsViewController"), @"viewDidLoad",
+                         (IMP)replaced_audioSearchViewDidLoad, &orig_audioSearchViewDidLoad);
+        SPKHookIfPresent(SPKResolveIGClass(@"IGAudioBrowserSearch.IGAudioBrowserSearchNullStateViewController"), @"viewDidLayoutSubviews",
+                         (IMP)replaced_audioNullStateLayout, &orig_audioNullStateLayout);
+
     });
 }

@@ -9,13 +9,13 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSString *)deletedMessagesPendingDirectory;
 + (NSString *)profileAnalyzerDirectory;
 + (NSString *)downloadsDirectory;
-// App-wide profile-picture cache shared across features (Profile Analyzer,
-// Deleted Messages, ...). Keyed by user PK; regenerable, safe to clear.
+// The pictures of accounts, shared by every page. They can be deleted: they are downloaded
+// again.
 + (NSString *)avatarCacheDirectory;
 
-// Total bytes of regular files under `path` (recursive). 0 if missing.
+// The size of a folder, everything inside included. 0 when it does not exist.
 + (unsigned long long)sizeOfDirectory:(NSString *)path;
-// Labeled byte counts for each Sparkle data store plus a @"total" entry.
+// The space used by each part of the tweak, with the "total".
 + (NSDictionary<NSString *, NSNumber *> *)storageBreakdown;
 
 + (NSString *)fontsDirectory;

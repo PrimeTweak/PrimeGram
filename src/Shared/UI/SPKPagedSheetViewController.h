@@ -2,12 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A single page's content in a paged sheet.
-///
-/// A page has a title, an optional body paragraph, and an optional list of rows.
-/// Each row is a dictionary with a `text` key plus optionally:
-///   - `icon`  — an Instagram catalog asset name (see SPKAssetUtils overrides),
-///   - absent  — a "teaser" row (accented italic text with a leading spacer).
+/// One page: a title, a text and rows. A row has a "text" and an "icon"; without an icon, it is
+/// a closing line.
 @interface SPKPagedSheetPage : NSObject
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *body;
@@ -18,46 +14,32 @@ NS_ASSUME_NONNULL_BEGIN
                          rows:(nullable NSArray<NSDictionary *> *)rows;
 @end
 
-/// A reusable, brand-heroed paged intro/announcement sheet.
-///
-/// Owns the shared scaffolding: the animated Sparkle brand hero, a horizontal
-/// paging scroll view whose pages each scroll vertically to fit small screens, a
-/// page control, a glass primary CTA, and a skip button. Subclasses supply only
-/// their content and CTA wording by overriding the hooks below.
-///
-/// The hero animates on both axes: it scales/rotates as pages change and gently
-/// collapses (scales, fades, tucks up) as a long page scrolls, springing back at
-/// the top.
+/// A sheet with pages, such as the welcome screen, with the logo at the top. Each one gives its
+/// pages and its buttons.
 @interface SPKPagedSheetViewController : UIViewController
 
-/// Invoked once, after the sheet dismisses, when the user finishes, skips, or
-/// (when interactive dismiss is allowed) swipes it away. Use it to persist state.
+/// Called once at the end.
 @property (nonatomic, copy, nullable) void (^onFinish)(void);
 
-/// Overrides the final page's CTA title for this presentation only (e.g. an
-/// onboarding that hands off to What's New with a "Show What's New" button). When
-/// nil, `-finishButtonTitle` is used.
+/// Another title for the last button.
 @property (nonatomic, copy, nullable) NSString *finishTitleOverride;
 
-/// Presents the sheet modally as a page sheet from `presenter`. No-ops if a
-/// presentation is already in flight.
-/// Polymorphic: works for any subclass via `+[self alloc]`.
+/// Opens the sheet, once.
 + (void)presentFromViewController:(UIViewController *)presenter
                          onFinish:(nullable void (^)(void))onFinish;
 
 #pragma mark - Subclass hooks
 
-/// The pages to display. Required — the base returns an empty list.
+/// The pages.
 - (NSArray<SPKPagedSheetPage *> *)buildPages;
 
-/// CTA title shown on every page except the last. Default: "Continue".
+/// The button of every page but the last. "Continue" by default.
 - (NSString *)continueButtonTitle;
 
-/// CTA title shown on the final page. Default: "Get Started".
+/// The button of the last page. "Get started" by default.
 - (NSString *)finishButtonTitle;
 
-/// Whether a swipe-down should dismiss (and count as finishing) the sheet.
-/// Default: NO (the intro is deliberate). What's New overrides to YES.
+/// YES when a swipe down can close it. NO by default.
 - (BOOL)allowsInteractiveDismiss;
 
 @end

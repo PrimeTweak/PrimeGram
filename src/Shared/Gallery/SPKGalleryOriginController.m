@@ -10,14 +10,13 @@
 #import "SPKGalleryFile.h"
 #import "SPKGallerySaveMetadata.h"
 
-// Implemented by Features/General/OpenPostNativePush.xm.
+// In Features/General/OpenPostNativePush.xm.
 FOUNDATION_EXPORT BOOL SPKOpenPostPushMediaURL(NSURL *url, UIViewController *presentingVC, void (^fallback)(void), void (^onDismiss)(void));
 
 static NSString *SPKGalleryStringValue(id value) {
     if (!value || [value isKindOfClass:[NSNull class]])
         return nil;
-    // KVC on an array answers an array of values, whose description used to be stored as
-    // the id. A single element is the value that was meant; more is ambiguous.
+    // A list with a single value gives that value.
     if ([value isKindOfClass:[NSArray class]] || [value isKindOfClass:[NSOrderedSet class]] || [value isKindOfClass:[NSSet class]]) {
         NSArray *elements = [value isKindOfClass:[NSSet class]] ? [(NSSet *)value allObjects]
                             : [value isKindOfClass:[NSOrderedSet class]] ? [(NSOrderedSet *)value array]
@@ -142,7 +141,7 @@ static NSString *SPKGalleryRecursiveStringForSelectors(id target, NSArray<NSStri
             return value;
     }
 
-    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"rootItem", @"clipsItem", @"clipsMedia", @"post" ]) {
+    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"clipsMedia", @"post" ]) {
         id nested = SPKGalleryNestedObjectForSelector(target, selectorName);
         if (!nested || nested == target)
             continue;
@@ -169,7 +168,7 @@ static NSDate *SPKGalleryRecursiveDateForKeys(id target, NSArray<NSString *> *ke
             return date;
     }
 
-    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"rootItem", @"clipsItem", @"clipsMedia", @"post" ]) {
+    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"clipsMedia", @"post" ]) {
         id nested = SPKGalleryNestedObjectForSelector(target, selectorName);
         if (!nested || nested == target)
             continue;
@@ -191,7 +190,7 @@ static NSURL *SPKGalleryRecursiveURLForSelectors(id target, NSArray<NSString *> 
             return value;
     }
 
-    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"rootItem", @"clipsItem", @"clipsMedia", @"post" ]) {
+    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"clipsMedia", @"post" ]) {
         id nested = SPKGalleryNestedObjectForSelector(target, selectorName);
         if (!nested || nested == target)
             continue;
@@ -236,11 +235,10 @@ static NSString *SPKGalleryProfileURLStringForUsername(NSString *username) {
 
 static NSString *SPKGalleryMediaURLStringFromMetadata(SPKGallerySaveMetadata *metadata) {
     if (metadata.sourceMediaURLString.length > 0) {
-        SPKLog(@"General", @"[Sparkle Gallery] Origin URL from stored metadata URL source=%d url=%@", metadata.source, metadata.sourceMediaURLString);
         return metadata.sourceMediaURLString;
     }
 
-    // Stories don't have /p/ shortcodes — build the story permalink from username + media pk.
+    // A story has its own kind of link.
     if (metadata.source == SPKGallerySourceStories) {
         NSString *identifier = [metadata.sourceMediaPK componentsSeparatedByString:@"_"].firstObject ?: metadata.sourceMediaPK;
         if (metadata.sourceUsername.length > 0 && identifier.length > 0) {
@@ -248,11 +246,9 @@ static NSString *SPKGalleryMediaURLStringFromMetadata(SPKGallerySaveMetadata *me
             NSString *encodedIdentifier = [identifier stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
             if (encodedUsername.length > 0 && encodedIdentifier.length > 0) {
                 NSString *urlString = [NSString stringWithFormat:@"https://www.instagram.com/stories/%@/%@/", encodedUsername, encodedIdentifier];
-                SPKLog(@"General", @"[Sparkle Gallery] Origin URL generated story link username=%@ id=%@ url=%@", metadata.sourceUsername, identifier, urlString);
                 return urlString;
             }
         }
-        SPKLog(@"General", @"[Sparkle Gallery] Not generating story origin URL (missing username/pk) username=%@ mediaPK=%@", metadata.sourceUsername, metadata.sourceMediaPK);
         return nil;
     }
 
@@ -263,26 +259,22 @@ static NSString *SPKGalleryMediaURLStringFromMetadata(SPKGallerySaveMetadata *me
         pathComponent = @"p";
     }
     if (pathComponent.length == 0) {
-        SPKLog(@"General", @"[Sparkle Gallery] Not generating origin URL for source=%d code=%@", metadata.source, metadata.sourceMediaCode);
         return nil;
     }
 
     NSString *code = metadata.sourceMediaCode;
     if (code.length == 0) {
-        // Derive the shortcode from the numeric media pk so the link lands on the
-        // canonical post page rather than the generic feed viewer.
+        // The code of the post, from its number.
         code = [SPKUtils instagramShortcodeForMediaPK:metadata.sourceMediaPK];
     }
     if (code.length == 0) {
-        SPKLog(@"General", @"[Sparkle Gallery] No origin URL metadata available source=%d", metadata.source);
         return nil;
     }
     NSString *urlString = [NSString stringWithFormat:@"https://www.instagram.com/%@/%@/", pathComponent, code];
-    SPKLog(@"General", @"[Sparkle Gallery] Origin URL generated source=%d code=%@ url=%@", metadata.source, code, urlString);
     return urlString;
 }
 
-/// True when `url` is an Instagram post/reel web link (`/p/`, `/reel/`). Used to reject post links that leak into story metadata.
+/// YES for the link of a post or a reel.
 static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
     NSString *path = url.path.lowercaseString ?: @"";
     return [path containsString:@"/p/"] || [path containsString:@"/reel/"] || [path containsString:@"/reels/"];
@@ -371,34 +363,30 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
     if (mediaPK.length > 0)
         metadata.sourceMediaPK = mediaPK;
 
-    NSString *mediaCode = SPKGalleryRecursiveStringForSelectors(media, @[ @"code", @"shortCode", @"shortcode", @"mediaCode", @"mediaShortcode", @"shortCodeToken" ], 0);
+    NSString *mediaCode = SPKGalleryRecursiveStringForSelectors(media, @[ @"code", @"shortCode", @"shortcode", @"mediaCode" ], 0);
     if (mediaCode.length > 0)
         metadata.sourceMediaCode = mediaCode;
 
     if (!metadata.importPostedDate) {
-        NSDate *postedDate = SPKGalleryRecursiveDateForKeys(media, @[ @"taken_at", @"takenAt", @"takenAtDate", @"device_timestamp", @"deviceTimestamp", @"created_at", @"createdAt", @"upload_time", @"uploadTime", @"published_time", @"publishedTime" ], 0);
-        // DM story replies / visual messages carry no post date, only a send time on
-        // their envelope; SPKUtils knows how to dig that out (and how to reject the
-        // non-date values those loosely-named keys also hold).
+        NSDate *postedDate = SPKGalleryRecursiveDateForKeys(media, @[
+            @"taken_at", @"takenAt", @"takenAtDate", @"device_timestamp", @"deviceTimestamp",
+            @"created_at", @"createdAt", @"upload_time", @"uploadTime", @"published_time",
+            @"publishedTime"
+        ], 0);
+        // A story sent in a chat only has the date it was sent.
         if (!postedDate)
             postedDate = [SPKUtils postedDateFromMediaObject:media];
         if (postedDate)
             metadata.importPostedDate = postedDate;
     }
 
-    NSURL *mediaURL = SPKGalleryRecursiveURLForSelectors(media, @[ @"permalink", @"permaLink", @"shareURL", @"shareUrl", @"canonicalURL", @"canonicalUrl", @"permalinkURL", @"instagramURL", @"instagramUrl", @"webURL", @"webUrl" ], 0);
+    NSURL *mediaURL = SPKGalleryRecursiveURLForSelectors(media, @[ @"permalink", @"shareURL", @"canonicalURL", @"permalinkURL", @"webURL", @"webUrl" ], 0);
 
-    // A story's media object often exposes a generic post/reel permalink that routes
-    // to the feed viewer, not the story tray. Reject it so we build a proper
-    // /stories/<user>/<pk>/ link below instead.
+    // The link of a post does not belong to a story.
     if (mediaURL && metadata.source == SPKGallerySourceStories && SPKGalleryURLIsPostOrReel(mediaURL)) {
-        SPKLog(@"General", @"[Sparkle Gallery] Rejecting post/reel permalink for story source=%d url=%@", metadata.source, mediaURL.absoluteString);
         mediaURL = nil;
     }
 
-    if (mediaURL) {
-        SPKLog(@"General", @"[Sparkle Gallery] Populated origin URL from media object source=%d url=%@", metadata.source, mediaURL.absoluteString);
-    }
     if (!mediaURL) {
         NSString *generatedURLString = SPKGalleryMediaURLStringFromMetadata(metadata);
         if (generatedURLString.length > 0) {
@@ -409,11 +397,6 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
         metadata.sourceMediaURLString = mediaURL.absoluteString;
 }
 
-+ (BOOL)openOriginalPostForGalleryFile:(SPKGalleryFile *)file {
-    NSURL *url = [file preferredOriginalMediaURL];
-    return url ? [SPKUtils openInstagramMediaURL:url] : NO;
-}
-
 + (BOOL)openOriginalPostForGalleryFile:(SPKGalleryFile *)file
                     fromViewController:(UIViewController *)presentingVC
                         legacyFallback:(void (^)(void))legacyFallback
@@ -422,9 +405,7 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
     if (!url)
         return NO;
 
-    // Preferred: Instagram's push lands on a stack over this screen, so closing comes back here.
-    // Only instagram://media and audio page links can be redirected; anything else takes the
-    // legacy path, which tears this screen down.
+    // The post opens over this screen when possible. Otherwise, this screen closes.
     if (presentingVC && SPKOpenPostPushMediaURL(url, presentingVC, legacyFallback, onDismiss))
         return YES;
 
@@ -435,52 +416,28 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
     return YES;
 }
 
-+ (BOOL)openProfileForGalleryFile:(SPKGalleryFile *)file {
-    return [self openProfileForGalleryFile:file fromViewController:nil];
-}
-
-+ (BOOL)openProfileForGalleryFile:(SPKGalleryFile *)file fromViewController:(UIViewController *)presentingVC {
-    return [self spk_openProfileForGalleryFile:file fromViewController:presentingVC completion:nil];
-}
-
 + (void)openProfileForGalleryFile:(SPKGalleryFile *)file
                fromViewController:(UIViewController *)presentingVC
                        completion:(void (^)(BOOL success, BOOL didLink))completion {
     [self spk_openProfileForGalleryFile:file fromViewController:presentingVC completion:completion];
 }
 
-// Single implementation behind both. The BOOL is "an open was started", which is
-// all a fire-and-forget caller can use; `completion` carries the real outcome.
+// Returns YES when it started; `completion` says how it ended.
 + (BOOL)spk_openProfileForGalleryFile:(SPKGalleryFile *)file
                    fromViewController:(UIViewController *)presentingVC
                            completion:(void (^)(BOOL success, BOOL didLink))completion {
     NSString *cleanUsername = [SPKUtils sanitizedInstagramUsername:file.sourceUsername];
 
-    // A user pk is all digits. Anything else (an older build's collection description) is
-    // dropped so the username path below resolves and stores the real one.
+    // A number only. Otherwise, the username is used.
     NSString *storedPK = file.sourceUserPK;
     if (storedPK.length > 0 &&
         [storedPK rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location != NSNotFound) {
-        SPKLog(@"Gallery", @"discarding malformed sourceUserPK for @%@", cleanUsername ?: @"");
         file.sourceUserPK = nil;
         [[SPKGalleryCoreDataStack shared] saveContext];
     }
 
-    // Items saved from a source that carried no user object have a username but
-    // no pk, so every open pays the username -> pk lookup again. Resolve it once
-    // and write it back: sourceUserPK is an existing optional attribute, so this
-    // is a plain field update and needs no schema migration.
-    //
-    // A pk observed at save time is the person who actually posted the media,
-    // while one resolved now is whoever holds that handle today. If the original
-    // owner renamed and somebody else took the handle, this binds the wrong
-    // person permanently -- so say so rather than doing it silently. The item is
-    // named in the toast, which is the only way the user can catch a link that
-    // looks wrong to them and clear it from the file's details.
-    //
-    // There is no stored display name to compare against (the entity keeps a
-    // username and a pk, not a name), so the tweak cannot detect the recycled
-    // handle itself. Telling the user what was linked is the honest substitute.
+    // The account is looked for once, then saved. Someone else may have taken the name since,
+    // so a message names the file: the link can be removed in its details.
     if (cleanUsername.length > 0 && file.sourceUserPK.length == 0) {
         [SPKUtils resolvePKForUsername:cleanUsername
                             completion:^(NSString *resolvedPK, NSString *currentName) {
@@ -489,7 +446,6 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
                                     didLink = YES;
                                     file.sourceUserPK = resolvedPK;
                                     [[SPKGalleryCoreDataStack shared] saveContext];
-                                    SPKLog(@"Gallery", @"backfilled sourceUserPK=%@ for @%@", resolvedPK, cleanUsername);
 
                                     NSString *who = currentName.length > 0
                                                         ? [NSString stringWithFormat:@"@%@ (%@)", cleanUsername, currentName]

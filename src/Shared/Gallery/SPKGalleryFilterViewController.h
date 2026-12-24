@@ -15,9 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)filterControllerDidClear:(SPKGalleryFilterViewController *)controller;
 @end
 
-/// Sheet controller for filtering the gallery by type, source and favorites.
-///
-/// If `filterTypes` is empty, no type filter is applied. Same for `filterSources`.
+/// The filters of the Gallery: type, source, favorites. Nothing chosen means everything.
 @interface SPKGalleryFilterViewController : UIViewController
 
 @property (nonatomic, weak) id<SPKGalleryFilterViewControllerDelegate> delegate;
@@ -28,20 +26,17 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) NSMutableSet<NSString *> *filterUsernames;
 @property (nonatomic, copy) NSArray<NSString *> *availableUsernames;
 
-/// The height the content needs at the given width (excluding the nav bar and
-/// bottom safe area), so the presenter can size a single fixed sheet detent to it
-/// once — no layout-time detent invalidation (which deadlocks iOS 26).
+/// The height it needs, so its sheet has the right size from the start.
 - (CGFloat)spkContentHeightForWidth:(CGFloat)width;
 
-/// Composes an NSPredicate from the given filters, or nil if no filters are active.
+/// The filters as a search, nil without any.
 + (nullable NSPredicate *)predicateForTypes:(NSSet<NSNumber *> *)types
                                     sources:(NSSet<NSNumber *> *)sources
                               favoritesOnly:(BOOL)favoritesOnly
                                   usernames:(NSSet<NSString *> *)usernames
                                  folderPath:(nullable NSString *)folderPath;
 
-/// When `scopeToFolder` is NO, no folder constraint is applied (search/browse
-/// across all folders); otherwise behaves like the method above.
+/// With `scopeToFolder` off, searches every folder.
 + (nullable NSPredicate *)predicateForTypes:(NSSet<NSNumber *> *)types
                                     sources:(NSSet<NSNumber *> *)sources
                               favoritesOnly:(BOOL)favoritesOnly

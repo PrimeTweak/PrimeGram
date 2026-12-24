@@ -11,8 +11,7 @@ NSString *const kSPKPrefInterfaceCustomFont = @"interface_custom_font";
 static NSString *const kSPKFontErrorDomain = @"com.sparkle.fonts";
 
 typedef NS_ENUM(NSInteger, SPKFontError) {
-    SPKFontErrorUnreadable = 1,
-    SPKFontErrorNotAFont,
+    SPKFontErrorNotAFont = 1,
     SPKFontErrorAlreadyImported,
     SPKFontErrorRegistrationFailed,
     SPKFontErrorCopyFailed,
@@ -32,23 +31,15 @@ static NSError *SPKFontMakeError(SPKFontError code, NSString *message) {
 
 #pragma mark - Cached state
 
-// The active family is read on every single font lookup once the feature is on,
-// so it is held in a static rather than re-read from NSUserDefaults each time.
-// `spk_activeFamilyLoaded` distinguishes "no font selected" from "not yet read".
-//
-// Text lays out on more than the main thread, so every access to this state is
-// taken under `spk_stateLock`. It is uncontended in practice and the lookup
-// already takes NSCache's own lock, so the cost is nothing next to shaping text.
+// The chosen font is asked for each text, on several threads, so it is remembered and
+// protected.
 static os_unfair_lock spk_stateLock = OS_UNFAIR_LOCK_INIT;
 static NSString *spk_activeFamily = nil;
 static BOOL spk_activeFamilyLoaded = NO;
 static NSCache<NSString *, UIFont *> *spk_fontCache = nil;
-// Families that are installed right now. Rebuilt on registration and after an
-// import or delete, so a stale preference naming a deleted family reads as off.
+// The families installed now, so a deleted font counts as none.
 static NSSet<NSString *> *spk_installedFamilies = nil;
-// family -> the faces it ships, with their traits already read out of Core Text.
-// Without this every cache miss re-created a CTFont per face just to ask its
-// weight, and a miss happens for each new point size the app asks for.
+// The styles of each family, read once.
 static NSMutableDictionary<NSString *, NSArray<NSDictionary *> *> *spk_faceIndex = nil;
 
 static NSCache<NSString *, UIFont *> *SPKFontCache(void) {
@@ -71,8 +62,7 @@ static void SPKFontInvalidateCaches(void) {
 
 #pragma mark - Font file inspection
 
-/// Family + PostScript name of the first face in a font file, read without
-/// registering it. Nil when the file is not a font Core Text can parse.
+/// The family and first style of a file, or nil when it is not a font.
 static BOOL SPKFontInspectFile(NSURL *url, NSString **outFamily, NSString **outPostScript) {
     NSArray *descriptors = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url));
     if (descriptors.count == 0)
@@ -99,12 +89,9 @@ static BOOL SPKFontPathHasFontExtension(NSString *path) {
 
 #pragma mark - Weight matching
 
-/// A readable style name for a face whose file declares none, so the picker never
-/// shows a blank label. Deliberately coarse: it only has the weight to go on.
-/// Called when a face is displayed, never while resolving a font.
+/// A name for a style that has none, from its weight.
 static NSString *SPKFontDerivedStyleName(CGFloat weight, BOOL italic) {
-    // Regular is tracked separately because its italic form is just "Italic", not
-    // "Regular Italic". Comparing the resolved (localized) name would break that.
+    // The italic of "Regular" is just "Italic".
     BOOL isRegular = NO;
     NSString *name;
     if (weight <= -0.6)
@@ -132,9 +119,7 @@ static NSString *SPKFontDerivedStyleName(CGFloat weight, BOOL italic) {
     return isRegular ? @"Italic" : [NSString stringWithFormat:@"%@ Italic", name];
 }
 
-/// Normalized weight (-1…1), slant, and declared style name of a registered face,
-/// straight from Core Text. UIFontDescriptor's traits dictionary is empty for a
-/// font built with `fontWithName:size:`, so it cannot be used here.
+/// The weight, slant and name of a style.
 static void SPKFontTraitsForName(NSString *postScriptName, CGFloat *outWeight, BOOL *outItalic, NSString **outStyle) {
     CGFloat weight = 0.0;
     BOOL italic = NO;
@@ -165,12 +150,8 @@ static void SPKFontTraitsForName(NSString *postScriptName, CGFloat *outWeight, B
         *outStyle = style.length > 0 ? style : nil;
 }
 
-/// The faces of `family` with their traits, read from Core Text once and kept.
-/// Each entry is @{@"name", @"weight", @"italic", @"style"}, where "style" is the
-/// name the file declares or an empty string when it declares none. Nothing here
-/// is localized: this index is built from inside the app-wide UIFont hook, so a
-/// string lookup on this path would re-enter font resolution, and the cache would
-/// otherwise keep whatever language was active when the family was first used.
+/// The styles of a family, read once: "name", "weight", "italic" and "style". Nothing is
+/// translated here, since a text would ask for a font again.
 static NSArray<NSDictionary *> *SPKFontFacesForFamily(NSString *family) {
     os_unfair_lock_lock(&spk_stateLock);
     NSArray<NSDictionary *> *cached = spk_faceIndex[family];
@@ -201,9 +182,7 @@ static NSArray<NSDictionary *> *SPKFontFacesForFamily(NSString *family) {
     return faces;
 }
 
-/// Face of `family` closest to `weight`. Faces whose italic-ness matches the
-/// request win outright, so a family that ships an italic never has it selected
-/// for upright text just because its weight happens to be nearer.
+/// The closest style. Upright or italic comes before the weight.
 static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL italic) {
     NSArray<NSDictionary *> *faces = SPKFontFacesForFamily(family);
     if (faces.count == 0)
@@ -215,8 +194,7 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
         CGFloat faceWeight = [face[@"weight"] doubleValue];
         BOOL faceItalic = [face[@"italic"] boolValue];
 
-        // The italic penalty exceeds the widest possible weight distance (2.0),
-        // which makes the slant match strictly dominant over the weight match.
+        // More than any difference of weight.
         CGFloat score = fabs(faceWeight - weight) + (faceItalic == italic ? 0.0 : 4.0);
         if (score < bestScore) {
             bestScore = score;
@@ -248,18 +226,16 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
         NSURL *url = [NSURL fileURLWithPath:[directory stringByAppendingPathComponent:entry]];
         NSString *family = nil;
         if (!SPKFontInspectFile(url, &family, NULL)) {
-            SPKWarnLog(@"Fonts", @"Skipping unreadable font file %@", entry);
+            SPKLog(@"Fonts", @"Skipping unreadable font file %@", entry);
             continue;
         }
 
         CFErrorRef error = NULL;
-        // Already-registered files report kCTFontManagerErrorAlreadyRegistered,
-        // which is success as far as callers are concerned -- this method is
-        // deliberately idempotent so it can run again after every import.
+        // Already available is a success too.
         if (!CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, &error)) {
             CFIndex code = error ? CFErrorGetCode(error) : 0;
             if (code != kCTFontManagerErrorAlreadyRegistered)
-                SPKWarnLog(@"Fonts", @"Failed to register %@ (code %ld)", entry, (long)code);
+                SPKLog(@"Fonts", @"Failed to register %@ (code %ld)", entry, (long)code);
         }
         if (error)
             CFRelease(error);
@@ -353,8 +329,7 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
 #pragma mark - Import & delete
 
 + (SPKFontFile *)importFontAtURL:(NSURL *)url error:(NSError **)error {
-    // Files handed over by the document picker live outside the sandbox until
-    // they are copied, so the security scope has to be held for the whole read.
+    // A file from outside the app needs a permission while it is read.
     BOOL scoped = [url startAccessingSecurityScopedResource];
     @try {
         if (!SPKFontPathHasFontExtension(url.path)) {
@@ -397,8 +372,7 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
             CFRelease(registerError);
 
         if (!registered && code != kCTFontManagerErrorAlreadyRegistered) {
-            // Leaving an unusable file behind would keep failing on every
-            // launch, so back the copy out.
+            // A file that does not work is removed.
             [NSFileManager.defaultManager removeItemAtPath:destination error:nil];
             if (error)
                 *error = SPKFontMakeError(SPKFontErrorRegistrationFailed,
@@ -414,7 +388,6 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
 
         spk_installedFamilies = nil;
         SPKFontInvalidateCaches();
-        SPKLog(@"Fonts", @"Imported %@ (family %@)", fileName, family);
         return file;
     } @finally {
         if (scoped)
@@ -441,16 +414,13 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
     spk_installedFamilies = nil;
     SPKFontInvalidateCaches();
 
-    // Another file may still provide the same family (a family is usually split
-    // across one file per weight), so only drop the selection once the family
-    // has genuinely gone.
+    // Another file can still give the same family.
     NSString *selected = SPKPreferenceObjectForKey(kSPKPrefInterfaceCustomFont);
     if ([selected isKindOfClass:[NSString class]] && selected.length > 0) {
         if (![[self installedFamiliesRegisteringIfNeeded] containsObject:selected])
             [self setSelectedFamilyName:nil];
     }
 
-    SPKLog(@"Fonts", @"Removed font file %@", file.fileName);
     return YES;
 }
 
@@ -464,18 +434,15 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
     if (loaded)
         return family;
 
-    // Resolved outside the lock: registration touches the file system, and it
-    // re-enters SPKFontInvalidateCaches, which takes the same lock.
+    // Read first, since loading the fonts uses the same lock.
     NSString *resolved = nil;
     NSString *stored = SPKPreferenceObjectForKey(kSPKPrefInterfaceCustomFont);
     if ([stored isKindOfClass:[NSString class]] && stored.length > 0) {
         if ([[self installedFamiliesRegisteringIfNeeded] containsObject:stored]) {
             resolved = stored;
         } else {
-            // The file backing the preference is gone (deleted outside Sparkle,
-            // or the import was rolled back). Fall back rather than resolving
-            // every lookup against a family that no longer exists.
-            SPKWarnLog(@"Fonts", @"Selected family %@ is not installed, using the default font", stored);
+            // The file is gone, so Instagram's font comes back.
+            SPKLog(@"Fonts", @"Selected family %@ is not installed, using the default font", stored);
         }
     }
 
@@ -507,9 +474,7 @@ static NSString *SPKFontBestFaceInFamily(NSString *family, CGFloat weight, BOOL 
 + (UIFont *)fontInFamily:(NSString *)family size:(CGFloat)size weight:(UIFontWeight)weight italic:(BOOL)italic {
     if (family.length == 0)
         return nil;
-    // Sizes arrive from layout code and can carry fractional noise, which would
-    // make the cache miss constantly. Rounding to a tenth of a point keys the
-    // cache tightly without any visible difference.
+    // Rounded, so the same size is found again.
     CGFloat roundedSize = round(size * 10.0) / 10.0;
     NSString *key = [NSString stringWithFormat:@"%@|%.1f|%.2f|%d", family, roundedSize, (double)weight, italic];
 

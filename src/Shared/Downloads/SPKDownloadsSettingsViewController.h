@@ -4,11 +4,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Download-related settings: history, auto-save, quality, behavior and audio.
-/// Opened by the Downloads settings row, and by the settings button of the history.
+/// The settings of downloads, opened from the settings or from the history.
 @interface SPKDownloadsSettingsViewController : SPKSettingsViewController
 
-/// Sections used for settings search indexing.
+/// Used by the search of the settings.
 + (NSArray *)searchSections;
 
 @end

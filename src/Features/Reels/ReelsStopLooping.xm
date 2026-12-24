@@ -4,9 +4,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-// Looping lives in the video player: a play that starts inside the reels cell's
-// play belongs to a reel, so only reels get isLoopingOverride off. The player then
-// stops on the last frame, and an ended reel rewinds on its next play.
+// Stops a reel on its last image. Only for a video started by a reel; it starts again from the
+// beginning on its next play.
 
 static NSString *const kSPKReelsStopLoopingPrefKey = @"reels_stop_looping";
 
@@ -14,13 +13,13 @@ static const void *kSPKReelsStopLoopingPlayerAssocKey = &kSPKReelsStopLoopingPla
 static const void *kSPKReelsStopLoopingEndedAssocKey = &kSPKReelsStopLoopingEndedAssocKey;
 static const void *kSPKReelsStopLoopingAppliedAssocKey = &kSPKReelsStopLoopingAppliedAssocKey;
 
-// Main thread only, like every reels playback call.
+// Main thread only.
 static NSInteger sSPKReelsStopLoopingCellPlayDepth = 0;
 static __weak UIView *sSPKReelsStopLoopingPlayingCell = nil;
 static BOOL sSPKReelsStopLoopingSyntheticTap = NO;
 static BOOL sSPKReelsStopLoopingInRealTap = NO;
 static BOOL sSPKReelsStopLoopingTapToggledPlayback = NO;
-// -1 unknown, 0 a tap does something else (mute), 1 a tap pauses.
+// -1 unknown, 0 a tap mutes, 1 a tap pauses.
 static NSInteger sSPKReelsStopLoopingObservedTapPauses = -1;
 
 @interface SPKReelsStopLoopingWeakPlayer : NSObject
@@ -30,8 +29,7 @@ static NSInteger sSPKReelsStopLoopingObservedTapPauses = -1;
 @implementation SPKReelsStopLoopingWeakPlayer
 @end
 
-// Auto scroll in force wins: an ended reel has to keep going for Instagram to
-// advance, so the saved choice is kept but not acted on.
+// Auto scroll needs the reel to go on, so it wins.
 static BOOL SPKReelsStopLoopingEnabled(void) {
     if ([SPKReelsAutoScrollEffectiveMode() isEqualToString:@"on"])
         return NO;
@@ -85,7 +83,7 @@ static void SPKReelsStopLoopingWillPlayPlayer(id player) {
     objc_setAssociatedObject(cell, kSPKReelsStopLoopingPlayerAssocKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// Only a tap that pauses may be replayed: with tap set to mute it would toggle sound.
+// A tap that mutes must not be repeated.
 static BOOL SPKReelsStopLoopingTapPauses(UIView *cell) {
     NSString *tapControl = [SPKUtils getStringPref:@"reels_tap_control"];
     if ([tapControl isEqualToString:@"pause"])
@@ -105,22 +103,18 @@ static BOOL SPKReelsStopLoopingTapPauses(UIView *cell) {
     return sSPKReelsStopLoopingObservedTapPauses == 1;
 }
 
-// Replays Instagram's own single tap so the reel enters its native paused state,
-// play button included, exactly as if the viewer had tapped to pause.
+// Taps the reel once, so Instagram shows its paused look.
 static void SPKReelsStopLoopingShowPausedState(UIView *cell) {
     if (!cell.window || !SPKReelsStopLoopingCellEnded(cell) || !SPKReelsStopLoopingTapPauses(cell))
         return;
     SEL singleTap = @selector(gestureController:didObserveSingleTap:);
     if (![cell respondsToSelector:singleTap])
         return;
-    // IG 452+ Swift cell keeps the controller in a lazy storage ivar, created with the
-    // cell's gestures, so a cell that was tapped or played always has it.
-    id gestureController = [SPKUtils getIvarForObj:cell name:"_gestureController"]
-                               ?: [SPKUtils getIvarForObj:cell name:"$__lazy_storage_$_gestureController"];
+    // Created with the first tap or play.
+    id gestureController = [SPKUtils getIvarForObj:cell name:"$__lazy_storage_$_gestureController"];
     if (![gestureController isKindOfClass:[NSObject class]])
         return;
-    id tap = [SPKUtils getIvarForObj:gestureController name:"singleTapRecognizer"]
-                 ?: [SPKUtils getIvarForObj:gestureController name:"_singleTapRecognizer"];
+    id tap = [SPKUtils getIvarForObj:gestureController name:"singleTapRecognizer"];
     if (![tap isKindOfClass:[UIGestureRecognizer class]])
         return;
 
@@ -161,7 +155,7 @@ static void SPKReelsStopLoopingShowPausedState(UIView *cell) {
         %orig(controller, tap);
         return;
     }
-    // Records what a tap does, for builds where the tap configuration is unreachable.
+    // Remembers what a tap does, when Instagram does not say it.
     sSPKReelsStopLoopingInRealTap = YES;
     sSPKReelsStopLoopingTapToggledPlayback = NO;
     %orig(controller, tap);
@@ -199,31 +193,14 @@ static void SPKReelsStopLoopingShowPausedState(UIView *cell) {
 
 %end
 
-%group SPKReelsStopLoopingStatefulPlayerHooks
-
-%hook IGStatefulVideoPlayer
-- (void)playWithReason:(long long)reason callsiteContext:(id)context {
-    SPKReelsStopLoopingWillPlayPlayer(self);
-    %orig(reason, context);
-}
-%end
-
-%end
-
 extern "C" void SPKInstallReelsStopLoopingHooksIfNeeded(void) {
-    // Installed regardless of the preference so a change applies to the next reel;
-    // every hook re-reads the preference at call time.
+    // Always installed, since the option is read each time.
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         if (!NSClassFromString(@"IGSundialViewerVideoCell"))
             return;
         %init(SPKReelsStopLoopingCellHooks);
-        BOOL swiftPlayer = objc_getClass("_TtC21IGVideoPlayerKitSwift13IGVideoPlayer") != Nil;
-        BOOL statefulPlayer = NSClassFromString(@"IGStatefulVideoPlayer") != Nil;
-        if (swiftPlayer)
+        if (objc_getClass("_TtC21IGVideoPlayerKitSwift13IGVideoPlayer"))
             %init(SPKReelsStopLoopingSwiftPlayerHooks);
-        if (statefulPlayer)
-            %init(SPKReelsStopLoopingStatefulPlayerHooks);
-        SPKLog(@"StopLooping", @"installed swiftPlayer=%d statefulPlayer=%d", swiftPlayer, statefulPlayer);
     });
 }

@@ -2,15 +2,13 @@
 #import "../../../AssetUtils.h"
 #import "../../../Shared/Avatars/SPKAvatarCache.h"
 #import "../../../Utils.h"
-#import "../../../App/SPKPerfMeter.h"
 
 @interface SPKDeletedMessagesAvatarView ()
 @property (nonatomic, strong) UIImageView *imageView;
 @property (nonatomic, strong) UIImageView *placeholderView;
 @property (nonatomic, copy) NSString *currentPK;
 @property (nonatomic, copy) NSString *currentURL;
-// Default placeholder fills ~72% of the circle; the group glyph is pinned to its
-// native 24pt so a small asset isn't upscaled.
+// The icon fills most of the circle; the group icon keeps its own size.
 @property (nonatomic, strong) NSLayoutConstraint *placeholderW;
 @property (nonatomic, strong) NSLayoutConstraint *placeholderH;
 @property (nonatomic, strong) NSLayoutConstraint *placeholderFixedW;
@@ -62,13 +60,11 @@
 }
 
 - (void)layoutSubviews {
-    SPK_PERF_SCOPE(@"SPKDeletedMessagesAvatarView.layoutSubviews");
     [super layoutSubviews];
     self.layer.cornerRadius = self.bounds.size.width / 2.0;
 }
 
-// Toggle the placeholder between the default ~72%-of-circle sizing and a fixed
-// native 24pt (group glyph — avoid upscaling a small asset).
+// Chooses between both sizes.
 - (void)setPlaceholderFixed24:(BOOL)fixed {
     self.placeholderW.active = !fixed;
     self.placeholderH.active = !fixed;
@@ -82,19 +78,19 @@
     self.imageView.image = nil;
     self.imageView.hidden = YES;
     self.placeholderView.hidden = NO;
-    // Native 24pt glyph (the asset is 24px — don't upscale it and blur).
+    // Its own size, since a larger one would be blurred.
     [self setPlaceholderFixed24:YES];
     self.placeholderView.image = [SPKAssetUtils instagramIconNamed:@"user_circle" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
     [self updateRetryInteraction];
 }
 
 - (void)configureAsGroupWithThreadId:(NSString *)threadId photoURL:(NSString *)photoURL {
-    // Filesystem-safe cache key (the cache only sanitizes "/", so avoid ":").
+    // A name that a file can have.
     NSString *cacheKey = threadId.length ? [@"grp_" stringByAppendingString:threadId] : nil;
     self.currentPK = cacheKey;
     self.currentURL = photoURL;
 
-    // Native 24pt group glyph placeholder (don't upscale the small asset).
+    // Its own size.
     UIImage *glyph = nil;
     for (NSString *name in @[ @"group", @"people", @"members" ]) {
         glyph = [SPKAssetUtils instagramIconNamed:name pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -108,7 +104,7 @@
     [self updateRetryInteraction];
 
     if (!photoURL.length || !cacheKey.length)
-        return; // no custom photo — keep glyph
+        return; // no picture: keeps the icon
 
     UIImage *warm = [[SPKAvatarCache shared] cachedImageForPK:cacheKey];
     if (warm) {
@@ -133,7 +129,7 @@
 - (void)configureWithPK:(NSString *)pk urlString:(NSString *)urlString {
     self.currentPK = pk;
     self.currentURL = urlString;
-    // Native 24pt glyph (the asset is 24px — don't upscale it and blur).
+    // Its own size, since a larger one would be blurred.
     [self setPlaceholderFixed24:YES];
     self.placeholderView.image = [SPKAssetUtils instagramIconNamed:@"user_circle" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
 
@@ -155,7 +151,7 @@
                                   __strong typeof(weakSelf) strongSelf = weakSelf;
                                   if (!strongSelf || !image)
                                       return;
-                                  // Guard against cell reuse — only apply if the view still wants this PK.
+                                  // The view may show someone else by now.
                                   if (![strongSelf.currentPK isEqualToString:requestedPK])
                                       return;
                                   [strongSelf applyImage:image];
@@ -169,10 +165,8 @@
     [self updateRetryInteraction];
 }
 
-// Only intercept taps (for retry) while the grey placeholder is showing, and
-// only for real user avatars — group threads can't be re-resolved, and taps on
-// a loaded avatar should fall through to the cell. A retry re-resolves a fresh
-// URL, so it's offered even when the stored URL is missing or expired.
+// A tap tries again while the picture is missing. Otherwise it goes to the row. Not for groups,
+// whose address cannot be renewed.
 - (void)updateRetryInteraction {
     BOOL retryable = self.currentPK.length > 0 && ![self.currentPK hasPrefix:@"grp_"];
     self.userInteractionEnabled = self.imageView.hidden && retryable;

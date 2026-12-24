@@ -1,7 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
-#import <os/log.h>
 
 #import "InstagramHeaders.h"
 #import "Shared/MediaPreview/SPKFullScreenMediaPlayer.h"
@@ -9,79 +8,47 @@
 
 #import "Settings/SPKSettingsViewController.h"
 
-FOUNDATION_EXPORT void SPKLogMessage(NSString *category,
-                                     os_log_type_t type,
-                                     NSString *format, ...) NS_FORMAT_FUNCTION(3, 4);
+/// Writes a failure to the device console, tagged with the part of the tweak it comes from.
+FOUNDATION_EXPORT void SPKLog(NSString *category, NSString *format, ...) NS_FORMAT_FUNCTION(2, 3);
 
 /// Master toggle for per-account preferences (global, default off).
 FOUNDATION_EXPORT NSString *const kSPKPrefPerAccountSettings;
 FOUNDATION_EXPORT NSNotificationName const SPKHideExploreGridPreferenceDidChangeNotification;
 
-/// Maps a preference key to the key actually stored/read. When per-account mode
-/// is on and the key isn't forced-global, returns a `u_<accountPK>_<key>`
-/// namespaced key; otherwise returns `key` unchanged. Writers MUST route through
-/// this so reads and writes stay in sync.
+/// The key a setting is really stored under: the account's own key when settings are per
+/// account, the plain one otherwise. Every write must go through it.
 FOUNDATION_EXPORT NSString *SPKEffectivePreferenceKey(NSString *key);
 
-/// Namespaced NSUserDefaults access for code that reads/writes preferences
-/// directly (not via getBoolPref:/getStringPref:/...). Applies the same
-/// per-account → global inheritance as the accessors.
+/// Reads and writes a setting directly, with the same per-account rule as getBoolPref:.
 FOUNDATION_EXPORT id SPKPreferenceObjectForKey(NSString *key);
 FOUNDATION_EXPORT void SPKPreferenceSetObject(id _Nullable value, NSString *key);
 
-/// Canonical "per-account mode is active" gate: the global toggle is on AND an
-/// account PK is resolved. Single source of truth for whether per-account scoping
-/// applies (export prompt, gallery/downloads filtering, etc.).
+/// YES when settings are per account and the account is known.
 FOUNDATION_EXPORT BOOL SPKPerAccountModeActive(void);
 
-/// YES when `key` is forced device-global (app icon, appearance, tab layout, ...) and
-/// therefore never stored per-account. Used to decide what a per-account export carries.
+/// YES for a setting shared by every account, such as the app icon or the tabs.
 FOUNDATION_EXPORT BOOL SPKPreferenceKeyIsGlobal(NSString *key);
 
-/// Resolves the Reels vertical-UFI class across IG versions. On IG <=435 the class
-/// was exposed to the ObjC runtime as plain `IGSundialViewerVerticalUFI`; on IG 436+
-/// it moved into a Swift module and is registered under the mangled name
-/// `_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI`. Hook groups bind
-/// to the result via `%init(Group, IGSundialViewerVerticalUFI = SPKReelsVerticalUFIClass())`.
+/// An Instagram Swift class from its "Module.Class" name, or nil.
+FOUNDATION_EXPORT Class _Nullable SPKResolveIGClass(NSString *qualifiedName);
+
+/// The column of buttons on a reel.
 FOUNDATION_EXPORT Class _Nullable SPKReelsVerticalUFIClass(void);
 
-/// Resolves an IG class whose ObjC runtime name changed between versions. Many
-/// classes that were plain ObjC on IG <=435 became Swift classes on IG 436+, so
-/// their runtime name is now the mangled `_TtC<len><Module><len><Class>` form and a
-/// bare `%hook`/`NSClassFromString(@"Bare")` resolves to nil. Pass the IG 436+
-/// Swift `@"Module.Class"` name as `qualified` and the legacy plain name as
-/// `legacy`; returns whichever the runtime currently has (or nil). Hook groups bind
-/// to it via `%init(Group, BareName = SPKResolveIGClass(@"Module.Class", @"BareName"))`.
-FOUNDATION_EXPORT Class _Nullable SPKResolveIGClass(NSString *qualified, NSString *_Nullable legacy);
-
-/// The story viewer's section controller: Swift from IG 455, plain ObjC before.
+/// The controller of one person's stories in the story viewer.
 FOUNDATION_EXPORT Class _Nullable SPKStoryFullscreenSectionControllerClass(void);
 
-/// The object that reports a story as seen: IG 454+, Swift from 455; nil before 454.
+/// The object that reports a story as seen.
 FOUNDATION_EXPORT Class _Nullable SPKStoryViewerItemSeenReporterClass(void);
 
-/// The Swift DM inbox view controller: IGDirectInboxSwiftViewController on IG 439-451,
-/// renamed to the IGDirectInboxViewController module on 452, where it replaced the
-/// ObjC class outright.
-FOUNDATION_EXPORT Class _Nullable SPKDirectSwiftInboxClass(void);
-/// The legacy ObjC DM inbox view controller, or nil when this build has none. Never
-/// the same class as SPKDirectSwiftInboxClass(), so hooking both cannot double-wrap.
-FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
-
-#define SPKLog(category, fmt, ...) SPKLogMessage((category), OS_LOG_TYPE_DEFAULT, (fmt), ##__VA_ARGS__)
-#define SPKWarnLog(category, fmt, ...) SPKLogMessage((category), OS_LOG_TYPE_ERROR, (fmt), ##__VA_ARGS__)
-#define SPKErrorLog(category, fmt, ...) SPKLogMessage((category), OS_LOG_TYPE_FAULT, (fmt), ##__VA_ARGS__)
-#define SPKLogId(category, obj) SPKLog((category), @"%@", (obj))
+/// The message inbox screen.
+FOUNDATION_EXPORT Class _Nullable SPKDirectInboxClass(void);
 
 /*
  *  System Versioning Preprocessor Macros
  */
 
-#define SYSTEM_VERSION_EQUAL_TO(v) ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] == NSOrderedSame)
-#define SYSTEM_VERSION_GREATER_THAN(v) ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] == NSOrderedDescending)
 #define SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(v) ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] != NSOrderedAscending)
-#define SYSTEM_VERSION_LESS_THAN(v) ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] == NSOrderedAscending)
-#define SYSTEM_VERSION_LESS_THAN_OR_EQUAL_TO(v) ([[[UIDevice currentDevice] systemVersion] compare:v options:NSNumericSearch] != NSOrderedDescending)
 
 @interface SPKUtils : NSObject
 
@@ -94,48 +61,42 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
 + (BOOL)tabOrderSetTo:(NSString *)ordering;
 + (NSString *)IGVersionString;
 
-// Session / user
-// Active IG user session (walks connected scenes for the first window with a
-// non-nil `userSession`).
+// Session and user.
+// The signed-in session, found through the app's windows.
 + (nullable id)activeUserSession;
-// PK string read from an IGUser object's `_pk` ivar (walks the superclass chain).
+// The account number of an Instagram user object.
 + (nullable NSString *)pkFromIGUser:(nullable id)user;
-// Current logged-in user's PK via the active session, or nil when unavailable.
+// The signed-in account's number, or nil.
 + (nullable NSString *)currentUserPK;
-// Current logged-in user's identity (pk / username / full_name / profile_pic_url)
-// read live from the active session's IGUser, or nil when unavailable. Values are
-// only present when resolvable; useful for painting identity before any network fetch.
+// The signed-in account's number, username, name and picture, without any network request.
+// Missing values are left out.
 + (nullable NSDictionary<NSString *, NSString *> *)currentUserIdentity;
 
-/// IGDSLauncherConfig hooks: when Liquid Glass is on, returns YES; otherwise returns `fallback` (stock).
+/// Instagram's answer for a glass switch, or NO when the glass is turned off.
 + (_Bool)spk_liquidGlassLauncherPrefKey:(NSString *)key orig:(_Bool)fallback;
 
-/// True when Liquid Glass is enabled and runtime suppression is inactive.
+/// YES when "Disable Liquid Glass" was on at launch.
 + (BOOL)spk_isLiquidGlassDisabled;
 
 + (void)cleanCache;
 + (unsigned long long)cacheSizeBytes;
-/// Last measured cache size (main thread), nil until the first measurement. A stale or missing
-/// value starts a background measurement that posts SPKSettingAccessoryTextDidChangeNotification.
+/// The last measured cache size, nil before the first one. An old value starts a new
+/// measurement in the background.
 + (nullable NSString *)cachedFormattedCacheSize;
-/// Clears the cache on a background queue and calls `completion` on the main
-/// thread. Returns NO without doing anything while a clear is already running.
+/// Clears the cache in the background, then calls `completion` on the main thread. Returns NO
+/// when a clear is already running.
 + (BOOL)cleanCacheInBackgroundWithCompletion:(nullable void (^)(unsigned long long freedBytes))completion;
 
-/// Time-only date-format component ("HH:mm" or "h:mm a") matching the device's
-/// 12/24-hour clock setting. Use it to compose "<date> at <time>" strings so
-/// they follow the user's preference automatically (no in-app setting).
+/// The time format of the phone, 12 or 24 hours.
 + (NSString *)spk_localizedTimeComponent;
 
-/// Month/day date-format component ordered for the current locale (e.g. "MMM d"
-/// in en_US, "d MMM" in most others), optionally including the year. Pair with
-/// spk_localizedTimeComponent so dates follow the user's regional format.
+/// The day and month in the order of the phone's region, with the year when asked.
 + (NSString *)spk_localizedDateComponentIncludingYear:(BOOL)includeYear;
 
-/// Recursively extracts the posted date (taken_at, created_at, upload_time, etc.) from an Instagram media object.
+/// The date a post, story or message was published, searched in the object and what it holds.
 + (nullable NSDate *)postedDateFromMediaObject:(nullable id)media;
 
-/// Formats a date into a localized date-and-time header string (e.g. "Jul 18, 2026 at 5:30 PM").
+/// A full date and time in the phone's format.
 + (nullable NSString *)spk_formattedDateHeader:(nullable NSDate *)date;
 
 
@@ -150,9 +111,8 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
 + (void)showSettingsFromController:(UIViewController *)controller;
 + (void)showSettingsForTopicTitle:(NSString *)title;
 + (void)presentViewControllerInSheet:(UIViewController *)vc;
-// Single-instance screens. A screen tagged with a reveal key is brought back to the
-// front (anything presented over it dismissed, anything pushed on it popped) instead
-// of a second copy being stacked. Returns NO when no tagged screen is on screen.
+// Screens that exist once: a screen tagged with a key comes back to the front instead of
+// opening twice. Returns NO when none is on screen.
 + (void)setRevealKey:(nullable NSString *)key forViewController:(UIViewController *)viewController;
 + (BOOL)revealViewControllerWithKey:(NSString *)key;
 + (BOOL)revealViewControllerMatching:(BOOL (^)(UIViewController *viewController))match;
@@ -182,32 +142,20 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
 + (BOOL)openURL:(NSURL *)url;
 + (void)dismissPresentedViewControllers;
 + (nullable NSString *)sanitizedInstagramUsername:(nullable NSString *)rawUsername;
-/// Username from text a person typed or pasted: accepts a profile link, strips
-/// invisible characters, skips the metadata deny-list. nil when not a username.
+/// The username in typed or pasted text, which can be a profile link. nil when there is none.
 + (nullable NSString *)usernameFromUserInput:(nullable NSString *)input;
-+ (BOOL)openInstagramProfileForUsername:(NSString *)username;
 + (BOOL)openInstagramProfileForUsername:(NSString *)username fromViewController:(nullable UIViewController *)presentingVC;
 + (BOOL)openInstagramProfileForUser:(nullable id)user pk:(nullable NSString *)pk username:(nullable NSString *)username fromViewController:(nullable UIViewController *)presentingVC;
-// Username -> pk, memoised for the session, with the transient progress pill while in flight.
-// Completion runs on the main thread (nil pk when unresolved, never when the pill is cancelled);
-// fullName is the handle's current display name, nil on a memo hit.
+// Finds the account number of a username, with a small progress banner. Runs on the main
+// thread; nil when not found, and never called when cancelled.
 + (void)resolvePKForUsername:(NSString *)username
                   completion:(void (^)(NSString *_Nullable pk, NSString *_Nullable fullName))completion;
 + (BOOL)openInstagramMediaURL:(NSURL *)url;
-/// As above, but `dismiss` NO leaves whatever is presented on screen. Only for
-/// callers that intercept the resulting navigation themselves; with a modal still
-/// up, the router's push lands behind it and is invisible.
+/// Same, but `dismiss` NO keeps the current screens open. For callers that place the new page
+/// themselves.
 + (BOOL)openInstagramMediaURL:(NSURL *)url dismissingPresentedViewControllers:(BOOL)dismiss;
 
-/// Presents an invisible full-screen host stack over `presentingVC` and pushes
-/// `viewController` onto it, so the push runs IG's own navigation transition and
-/// its swipe-back pops straight back to whatever was on screen. Returns NO when
-/// IGNavigationController cannot be subclassed, leaving the caller to fall back.
-+ (BOOL)pushViewControllerOnNativeHost:(UIViewController *)viewController
-                    fromViewController:(nullable UIViewController *)presentingVC;
-/// As above. `onDismiss` runs when the pushed screen is popped and the presenter is
-/// live again -- the presenter gets no appearance callbacks of its own, because the
-/// host sits over it rather than replacing it.
+/// Same. `onDismiss` runs when the opened page is closed.
 + (BOOL)pushViewControllerOnNativeHost:(UIViewController *)viewController
                     fromViewController:(nullable UIViewController *)presentingVC
                              onDismiss:(nullable void (^)(void))onDismiss;
@@ -225,12 +173,11 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
 + (NSURL *)getVideoUrlForMedia:(IGMedia *)media;
 
 // Scroll Views
-/// Lets `scrollView` scroll only while its content is taller than its viewport, so a sheet
-/// that fits stays put. Call from `viewDidLayoutSubviews`.
+/// Lets a list bounce only when its content is taller than the screen. Call from
+/// `viewDidLayoutSubviews`.
 + (void)updateScrollingForFittedContent:(nullable UIScrollView *)scrollView;
 
-/// The sheet height showing all of `scrollView`'s content and the insets above and below
-/// it (navigation bar, bottom safe area), or 0 before the first layout.
+/// The sheet height that shows the whole list with its margins, or 0 before the first layout.
 + (CGFloat)sheetHeightFittingContentOfScrollView:(nullable UIScrollView *)scrollView;
 
 // View Controller Helpers
@@ -238,13 +185,8 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
 + (UIViewController *)viewControllerForAncestralView:(UIView *)view;
 + (UIViewController *)nearestViewControllerForView:(UIView *)view;
 
-// Alerts
-+ (BOOL)showConfirmation:(void (^)(void))okHandler title:(NSString *)title;
 + (BOOL)showConfirmation:(void (^)(void))okHandler title:(NSString *)title message:(NSString *)message;
-+ (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title;
 + (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title message:(NSString *)message;
-+ (BOOL)showConfirmation:(void (^)(void))okHandler;
-+ (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler;
 + (void)showRestartConfirmation;
 
 // Math
@@ -257,9 +199,8 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectObjCInboxClass(void);
 + (id)getIvarForObj:(id)obj name:(const char *)name;
 + (void)setIvarForObj:(id)obj name:(const char *)name value:(id)value;
 
-// Language-independent view/control matching. Prefer these over accessibilityLabel
-// (which is localized) when identifying IG controls: an icon asset name and a
-// control's tap target-action selector are both code symbols, stable across locales.
+// Recognizes an Instagram button by its icon name or its tap action. Both are the same in every
+// language, unlike its label.
 + (nullable NSString *)igImageNameForImage:(nullable UIImage *)image;
 + (BOOL)control:(nullable UIControl *)control hasTapActionContaining:(NSString *)needle;
 

@@ -33,9 +33,7 @@ NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section) {
             continue;
         if (row.helpText.length == 0)
             continue;
-        // A row removed from the table is removed from its own explanation too.
-        // This is the whole point of hanging help off the row instead of listing
-        // it separately in a footer.
+        // A hidden row has no explanation to show.
         if (row.hiddenProvider && row.hiddenProvider())
             continue;
         [helpRows addObject:row];
@@ -49,7 +47,7 @@ NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section) {
 @property (nonatomic, copy) NSArray<SPKSetting *> *rows;
 @property (nonatomic, strong) UIStackView *entryStack;
 @property (nonatomic, strong) UIScrollView *scrollView;
-/// Height of the sheet as laid out, or 0 before the first layout pass.
+/// The height of the content, 0 before the first layout.
 @property (nonatomic, assign) CGFloat spk_measuredSheetHeight;
 
 - (CGFloat)spk_contentHeightForWidth:(CGFloat)width;
@@ -77,8 +75,7 @@ NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section) {
         presentation.preferredCornerRadius = 26.0;
 
         if (@available(iOS 16.0, *)) {
-            // Size to the content rather than a fixed half screen: a two-entry
-            // sheet shouldn't open as tall as an eight-entry one.
+            // The sheet is as tall as its content.
             __weak SPKSettingsHelpSheetViewController *weakSheet = sheet;
             __weak UINavigationController *weakNav = nav;
             UISheetPresentationControllerDetent *fitted =
@@ -120,7 +117,7 @@ NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section) {
     UIScrollView *scrollView = [UIScrollView new];
     self.scrollView = scrollView;
     scrollView.translatesAutoresizingMaskIntoConstraints = NO;
-    // Scrolling is armed in -viewDidLayoutSubviews, only when the text overflows.
+    // Scrolls only when the text is too long.
     scrollView.alwaysBounceVertical = NO;
     [self.view addSubview:scrollView];
 
@@ -154,8 +151,7 @@ NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
 
-    // The text estimate can land a few points short of the real layout; once laid out,
-    // the measured height (bar above the list included) sizes the sheet.
+    // The first height is an estimate, corrected once the text is laid out.
     CGFloat content = [SPKUtils sheetHeightFittingContentOfScrollView:self.scrollView];
     UIView *sheetView = self.navigationController.view ?: self.view;
     CGFloat chrome = CGRectGetMinY([self.view convertRect:self.scrollView.frame toView:sheetView]);
@@ -175,7 +171,7 @@ NSArray<SPKSetting *> *SPKSettingsHelpRowsInSection(NSDictionary *section) {
     container.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIImage *icon = row.iconProvider ? row.iconProvider() : row.icon;
-    // Section-wide help has neither icon nor title: its text spans the full width.
+    // The explanation of the whole section takes the full width.
     if (!icon && row.title.length == 0) {
         UILabel *textLabel = [UILabel new];
         textLabel.translatesAutoresizingMaskIntoConstraints = NO;

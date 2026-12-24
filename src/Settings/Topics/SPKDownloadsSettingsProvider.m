@@ -9,7 +9,7 @@
 @implementation SPKDownloadsSettingsProvider
 
 + (SPKSetting *)rootSetting {
-    // Opens its settings, like Gallery; the history is the first row.
+    // The history is the first row.
     SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Downloads"
                                                      subtitle:nil
                                                          icon:SPKSettingsIcon(@"download")

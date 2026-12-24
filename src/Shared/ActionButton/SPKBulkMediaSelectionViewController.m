@@ -162,7 +162,7 @@ static NSCache<NSURL *, UIImage *> *SPKBulkSelectionThumbnailCache(void) {
         _destinations = [destinations copy] ?: @[];
         _completion = [completion copy];
         _selectedIndexes = [NSMutableIndexSet indexSet];
-        // Start with nothing selected; the user opts in per item (or via Select All).
+        // Nothing is chosen at first.
         _thumbnailSession = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]];
     }
     return self;
@@ -217,7 +217,7 @@ static NSCache<NSURL *, UIImage *> *SPKBulkSelectionThumbnailCache(void) {
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ self.selectAllItem ]);
     self.navigationItem.title = @"Select media";
 
-    // Bottom toolbar: one button per bulk destination, native chrome icons.
+    // One button per action.
     NSMutableArray<UIBarButtonItem *> *destinationItems = [NSMutableArray array];
     for (SPKBulkSelectionDestination *dest in self.destinations) {
         UIBarButtonItem *item = SPKMediaChromeBottomBarButtonItem(dest.iconName ?: @"download",
@@ -317,7 +317,7 @@ static NSCache<NSURL *, UIImage *> *SPKBulkSelectionThumbnailCache(void) {
 }
 
 - (void)loadThumbnailForCell:(SPKBulkSelectionCell *)cell item:(SPKBulkSelectionItem *)item {
-    // Prefer an already-resolved image (e.g. the preview screen's thumbnails).
+    // An image already loaded is used first.
     if (item.thumbnailImage) {
         cell.representedURL = nil;
         cell.thumbnailView.image = item.thumbnailImage;
@@ -348,7 +348,7 @@ static NSCache<NSURL *, UIImage *> *SPKBulkSelectionThumbnailCache(void) {
         });
     };
 
-    // NSURLSession data tasks don't support file URLs; read those off-thread.
+    // A file of the phone is read directly.
     if (url.isFileURL) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             apply([UIImage imageWithContentsOfFile:url.path]);

@@ -41,7 +41,7 @@ static NSString *_galleryThumbnailsDirectory;
         NSError *error;
         [fm createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:&error];
         if (error) {
-            SPKLog(@"General", @"[Sparkle Gallery] Failed to create directory %@: %@", path, error);
+            SPKLog(@"Gallery", @"Failed to create directory %@: %@", path, error);
         }
     }
 }

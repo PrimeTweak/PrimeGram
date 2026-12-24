@@ -20,19 +20,16 @@ typedef NS_ENUM(NSInteger, SPKGalleryImportMainSection) {
 };
 
 static CGFloat const SPKImportThumbnailSize = 52.0;
-static CGFloat const SPKImportRowHeight = 72.0;  // matches SPKGalleryListCollectionCell media rows (folders are 88)
-static CGFloat const SPKImportPillHeight = 48.0;  // empty-state CTA + footer import button
-// Footer CTA: aligned to the grouped table's cell inset, with breathing room above it and the same
-// again below so it doesn't sit flush against the end of the scroll.
+static CGFloat const SPKImportRowHeight = 72.0;  // same height as the list of the Gallery
+static CGFloat const SPKImportPillHeight = 48.0;  // the two large buttons
+// The import button, with space around it.
 static CGFloat const SPKImportFooterVPad = 16.0;
 static CGFloat const SPKImportFooterHMargin = 16.0;
-// Floating "jump to the import button" affordance: the CTA scrolls away with the list, so a long
-// queue would otherwise bury it.
+// The round button that goes down to the import button.
 static CGFloat const SPKImportJumpButtonSize = 52.0;
 static CGFloat const SPKImportJumpButtonMargin = 16.0;
 
-// No semantic warning color ships in SPKUtils, so define the amber used by the
-// "Needs details" nudge here (matches the gallery's warm accent in both themes).
+// The orange of "Needs details".
 static UIColor *SPKImportAmberColor(void) {
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
         return tc.userInterfaceStyle == UIUserInterfaceStyleDark
@@ -51,12 +48,11 @@ static UIColor *SPKImportAmberColor(void) {
 @property (nonatomic) long long fileSize;
 @property (nonatomic, strong, nullable) UIImage *thumbnail;
 @property (nonatomic) BOOL thumbnailRequested;
-/// Frame grabs already run for this file, so a failed one is retried without re-running
-/// the generator on every scroll.
+/// How many times a preview was tried.
 @property (nonatomic) NSInteger thumbnailAttempts;
-/// Set once the user edits this file's own metadata, pinning it against shared-defaults changes.
+/// YES once its own details were changed.
 @property (nonatomic) BOOL userEdited;
-/// Carried over from a Regram vault import; applied to the saved gallery file.
+/// From Regram.
 @property (nonatomic) BOOL isFavorite;
 @end
 
@@ -65,9 +61,8 @@ static UIColor *SPKImportAmberColor(void) {
 
 #pragma mark - Shared defaults cell
 
-// One full-width row standing in for the old "Edit shared metadata" + "Merge into all"
-// pair: an accent badge, a summary of what will be stamped on new/unedited files, and a
-// chevron into the shared editor. Applied live — there is no manual merge step.
+// The row of the shared details. They apply right away to new files and to those not changed by
+// hand.
 @interface SPKGalleryImportSharedCell : UITableViewCell
 @property (nonatomic, strong) UIView *badge;
 @property (nonatomic, strong) UIImageView *badgeIcon;
@@ -85,9 +80,7 @@ static UIColor *SPKImportAmberColor(void) {
         self.selectionStyle = UITableViewCellSelectionStyleNone;
         self.separatorInset = UIEdgeInsetsMake(0.0, 16.0 + SPKImportThumbnailSize + 12.0, 0.0, 0.0);
 
-        // Same pressed feel as the gallery list rows: a translucent overlay toggled on touch, not the
-        // system gray selection. Added to the cell *below* contentView (not inside it) and pinned to
-        // the cell's full width so the press tint spans the disclosure chevron too, not just up to it.
+        // The row darkens while pressed, arrow included.
         _highlightOverlay = [[UIView alloc] init];
         _highlightOverlay.translatesAutoresizingMaskIntoConstraints = NO;
         _highlightOverlay.backgroundColor = [SPKUtils SPKColor_ListRowPressedOverlay];
@@ -95,8 +88,7 @@ static UIColor *SPKImportAmberColor(void) {
         _highlightOverlay.userInteractionEnabled = NO;
         [self insertSubview:_highlightOverlay atIndex:0];
 
-        // A 52pt elevated tile with a centred glyph — same footprint and treatment as the queue
-        // thumbnails and the Downloads placeholder, so the shared row lines up with the media rows.
+        // An icon the size of the previews.
         _badge = [[UIView alloc] init];
         _badge.translatesAutoresizingMaskIntoConstraints = NO;
         _badge.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
@@ -181,8 +173,7 @@ static UIColor *SPKImportAmberColor(void) {
 
 @implementation SPKGalleryImportQueueCell
 
-// Mirrors SPKGalleryListCollectionCell (the gallery list-view row): flat Instagram background, a 52pt
-// thumbnail, then title / type-icon + facts / source pill stacked over three lines.
+// Same row as the list of the Gallery.
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     if ((self = [super initWithStyle:style reuseIdentifier:reuseIdentifier])) {
         self.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
@@ -190,8 +181,7 @@ static UIColor *SPKImportAmberColor(void) {
         self.selectionStyle = UITableViewCellSelectionStyleNone;
         self.separatorInset = UIEdgeInsetsMake(0.0, 16.0 + SPKImportThumbnailSize + 12.0, 0.0, 0.0);
 
-        // Below contentView, pinned to the full cell width so the press tint covers the disclosure
-        // chevron too (see the shared cell for the rationale).
+        // The row darkens while pressed, arrow included.
         _highlightOverlay = [[UIView alloc] init];
         _highlightOverlay.translatesAutoresizingMaskIntoConstraints = NO;
         _highlightOverlay.backgroundColor = [SPKUtils SPKColor_ListRowPressedOverlay];
@@ -211,8 +201,7 @@ static UIColor *SPKImportAmberColor(void) {
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(thumbnailTapped)];
         [_thumbnailView addGestureRecognizer:tap];
 
-        // A centred glyph on the elevated thumbnail tile, matching the Downloads placeholder style —
-        // used for audio and for media whose frame hasn't rendered yet.
+        // An icon for a sound, or while the preview loads.
         _placeholderGlyph = [[UIImageView alloc] init];
         _placeholderGlyph.translatesAutoresizingMaskIntoConstraints = NO;
         _placeholderGlyph.contentMode = UIViewContentModeCenter;
@@ -241,7 +230,7 @@ static UIColor *SPKImportAmberColor(void) {
         _technicalLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [self.contentView addSubview:_technicalLabel];
 
-        // Source pill matches the gallery row's pill: tertiary fill, secondary text.
+        // The label of the source.
         _sourcePill = [self makePillWithBackground:[SPKUtils SPKColor_InstagramTertiaryBackground]];
         _sourcePillLabel = (UILabel *)_sourcePill.subviews.firstObject;
         _sourcePillLabel.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
@@ -363,15 +352,14 @@ static UIColor *SPKImportAmberColor(void) {
     self.needsPill.hidden = !needsDetails;
 
     if (isAudio) {
-        // The exact placeholder the gallery renders for saved audio, so a queued audio row and an
-        // imported one are indistinguishable.
+        // The same image as in the Gallery.
         self.thumbnailView.image = [SPKGalleryFile audioPlaceholderThumbnail];
         self.placeholderGlyph.hidden = YES;
     } else if (item.thumbnail) {
         self.thumbnailView.image = item.thumbnail;
         self.placeholderGlyph.hidden = YES;
     } else {
-        // A frame that hasn't rendered yet: a centred glyph on the elevated tile.
+        // Still loading.
         self.thumbnailView.image = nil;
         self.placeholderGlyph.hidden = NO;
         self.placeholderGlyph.image = [SPKAssetUtils instagramIconNamed:(isVideo ? @"video" : @"photo")
@@ -390,21 +378,18 @@ static UIColor *SPKImportAmberColor(void) {
 @property (nonatomic, strong) SPKGallerySaveMetadata *sharedDefaults;
 @property (nonatomic, strong) UIBarButtonItem *overflowBarButtonItem;
 @property (nonatomic, strong) UIView *emptyStateView;
-/// The primary "Import N files" action: a full-width SPKGlassButton closing out the list as the
-/// table's footer (see -installFooterCTA). IG blue glass on iOS 26, solid black/white fill below.
+/// "Import", at the end of the list.
 @property (nonatomic, strong) SPKGlassButton *importButton;
 @property (nonatomic, strong) UIView *footerContainer;
-/// Floats over the list while the footer CTA is off-screen; hides itself on arrival.
+/// Shown while that button is off screen.
 @property (nonatomic, strong) UIButton *jumpToBottomButton;
 @property (nonatomic, strong) NSLayoutConstraint *jumpButtonBottomConstraint;
 @property (nonatomic) BOOL jumpButtonVisible;
 @property (nonatomic) BOOL isImporting;
 @property (nonatomic) BOOL importCancelled;
-// The single progress surface for a running import — the same notification pill used for reading a
-// vault, so the whole feature reports progress one consistent way (the Import button stays a plain CTA).
+// The message that shows the progress.
 @property (nonatomic, strong, nullable) SPKNotificationPillView *importPill;
-// Tracks a per-file editor push so we can pin the file if the user changed anything. Strong so the
-// form survives the pop transition until we read its didModifyMetadata in viewWillAppear.
+// The details being edited, read on return.
 @property (nonatomic, strong, nullable) SPKGalleryImportMetadataFormViewController *activeForm;
 @property (nonatomic, weak, nullable) SPKGalleryImportQueuedFile *activeFormItem;
 @property (nonatomic) BOOL activeFormIsShared;
@@ -413,8 +398,7 @@ static UIColor *SPKImportAmberColor(void) {
 @implementation SPKGalleryImportViewController
 
 - (instancetype)initWithDestinationFolderPath:(NSString *)folderPath {
-    // Grouped (not plain): grouped section footers scroll with the content instead of sticking to
-    // the table bounds behind the floating Import pill, and cells read as a consistent list.
+    // With groups, so their titles scroll away.
     if ((self = [super initWithStyle:UITableViewStyleGrouped])) {
         _destinationFolderPath = [folderPath copy];
         _queuedFiles = [NSMutableArray array];
@@ -424,14 +408,11 @@ static UIColor *SPKImportAmberColor(void) {
     return self;
 }
 
-// No dealloc cleanup: the queue (files + manifest) lives in a persistent staging directory so it
-// survives leaving the screen and app relaunches. Staged files are removed only when a file is
-// imported, swiped away, or the queue is cleared.
+// Nothing is deleted here: the files wait until they are imported or removed.
 
 #pragma mark - Persistent staging
 
-// A private (non-user-visible) staging directory that survives relaunches, unlike NSTemporaryDirectory
-// which the OS may purge. Queued media + the manifest live here until imported or cleared.
+// The folder of the waiting files, kept after the app closes.
 + (NSString *)stagingDirectoryPath {
     static NSString *path;
     static dispatch_once_t once;
@@ -452,8 +433,7 @@ static UIColor *SPKImportAmberColor(void) {
     return [NSURL fileURLWithPath:[[[self class] stagingDirectoryPath] stringByAppendingPathComponent:name]];
 }
 
-// Rewrite the manifest from the live queue + shared defaults. Called after every mutation so the
-// on-disk state always matches what's on screen.
+// Saves the list after each change.
 - (void)persistQueue {
     NSMutableArray<NSDictionary *> *items = [NSMutableArray array];
     for (SPKGalleryImportQueuedFile *item in self.queuedFiles) {
@@ -483,8 +463,7 @@ static UIColor *SPKImportAmberColor(void) {
     [manifest writeToFile:manifestPath atomically:YES];
 }
 
-// Rebuild the queue from a previously written manifest, dropping any entries whose staged file has
-// gone missing. Called once on load.
+// Reads the saved list, without the missing files.
 - (void)restoreQueue {
     NSDictionary *manifest = [NSDictionary dictionaryWithContentsOfFile:[[self class] manifestPath]];
     if (![manifest isKindOfClass:[NSDictionary class]]) {
@@ -502,7 +481,7 @@ static UIColor *SPKImportAmberColor(void) {
         NSString *file = entry[@"file"];
         NSString *fullPath = file.length ? [dir stringByAppendingPathComponent:file] : nil;
         if (!fullPath || ![fm fileExistsAtPath:fullPath]) {
-            continue;  // staged media gone (manual cleanup / interrupted copy) — skip it
+            continue;  // the file is missing
         }
         SPKGalleryImportQueuedFile *item = [SPKGalleryImportQueuedFile new];
         item.tempFileURL = [NSURL fileURLWithPath:fullPath];
@@ -515,8 +494,7 @@ static UIColor *SPKImportAmberColor(void) {
         [self.queuedFiles addObject:item];
     }
 
-    // Prune orphaned staged media (interrupted copies, entries dropped above) so the directory can't
-    // grow unbounded. Keep only files still referenced by a live queue item, plus the manifest.
+    // Deletes the files that are no longer in the list.
     NSMutableSet<NSString *> *keep = [NSMutableSet setWithObject:[[[self class] manifestPath] lastPathComponent]];
     for (SPKGalleryImportQueuedFile *item in self.queuedFiles) {
         if (item.tempFileURL.lastPathComponent) {
@@ -536,14 +514,11 @@ static UIColor *SPKImportAmberColor(void) {
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
-    // Every row is a fixed SPKImportRowHeight, so estimation buys nothing and actively hurts: it
-    // defaults to UITableViewAutomaticDimension, which leaves contentSize a running guess until
-    // rows are realized — and -jumpToBottom would then chase a moving target. Off = exact metrics.
+    // Every row has the same height, so the end of the list is exact.
     self.tableView.estimatedRowHeight = 0.0;
     self.tableView.estimatedSectionHeaderHeight = 0.0;
     self.tableView.estimatedSectionFooterHeight = 0.0;
-    // Separator insets are set per-cell (queue rows align under the title, shared row near the
-    // edge); the table-level inset is left alone so section headers/footers stay at the margin.
+    // The lines are placed row by row.
     [self.tableView registerClass:[SPKGalleryImportQueueCell class] forCellReuseIdentifier:@"queueCell"];
     [self.tableView registerClass:[SPKGalleryImportSharedCell class] forCellReuseIdentifier:@"sharedCell"];
 
@@ -557,9 +532,7 @@ static UIColor *SPKImportAmberColor(void) {
     [self updateImportButton];
 }
 
-// A full-screen empty state matching the gallery's spec (SPKGalleryViewController): a 96pt icon in
-// tertiary, a 17pt medium primary title, a 14pt secondary subtitle. Import is actionable where the
-// gallery is passive, so a glass "Choose from Files" button hangs below the stack.
+// When the list is empty: an icon, a text and a button to choose files.
 - (void)installEmptyState {
     UIView *container = [[UIView alloc] init];
 
@@ -631,7 +604,7 @@ static UIColor *SPKImportAmberColor(void) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // Returning from a per-file/shared editor: pin the file if changed, propagate shared live.
+    // Back from the details.
     [self reconcileActiveFormOnReturn];
     [self.tableView reloadData];
     [self updateImportButton];
@@ -665,19 +638,13 @@ static UIColor *SPKImportAmberColor(void) {
 
 #pragma mark - Import action
 
-// The import CTA closes out the list as a table footer rather than living in any bar. Bar chrome
-// was tried twice and abandoned: hosting the button in a bottom UIToolbar stacked the system's
-// shared background platter behind it (glass-on-glass, and a UIBarButtonItemGroup ignores per-item
-// hiding), while a title-only Done bar item just tints its *text* and shares one pill with the
-// overflow. Outside a bar there is no system chrome to fight, so the button renders its own glass
-// exactly like the empty state's CTA — and it scrolls with the content it applies to.
+// The import button is at the end of the list: in a bar, iOS would add its own background.
 - (void)installFooterCTA {
     self.importButton = [[SPKGlassButton alloc] initWithFrame:CGRectZero];
     self.importButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.importButton addTarget:self action:@selector(importAll) forControlEvents:UIControlEventTouchUpInside];
 
-    // A tableFooterView is frame-driven: it needs a real height up front, and its width is tracked
-    // against the table in -viewDidLayoutSubviews.
+    // It needs a height from the start.
     UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, SPKImportPillHeight + SPKImportFooterVPad * 2.0)];
     [container addSubview:self.importButton];
     [NSLayoutConstraint activateConstraints:@[
@@ -691,18 +658,12 @@ static UIColor *SPKImportAmberColor(void) {
     self.footerContainer = container;
 }
 
-// This is a UITableViewController, so self.view IS the table — a floating overlay has to hang off
-// the scroll view's frameLayoutGuide (fixed to the frame) rather than its bounds, which scroll.
-// The scroll view's own safeAreaLayoutGuide scrolls with the content for the same reason, so the
-// home-indicator inset is applied by hand in -viewDidLayoutSubviews.
+// Stays in place while the list scrolls.
 - (void)installJumpToBottomButton {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.translatesAutoresizingMaskIntoConstraints = NO;
 
-    // Real system Liquid Glass: the material AND the interactive bounce both come from the button
-    // *configuration*. Never stack a UIGlassEffect/UIVisualEffectView behind it — that's the
-    // overlapping blur, and it renders flat and dead (proven on the import CTA). Non-prominent
-    // glass() is the neutral capsule; prominentGlass() would tint it with the accent.
+    // The glass comes from the button itself, or it would be flat.
     Class configClass = NSClassFromString(@"UIButtonConfiguration");
     SEL glassSel = NSSelectorFromString(@"glassButtonConfiguration");
     UIButtonConfiguration *config = nil;
@@ -745,7 +706,7 @@ static UIColor *SPKImportAmberColor(void) {
     [self.tableView setContentOffset:CGPointMake(0.0, MAX(maxOffset, top)) animated:YES];
 }
 
-// Visible only while the footer CTA is actually off-screen, so it can't cover the button it points at.
+// Hidden once the import button shows.
 - (void)updateJumpButtonVisibility {
     UIView *footer = self.tableView.tableFooterView;
     BOOL shouldShow = NO;
@@ -775,15 +736,13 @@ static UIColor *SPKImportAmberColor(void) {
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
-    (void)scrollView;
     [self updateJumpButtonVisibility];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     self.jumpButtonBottomConstraint.constant = -(SPKImportJumpButtonMargin + self.tableView.safeAreaInsets.bottom);
-    // The table owns this subview alongside its cells, which are inserted as they recycle — keep the
-    // overlay on top or it ends up behind a row.
+    // Always above the rows.
     [self.tableView bringSubviewToFront:self.jumpToBottomButton];
     UIView *footer = self.tableView.tableFooterView;
     if (footer) {
@@ -792,7 +751,7 @@ static UIColor *SPKImportAmberColor(void) {
             CGRect frame = footer.frame;
             frame.size.width = width;
             footer.frame = frame;
-            self.tableView.tableFooterView = footer; // re-assign so the table picks up the new metrics
+            self.tableView.tableFooterView = footer; // set again, for its new height
         }
     }
     [self updateJumpButtonVisibility];
@@ -801,7 +760,6 @@ static UIColor *SPKImportAmberColor(void) {
 #pragma mark - Table structure
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    (void)tableView;
     return self.queuedFiles.count == 0 ? 0 : 2;
 }
 
@@ -813,7 +771,7 @@ static UIColor *SPKImportAmberColor(void) {
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    // No header for the shared section — the row already says "Shared Details".
+    // The row says it already.
     if (section == SPKGalleryImportMainSectionShared) {
         return nil;
     }
@@ -867,8 +825,7 @@ static UIColor *SPKImportAmberColor(void) {
     return [parts componentsJoinedByString:@" · "];
 }
 
-// The source pill only shows when a source was actually identified (not the default "Other"),
-// so plain screenshots stay quiet instead of flashing a meaningless label.
+// Shown only when the source is known.
 - (nullable NSString *)sourceLabelForItem:(SPKGalleryImportQueuedFile *)item {
     if ((SPKGallerySource)item.metadata.source == SPKGallerySourceOther) {
         return nil;
@@ -876,9 +833,7 @@ static UIColor *SPKImportAmberColor(void) {
     return [SPKGalleryFile shortLabelForSource:(SPKGallerySource)item.metadata.source];
 }
 
-// "Needs details" is a targeted nudge, not a blanket warning: it only fires when a post-bearing
-// source was identified but there's no way to build an Open-original link yet. Screenshots and
-// generic files never trigger it.
+// Only for a post without a link, never for an ordinary photo.
 - (BOOL)needsDetailsForItem:(SPKGalleryImportQueuedFile *)item {
     SPKGallerySaveMetadata *m = item.metadata;
     SPKGallerySource src = (SPKGallerySource)m.source;
@@ -921,9 +876,7 @@ static UIColor *SPKImportAmberColor(void) {
     if (!item.tempFileURL) {
         return;
     }
-    // Bare local preview — no action toolbar, no metadata (avoids remote-URL resolution). Pass the
-    // queue's known media type: a Regram vault stores audio in an .mp4 container, which the player
-    // would otherwise sniff as video and show as a black frame with no audio artwork.
+    // A simple preview. With its type, or a sound would open as a video.
     SPKMediaItemType type = (item.mediaType == SPKGalleryMediaTypeAudio)   ? SPKMediaItemTypeAudio
                             : (item.mediaType == SPKGalleryMediaTypeVideo) ? SPKMediaItemTypeVideo
                                                                            : SPKMediaItemTypeImage;
@@ -949,8 +902,7 @@ static UIColor *SPKImportAmberColor(void) {
     }
     [self.queuedFiles removeObjectAtIndex:(NSUInteger)indexPath.row];
     [self persistQueue];
-    // Full reload keeps the "Queue · N files" header count in sync without risking a
-    // delete+reload-same-section conflict; the swipe itself still animates.
+    // Updates the number of files too.
     [self.tableView reloadData];
     [self updateImportButton];
 }
@@ -1002,8 +954,7 @@ static UIColor *SPKImportAmberColor(void) {
     form.metadata = item.metadata;
     form.title = item.metadata.customName.length ? item.metadata.customName
                                                  : (item.metadata.sourceUsername.length ? item.metadata.sourceUsername : @"File details");
-    // Audio gets no hero at all (the form drops the header for it) — a waveform placeholder blown
-    // up to 180pt says nothing the row already didn't.
+    // A sound has no image to show.
     form.previewThumbnail = (item.mediaType == SPKGalleryMediaTypeAudio) ? nil : item.thumbnail;
     form.previewFileURL = item.tempFileURL;
     form.previewMediaType = item.mediaType;
@@ -1018,8 +969,7 @@ static UIColor *SPKImportAmberColor(void) {
     [self.navigationController pushViewController:form animated:YES];
 }
 
-// Called on viewWillAppear when we return from an editor. A per-file edit pins the file; a shared
-// edit re-seeds every file the user hasn't pinned, so shared details flow in live.
+// Back from the details: the file keeps its own, or the shared ones apply to the others.
 - (void)reconcileActiveFormOnReturn {
     SPKGalleryImportMetadataFormViewController *form = self.activeForm;
     if (!form) {
@@ -1027,7 +977,7 @@ static UIColor *SPKImportAmberColor(void) {
     }
     if (self.navigationController.viewControllers.count > 0 &&
         [self.navigationController.viewControllers containsObject:form]) {
-        return; // still on screen (e.g. a sub-push), not actually returning yet
+        return; // still open
     }
 
     BOOL modified = form.didModifyMetadata;
@@ -1039,7 +989,7 @@ static UIColor *SPKImportAmberColor(void) {
         self.activeFormItem.userEdited = YES;
     }
     if (modified) {
-        [self persistQueue];  // capture the edited per-file/shared metadata to disk
+        [self persistQueue];  // saves the changes
     }
     self.activeForm = nil;
     self.activeFormItem = nil;
@@ -1052,22 +1002,21 @@ static UIColor *SPKImportAmberColor(void) {
             continue;
         }
         item.metadata = [self.sharedDefaults copy];
-        // Filename heuristics still win over shared for per-file specifics (date, shortcode).
+        // What the name of the file says comes first.
         SPKGalleryApplyImportHeuristicsFromFilename(item.fileLabel, item.metadata);
     }
 }
 
 #pragma mark - Thumbnails
 
-// A frame grab can come back empty for a file still settling on disk; an undecodable one
-// would re-run the generator on every scroll if it were retried forever.
+// A preview is tried twice at most.
 static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
 
 - (void)ensureThumbnailForItem:(SPKGalleryImportQueuedFile *)item {
     if (item.thumbnail || item.thumbnailRequested || !item.tempFileURL ||
         item.thumbnailAttempts >= kSPKImportThumbnailMaxAttempts ||
         item.mediaType == SPKGalleryMediaTypeAudio) {
-        return; // audio uses the gallery placeholder, no frame to render
+        return; // a sound has its own image
     }
     item.thumbnailRequested = YES;
     item.thumbnailAttempts++;
@@ -1079,9 +1028,9 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
                                        size:size
                                  completion:^(UIImage *_Nullable image) {
                                      if (!image) {
-                                         // A later reconfigure may try again, bounded by the attempt cap.
+                                         // Can be tried once more.
                                          item.thumbnailRequested = NO;
-                                         SPKLog(@"Gallery", @"[Sparkle] Import thumbnail render failed for %@", item.fileLabel);
+                                         SPKLog(@"Gallery", @"Could not draw the thumbnail of %@", item.fileLabel);
                                          return;
                                      }
                                      item.thumbnail = image;
@@ -1089,8 +1038,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
                                  }];
 }
 
-// The frame often lands while the row is outside the visible set, where a table reload drops
-// the update; the live cell is reconfigured directly, and a dequeued row reads the item.
+// The row is updated directly, since the list could miss it.
 - (void)refreshRowForItem:(SPKGalleryImportQueuedFile *)item {
     NSUInteger row = [self.queuedFiles indexOfObjectIdenticalTo:item];
     if (row == NSNotFound) {
@@ -1129,7 +1077,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
         @"org.webmproject.webp",
         @"org.xiph.ogg",
         @"public.ogg",
-        // Regram Media Vault: a folder export or a (nested) MediaVault.zip.
+        // A Regram backup, as a folder or a zip.
         @"public.zip-archive",
         @"public.folder",
     ];
@@ -1164,8 +1112,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    (void)controller;
-    NSMutableArray<NSURL *> *containers = [NSMutableArray array];  // folders / zips (possible Regram vaults)
+    NSMutableArray<NSURL *> *containers = [NSMutableArray array];  // maybe Regram backups
     for (NSURL *url in urls) {
         NSNumber *isDir = nil;
         [url getResourceValue:&isDir forKey:NSURLIsDirectoryKey error:nil];
@@ -1184,11 +1131,9 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     }
 }
 
-// Folders and zips are read off the main thread (unzip + SQLite + copying many files). A Regram
-// Media Vault becomes queued items with its DB metadata pre-filled; anything else is ignored.
+// Read away from the screen. Anything else than a Regram backup is ignored.
 - (void)ingestContainerURLs:(NSArray<NSURL *> *)urls {
-    // Cancelling stops reading at the next row and queues nothing; files already copied
-    // for the rows read so far are removed.
+    // Cancelling adds nothing and deletes what was copied.
     __block atomic_bool cancelled = false;
     __block SPKNotificationPillView *pill = SPKNotifyProgress(kSPKNotificationGalleryImport, @"Reading Regram export...", ^{
         atomic_store(&cancelled, true);
@@ -1203,7 +1148,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
                 break;
             NSArray<NSDictionary *> *rows = [SPKRegramImporter vaultRowsFromPickedURL:url];
             if (rows.count == 0) {
-                continue;  // not a Regram vault, skip (folders of loose media aren't supported here)
+                continue;  // not a Regram backup
             }
             vaults++;
             NSUInteger total = rows.count, done = 0;
@@ -1260,8 +1205,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     });
 }
 
-// Copies a Regram vault row's media into the import temp dir and builds a queued item with its DB
-// metadata pre-filled. The metadata is pinned (userEdited) so shared-defaults edits don't clobber it.
+// A file of Regram, with its own details.
 - (SPKGalleryImportQueuedFile *)queuedItemFromRegramRow:(NSDictionary *)row {
     NSString *srcPath = [SPKRegramImporter filePathForRow:row];
     if (srcPath.length == 0) {
@@ -1283,12 +1227,8 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     item.fileSize = (long long)[[fm attributesOfItemAtPath:tempPath error:nil] fileSize];
     item.metadata = [SPKRegramImporter metadataForRow:row];
     item.isFavorite = [SPKRegramImporter isFavoriteRow:row];
-    item.userEdited = YES;  // DB metadata is authoritative — don't let shared defaults overwrite it
+    item.userEdited = YES;  // keeps its own details
     return item;
-}
-
-- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
-    (void)controller;
 }
 
 - (void)enqueueCopiedFileFromURL:(NSURL *)srcURL {
@@ -1298,9 +1238,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     NSString *tempPath = tempURL.path;
     [fm removeItemAtPath:tempPath error:nil];
 
-    // Provider/iCloud URLs must be read through a file coordinator and inside a security scope, or
-    // the copy can race and leave nothing on disk (the "source file does not exist" failures at
-    // import time). Coordinate the read and copy from the coordinated URL.
+    // A file of iCloud must be downloaded first.
     __block NSError *copyError = nil;
     BOOL scoped = [srcURL startAccessingSecurityScopedResource];
     NSFileCoordinator *coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
@@ -1339,15 +1277,15 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     BOOL empty = (count == 0) && !self.isImporting;
     self.tableView.backgroundView.hidden = !empty;
     self.tableView.scrollEnabled = !empty;
-    // The empty state carries its own CTA, so the footer only exists once there's a queue.
+    // Only with files in the list.
     UIView *footer = empty ? nil : self.footerContainer;
     if (self.tableView.tableFooterView != footer) {
         self.tableView.tableFooterView = footer;
     }
     if (self.isImporting) {
-        return; // chrome + label driven by the batch progress updates
+        return; // shown by the progress
     }
-    // The overflow (Add / Clear) only makes sense once the empty state is gone.
+    // "Add" and "Clear" need files in the list.
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, empty ? @[] : @[ self.overflowBarButtonItem ]);
     [self refreshOverflowMenu];
     [self.importButton setText:[NSString stringWithFormat:@"Import %lu file%@", (unsigned long)count, count == 1 ? @"" : @"s"]];
@@ -1382,8 +1320,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     NSArray<SPKGalleryImportQueuedFile *> *batch = [self.queuedFiles copy];
     self.importButton.enabled = NO;
     [self.importButton setText:@"Importing..."];
-    // One progress surface for the whole feature: the notification pill (same as reading a vault).
-    // Its cancel affordance drives the same cancel path as the top-bar Cancel button.
+    // The progress, with a Cancel button.
     __weak typeof(self) weakSelf = self;
     self.importPill = SPKNotifyProgress(kSPKNotificationGalleryImport, @"Importing...", ^{ [weakSelf cancelImport]; });
     [self.importPill updateProgressTitle:@"Importing..."
@@ -1411,8 +1348,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     [self.importPill updateProgressTitle:@"Importing..."
                                 subtitle:[NSString stringWithFormat:@"%lu of %lu", (unsigned long)(index + 1), (unsigned long)total]];
 
-    // Hop to the next runloop pass so the pill paints and the Cancel tap stays responsive between
-    // files. saveFileToGallery: uses the main-queue Core Data context, so the save stays on main.
+    // A pause between files, so Cancel still works.
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) self = weakSelf;
@@ -1423,8 +1359,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
         NSUInteger nextFailures = failures;
         NSString *nextError = lastError;
 
-        // Use the item's known media type (set at enqueue for every path). Regram marks audio that
-        // lives in an .mp4 container, which extension sniffing would otherwise misread as video.
+        // The known type, since the extension can be wrong for a sound.
         SPKGalleryMediaType mediaType = item.mediaType;
         NSError *err = nil;
         SPKGalleryFile *saved = [SPKGalleryFile saveFileToGallery:item.tempFileURL
@@ -1462,14 +1397,13 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
 
     self.isImporting = NO;
     [self.queuedFiles removeObjectsInArray:succeeded];
-    [self persistQueue];  // staged files for imported items were already deleted; drop them from the manifest
+    [self persistQueue];  // already deleted
     [self.tableView reloadData];
     [self setImportingChrome:NO];
     [self updateImportButton];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
 
-    // Resolve the running progress pill in place, so the import reports its result on the same
-    // surface it showed progress on (no second pill).
+    // The result shows in the same message.
     SPKNotificationPillView *pill = self.importPill;
     self.importPill = nil;
 

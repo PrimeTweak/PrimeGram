@@ -16,7 +16,7 @@ static UIImage *SPKBannerNeutralPicture(void) {
     }];
 }
 
-// Instagram's picture for a banner is one of several kinds; the fourth holds an image as is.
+// Instagram has several kinds of pictures; this one takes an image as is.
 static id SPKBannerNeutralImage(id original) {
     Class imageClass = NSClassFromString(@"IGNotificationBarImage");
     if (!imageClass || !class_getInstanceVariable(imageClass, "_subtype") || !class_getInstanceVariable(imageClass, "_iconImage_image"))
@@ -35,7 +35,7 @@ static NSAttributedString *SPKBannerText(NSString *text, NSAttributedString *mod
 static NSAttributedString *SPKBannerTextWithoutName(NSAttributedString *text, NSString *name) {
     if (name.length == 0 || text.length == 0)
         return text;
-    // As a whole word only.
+    // Whole words only.
     NSString *pattern = [NSString stringWithFormat:@"(?<!\\w)%@(?!\\w)", [NSRegularExpression escapedPatternForString:name]];
     NSMutableAttributedString *hidden = [text mutableCopy];
     [hidden.mutableString replaceOccurrencesOfString:pattern withString:@"Someone" options:NSRegularExpressionSearch range:NSMakeRange(0, hidden.length)];

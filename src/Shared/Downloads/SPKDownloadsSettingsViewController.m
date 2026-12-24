@@ -36,8 +36,8 @@
 + (NSArray *)contentSections {
     BOOL ffmpegAvailable = [SPKMediaFFmpeg isAvailable];
     if (!ffmpegAvailable) {
-        // No FFmpeg = no DASH merge for ANY account, so this is a hard global
-        // constraint, not a per-account choice. Write it globally (direct).
+        // Without FFmpeg, no account can join picture and sound, so the choice is the same for
+        // all.
         [[NSUserDefaults standardUserDefaults] setObject:@"high_ignore_dash" forKey:@"downloads_video_quality"];
     }
 
@@ -66,7 +66,7 @@
           @"2. Asks Instagram for the larger files it serves big screens, everywhere in the app.\n"
           @"FFmpegKit is required for video quality options and encoding features.";
 
-    // Opened from these settings, the history has no button back to them.
+    // Without a button back to these settings.
     SPKDownloadsHistoryViewController *historyController = [SPKDownloadsHistoryViewController new];
     historyController.hidesSettingsButton = YES;
     SPKSetting *history = [SPKSetting navigationCellWithTitle:@"Download history"
@@ -150,7 +150,7 @@
                                                          defaultsKey:kSPKDownloadBackgroundNotificationKey];
                 notify.switchChangeHandler = ^(BOOL isOn) {
                     [[NSUserDefaults standardUserDefaults] setBool:isOn forKey:SPKEffectivePreferenceKey(kSPKDownloadBackgroundNotificationKey)];
-                    // Asked for only on the way on, so opening this page never prompts.
+                    // Asks for permission only when it is turned on.
                     if (isOn)
                         [SPKDownloadBackgroundKeeper requestNotificationAuthorization];
                 };
@@ -199,9 +199,8 @@
     ];
 }
 
-// The "Audio downloads" master toggle gates every other audio action tweak-wide.
-// The dependent cells stay visible (and keep their stored value) but are disabled
-// while the master is off.
+// The switch that turns every audio action on or off. The other rows turn gray but keep their
+// choice.
 + (NSDictionary *)audioSection {
     BOOL (^audioEnabled)(void) = ^BOOL {
         return [SPKUtils getBoolPref:@"downloads_audio_enabled"];
@@ -214,7 +213,7 @@
         if (isOn)
             SPKInstallEnabledFeatureHooks();
     };
-    master.reloadsTableOnSwitchChange = YES; // grey out / re-enable the dependents live
+    master.reloadsTableOnSwitchChange = YES; // the other rows follow the switch
 
     SPKSetting *pageButton = [SPKSetting switchCellWithTitle:@"Button on audio pages" icon:SPKSettingsIcon(@"audio_page") defaultsKey:@"downloads_audio_page_button"];
     pageButton.searchKeywords = @"audio page button song";
@@ -235,7 +234,7 @@
 }
 
 - (instancetype)init {
-    return [super initWithTitle:@"Downloads" sections:[[self class] contentSections] reduceMargin:NO];
+    return [super initWithTitle:@"Downloads" sections:[[self class] contentSections]];
 }
 
 @end

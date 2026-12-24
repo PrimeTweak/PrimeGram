@@ -1,6 +1,6 @@
 #import "SPKPictureSamples.h"
 
-// WebP files in base64, so the photos follow the tweak wherever it is injected.
+// Stored as text inside the code, so they are always available.
 static NSString *const kSPKPictureSampleCoffee =
     @"UklGRqA6AABXRUJQVlA4IJQ6AACwNgGdASocAmgBPu1qq1Cppa2qqhXr+bAdiU3FHOMke/b5DBToP4XMDyqP6Xp1entmdp7PpVZiSYlI9CeCxPn6/6vkm/euyJv5RD3vony/TZuMueT0"
     @"9Peqf8FkGMxHqFao/3/7X2o8Y/yfdf/yedr/w8P/rrH58RzsuO1k79Fvp54oh2r/480X6F6Pq6CZ5FipgQvWNl7Gzu8t1rrOTfLwwd/T1Kmy25nDbwKDjksqy8wteQTHWfoUhblEZTOC"

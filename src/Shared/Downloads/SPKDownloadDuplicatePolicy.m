@@ -10,11 +10,10 @@
 #import "../Gallery/SPKGallerySaveMetadata.h"
 #import "../UI/SPKIGAlertPresenter.h"
 
-// Constants
 static NSString *const kSPKPhotosSaveLedgerKey = @"general_detect_duplicate_photos_ledger_v2";
 static NSUInteger const kSPKPhotosSaveLedgerLimit = 2000;
 
-// Internal decision enums for alerts
+// What to do with a duplicate
 typedef NS_ENUM(NSInteger, SPKDownloadDuplicateDecision) {
     SPKDownloadDuplicateDecisionDownloadAgain = 1,
     SPKDownloadDuplicateDecisionDeleteExistingAndDownloadAgain = 2,
@@ -27,7 +26,6 @@ typedef NS_ENUM(NSInteger, SPKDownloadBulkDuplicateDecision) {
     SPKDownloadBulkDuplicateDecisionCancel,
 };
 
-// Helper functions
 static NSString *SPKNormalizedMediaURLString(NSString *string) {
     NSURLComponents *components = [NSURLComponents componentsWithString:string];
     if (!components)
@@ -43,7 +41,7 @@ static NSString *SPKDuplicateKey(SPKGallerySaveMetadata *metadata, NSInteger med
     NSString *identity = nil;
     if (metadata.sourceMediaPK.length > 0) {
         identity = [@"pk:" stringByAppendingString:metadata.sourceMediaPK];
-        // Differentiate carousel slides by their img_index
+        // The page of a carousel makes a difference.
         if (metadata.sourceMediaURLString.length > 0) {
             NSURLComponents *components = [NSURLComponents componentsWithString:metadata.sourceMediaURLString];
             for (NSURLQueryItem *item in components.queryItems) {
@@ -85,11 +83,8 @@ static SPKGalleryFile *SPKExistingGalleryFile(SPKGallerySaveMetadata *metadata, 
     NSManagedObjectContext *context = [SPKGalleryCoreDataStack shared].viewContext;
     [context performBlockAndWait:^{
         NSFetchRequest *request = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
-        // Narrow to the same sourceMediaPK when we have one. A row with a different
-        // (or empty) sourceMediaPK can never produce a "pk:"-based key equal to this
-        // one, so this is equivalent to scanning every row of the media type — but it
-        // avoids fetching the whole table and stat-ing each file, which is what made
-        // auto-save stutter the story viewer on large galleries.
+        // Looks only at the same post, since reading the whole Gallery would slow the stories
+        // down.
         NSPredicate *predicate = nil;
         if (metadata.sourceMediaPK.length > 0) {
             predicate = [NSPredicate predicateWithFormat:@"mediaType == %d AND sourceMediaPK == %@",
@@ -97,9 +92,7 @@ static SPKGalleryFile *SPKExistingGalleryFile(SPKGallerySaveMetadata *metadata, 
         } else {
             predicate = [NSPredicate predicateWithFormat:@"mediaType == %d", (int)mediaType];
         }
-        // "Already in the Gallery" has to mean the Gallery the user can actually see.
-        // With per-account filtering on, another account's copy is invisible to them, so
-        // counting it as a duplicate would silently make the media unsavable.
+        // Only what this account can see in the Gallery.
         NSPredicate *accountScope = SPKGalleryAccountScopePredicate();
         if (accountScope)
             predicate = [NSCompoundPredicate andPredicateWithSubpredicates:@[ predicate, accountScope ]];
@@ -135,16 +128,11 @@ static void SPKPhotosSaveLedgerRemoveKey(NSString *key) {
     }
 }
 
-// The Photos counterpart of the Gallery branch's `fileExists`: a ledger entry only
-// counts while the asset it points at is still in the library, so deleting the photo in
-// Photos lets it be saved again instead of being skipped forever.
+// A photo deleted from Photos can be saved again.
 static BOOL SPKPhotosLedgerEntryIsLive(NSString *key, NSString *localIdentifier) {
     if (localIdentifier.length == 0)
         return NO;
-    // Verifying means *reading* the library, which add-only and limited access don't
-    // allow -- a fetch there comes back empty even for assets we did save, which would
-    // read as "deleted" and re-save every item on every view. Without read access the
-    // ledger is the only evidence there is, so trust it.
+    // Without permission to read Photos, the photo cannot be checked, so it counts as saved.
     if ([PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite] != PHAuthorizationStatusAuthorized)
         return YES;
 
@@ -358,7 +346,6 @@ static void SPKDeleteExistingDuplicate(SPKDownloadDuplicateDestination destinati
                                                             if (decision == SPKDownloadDuplicateDecisionDeleteExistingAndDownloadAgain) {
                                                                 SPKDeleteExistingDuplicate(dest, metadata, [self mediaTypeForKind:item.mediaKind],
                                                                                            ^(BOOL success, NSError *error) {
-                                                                                               (void)error;
                                                                                                if (success)
                                                                                                    completion(SPKDownloadPreflightContinue);
                                                                                                else

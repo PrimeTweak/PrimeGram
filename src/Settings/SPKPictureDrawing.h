@@ -27,7 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// An edge left free by SPKPicturePlace.
 FOUNDATION_EXPORT CGFloat const SPKPictureFree;
 
-/// Adds `view` to `host`, at these distances from its edges.
+/// Places a view inside another one, at these distances from its edges.
 void SPKPicturePlace(UIView *view, UIView *host, CGFloat top, CGFloat leading, CGFloat bottom, CGFloat trailing);
 void SPKPictureSize(UIView *view, CGFloat width, CGFloat height);
 
@@ -42,7 +42,7 @@ UIView *SPKPictureSpacer(void);
 #pragma mark - Pieces
 
 UIImageView *SPKPictureIcon(NSString *iconName, CGFloat side);
-/// For the few glyphs PrimeGram has no Instagram icon for.
+/// For the few icons Instagram does not have.
 UIImageView *SPKPictureSymbol(NSString *symbolName, CGFloat side);
 UILabel *SPKPictureLabel(NSString *_Nullable text, UIFont *font, UIColor *color);
 UIFont *SPKPictureNameFont(void);

@@ -39,25 +39,18 @@ void SPKAutoSaveRegisterNotificationIdentifier(NSString *identifier) {
 
 #pragma mark - Session state
 
-// Feedback is session-scoped: one "started" pill on the first save, one summary once
-// every job has drained. All of this is touched only from the main thread -- submission
-// runs from the story overlay's layoutSubviews, and the job watcher observes on the main
-// queue -- so no locking.
+// One message at the first save, one at the end. Main thread only.
 static NSUInteger SPKAutoSaveSessionSavedCount = 0;
 static NSUInteger SPKAutoSaveSessionFailedCount = 0;
 static NSUInteger SPKAutoSaveSessionPendingCount = 0;
 static BOOL SPKAutoSaveSessionStarted = NO;
 static BOOL SPKAutoSaveSessionEnded = NO;
-// Bumped on every reset so an armed flush timeout belonging to a finished session
-// can tell that it's stale and bow out.
+// Changes at each new session, so an old time limit does nothing.
 static NSUInteger SPKAutoSaveSessionGeneration = 0;
-// Captured on the session's first submission rather than read at flush time, so
-// changing the destination mid-session can't make the summary offer to open the
-// place the items didn't go.
+// Kept from the first save, even if the setting changes meanwhile.
 static SPKDownloadDestination SPKAutoSaveSessionDestination = SPKDownloadDestinationGallery;
 
-// A job that never reports a terminal state (dropped as a duplicate inside the quality
-// manager, or lost to an app-level failure) would otherwise pin the summary forever.
+// A save can end without telling, so there is a limit.
 static const NSTimeInterval kSPKAutoSaveDrainTimeout = 30.0;
 
 static void SPKAutoSaveResetSession(void) {
@@ -91,15 +84,14 @@ static void SPKAutoSaveFlushSummaryIfDrained(void) {
             title = @"Auto-save failed";
     }
 
-    // Nothing landed, so there's nothing to go look at -- leave the pill inert.
+    // Nothing was saved, so a tap does nothing.
     void (^onTap)(void) = nil;
     if (saved > 0) {
         onTap = toPhotos ? ^{
             [SPKUtils openPhotosApp];
         }
                          : ^{
-                               // Presents from the topmost controller and runs the Vault's Face ID /
-                               // passcode gate itself, so this is safe from wherever the pill is tapped.
+                               // Opens the Gallery, which asks for its lock itself.
                                [SPKGalleryViewController presentGallery];
                            };
     }
@@ -109,9 +101,7 @@ static void SPKAutoSaveFlushSummaryIfDrained(void) {
 }
 
 static void SPKAutoSaveNoteSubmission(NSString *notificationIdentifier, SPKDownloadDestination destination) {
-    // A save arriving after the session was declared over means a new session began
-    // without the previous one draining (it timed out, or the viewer reopened fast).
-    // Start clean rather than folding the two together.
+    // The previous session is over: starts a new one.
     if (SPKAutoSaveSessionEnded)
         SPKAutoSaveResetSession();
 
@@ -151,8 +141,7 @@ BOOL SPKAutoSaveSubmitMedia(id media,
     SPKDownloadDestination destination = SPKAutoSaveDestination();
     SPKAutoSaveNoteSubmission(notificationIdentifier, destination);
 
-    // The quality manager owns DASH resolution + muxing -- skipping it is what made
-    // auto-saved videos land as raw DASH artifacts instead of playable files.
+    // Joins the picture and the sound of a video when they are separate.
     if ([SPKMediaQualityManager handleDownloadDestination:destination
                                                identifier:notificationIdentifier
                                                 presenter:nil
@@ -167,8 +156,7 @@ BOOL SPKAutoSaveSubmitMedia(id media,
         return YES;
     }
 
-    // The manager declines when it can't analyze the media into any option. The
-    // resolved URL is still downloadable, so fall back to a plain quiet submission.
+    // Otherwise, downloads the address as it is.
     NSURL *url = videoURL ?: photoURL;
     NSString *extension = url.pathExtension.length > 0 ? url.pathExtension : (isVideo ? @"mp4" : @"jpg");
     [SPKDownloadHelpers submitRemoteURL:url
@@ -185,9 +173,7 @@ BOOL SPKAutoSaveSubmitMedia(id media,
 
 #pragma mark - Job watcher
 
-// A job can report a terminal state more than once (the scheduler posts per item
-// change), so remember the ones already handled to avoid double-counting the summary
-// and double-posting the pill.
+// A save can say several times that it is over, so it is counted once.
 static NSMutableSet<NSString *> *SPKAutoSaveHandledJobIDs(void) {
     static NSMutableSet<NSString *> *jobIDs = nil;
     static dispatch_once_t onceToken;
@@ -206,25 +192,21 @@ static void SPKAutoSaveHandleFinishedJob(SPKDownloadJob *job) {
         return;
     [SPKAutoSaveHandledJobIDs() addObject:job.jobID];
 
-    // Terminal means fully saved, merge included: a DASH item runs FFmpeg inside the
-    // job and only then reaches Succeeded. That's what makes the drained count honest.
+    // Over, joining included.
     if (SPKAutoSaveSessionPendingCount > 0)
         SPKAutoSaveSessionPendingCount--;
 
     if (job.state == SPKDownloadStateSucceeded) {
         SPKAutoSaveSessionSavedCount++;
-        // Auto-saves are background noise in the Downloads list, so they're pruned
-        // unless the user opts to keep them.
+        // Removed from the history, unless the option keeps them.
         if (![SPKUtils getBoolPref:kSPKAutoSaveKeepHistoryKey]) {
             [[SPKDownloadService shared] removeJobID:job.jobID];
         }
     } else {
         SPKAutoSaveSessionFailedCount++;
-        SPKLog(@"General", @"[Sparkle AutoSave] Download did not succeed jobID=%@ state=%ld", job.jobID, (long)job.state);
     }
 
-    // The viewer is usually already dismissed by the time a merge lands, so this --
-    // not the dismissal -- is what normally posts the summary.
+    // Most often, the viewer has closed before the last save.
     SPKAutoSaveFlushSummaryIfDrained();
 }
 
@@ -253,24 +235,19 @@ void SPKAutoSaveSessionDidEnd(void) {
         return;
     }
 
-    // The summary is deliberately withheld until everything lands, which can be a while
-    // after dismissal when High quality is muxing DASH video and audio. Say so, rather
-    // than leaving the viewer thinking nothing happened.
+    // Says that saves are still running, rather than nothing.
     NSUInteger pending = SPKAutoSaveSessionPendingCount;
     SPKNotify(kSPKNotificationAutoSavePending, @"Auto-save still working",
               pending == 1 ? @"1 item is being processed"
                            : [NSString stringWithFormat:@"%lu items are being processed", (unsigned long)pending],
               @"history", SPKNotificationToneInfo);
 
-    // Still downloading or merging. The watcher posts the summary the moment the last
-    // job lands; this only catches jobs that never report back at all.
+    // Only for a save that never tells it is over.
     NSUInteger generation = SPKAutoSaveSessionGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKAutoSaveDrainTimeout * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
                        if (generation != SPKAutoSaveSessionGeneration)
                            return;
-                       SPKLog(@"General", @"[Sparkle AutoSave] Drain timed out with %lu job(s) outstanding",
-                              (unsigned long)SPKAutoSaveSessionPendingCount);
                        SPKAutoSaveSessionPendingCount = 0;
                        SPKAutoSaveFlushSummaryIfDrained();
                    });

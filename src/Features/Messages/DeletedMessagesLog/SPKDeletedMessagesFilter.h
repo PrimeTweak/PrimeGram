@@ -12,16 +12,16 @@ typedef NS_ENUM(NSInteger, SPKDMDateRange) {
 };
 
 typedef NS_ENUM(NSInteger, SPKDMSort) {
-    SPKDMSortRecent = 0, // newest deleted first
+    SPKDMSortRecent = 0, // latest first
     SPKDMSortOldest,
     SPKDMSortCountDesc, // groups only
 };
 
-// Filter spec shared between the top VC and the per-user detail VC.
+// The filters of both pages of the log.
 @interface SPKDeletedMessagesFilter : NSObject <NSCopying>
 
 @property (nonatomic, copy, nullable) NSString *searchText;
-// Set of NSNumber-wrapped SPKDeletedMessageKind. Empty = match all kinds.
+// The types to show. Empty means all.
 @property (nonatomic, strong) NSMutableSet<NSNumber *> *kinds;
 @property (nonatomic, assign) SPKDMDateRange dateRange;
 @property (nonatomic, strong, nullable) NSDate *customStart;
@@ -29,7 +29,7 @@ typedef NS_ENUM(NSInteger, SPKDMSort) {
 @property (nonatomic, assign) SPKDMSort sort;
 
 - (BOOL)isEmpty;
-- (BOOL)hasKindFilter; // YES when at least one kind is selected
+- (BOOL)hasKindFilter; // YES when a type is chosen
 - (BOOL)matchesKind:(SPKDeletedMessageKind)kind;
 - (void)toggleKind:(SPKDeletedMessageKind)kind;
 - (void)clearKinds;

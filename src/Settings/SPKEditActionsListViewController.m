@@ -12,9 +12,8 @@
 #import "SPKSettingsTransferManager.h"
 #import "SPKTopicSettingsSupport.h"
 
-// The rows of the Submenus zone are not homogeneous: a parent row, its actions
-// under it, and the row that makes a new one. They are flattened into a single
-// table section so a drag can cross from one submenu to another.
+// Submenus, their actions and "New Submenu" share one section, so an action can be dragged from
+// one submenu to another.
 typedef NS_ENUM(NSInteger, SPKSubmenuRowKind) {
     SPKSubmenuRowKindParent = 0,
     SPKSubmenuRowKindAction,
@@ -66,13 +65,10 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    // No hairline between rows: the bands do the separating, like every other
-    // Sparkle screen (SPKSettingsViewController.m:553).
+    // No line between rows: gray bands separate the groups.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
-    // Long press and drag, the way the other two editors in this project do it.
-    // NOT tableView.editing: UIKit refuses swipe actions while a table is in
-    // editing mode, so the always-visible grips would cost both swipes.
+    // Drag by holding a row. The table's own editing mode would block the swipes.
     self.tableView.dragInteractionEnabled = YES;
     self.tableView.dragDelegate = self;
     self.tableView.dropDelegate = self;
@@ -110,9 +106,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return [self outsideSectionIndex] + 1;
 }
 
-// Profile's "Copy Info" opens a list of its own, which is not one of the four
-// zones. Its editor rides in the final block rather than disappearing with the
-// old "All Menus" section.
+// The profile's "Copy Info" has a list of its own, opened from the last group.
 - (BOOL)hasCopyInfoEditorRow {
     return self.source == SPKActionButtonSourceProfile;
 }
@@ -125,8 +119,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return [self.configuration.unassignedActions copy];
 }
 
-// Bulk is his own ordered list now: these rows ARE the carousel menu, in this
-// order, one for one.
+// The menu of a carousel, in this order.
 - (NSArray<NSString *> *)bulkActions {
     return [self.configuration bulkActionsInOrder];
 }
@@ -183,7 +176,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return nil;
 }
 
-// The count sits at the right of the header, like the mock: "Menu 3".
+// "Menu 3": the title, then the number of actions.
 - (NSString *)countTextForSection:(NSInteger)section {
     NSUInteger count = 0;
     if (section == [self menuSectionIndex])
@@ -231,8 +224,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return title.length > 0 ? 36.0 : 0.0;
 }
 
-// The 6 pt band the rest of Sparkle puts between groups. #EFEFF1 in hard code:
-// SPKColor_InstagramGroupedBackground returns white in this palette.
+// The band between groups. Its gray is fixed, because the palette gives white here.
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     return 6.0;
 }
@@ -243,7 +235,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return band;
 }
 
-// The 44 pt pitch of the rest of the tweak.
+// Same row height as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     return 44.0;
 }
@@ -271,9 +263,8 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return cell;
 }
 
-// The trailing label of a submenu's parent row: the count, then the chevron —
-// except at one action, where the runtime hands the action straight to the first
-// level (SPKSubmenuOrSingleElement) and the row says so.
+// The number of actions, then an arrow. A submenu with a single action is not shown as a
+// submenu, and the row says so.
 - (UIView *)parentAccessoryViewForSubmenu:(SPKActionMenuSection *)submenu {
     NSUInteger count = submenu.actions.count;
     NSString *text = count == 1 ? @"1 · direct" : [NSString stringWithFormat:@"%lu", (unsigned long)count];
@@ -420,8 +411,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
         NSArray<NSString *> *actions = [self outsideActions];
         if (actions.count == 0)
             return [self hintCellWithText:@"Nothing set aside."];
-        // Full ink: these rows are draggable and swipe back into the menu. Grey
-        // read as "disabled", which they are not — only Bulk is.
+        // Full color: these rows can be dragged and swiped.
         return [self actionCellForIdentifier:actions[(NSUInteger)indexPath.row] indented:NO dimmed:NO];
     }
 
@@ -432,8 +422,8 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
 
 #pragma mark - Moving an action
 
-// One place where an action changes hands. A nil section identifier files it
-// under "Not in the Menu"; an index of NSNotFound appends.
+// The one place where an action moves. No section means "Not in the Menu"; NSNotFound adds at
+// the end.
 - (void)moveAction:(NSString *)identifier
     toSectionIdentifier:(NSString *)sectionIdentifier
                 atIndex:(NSInteger)index {
@@ -456,8 +446,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
 
 #pragma mark - Taps
 
-// The parent row of a submenu is the only tap on this screen; the actions
-// answer to the swipes and the grip alone.
+// Only a submenu's row reacts to a tap. Actions react to swipes and drags.
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
 
@@ -528,8 +517,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
 }
 
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
-    // Editing mode is on for the grips; without this every row would also grow a
-    // red delete badge on its left.
+    // Without this, each row would show a red delete button.
     return UITableViewCellEditingStyleNone;
 }
 
@@ -537,8 +525,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return NO;
 }
 
-// The action a swipe would act on, or nil where no swipe applies: Bulk is
-// derived, and the hint rows, parent rows and New Submenu hold no action.
+// The action a swipe applies to, or nil for a row that holds none.
 - (NSString *)identifierForSwipeAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == [self bulkSectionIndex]) {
         NSArray<NSString *> *actions = [self bulkActions];
@@ -560,7 +547,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return nil;
 }
 
-// Swipe left, in the menu: Remove — the action drops to "Not in the Menu".
+// Swipe left in the menu: the action goes to "Not in the Menu".
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     NSString *identifier = [self identifierForSwipeAtIndexPath:indexPath];
     if (!identifier)
@@ -576,12 +563,12 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
                                               handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
         typeof(self) strongSelf = weakSelf;
         if (fromBulk) {
-            // Out of his Bulk list, back into the catalogue behind the "+".
+            // Removes it from Bulk; the "+" offers it again.
             [strongSelf.configuration setBulkActionIdentifier:identifier included:NO];
             [strongSelf.configuration save];
             [strongSelf.tableView reloadData];
         } else if (fromOutside) {
-            // Off the screen entirely, back into the catalogue behind the "+".
+            // Removes it from the page; the "+" offers it again.
             [strongSelf.configuration.unassignedActions removeObject:identifier];
             [strongSelf.configuration save];
             [strongSelf.tableView reloadData];
@@ -594,8 +581,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return [UISwipeActionsConfiguration configurationWithActions:@[ remove ]];
 }
 
-// Swipe right, out of the menu: Add — the action goes back to the first level,
-// at the end of the list.
+// Swipe right outside the menu: the action goes to the end of the first level.
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section != [self outsideSectionIndex])
         return nil;
@@ -633,7 +619,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
         return [self outsideActions].count > 0;
     if (indexPath.section == [self bulkSectionIndex])
         return [self bulkActions].count > 0;
-    return NO;   // the final block does not move
+    return NO;   // the last group does not move
 }
 
 - (BOOL)rowIsSubmenuParentAtIndexPath:(NSIndexPath *)indexPath {
@@ -643,8 +629,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return [row[kSPKSubmenuRowKindKey] integerValue] == SPKSubmenuRowKindParent;
 }
 
-// Keeps a drag inside the three zones that hold actions, and a submenu's parent
-// row inside its own zone.
+// Keeps a drag inside the groups that hold actions, and a submenu inside its own group.
 - (NSIndexPath *)tableView:(UITableView *)tableView
     targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath
                          toProposedIndexPath:(NSIndexPath *)proposedDestinationIndexPath {
@@ -657,12 +642,10 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     NSInteger destination = proposedDestinationIndexPath.section;
     if (destination == [self resetSectionIndex])
         return sourceIndexPath;
-    // Bulk actions and single-item actions are different identifiers: a row can
-    // be reordered inside Bulk, never dragged in or out of it.
+    // Bulk actions only move inside Bulk.
     if ((destination == [self bulkSectionIndex]) != (sourceIndexPath.section == [self bulkSectionIndex]))
         return sourceIndexPath;
-    // The "New Submenu" row closes the zone: an action dropped on it belongs to
-    // the last submenu, not after the row.
+    // Dropped on "New Submenu", an action joins the last submenu.
     if (destination == [self submenusSectionIndex]) {
         NSInteger lastRow = MAX(0, (NSInteger)[self submenuRows].count - 1);
         if (proposedDestinationIndexPath.row >= lastRow)
@@ -671,8 +654,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return proposedDestinationIndexPath;
 }
 
-// A submenu travelling with its actions: the zone reorders, the first level and
-// bulk stay where they are.
+// Moves a submenu with its actions.
 - (void)moveSubmenuFromRow:(NSDictionary *)sourceRow toDestinationRow:(NSInteger)destinationRow {
     NSArray<NSDictionary *> *rows = [self submenuRows];
     NSString *submenuIdentifier = sourceRow[kSPKSubmenuRowSubmenuKey];
@@ -702,8 +684,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     [self.tableView reloadData];
 }
 
-// Inside the Submenus zone the target is the submenu whose parent row sits above
-// the drop, and the position is the number of its actions passed on the way down.
+// The submenu is the one above the drop; the position counts its actions above it.
 - (void)dropAction:(NSString *)identifier intoSubmenusZoneAtRow:(NSInteger)destinationRow {
     NSArray<NSDictionary *> *rows = [self submenuRows];
     NSString *targetSubmenu = nil;
@@ -722,7 +703,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     }
 
     if (!targetSubmenu) {
-        // Dropped above the first parent row: there is no submenu to land in.
+        // Dropped above every submenu: nothing to join.
         [self.tableView reloadData];
         return;
     }
@@ -751,7 +732,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     return YES;
 }
 
-// True while the zone is empty and showing its hint line instead of actions.
+// YES when the group is empty and shows its hint.
 - (BOOL)sectionShowsHintRow:(NSInteger)section {
     if (section == [self menuSectionIndex])
         return [self menuActions].count == 0;
@@ -772,9 +753,8 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
         return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
     if ((destination == [self bulkSectionIndex]) != (session.localDragSession != nil && [self dragStartedInBulk]))
         return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
-    // An empty zone holds one hint row, and it will still hold one row once the
-    // action lands — the count does not grow. Promising UIKit an insertion it
-    // will not find is what crashed Instagram on a drop into an empty Menu.
+    // An empty group shows one hint row, and still one row after the drop. Announcing a new row
+    // to iOS would close the app.
     if ([self sectionShowsHintRow:destination])
         return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove
                                                               intent:UITableViewDropIntentUnspecified];
@@ -788,8 +768,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
     NSIndexPath *destination = coordinator.destinationIndexPath;
     if (!source || !destination)
         return;
-    // Reloading inside the coordinator puts the table's bookkeeping and the drop
-    // animation on the same runloop turn. Let the session close first.
+    // Waits for the drop to finish before reloading.
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
@@ -844,8 +823,7 @@ static NSString *const kSPKSubmenuRowActionKey = @"action";
         SPKPrefActionButtonBulkDownloadKey(topic),
         SPKPrefActionButtonBulkCopyKey(topic)
     ]];
-    // The profile Copy Info submenu and its default copy action are edited from this
-    // surface too, so fold them into the profile reset.
+    // The profile's Copy Info list is edited here too, so the reset includes it.
     if (self.source == SPKActionButtonSourceProfile) {
         [keys addObject:@"profile_action_btn_copy_info_submenu_actions"];
         [keys addObject:@"profile_action_btn_default_copy_info_action"];

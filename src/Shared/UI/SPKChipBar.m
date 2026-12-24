@@ -7,7 +7,6 @@
 @property (nonatomic, strong) UIScrollView *scroll;
 @property (nonatomic, strong) UIStackView *stack;
 @property (nonatomic, strong) NSArray<UIButton *> *chips;
-@property (nonatomic, strong) NSMutableSet<NSNumber *> *selection;
 @property (nonatomic, copy) NSArray<NSString *> *symbols;
 @property (nonatomic, copy) NSArray<NSString *> *selectedSymbols;
 @property (nonatomic, strong) NSLayoutConstraint *fitWidthConstraint;
@@ -20,9 +19,6 @@
     if (!self)
         return self;
     self.backgroundColor = [UIColor clearColor];
-    _selection = [NSMutableSet set];
-    _selectedIndex = 0;
-    _multiSelect = NO;
 
     _scroll = [UIScrollView new];
     _scroll.translatesAutoresizingMaskIntoConstraints = NO;
@@ -61,46 +57,22 @@
 
 - (void)ensureFitWidthConstraint {
     if (!self.fitWidthConstraint) {
-        // Fill the visible width minus the scroll's symmetric content inset, so
-        // the distributed chips span the bar without scrolling.
+        // Uses the whole width.
         self.fitWidthConstraint = [self.stack.widthAnchor
             constraintEqualToAnchor:self.scroll.frameLayoutGuide.widthAnchor
                            constant:-(self.scroll.contentInset.left + self.scroll.contentInset.right)];
     }
 }
 
-// Applies whichever fill mode is set. Both fill modes disable scrolling and pin
-// the stack to the bar width; only the stack distribution differs.
-- (void)applyDistributionMode {
-    BOOL fills = _distributesToFit || _distributesProportionally;
-    self.scroll.scrollEnabled = !fills;
-    if (_distributesProportionally)
-        self.stack.distribution = UIStackViewDistributionFillProportionally;
-    else if (_distributesToFit)
-        self.stack.distribution = UIStackViewDistributionFillEqually;
-    else
-        self.stack.distribution = UIStackViewDistributionFill;
-    [self ensureFitWidthConstraint];
-    self.fitWidthConstraint.active = fills;
-}
-
 - (void)setDistributesToFit:(BOOL)distributesToFit {
     _distributesToFit = distributesToFit;
-    if (distributesToFit)
-        _distributesProportionally = NO;
-    [self applyDistributionMode];
+    self.scroll.scrollEnabled = !distributesToFit;
+    self.stack.distribution = distributesToFit ? UIStackViewDistributionFillEqually : UIStackViewDistributionFill;
+    [self ensureFitWidthConstraint];
+    self.fitWidthConstraint.active = distributesToFit;
 }
 
-- (void)setDistributesProportionally:(BOOL)distributesProportionally {
-    _distributesProportionally = distributesProportionally;
-    if (distributesProportionally)
-        _distributesToFit = NO;
-    [self applyDistributionMode];
-}
-
-// Full-size font/icons at all times; on narrow screens the fill-mode chips let
-// their titles auto-shrink (adjustsFontSizeToFitWidth) rather than the whole row
-// shrinking regardless of screen size.
+// A long title becomes smaller, not the others.
 - (CGFloat)chipFontSize {
     return 13.0;
 }
@@ -126,21 +98,16 @@
         NSString *sym = (i < (NSInteger)symbols.count) ? symbols[i] : nil;
         UIButton *c = [UIButton buttonWithType:UIButtonTypeSystem];
         c.titleLabel.font = [UIFont systemFontOfSize:[self chipFontSize] weight:UIFontWeightSemibold];
-        // In a fill mode a label may not fit its share, so allow a touch of
-        // shrink rather than truncating. Equal-fill needs more room (0.7);
-        // proportional sizes chips to content so it only needs a small safety
-        // floor (0.85) for the narrowest screens.
-        BOOL fills = self.distributesToFit || self.distributesProportionally;
-        c.titleLabel.adjustsFontSizeToFitWidth = fills;
-        c.titleLabel.minimumScaleFactor = self.distributesToFit ? 0.7 : (self.distributesProportionally ? 0.85 : 1.0);
+        // A smaller text rather than a cut one.
+        c.titleLabel.adjustsFontSizeToFitWidth = self.distributesToFit;
+        c.titleLabel.minimumScaleFactor = self.distributesToFit ? 0.7 : 1.0;
         c.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [c setTitle:titles[i] forState:UIControlStateNormal];
         if (sym.length) {
             UIImage *image = [SPKAssetUtils instagramIconNamed:sym pointSize:[self chipIconPointSize] renderingMode:UIImageRenderingModeAlwaysTemplate];
             [c setImage:image forState:UIControlStateNormal];
             c.imageView.contentMode = UIViewContentModeScaleAspectFit;
-            // Right inset (18) balances the -6 titleEdgeInset so the icon-side and
-            // text-side padding read symmetrically.
+            // The same space on both sides.
             c.titleEdgeInsets = UIEdgeInsetsMake(0, 6, 0, -6);
             c.contentEdgeInsets = UIEdgeInsetsMake(7, 12, 7, 18);
         } else {
@@ -153,34 +120,8 @@
         [chips addObject:c];
     }
     self.chips = chips;
-    if (self.multiSelect) {
-        [self.selection removeAllObjects];
-    } else {
-        // Enforce default selected index bounds
-        if (self.selectedIndex < 0 || self.selectedIndex >= (NSInteger)self.chips.count) {
-            _selectedIndex = 0;
-        }
-    }
-    [self refreshSelection];
-}
-
-- (NSSet<NSNumber *> *)selectedIndices {
-    if (self.multiSelect) {
-        return [self.selection copy];
-    } else {
-        return [NSSet setWithObject:@(self.selectedIndex)];
-    }
-}
-
-- (void)setSelectedIndices:(NSSet<NSNumber *> *)selectedIndices {
-    if (self.multiSelect) {
-        self.selection = [selectedIndices mutableCopy];
-    } else {
-        NSNumber *first = selectedIndices.anyObject;
-        if (first) {
-            _selectedIndex = first.integerValue;
-        }
-    }
+    if (self.selectedIndex < 0 || self.selectedIndex >= (NSInteger)self.chips.count)
+        _selectedIndex = 0;
     [self refreshSelection];
 }
 
@@ -191,27 +132,11 @@
     [self refreshSelection];
 }
 
-- (void)clearSelection {
-    if (self.multiSelect) {
-        if (self.selection.count == 0)
-            return;
-        [self.selection removeAllObjects];
-    } else {
-        _selectedIndex = 0;
-    }
-    [self refreshSelection];
-}
-
 - (void)refreshSelection {
     for (NSInteger i = 0; i < (NSInteger)self.chips.count; i++) {
         UIButton *chip = self.chips[i];
-        BOOL selected = NO;
-        if (self.multiSelect) {
-            selected = [self.selection containsObject:@(i)];
-        } else {
-            selected = (i == self.selectedIndex);
-        }
-        // Swap to the filled glyph when selected (when a selected variant exists).
+        BOOL selected = i == self.selectedIndex;
+        // A filled icon when chosen.
         NSString *baseSym = (i < (NSInteger)self.symbols.count) ? self.symbols[i] : nil;
         NSString *selSym = (selected && i < (NSInteger)self.selectedSymbols.count) ? self.selectedSymbols[i] : nil;
         NSString *sym = selSym.length ? selSym : baseSym;
@@ -219,7 +144,7 @@
             UIImage *image = [SPKAssetUtils instagramIconNamed:sym pointSize:[self chipIconPointSize] renderingMode:UIImageRenderingModeAlwaysTemplate];
             [chip setImage:image forState:UIControlStateNormal];
         }
-        // After the glyph swap: the glass reads the chip's current image.
+        // After the icon, which the glass uses.
         if (!SPKChipApplyGlass(chip, selected, chip.layer.cornerRadius, [SPKUtils SPKColor_InstagramPrimaryText])) {
             chip.backgroundColor = selected ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramSecondaryBackground];
             chip.tintColor = selected ? [SPKUtils SPKColor_InstagramBackground] : [SPKUtils SPKColor_InstagramPrimaryText];
@@ -228,38 +153,13 @@
     }
 }
 
-- (void)chipTapped:(UIButton *)c {
-    NSInteger index = c.tag;
-    BOOL changed = NO;
-    if (self.multiSelect) {
-        NSNumber *key = @(index);
-        if ([self.selection containsObject:key]) {
-            [self.selection removeObject:key];
-        } else {
-            [self.selection addObject:key];
-        }
-        changed = YES;
-    } else {
-        if (self.selectedIndex != index) {
-            self.selectedIndex = index;
-            changed = YES;
-        }
-    }
-
-    if (changed) {
-        [self refreshSelection];
-        if (self.multiSelect) {
-            if ([self.delegate respondsToSelector:@selector(chipBar:didChangeSelection:)]) {
-                [self.delegate chipBar:self didChangeSelection:[self.selection copy]];
-            }
-        } else {
-            if ([self.delegate respondsToSelector:@selector(chipBar:didSelectIndex:)]) {
-                [self.delegate chipBar:self didSelectIndex:index];
-            }
-        }
-        UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-        [fb impactOccurred];
-    }
+- (void)chipTapped:(UIButton *)chip {
+    if (self.selectedIndex == chip.tag)
+        return;
+    self.selectedIndex = chip.tag;
+    if ([self.delegate respondsToSelector:@selector(chipBar:didSelectIndex:)])
+        [self.delegate chipBar:self didSelectIndex:chip.tag];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
 }
 
 @end

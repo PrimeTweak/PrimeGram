@@ -3,8 +3,7 @@
 @class SPKSetting;
 @class UIViewController;
 
-/// Export backup with only the Gallery checked, for the Gallery page's Back up Gallery row.
-/// The other items stay available to check.
+/// The backup page with only the Gallery checked.
 FOUNDATION_EXPORT UIViewController *SPKDataGalleryExportViewController(void);
 
 @interface SPKDataSettingsProvider : NSObject

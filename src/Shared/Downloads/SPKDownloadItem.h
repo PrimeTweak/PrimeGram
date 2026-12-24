@@ -29,7 +29,4 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable instancetype)fromDictionary:(NSDictionary *)dict request:(SPKDownloadItemRequest *)request;
 @end
 
-@interface SPKDownloadMutableItemSnapshot : SPKDownloadItem
-@end
-
 NS_ASSUME_NONNULL_END

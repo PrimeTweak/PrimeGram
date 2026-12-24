@@ -1,7 +1,7 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
-// Channels dms tab (header)
+// Channels at the top of the inbox
 %group SPKNoSuggestedChatsHooks
 
 %hook IGDirectInboxHeaderSectionController
@@ -9,8 +9,6 @@
     if ([[%orig title] isEqualToString:@"Suggested"]) {
 
         if ([SPKUtils getBoolPref:@"msgs_hide_suggested_chats"]) {
-            SPKLog(@"General", @"[Sparkle] Hiding suggested chats (header: channels tab)");
-
             return nil;
         }
     }
@@ -28,6 +26,6 @@ void SPKInstallNoSuggestedChatsHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKNoSuggestedChatsHooks,
-                       IGDirectInboxHeaderSectionController = SPKResolveIGClass(@"IGDirectInboxViewControllerSwift.IGDirectInboxHeaderSectionController", @"IGDirectInboxHeaderSectionController"));
+                       IGDirectInboxHeaderSectionController = SPKResolveIGClass(@"IGDirectInboxViewControllerSwift.IGDirectInboxHeaderSectionController"));
     });
 }

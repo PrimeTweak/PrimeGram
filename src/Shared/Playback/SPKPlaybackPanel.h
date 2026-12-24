@@ -4,23 +4,20 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The video a playback panel drives. Surfaces fill in the blocks against their
-/// own player objects; every block is re-evaluated on each refresh, so a target
-/// that resolves "the current item" lazily follows story/reel changes for free.
+/// The video controlled by the panel. Everything is asked again at each update, so it follows
+/// the reel or the story.
 @interface SPKPlaybackTarget : NSObject
-/// NO once the target no longer shows a video (photo item, cell reused, viewer closed).
+/// NO when there is no video any more.
 @property (nonatomic, copy) BOOL (^isAvailable)(void);
 @property (nonatomic, copy) double (^currentTime)(void);
 @property (nonatomic, copy) double (^duration)(void);
 @property (nonatomic, copy) BOOL (^isPlaying)(void);
-/// Performs one precise seek and calls `completion` when the player has landed.
-/// The panel never overlaps seeks: a player cancelling its previous seek can
-/// stay stuck buffering, so requests made meanwhile are coalesced.
+/// Moves to a time, then calls `completion`. One at a time.
 @property (nonatomic, copy) void (^seek)(double time, void (^completion)(void));
 @property (nonatomic, copy) void (^togglePlayback)(void);
-/// Restarts a video that was playing before a seek but stalled after it. Optional.
+/// Plays again after a move, if it had stopped.
 @property (nonatomic, copy, nullable) void (^resumeAfterSeek)(void);
-/// The model object speeds are keyed by for the "This Video" scope.
+/// The video, to remember its speed.
 @property (nonatomic, copy) id _Nullable (^speedItem)(void);
 @property (nonatomic, copy) void (^applySpeed)(double speed);
 @end
@@ -29,14 +26,11 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// Shows the floating playback panel next to `anchor`, replacing any panel already on screen.
+/// Shows the panel next to `anchor`.
 void SPKPlaybackPanelPresent(UIView *anchor, SPKPlaybackSurface surface, SPKPlaybackTarget *target);
-/// Like SPKPlaybackPanelPresent, but grows out of and covers `source`, while the
-/// panel's lifetime still follows `anchor` (it closes when the anchor goes away).
+/// Same, over `source`. It still closes with `anchor`.
 void SPKPlaybackPanelPresentFromSource(UIView *anchor, UIView *_Nullable source, SPKPlaybackSurface surface, SPKPlaybackTarget *target);
-/// Hands an open panel a replacement for a source view that went away (for
-/// example a speed label rebuilt after the speed passed through 1x), so the new
-/// view is covered too and the panel collapses into it.
+/// The view under the panel was replaced by another one.
 void SPKPlaybackPanelAdoptSource(UIView *anchor, UIView *source);
 void SPKPlaybackPanelDismiss(BOOL animated);
 BOOL SPKPlaybackPanelIsPresentedForAnchor(UIView *_Nullable anchor);

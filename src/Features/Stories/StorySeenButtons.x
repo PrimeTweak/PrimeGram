@@ -11,7 +11,6 @@
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Tweak.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -86,7 +85,7 @@ static UIButton *SPKStorySeenButtonWithTag(UIView *container, NSInteger tag) {
     }
     [existing removeFromSuperview];
 
-    SPKChromeButton *button = [[SPKChromeButton alloc] initWithSymbol:@"" pointSize:24.0 diameter:44.0];
+    SPKChromeButton *button = [[SPKChromeButton alloc] initWithDiameter:44.0];
     button.tag = tag;
     button.adjustsImageWhenHighlighted = YES;
     button.showsMenuAsPrimaryAction = NO;
@@ -95,7 +94,7 @@ static UIButton *SPKStorySeenButtonWithTag(UIView *container, NSInteger tag) {
     return button;
 }
 
-static void SPKSetSeenButtonImage(UIButton *button, UIImage *image, NSString *logMessage) {
+static void SPKSetSeenButtonImage(UIButton *button, UIImage *image) {
     UIImage *templatedImage = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     if ([button isKindOfClass:SPKChromeButton.class]) {
         SPKChromeButton *chromeButton = (SPKChromeButton *)button;
@@ -106,16 +105,6 @@ static void SPKSetSeenButtonImage(UIButton *button, UIImage *image, NSString *lo
         [button setImage:templatedImage forState:UIControlStateNormal];
     }
 
-    SPKLog(@"Capture", @"%@ tag=%ld button=%@<%p> subviews=%@ imageView=%@<%p> imageSuperview=%@<%p>",
-           logMessage,
-           (long)button.tag,
-           NSStringFromClass(button.class),
-           button,
-           button.subviews,
-           NSStringFromClass(button.imageView.class),
-           button.imageView,
-           NSStringFromClass(button.imageView.superview.class),
-           button.imageView.superview);
 }
 
 static void SPKApplyStorySeenButtonStyle(UIButton *button) {
@@ -141,14 +130,11 @@ static void SPKUpdateStoryButtonsAlpha(UIView *overlayView, CGFloat alpha) {
     if (!overlayView)
         return;
 
-    // Our buttons are added directly to the overlay, so a single non-recursive
-    // pass over the immediate subviews avoids three full-subtree -viewWithTag:
-    // searches. This runs on every cross-fade frame via the footer alpha KVO,
-    // so keeping it cheap matters during story-to-story transitions.
+    // Looks only at the first level, since this runs for each image of a transition.
     for (UIView *subview in overlayView.subviews) {
         NSInteger tag = subview.tag;
         if (tag == kSPKStoriesActionButtonTag || tag == kSPKStorySeenButtonTag || tag == kSPKStoryMentionsButtonTag) {
-            // The action button's menu morph owns its alpha until it completes.
+            // The menu decides how visible its button is until it has closed.
             if (tag == kSPKStoriesActionButtonTag && SPKActionButtonMenuIsTransitioning(subview))
                 continue;
             if (ABS(subview.alpha - alpha) > 0.001)
@@ -195,13 +181,11 @@ static void SPKEnsureStoryOverlayAlphaObserver(UIView *overlayView) {
 }
 
 static CGRect SPKStorySeenBaseFrame(UIView *overlayView) {
-    // Match the SPKChromeButton diameter (44) and the stories action button size so
-    // the seen/mentions buttons keep the same size and trailing anchor whether or not
-    // the action button is present.
+    // The same size and place, with or without the action button.
     return SPKStoryFloatingButtonFrame(overlayView, 44.0);
 }
 
-// Forward declaration — implemented in StoryMentions.x
+// Written in StoryMentions.x
 extern void SPKPresentStoryMentionsSheet(UIView *overlayView);
 
 static void SPKMarkCurrentStoryAsSeenFromOverlayWithAdvancePref(UIView *overlayView, NSString *advancePrefKey) {
@@ -223,8 +207,7 @@ static void SPKMarkCurrentStoryAsSeenFromOverlay(UIView *overlayView) {
 
 static const void *kSPKStorySeenButtonLastIconAssocKey = &kSPKStorySeenButtonLastIconAssocKey;
 
-// Plain eye until toggle mode turns seen receipts on, then crossed out to show
-// that tapping again stops them.
+// An eye; crossed out while stories are reported as seen.
 static void SPKUpdateStorySeenButtonIcon(UIButton *button) {
     if (!button)
         return;
@@ -236,13 +219,13 @@ static void SPKUpdateStorySeenButtonIcon(UIButton *button) {
 
     UIImage *image = [SPKAssetUtils instagramIconNamed:(crossedOut ? @"eye_off" : kSPKSeenMessagesBarIconResource) pointSize:24.0];
     void (^applyImage)(void) = ^{
-        SPKSetSeenButtonImage(button, image, @"Story seen icon updated");
-        // Setting the image resets the tint to SDR white.
+        SPKSetSeenButtonImage(button, image);
+        // A new icon is white again.
         SPKApplyStorySeenButtonStyle(button);
     };
 
     UIImageView *iconView = [button isKindOfClass:SPKChromeButton.class] ? ((SPKChromeButton *)button).iconView : nil;
-    // The first assignment after the button appears is not a state change.
+    // The first time is not a change.
     if (!lastIcon || !iconView) {
         applyImage();
         return;
@@ -285,18 +268,16 @@ static void SPKToggleStorySeenReceiptsFromOverlay(UIView *overlayView) {
     void (^apply)(void) = ^{
         UIView *overlay = weakOverlay;
         if (enable) {
-            // The session ends when this viewer disappears.
+            // Until this viewer closes.
             UIViewController *viewer = SPKStoryViewerControllerForOverlay(overlay);
             if (!viewer) {
-                SPKLog(@"Stories", @"[Sparkle StorySeen] No story viewer found for the seen receipts toggle");
                 return;
             }
             SPKStorySetSeenReceiptsSessionViewer(viewer);
-            // Instagram already skipped reporting the story on screen, so it is sent now.
+            // The story on screen was not reported, so it is now.
             SPKStoryContext *context = SPKStoryContextFromOverlay(overlay);
-            if (context && SPKStoryManualSeenAppliesToContext(context) && !SPKStoryMarkContextAsSeen(context)) {
-                SPKLog(@"Stories", @"[Sparkle StorySeen] Seen receipts on, but the current story could not be marked");
-            }
+            if (context && SPKStoryManualSeenAppliesToContext(context))
+                SPKStoryMarkContextAsSeen(context);
             SPKNotify(kSPKNotificationStoryMarkSeen, @"Marking stories as seen", @"Until you tap again or leave stories", @"eye", SPKNotificationToneSuccess);
         } else {
             SPKStorySetSeenReceiptsSessionViewer(nil);
@@ -334,7 +315,6 @@ UIView *SPKActiveStoryOverlayForInteractions(void) {
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"StorySeenButtons.layoutSubviews");
 
     UIView *overlayView = (UIView *)self;
     SPKActiveStoryOverlayView = overlayView;
@@ -382,15 +362,14 @@ UIView *SPKActiveStoryOverlayForInteractions(void) {
         [seenButton addGestureRecognizer:longPress];
 
         UIImage *seenImage = [SPKAssetUtils instagramIconNamed:kSPKSeenMessagesBarIconResource pointSize:24.0];
-        SPKSetSeenButtonImage(seenButton, seenImage, @"Story seen custom icon assigned");
+        SPKSetSeenButtonImage(seenButton, seenImage);
     }
     if (showSeenButton) {
         SPKApplyStorySeenButtonStyle(seenButton);
         SPKUpdateStorySeenButtonIcon(seenButton);
     }
 
-    // The row is placed from the same trailing frame as the action button, not from its current
-    // frame, which other passes update and the menu morph hides.
+    // From the place of the action button, not the button itself, which its menu moves.
     UIButton *storyActionButton = (UIButton *)[overlayView viewWithTag:kSPKStoriesActionButtonTag];
     BOOL actionVisible = [storyActionButton isKindOfClass:[UIButton class]] && storyActionButton.superview == overlayView &&
                          (!storyActionButton.hidden || SPKActionButtonMenuIsTransitioning(storyActionButton));
@@ -450,7 +429,6 @@ UIView *SPKActiveStoryOverlayForInteractions(void) {
 }
 
 %new - (void)spk_storySeenButtonTapped:(UIButton *)sender {
-(void)sender;
 SPKPlayButtonTappedHaptic();
 if (SPKStoryEyeButtonTogglesSeenReceipts()) {
     SPKToggleStorySeenReceiptsFromOverlay((UIView *)self);
@@ -460,7 +438,7 @@ if (![SPKUtils getBoolPref:@"stories_confirm_mark_seen"]) {
     SPKMarkCurrentStoryAsSeenFromOverlay((UIView *)self);
     return;
 }
-// The viewer can advance or close while the dialog is up, so the overlay is held weakly.
+// The story can change while the question is on screen.
 __weak UIView *weakOverlay = (UIView *)self;
 [SPKUtils
     showConfirmation:^{

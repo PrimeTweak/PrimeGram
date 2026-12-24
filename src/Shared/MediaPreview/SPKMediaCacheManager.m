@@ -21,8 +21,7 @@ static NSString *SPKSHA256String(NSString *value) {
     return output;
 }
 
-/// Decoded byte cost of an image, so the caches can be bounded by memory rather
-/// than by entry count.
+/// The memory used by an image.
 static NSUInteger SPKImageCacheCost(UIImage *image) {
     if (!image)
         return 0;
@@ -83,9 +82,7 @@ BOOL SPKMediaCacheErrorIsLocalFileMissing(NSError *error) {
 
         _imageCache = [[NSCache alloc] init];
         _imageCache.name = @"com.sparkle.media-preview.image-cache";
-        // These are full-size photos: a single 12 MP frame is ~48 MB decoded, so a
-        // count limit alone let the cache grow to gigabytes. Bound it by bytes and
-        // keep the count modest -- anything evicted reloads from disk.
+        // Limited by memory, since a photo can use 48 MB. It is read again if needed.
         _imageCache.countLimit = 12;
         _imageCache.totalCostLimit = 96 * 1024 * 1024; // 96 MB
 
@@ -195,7 +192,7 @@ BOOL SPKMediaCacheErrorIsLocalFileMissing(NSError *error) {
 
     NSURL *remoteURL = item.fileURL;
     if (remoteURL.isFileURL) {
-        // bestAvailableFileURLForItem: already looked for it on disk.
+        // Already looked for on the disk.
         NSString *message = item.galleryFile ? @"This item is still in your Gallery, but its file is no longer on this device. Delete it to remove the entry."
                                              : @"This file is no longer on this device.";
         if (completion)
@@ -387,16 +384,14 @@ BOOL SPKMediaCacheErrorIsLocalFileMissing(NSError *error) {
         }
     }
 
-    // Gallery files already have a thumbnail on disk; read that instead of
-    // spinning up an AVAssetImageGenerator over the whole video.
+    // The Gallery already has a preview.
     if (item.galleryFile) {
         SPKGalleryFile *file = item.galleryFile;
         __weak typeof(self) weakSelf = self;
         [SPKGalleryFile loadThumbnailAsyncForFile:file
                                        completion:^(UIImage *_Nullable thumbnail) {
                                            if (!thumbnail) {
-                                               // No thumbnail on disk and none could be
-                                               // generated: fall through to the generic path.
+                                               // Otherwise, takes it from the video.
                                                [weakSelf loadVideoThumbnailFromAssetForItem:item
                                                                                    cacheKey:cacheKey
                                                                                  completion:completion];

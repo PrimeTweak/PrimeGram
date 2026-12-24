@@ -14,7 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *actionButton;
 @end
 
-/// A story on screen: its age, its poll, the buttons PrimeGram adds and the bar Instagram ends it with.
+/// A story with its age, a poll, the added buttons and the reply bar.
 @interface SPKStoriesPicture : SPKSettingsPictureView
 - (instancetype)initWithRows:(SPKStoriesPictureRows *)rows;
 @end

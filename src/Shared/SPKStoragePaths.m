@@ -16,7 +16,7 @@ static BOOL SPKEnsureDirectory(NSString *path) {
     NSError *error = nil;
     BOOL created = [fm createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:&error];
     if (!created)
-        SPKWarnLog(@"Storage", @"Failed to create directory %@: %@", path, error);
+        SPKLog(@"Storage", @"Failed to create directory %@: %@", path, error);
     return created;
 }
 

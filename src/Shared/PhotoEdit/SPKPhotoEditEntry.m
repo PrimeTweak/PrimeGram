@@ -35,7 +35,7 @@
                         displayedImage:(UIImage *)displayedImage
                               metadata:(SPKGallerySaveMetadata *)metadata
                              presenter:(UIViewController *)presenter {
-    // A "Fetching 4K candidates" pill that ran ahead of this has done its job.
+    // Closes the message about the 4K versions.
     [[SPKNotificationCenter shared] dismissTransientProgressPill];
     if (!presenter)
         return;
@@ -48,9 +48,9 @@
     SPKPhotoEditEntry *entry = [[self alloc] init];
     entry.presenter = presenter;
     entry.metadata = metadata;
-    entry.selfRetain = entry; // keep alive across the async flow
+    entry.selfRetain = entry; // kept until the end
 
-    // A local file (e.g. gallery / already-downloaded) needs no fetch.
+    // Already on the phone.
     if (photoURL.isFileURL) {
         UIImage *image = displayedImage ?: [UIImage imageWithContentsOfFile:photoURL.path];
         if (!image) {
@@ -70,8 +70,8 @@
                                                        if (!url) {
                                                            [entry finish];
                                                            return;
-                                                       } // dismissed
-                                                       // The bitmap already on screen is this exact file; skip the refetch.
+                                                       } // closed
+                                                       // The photo on screen is the right one.
                                                        if (displayedImage && [url isEqual:photoURL]) {
                                                            [entry presentEditorWithImage:displayedImage];
                                                            return;
@@ -177,8 +177,7 @@
                                        __strong typeof(weakSelf) self = weakSelf;
                                        if (!self)
                                            return;
-                                       // Cancel is signalled as a nil image (destination mode), so the entry is
-                                       // always released whether the user saves or backs out.
+                                       // No photo when cancelled.
                                        if (!edited) {
                                            [self cleanupAndFinish];
                                            return;
@@ -206,7 +205,7 @@
 - (void)finish {
     [self.session finishTasksAndInvalidate];
     self.session = nil;
-    self.selfRetain = nil; // allow deallocation
+    self.selfRetain = nil; // can be freed
 }
 
 @end

@@ -10,10 +10,8 @@
 #import "../Stories/SPKStoryAutoSave.h"
 #import "../Stories/SPKStoryContext.h"
 
-// Every auto-save list-change notification offers the same "tap to open the list"
-// affordance, so they live in one table rather than a branch per surface. Returns nil
-// when there's nothing to offer -- unknown identifier, or the user is already looking
-// at an auto-save list.
+// The list opened by a tap on such a message. nil when there is none, or when it is already
+// open.
 static UIViewController *SPKAutoSaveListViewControllerForRuleIdentifier(NSString *identifier) {
     if (identifier.length == 0 || SPKAutoSaveFilterListUIVisible())
         return nil;
@@ -68,6 +66,11 @@ SPK_NOTIF_CONST(kSPKNotificationDirectAutoSave, "direct_auto_save");
 SPK_NOTIF_CONST(kSPKNotificationDirectAutoSaveThreadRule, "toggle_direct_auto_save_thread_rule");
 SPK_NOTIF_CONST(kSPKNotificationUnsentMessage, "unsent_message");
 SPK_NOTIF_CONST(kSPKNotificationUnsentReaction, "unsent_reaction");
+SPK_NOTIF_CONST(kSPKNotificationPresenceOnline, "presence_online");
+SPK_NOTIF_CONST(kSPKNotificationPresenceOffline, "presence_offline");
+SPK_NOTIF_CONST(kSPKNotificationPresenceTyping, "presence_typing");
+SPK_NOTIF_CONST(kSPKNotificationPresenceRead, "presence_read");
+SPK_NOTIF_CONST(kSPKNotificationPresenceUserRule, "presence_user_rule");
 SPK_NOTIF_CONST(kSPKNotificationInstantsCaptureBlocked, "instants_capture_blocked");
 SPK_NOTIF_CONST(kSPKNotificationInstantsUpload, "instants_upload");
 SPK_NOTIF_CONST(kSPKNotificationInstantsAutoSave, "instants_auto_save");
@@ -107,19 +110,13 @@ SPK_NOTIF_CONST(kSPKNotificationCopyComment, "copy_comment");
 SPK_NOTIF_CONST(kSPKNotificationCommentSortUnavailable, "comment_sort_unavailable");
 SPK_NOTIF_CONST(kSPKNotificationCopyGIFLink, "copy_gif_link");
 SPK_NOTIF_CONST(kSPKNotificationCopyGIFTitle, "copy_gif_title");
-SPK_NOTIF_CONST(kSPKNotificationPresenceOnline, "presence_online");
-SPK_NOTIF_CONST(kSPKNotificationPresenceOffline, "presence_offline");
-SPK_NOTIF_CONST(kSPKNotificationPresenceTyping, "presence_typing");
-SPK_NOTIF_CONST(kSPKNotificationPresenceRead, "presence_read");
-SPK_NOTIF_CONST(kSPKNotificationPresenceUserRule, "presence_user_rule");
 SPK_NOTIF_CONST(kSPKNotificationMediaEncodingLogs, "media_encoding_logs");
 SPK_NOTIF_CONST(kSPKNotificationFlexUnavailable, "flex_unavailable");
 #undef SPK_NOTIF_CONST
 
 NSString *const kSPKNotificationPillDurationKey = @"notifs_pill_duration";
 NSString *const kSPKNotificationPillGlowEnabledKey = @"notifs_pill_glow";
-// Banner haptics only. general_disable_haptics sits above it and silences the
-// whole tweak, this one just the banners.
+// The vibration of messages only.
 NSString *const kSPKNotificationHapticsEnabledKey = @"notifs_haptics";
 NSString *const kSPKNotificationPillLiquidGlassEnabledKey = @"notifs_pill_liquid_glass";
 NSString *const kSPKNotificationProgressSubtitleStyleKey = @"notifs_progress_subtitle_style";
@@ -128,11 +125,9 @@ NSString *const kSPKNotificationStyleKey = @"notifs_style";
 
 static CGFloat const kSPKNotificationStackSpacing = 8.0;
 static CGFloat const kSPKNotificationTopMargin = 8.0;
-// Bottom pills clear the safe-area bottom, but IG stacks a tab bar / composer /
-// toolbar above it that the safe area doesn't cover. Lift bottom pills further so
-// they float clear of that chrome instead of overlapping it.
+// Above Instagram's tab bar.
 static CGFloat const kSPKNotificationBottomMargin = 60.0;
-// Where Instagram presents its own toast: bottom edge 57pt above the safe area.
+// Where Instagram shows its own.
 static CGFloat const kSPKNotificationInstagramBottomMargin = 57.0;
 static NSTimeInterval const kSPKNotificationInsertDuration = 0.55;
 static NSTimeInterval const kSPKNotificationInstagramFadeInDuration = 0.15;
@@ -140,12 +135,10 @@ static NSTimeInterval const kSPKNotificationDefaultPillDuration = 1.5;
 static NSTimeInterval const kSPKNotificationMinPillDuration = 0.5;
 static NSTimeInterval const kSPKNotificationMaxPillDuration = 5.0;
 static NSUInteger const kSPKNotificationMaxQueuedToasts = 3;
-// Gap between the keyboard top and the bottom stack. The keyboard covers the tab
-// bar the usual bottom margin clears, so the stack only needs a small gap here.
+// Closer when the keyboard is open.
 static CGFloat const kSPKNotificationKeyboardMargin = 12.0;
 
-// Last keyboard end frame in screen coordinates, CGRectNull while hidden. Tracked
-// from load because the center is created lazily, often after the keyboard is up.
+// Where the keyboard is, known from the start.
 static CGRect sSPKNotificationKeyboardScreenFrame = {{INFINITY, INFINITY}, {0, 0}};
 
 @interface SPKNotificationSlot : NSObject
@@ -154,14 +147,13 @@ static CGRect sSPKNotificationKeyboardScreenFrame = {{INFINITY, INFINITY}, {0, 0
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic, assign) BOOL progress;
 @property (nonatomic, strong) NSTimer *timer;
-// What a toast shows (identifier, text and tone), so a repeat can join it.
+// The same message is not shown twice.
 @property (nonatomic, copy) NSString *contentKey;
 @end
 
 @implementation SPKNotificationSlot
 
-// One dismiss timer per pill, restarted rather than added to: a pill shown again stays a
-// full duration from its latest content, and no older timer dismisses it early.
+// Starts again when the message is shown again.
 - (void)restartDismissTimer {
     [self.timer invalidate];
     __weak typeof(self) weakSelf = self;
@@ -202,164 +194,125 @@ static CGRect sSPKNotificationKeyboardScreenFrame = {{INFINITY, INFINITY}, {0, 0
         return nil;
     return hit;
 }
-// Tapping a pill must not make this overlay the key window — otherwise anything
-// a pill's tap handler presents (e.g. the deleted-messages log sheet) attaches
-// to this window and gets torn down with it when the pill dismisses. Pills still
-// receive touches; key status isn't required for that.
+// It must not take the keyboard, or what a tap opens would close with it.
 - (BOOL)canBecomeKeyWindow {
     return NO;
 }
 @end
 
-static NSDictionary *SPKNotificationItem(NSString *identifier, NSString *title, NSString *iconName) {
-    return @{@"identifier" : identifier ?: @"", @"title" : title ?: @"", @"iconName" : iconName ?: @"info"};
-}
-
-NSString *SPKNotificationDefaultsKey(NSString *identifier) {
-    return SPKPrefNotificationKey(identifier);
-}
-
-NSString *SPKNotificationHapticDefaultsKey(NSString *identifier) {
-    return SPKPrefNotificationHapticKey(identifier);
-}
-
 NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
     return @[
         @{@"title" : @"Action Buttons",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationDownloadLibrary, @"Save to Photos", @"download"),
-              SPKNotificationItem(kSPKNotificationDownloadShare, @"Share", @"share"),
-              SPKNotificationItem(kSPKNotificationCopyDownloadLink, @"Copy Download URL", @"link"),
-              SPKNotificationItem(kSPKNotificationCopyMedia, @"Copy Media", @"copy"),
-              SPKNotificationItem(kSPKNotificationDownloadGallery, @"Save to Gallery", @"sparkle_gallery"),
-              SPKNotificationItem(kSPKNotificationDownloadAllLibrary, @"Save All to Photos", @"download"),
-              SPKNotificationItem(kSPKNotificationDownloadAllShare, @"Share All", @"share"),
-              SPKNotificationItem(kSPKNotificationDownloadAllGallery, @"Save All to Gallery", @"sparkle_gallery"),
-              SPKNotificationItem(kSPKNotificationDownloadAllClipboard, @"Copy All Media", @"copy"),
-              SPKNotificationItem(kSPKNotificationDownloadAllLinks, @"Copy Download URLs", @"link"),
-              SPKNotificationItem(kSPKNotificationExpand, @"Expand", @"expand"),
-              SPKNotificationItem(kSPKNotificationViewThumbnail, @"View Thumbnail", @"photo_gallery"),
-              SPKNotificationItem(kSPKNotificationCopyCaption, @"Copy Caption", @"caption"),
-              SPKNotificationItem(kSPKNotificationCopyLink, @"Copy Story Link", @"story"),
-              SPKNotificationItem(kSPKNotificationOpenTopicSettings, @"Open Topic Settings", @"settings"),
-              SPKNotificationItem(kSPKNotificationRepost, @"Repost", @"repost"),
-              SPKNotificationItem(kSPKNotificationDownloadAudio, @"Save Audio to Files", @"audio_download"),
-              SPKNotificationItem(kSPKNotificationDownloadAudioShare, @"Share Audio", @"share"),
-              SPKNotificationItem(kSPKNotificationDownloadAudioGallery, @"Save Audio to Gallery", @"sparkle_gallery"),
-              SPKNotificationItem(kSPKNotificationPlayAudio, @"Play Audio", @"play"),
-              SPKNotificationItem(kSPKNotificationCopyAudioURL, @"Copy audio URL", @"link"),
+              kSPKNotificationDownloadLibrary,
+              kSPKNotificationDownloadShare,
+              kSPKNotificationCopyDownloadLink,
+              kSPKNotificationCopyMedia,
+              kSPKNotificationDownloadGallery,
+              kSPKNotificationDownloadAllLibrary,
+              kSPKNotificationDownloadAllShare,
+              kSPKNotificationDownloadAllGallery,
+              kSPKNotificationDownloadAllClipboard,
+              kSPKNotificationDownloadAllLinks,
+              kSPKNotificationExpand,
+              kSPKNotificationViewThumbnail,
+              kSPKNotificationCopyCaption,
+              kSPKNotificationCopyLink,
+              kSPKNotificationOpenTopicSettings,
+              kSPKNotificationRepost,
+              kSPKNotificationDownloadAudio,
+              kSPKNotificationDownloadAudioShare,
+              kSPKNotificationDownloadAudioGallery,
+              kSPKNotificationPlayAudio,
+              kSPKNotificationCopyAudioURL,
           ]},
-        // Every auto-save toast lives here rather than under its surface: they're
-        // configured together, and the summary/pending pair isn't per-surface at all.
+        // The messages of auto-save, together.
         @{@"title" : @"Auto-Save",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationStoryAutoSave, @"Story Auto-Save Started", @"story"),
-              SPKNotificationItem(kSPKNotificationDirectAutoSave, @"DM Auto-Save Started", @"messages"),
-              SPKNotificationItem(kSPKNotificationInstantsAutoSave, @"Instants Auto-Save Started", @"instants"),
-              SPKNotificationItem(kSPKNotificationAutoSavePending, @"Auto-Save Still Working", @"history"),
-              SPKNotificationItem(kSPKNotificationAutoSaveSummary, @"Auto-Save Summary", @"download"),
-              SPKNotificationItem(kSPKNotificationStoryAutoSaveUserRule, @"Story Auto-Save List Changes", @"story"),
-              SPKNotificationItem(kSPKNotificationDirectAutoSaveThreadRule, @"DM Auto-Save List Changes", @"messages"),
-              SPKNotificationItem(kSPKNotificationInstantsAutoSaveUserRule, @"Instants Auto-Save List Changes", @"instants"),
+              kSPKNotificationStoryAutoSave,
+              kSPKNotificationDirectAutoSave,
+              kSPKNotificationInstantsAutoSave,
+              kSPKNotificationAutoSavePending,
+              kSPKNotificationAutoSaveSummary,
+              kSPKNotificationStoryAutoSaveUserRule,
+              kSPKNotificationDirectAutoSaveThreadRule,
+              kSPKNotificationInstantsAutoSaveUserRule,
           ]},
         @{@"title" : @"Stories",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationStoryMarkSeen, @"Mark Story as Seen", @"story"),
-              SPKNotificationItem(kSPKNotificationStorySeenUserRule, @"Story Seen List Changes", @"eye"),
-              SPKNotificationItem(kSPKNotificationStoryMentionsSheet, @"Open Story Mentions", @"mention"),
+              kSPKNotificationStoryMarkSeen,
+              kSPKNotificationStorySeenUserRule,
+              kSPKNotificationStoryMentionsSheet,
           ]},
         @{@"title" : @"Messages",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationDirectVisualMarkSeen, @"Mark Visual Message as Seen", @"view_twice"),
-              SPKNotificationItem(kSPKNotificationThreadMessagesMarkSeen, @"Mark Messages as Seen", @"messages"),
-              SPKNotificationItem(kSPKNotificationDirectSeenReceiptBlocked, @"Seen Receipt Blocked", @"eye_off"),
-              SPKNotificationItem(kSPKNotificationDirectThreadSeenRule, @"Chat Seen List Changes", @"eye"),
-              SPKNotificationItem(kSPKNotificationDirectHiddenChat, @"Hidden Chat Changes", @"messages_off"),
-              SPKNotificationItem(kSPKNotificationUnsentMessage, @"Unsent Message", @"undo"),
-              SPKNotificationItem(kSPKNotificationUnsentReaction, @"Removed Reaction", @"reactions"),
-              SPKNotificationItem(kSPKNotificationFakeLocation, @"Fake Location Changes", @"location"),
+              kSPKNotificationDirectVisualMarkSeen,
+              kSPKNotificationThreadMessagesMarkSeen,
+              kSPKNotificationDirectSeenReceiptBlocked,
+              kSPKNotificationDirectThreadSeenRule,
+              kSPKNotificationDirectHiddenChat,
+              kSPKNotificationUnsentMessage,
+              kSPKNotificationUnsentReaction,
+              kSPKNotificationPresenceOnline,
+              kSPKNotificationPresenceOffline,
+              kSPKNotificationPresenceTyping,
+              kSPKNotificationPresenceRead,
+              kSPKNotificationPresenceUserRule,
+              kSPKNotificationFakeLocation,
           ]},
         @{@"title" : @"Instants",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationInstantsCaptureBlocked, @"Instant Capture Blocked", @"lock"),
-              SPKNotificationItem(kSPKNotificationInstantsUpload, @"Instant Upload Failed", @"warning"),
-              SPKNotificationItem(kSPKNotificationInstantsMarkSeen, @"Mark Instant as Seen", @"eye"),
+              kSPKNotificationInstantsCaptureBlocked,
+              kSPKNotificationInstantsUpload,
+              kSPKNotificationInstantsMarkSeen,
           ]},
         @{@"title" : @"Profile",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationProfileCopyInfo, @"Copy Profile Info", @"copy"),
-              SPKNotificationItem(kSPKNotificationProfileAnalyzerComplete, @"Profile Analyzer Complete", @"profile_analyzer"),
-              SPKNotificationItem(kSPKNotificationProfileStorySeenUserRule, @"Story Seen List Changes", @"eye"),
-              SPKNotificationItem(kSPKNotificationProfileMessagesSeenUserRule, @"Chat Seen List Changes", @"eye"),
-          ]},
-        @{@"title" : @"Presence",
-          @"items" : @[
-              SPKNotificationItem(kSPKNotificationPresenceOnline, @"Came online", @"circle_check_filled"),
-              SPKNotificationItem(kSPKNotificationPresenceOffline, @"Went offline", @"circle_xmark_filled"),
-              SPKNotificationItem(kSPKNotificationPresenceTyping, @"Started typing", @"keyboard"),
-              SPKNotificationItem(kSPKNotificationPresenceRead, @"Message read", @"eye"),
-              SPKNotificationItem(kSPKNotificationPresenceUserRule, @"Tracking list changes", @"activity"),
+              kSPKNotificationProfileCopyInfo,
+              kSPKNotificationProfileAnalyzerComplete,
+              kSPKNotificationProfileStorySeenUserRule,
+              kSPKNotificationProfileMessagesSeenUserRule,
           ]},
         @{@"title" : @"Comments",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationCopyComment, @"Copy Comment", @"copy"),
-              SPKNotificationItem(kSPKNotificationCopyGIFLink, @"Copy Media Link", @"link"),
-              SPKNotificationItem(kSPKNotificationCopyGIFTitle, @"Copy GIF title", @"gif"),
-              SPKNotificationItem(kSPKNotificationCommentSortUnavailable, @"Sorting Unavailable", @"sort"),
+              kSPKNotificationCopyComment,
+              kSPKNotificationCopyGIFLink,
+              kSPKNotificationCopyGIFTitle,
+              kSPKNotificationCommentSortUnavailable,
           ]},
         @{@"title" : @"Media",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationMediaPreviewSavePhotos, @"Save to Photos", @"download"),
-              SPKNotificationItem(kSPKNotificationMediaPreviewSaveGallery, @"Save to Gallery", @"sparkle_gallery"),
-              SPKNotificationItem(kSPKNotificationMediaPreviewShare, @"Share", @"share"),
-              SPKNotificationItem(kSPKNotificationMediaPreviewCopy, @"Copy Media", @"copy"),
-              SPKNotificationItem(kSPKNotificationMediaPreviewDeleteGallery, @"Delete Media", @"trash"),
-              SPKNotificationItem(kSPKNotificationMediaPreviewOpenGallery, @"Open Media", @"media"),
-              SPKNotificationItem(kSPKNotificationMediaEncodingLogs, @"Encoding Logs", @"logs"),
+              kSPKNotificationMediaPreviewSavePhotos,
+              kSPKNotificationMediaPreviewSaveGallery,
+              kSPKNotificationMediaPreviewShare,
+              kSPKNotificationMediaPreviewCopy,
+              kSPKNotificationMediaPreviewDeleteGallery,
+              kSPKNotificationMediaPreviewOpenGallery,
+              kSPKNotificationMediaEncodingLogs,
           ]},
         @{@"title" : @"Gallery",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationGalleryOpenOriginal, @"Open Original Post", @"external_link"),
-              SPKNotificationItem(kSPKNotificationGalleryOpenProfile, @"Open Profile", @"user_circle"),
-              SPKNotificationItem(kSPKNotificationGalleryDeleteFile, @"Delete File", @"media"),
-              SPKNotificationItem(kSPKNotificationGalleryDeleteSelected, @"Delete Selected Files", @"circle_check"),
-              SPKNotificationItem(kSPKNotificationGalleryBulkDelete, @"Bulk Delete", @"trash"),
-              SPKNotificationItem(kSPKNotificationGalleryImport, @"Import Media", @"media"),
+              kSPKNotificationGalleryOpenOriginal,
+              kSPKNotificationGalleryOpenProfile,
+              kSPKNotificationGalleryDeleteFile,
+              kSPKNotificationGalleryDeleteSelected,
+              kSPKNotificationGalleryBulkDelete,
+              kSPKNotificationGalleryImport,
           ]},
         @{@"title" : @"Settings & Tools",
           @"items" : @[
-              SPKNotificationItem(kSPKNotificationSettingsExport, @"Export Settings", @"arrow_up"),
-              SPKNotificationItem(kSPKNotificationSettingsImport, @"Import Settings", @"arrow_down"),
-              SPKNotificationItem(kSPKNotificationSettingsClearCache, @"Clear Cache", @"trash"),
-              SPKNotificationItem(kSPKNotificationCopyDescription, @"Copy Description", @"copy"),
-              SPKNotificationItem(kSPKNotificationCopyNoteText, @"Copy Note Text", @"copy"),
-              SPKNotificationItem(kSPKNotificationStoryMentionsCopyUsername, @"Copy Mention Username", @"mention"),
-              SPKNotificationItem(kSPKNotificationShareLongPressCopyLink, @"Hold Send to Copy Link", @"link"),
-              SPKNotificationItem(kSPKNotificationShareSheetPin, @"Share Sheet Pins", @"pin"),
-              SPKNotificationItem(kSPKNotificationClipboardUsername, @"Clipboard Username Not Found", @"user_circle"),
-              SPKNotificationItem(kSPKNotificationFlexUnavailable, @"FLEX Unavailable", @"warning"),
+              kSPKNotificationSettingsExport,
+              kSPKNotificationSettingsImport,
+              kSPKNotificationSettingsClearCache,
+              kSPKNotificationCopyDescription,
+              kSPKNotificationCopyNoteText,
+              kSPKNotificationStoryMentionsCopyUsername,
+              kSPKNotificationShareLongPressCopyLink,
+              kSPKNotificationShareSheetPin,
+              kSPKNotificationClipboardUsername,
+              kSPKNotificationFlexUnavailable,
           ]},
     ];
-}
-
-static BOOL SPKNotificationIdentifierIsRegistered(NSString *identifier) {
-    if (identifier.length == 0)
-        return NO;
-    static NSSet<NSString *> *registeredIdentifiers;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSMutableSet<NSString *> *identifiers = [NSMutableSet set];
-        for (NSDictionary *section in SPKNotificationPreferenceSections()) {
-            for (NSDictionary *item in section[@"items"] ?: @[]) {
-                NSString *itemIdentifier = item[@"identifier"];
-                if (itemIdentifier.length > 0) {
-                    [identifiers addObject:itemIdentifier];
-                }
-            }
-        }
-        registeredIdentifiers = [identifiers copy];
-    });
-    return [registeredIdentifiers containsObject:identifier];
 }
 
 NSDictionary<NSString *, id> *SPKNotificationDefaultPreferences(void) {
@@ -373,19 +326,12 @@ NSDictionary<NSString *, id> *SPKNotificationDefaultPreferences(void) {
         kSPKNotificationHapticsEnabledKey : @YES,
     } mutableCopy];
 
-    // Sections start on. The per-notification keys are still seeded so the
-    // finer switches could return without their state having been lost.
-    for (NSDictionary *section in SPKNotificationPreferenceSections()) {
-        defaults[SPKPrefNotificationSectionKey(SPKNotificationSectionIdentifier(section[@"title"] ?: @""))] = @YES;
-        for (NSDictionary *item in section[@"items"] ?: @[]) {
-            defaults[SPKNotificationDefaultsKey(item[@"identifier"])] = @YES;
-            defaults[SPKNotificationHapticDefaultsKey(item[@"identifier"])] = @YES;
-        }
-    }
+    for (NSDictionary *section in SPKNotificationPreferenceSections())
+        defaults[SPKPrefNotificationSectionKey(SPKNotificationSectionIdentifier(section[@"title"]))] = @YES;
     return defaults;
 }
 
-// A settings identifier for a section title, stable enough to key a preference.
+// A name that never changes.
 NSString *SPKNotificationSectionIdentifier(NSString *title) {
     NSMutableString *slug = [NSMutableString string];
     for (NSUInteger i = 0; i < title.length; i++) {
@@ -402,47 +348,30 @@ NSString *SPKNotificationSectionIdentifier(NSString *title) {
     return [slug copy];
 }
 
-// Which section a notification belongs to, built once from the same table the
-// settings screen reads.
+// The group of a message, or nil.
 static NSString *SPKNotificationSectionForIdentifier(NSString *identifier) {
     static NSDictionary<NSString *, NSString *> *map;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSMutableDictionary<NSString *, NSString *> *building = [NSMutableDictionary dictionary];
         for (NSDictionary *section in SPKNotificationPreferenceSections()) {
-            NSString *sectionIdentifier = SPKNotificationSectionIdentifier(section[@"title"] ?: @"");
-            for (NSDictionary *item in section[@"items"] ?: @[]) {
-                NSString *itemIdentifier = item[@"identifier"];
-                if (itemIdentifier.length > 0)
-                    building[itemIdentifier] = sectionIdentifier;
-            }
+            NSString *sectionIdentifier = SPKNotificationSectionIdentifier(section[@"title"]);
+            for (NSString *item in section[@"items"])
+                building[item] = sectionIdentifier;
         }
         map = [building copy];
     });
     return map[identifier ?: @""];
 }
 
-// One switch per section, not per notification.
-//
-// Sixty-five switches asked sixty-five questions where ten were enough, and each
-// one had a twin on a second screen for its haptic. The per-notification keys are
-// still written and are simply no longer read.
+// One switch for the group.
 BOOL SPKNotificationIsEnabled(NSString *identifier) {
-    if (!SPKNotificationIdentifierIsRegistered(identifier))
-        return NO;
-
     NSString *section = SPKNotificationSectionForIdentifier(identifier);
-    if (section.length == 0)
-        return YES;
-
-    // Via SPKUtils so per-account toggles resolve (see SPKNotificationPillDuration).
-    return [SPKUtils getBoolPref:SPKPrefNotificationSectionKey(section)];
+    return section && [SPKUtils getBoolPref:SPKPrefNotificationSectionKey(section)];
 }
 
 NSTimeInterval SPKNotificationPillDuration(void) {
-    // Read through SPKUtils so the per-account effective key resolves — the
-    // settings UI writes via SPKEffectivePreferenceKey, so a raw read here would
-    // always miss it and fall back to the default when per-account prefs are on.
+    // For this account.
     NSTimeInterval duration = [SPKUtils getDoublePref:kSPKNotificationPillDurationKey];
     if (duration <= 0.0)
         duration = kSPKNotificationDefaultPillDuration;
@@ -471,10 +400,9 @@ UIImage *SPKNotificationIconNamed(NSString *iconResource, BOOL instagramStyle) {
 }
 
 void SPKNotificationTriggerHaptic(NSString *identifier, SPKNotificationTone tone) {
-    if (!SPKNotificationIdentifierIsRegistered(identifier))
+    if (!SPKNotificationSectionForIdentifier(identifier))
         return;
-    // Two gates, from the widest in: Disable haptics in Interface silences every
-    // haptic the tweak produces, this one just the banners.
+    // Two options: one for the whole tweak, one for messages.
     if ([SPKUtils getBoolPref:@"general_disable_haptics"])
         return;
     if (![SPKUtils getBoolPref:kSPKNotificationHapticsEnabledKey])
@@ -537,11 +465,9 @@ static NSString *SPKNotificationIconResourceForTone(NSString *iconResource, SPKN
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *queue;
 @property (nonatomic, strong) SPKNotificationPassthroughWindow *overlayWindow;
 @property (nonatomic, strong) SPKNotificationOverlayRootViewController *overlayRoot;
-// The pill shown for preparatory work that runs before the real flow starts (e.g.
-// the 4K candidate fetch). Weak: it's owned by its slot, and whoever adopts it as a
-// real progress pill clears this so it's no longer dismissed out from under them.
+// The message shown before a download.
 @property (nonatomic, weak) SPKNotificationPillView *transientProgressPill;
-// The transient pill last told to go away, while it is still animating out.
+// The one that is closing.
 @property (nonatomic, weak) SPKNotificationPillView *departingTransientPill;
 - (void)notifyIdentifier:(NSString *)identifier
                    title:(NSString *)title
@@ -552,10 +478,7 @@ static NSString *SPKNotificationIconResourceForTone(NSString *iconResource, SPKN
                    onTap:(void (^)(void))onTap;
 @end
 
-// Whether any Sparkle settings UI is on screen — the manual-seen manage lists are
-// SPKSettingsViewController subclasses, so this is YES both when that list is open
-// and anywhere else in Settings. Used to suppress the "tap to open list" pill
-// affordance when the user is already there.
+// YES when the settings are open, so no message offers to open them.
 static BOOL SPKNotifTreeHasClass(UIViewController *vc, Class cls, NSMutableSet *seen) {
     if (!vc || [seen containsObject:vc])
         return NO;
@@ -716,8 +639,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
         dispatch_async(dispatch_get_main_queue(), block);
 }
 
-// How far the keyboard rises above the host's safe-area bottom, 0 while it is
-// hidden, undocked or floating (narrower than the host).
+// The height of the keyboard.
 - (CGFloat)keyboardLift {
     UIView *host = self.overlayRoot.view;
     UIScreen *screen = host.window.screen;
@@ -734,7 +656,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     return SPKNotificationUsesInstagramStyle() ? kSPKNotificationInstagramBottomMargin : kSPKNotificationBottomMargin;
 }
 
-// How much the keyboard raised the bottom stack above its usual base.
+// How much the messages moved up.
 - (CGFloat)bottomStackLift {
     CGFloat lift = [self keyboardLift];
     return lift > 0.0 ? MAX(0.0, lift + kSPKNotificationKeyboardMargin - [self baseBottomMargin]) : 0.0;
@@ -784,8 +706,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     BOOL isBottom = [[SPKUtils getStringPref:kSPKNotificationPillPositionKey] isEqualToString:@"bottom"];
     NSLayoutConstraint *anchor;
     if (isBottom) {
-        // Starts just under the stack's base, so with the keyboard up it rises from
-        // the keyboard edge rather than through it.
+        // It comes from behind the keyboard.
         CGFloat lift = [self bottomStackLift];
         anchor = [pill.bottomAnchor constraintEqualToAnchor:host.safeAreaLayoutGuide.bottomAnchor constant:90.0 - lift];
     } else {
@@ -823,8 +744,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     CGFloat entranceY = isBottom ? 24.0 : -24.0;
     pill.transform = CGAffineTransformConcat(CGAffineTransformMakeTranslation(0.0, entranceY), CGAffineTransformMakeScale(0.88, 0.88));
     anchor.constant = isBottom ? -[self offsetForIndex:self.visible.count - 1] : [self offsetForIndex:self.visible.count - 1];
-    // Glass does not show a tint change while it fades in, so the Instagram toast
-    // fades quickly and a result landing during the entrance shows at once.
+    // Fast, so the final color shows at once.
     if (pill.instagramSkin) {
         [UIView animateWithDuration:kSPKNotificationInstagramFadeInDuration
                               delay:0
@@ -901,8 +821,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     if (!SPKNotificationIsEnabled(identifier))
         return;
     [self onMain:^{
-        // A repeat of a toast already on screen joins it (time restarted, icon pulsing)
-        // instead of identical toasts stacking and queueing.
+        // The same message stays longer instead of showing twice.
         NSString *contentKey = [NSString stringWithFormat:@"%@\x1f%@\x1f%@\x1f%ld", identifier ?: @"", title ?: @"",
                                                           subtitle ?: @"", (long)tone];
         for (SPKNotificationSlot *slot in self.visible) {
@@ -937,11 +856,9 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
             [self.queue addObject:queued];
             return;
         }
-        // When the user is already in the manage list (or anywhere in Settings),
-        // don't advertise/enable "tap to open" — there's nothing to open.
+        // Already in the settings: nothing to open.
         BOOL suppressSeenListTap = SPKManualSeenSettingsUIVisible();
-        // Hidden chat pills keep the info tone so their icon says which way the chat
-        // went, and still open their list.
+        // This message also opens its list.
         BOOL offersListTap = (tone == SPKNotificationToneSuccess ||
                               [identifier isEqualToString:kSPKNotificationDirectHiddenChat]) &&
                              !suppressSeenListTap;
@@ -956,7 +873,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
                 BOOL manualSeenEnabled = [SPKUtils getBoolPref:@"msgs_manual_seen"];
                 resolvedSubtitle = [NSString stringWithFormat:@"Tap to open %@", manualSeenEnabled ? @"excluded list" : @"included list"];
             } else if ([identifier isEqualToString:kSPKNotificationDirectHiddenChat]) {
-                // A pill's own subtitle, such as how to get the chat back, comes first.
+                // Its own text comes first.
                 if (resolvedSubtitle.length == 0)
                     resolvedSubtitle = @"Tap to open hidden chats";
             } else if (SPKAutoSaveListViewControllerForRuleIdentifier(identifier)) {
@@ -985,15 +902,14 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
                 };
             } else if (SPKAutoSaveListViewControllerForRuleIdentifier(identifier)) {
                 pill.onTapWhenCompleted = ^{
-                    // Re-resolved on tap rather than captured: by then the user may have
-                    // switched Filter Mode, and the list screen reads its mode at init.
+                    // Found at the tap, since the mode can have changed.
                     UIViewController *list = SPKAutoSaveListViewControllerForRuleIdentifier(identifier);
                     if (list)
                         [SPKUtils presentViewControllerInSheet:list revealKey:[@"list." stringByAppendingString:identifier]];
                 };
             }
         }
-        // An explicit tap handler takes precedence over the identifier-based ones.
+        // A given action comes first.
         if (onTap)
             pill.onTapWhenCompleted = onTap;
 
@@ -1040,13 +956,12 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     __block SPKNotificationPillView *pill = nil;
     dispatch_block_t create = ^{
         for (SPKNotificationSlot *slot in self.visible) {
-            // A pill on its way out still has a superview; adopting it would leave the
-            // next step with no pill once it vanishes, so the next step gets its own.
+            // This one is closing: a new one is made.
             if (slot.pill && slot.pill == self.departingTransientPill)
                 continue;
             if (slot.progress && slot.pill && slot.pill.superview && !slot.pill.isDismissing) {
                 pill = slot.pill;
-                // Back to showing progress: the outcome it showed no longer times it out.
+                // It shows progress again.
                 [slot cancelDismissTimer];
                 if (title.length > 0) {
                     [pill updateProgressTitle:title subtitle:nil];
@@ -1055,9 +970,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
                     pill.onCancel = onCancel;
                 }
                 pill.cancellable = YES;
-                // Reusing a live progress pill means a real flow now owns it (either
-                // it was already real, or a transient pill just morphed into one), so
-                // it must no longer be dismissed as transient.
+                // It now belongs to the download.
                 self.transientProgressPill = nil;
                 return;
             }
@@ -1076,7 +989,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
                 else
                     [haptic notificationOccurred:UINotificationFeedbackTypeWarning];
             }
-            // Auto-dismiss progress pills in terminal state after the configured duration.
+            // Closes at the end.
             SPKNotificationPillView *p = weakPillRef;
             if (p)
                 [[self slotForPill:p] restartDismissTimer];
@@ -1087,8 +1000,7 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
                 [[self slotForPill:p] cancelDismissTimer];
         };
         self.transientProgressPill = transient ? pill : nil;
-        // Prep work is a single request with nothing to report: spin instead of
-        // sitting at 0%. The download that adopts this pill flips it back.
+        // No percentage for this.
         if (transient)
             [pill setProgressIndeterminate:YES];
         [self insertPill:pill identifier:@"download_queue_aggregate" progress:YES];

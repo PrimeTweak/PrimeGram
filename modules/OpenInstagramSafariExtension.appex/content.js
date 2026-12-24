@@ -1,5 +1,4 @@
-// Redirect instagram.com web links into the native app.
-// Shipped inside Sparkle as a Safari web extension.
+// Safari extension: opens instagram.com links in the Instagram app.
 
 (function () {
     if (window.top !== window.self) return;

@@ -7,7 +7,7 @@
 #import "../Messages/SPKDirectReflection.h"
 #import "../UI/SPKNotificationCenter.h"
 
-// Instagram's own limit, checked in its picker and not in what sends the file.
+// Instagram's own limit.
 static unsigned long long const kSPKFileDMMaximumSize = 25ULL * 1024 * 1024;
 
 static SEL SPKFileDMSendSelector(void) {
@@ -40,7 +40,7 @@ static id SPKFileDMControllerFromTarget(id target) {
 @property (nonatomic, strong) id controller;
 @end
 
-// The picker holds its delegate weakly.
+// Kept while the page of iOS is open.
 static SPKFileDMUploadCoordinator *sSPKActiveFileDMUpload;
 
 @implementation SPKFileDMUploadCoordinator
@@ -59,7 +59,7 @@ static SPKFileDMUploadCoordinator *sSPKActiveFileDMUpload;
     coordinator.controller = controller;
     sSPKActiveFileDMUpload = coordinator;
 
-    // A copy, because a sideloaded app is refused access to the original.
+    // A copy, since the original cannot be read later.
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeData ] asCopy:YES];
     picker.delegate = coordinator;
     [presenter presentViewController:picker animated:YES completion:nil];

@@ -57,8 +57,7 @@
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    // No hairline between rows: the bands do the separating, like every other
-    // Sparkle screen (SPKSettingsViewController.m:553).
+    // No line between rows: gray bands separate the groups.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
     [self.view addSubview:self.tableView];
@@ -66,7 +65,7 @@
     [self refreshAddButton];
 }
 
-// "Add (3)" while something is picked, plain "Add" and unavailable at zero.
+// "Add (3)" when something is picked, "Add" and disabled otherwise.
 - (void)refreshAddButton {
     NSUInteger count = self.selection.count;
     self.navigationItem.rightBarButtonItem.title =
@@ -78,12 +77,10 @@
     [self.navigationController popViewControllerAnimated:YES];
 }
 
-// The picked actions land in "Not in the Menu", where a swipe puts them in the
-// menu — and they leave the catalogue, which only ever offers what is nowhere.
+// The picked actions go to "Not in the Menu", where a swipe adds them to the menu.
 - (void)addTapped {
     for (NSString *identifier in self.selection) {
-        // A bulk row has nowhere else to live: putting it back means lifting the
-        // exclusion, and it reappears under Bulk.
+        // A bulk action has only one place, so it goes back under Bulk.
         if ([self.configuration isBulkActionIdentifier:identifier]) {
             [self.configuration setBulkActionIdentifier:identifier included:YES];
             continue;
@@ -105,8 +102,7 @@
     return self.catalog.count > 0 ? (NSInteger)self.catalog.count : 1;
 }
 
-// The 6 pt band the rest of Sparkle puts between groups. #EFEFF1 in hard code:
-// SPKColor_InstagramGroupedBackground returns white in this palette.
+// The band between groups. Its gray is fixed, because the palette gives white here.
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
     return 6.0;
 }
@@ -117,7 +113,7 @@
     return band;
 }
 
-// The 44 pt pitch of the rest of the tweak.
+// Same row height as the settings.
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     return 44.0;
 }
@@ -150,8 +146,7 @@
     config.image = SPKSettingsIcon(SPKActionDescriptorIconName(identifier));
     config.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 
-    // Convention v1.2: the glyph on the left, the state on the right, in ink —
-    // the tweak has no blue selection anywhere else.
+    // The icon on the left, the checkmark on the right.
     BOOL picked = [self.selection containsObject:identifier];
     UIImageView *circle = [[UIImageView alloc] initWithImage:SPKSettingsIcon(picked ? @"circle_check" : @"circle")];
     circle.tintColor = picked ? [SPKUtils SPKColor_InstagramPrimaryText]

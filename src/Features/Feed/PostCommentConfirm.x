@@ -5,8 +5,6 @@
 %hook IGCommentComposer.IGCommentComposerController
 - (void)onSendButtonTap {
     if ([SPKUtils getBoolPref:@"feed_confirm_post_comment"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm post comment triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;

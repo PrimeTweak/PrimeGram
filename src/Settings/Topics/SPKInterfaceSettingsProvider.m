@@ -20,8 +20,7 @@
 @implementation SPKInterfaceSettingsProvider
 
 + (NSDictionary *)tabBarSection {
-    // Layout, visible tabs, order, Saved, launch tab and swipe live on one page
-    // that applies them together.
+    // Everything about the tab bar, on one page.
     SPKSetting *tabEditor = [SPKSetting navigationCellWithTitle:@"Tab editor"
                                                        subtitle:nil
                                                            icon:SPKSettingsIcon(@"edit")
@@ -31,15 +30,15 @@
     };
     tabEditor.searchKeywords = @"tab bar hide tabs order layout classic custom standard alternate saved launch tab swipe between tabs messages only single";
 
-    // The tab bar only follows this choice once its glass is gone (LiquidGlass.xm).
+    // Works only with the glass tab bar.
     SPKSetting *whenScrolling = [SPKSetting menuCellWithTitle:@"When scrolling"
                                                          icon:SPKSettingsIcon(@"arrow_down")
                                                          menu:SPKLiquidGlassTabBarStateMenu()];
     whenScrolling.defaultsKey = kSPKPrefInterfaceLiquidGlassTabBarMode;
     whenScrolling.enabledProvider = ^BOOL {
-        return [SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass];
+        return ![SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass];
     };
-    whenScrolling.requirementText = @"Turn on Disable Liquid Glass";
+    whenScrolling.requirementText = @"Turn off Disable Liquid Glass";
     whenScrolling.helpText = @"What the tab bar does as you scroll: Default follows Instagram, Always shown keeps it in place, Hide slides it away.";
     whenScrolling.searchKeywords = @"hide on scroll tab bar behavior fixed";
 
@@ -63,7 +62,7 @@
     appFont.helpText = @"Replaces the default font app-wide with one you import (.otf, .ttf or .ttc).";
     appFont.searchKeywords = @"font typeface import otf ttf custom";
 
-    // Dark palette and its glass tint: both apply at launch.
+    // Both apply at launch.
     SPKSetting *oledDarkMode = [SPKSetting switchCellWithTitle:@"Pure black dark mode"
                                                           icon:SPKSettingsIcon(@"moon")
                                                    defaultsKey:@"interface_oled_dark_mode"
@@ -83,15 +82,14 @@
     };
     blackGlass.requirementText = @"Turn on Pure black dark mode";
 
-    // One switch on every iOS: taking the glass away is the useful direction now
-    // that Instagram ships it to everyone.
+    // Turns the glass off, on every iOS.
     SPKSetting *disableGlass = [SPKSetting switchCellWithTitle:@"Disable Liquid Glass"
                                                           icon:SPKSettingsIcon(@"aura")
                                                    defaultsKey:kSPKPrefInterfaceDisableLiquidGlass
                                                requiresRestart:YES];
     disableGlass.helpText = @"Brings back the solid tab bar and navigation from before iOS 26.";
     disableGlass.searchKeywords = @"liquid glass revert old solid tab bar pill";
-    // When scrolling, in Tab bar, waits on this switch.
+    // "When scrolling" depends on this switch.
     disableGlass.reloadsTableOnSwitchChange = YES;
 
     SPKSetting *scrollEdge = [SPKSetting menuCellWithTitle:@"Top bar edge"
@@ -166,8 +164,7 @@
 }
 
 + (NSDictionary *)sparkleSection {
-    // Sparkle's own look, on by default. It decides how Sparkle's menus and
-    // confirmations are drawn, so it lives here rather than on any one button.
+    // The look of the tweak's menus and dialogs, on by default.
     SPKSetting *sparkleLook = [SPKSetting switchCellWithTitle:@"PrimeGram menu style"
                                                          icon:SPKSettingsIcon(@"list")
                                                   defaultsKey:kSPKPrefSparkleAppearance];
@@ -185,7 +182,7 @@
                                                       subtitle:nil
                                                           icon:SPKSettingsIcon(@"action")
                                                 viewController:iconPicker];
-    // The row's icon mirrors the chosen glyph, so the catalog name is not repeated as text.
+    // The row shows the chosen icon.
     menuIcon.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKActionButtonOpenMenuIconName());
     };

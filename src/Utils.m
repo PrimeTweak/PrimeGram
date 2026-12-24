@@ -1,4 +1,5 @@
 #import "Utils.h"
+#import <os/log.h>
 #import "App/SPKCore.h"
 #import "App/SPKStabilityGuard.h"
 #import "AssetUtils.h"
@@ -21,77 +22,20 @@
 NSString *const kSPKPrefPerAccountSettings = @"general_per_account_settings";
 NSNotificationName const SPKHideExploreGridPreferenceDidChangeNotification = @"SPKHideExploreGridPreferenceDidChangeNotification";
 
-// Implemented in OpenPostNativePush.x: keeps the router from resetting the Home feed
-// (scroll to top, injected-post reset, refresh) behind a route Sparkle opens.
+// In OpenPostNativePush.x: keeps the Home feed in place when the tweak opens a link.
 FOUNDATION_EXPORT void SPKOpenPostArmRouterHomeGuard(void);
 
-// A full screen modal always slides up from the bottom, which reads as "new
-// sheet" rather than "went deeper". This animates it in from the trailing edge
-// exactly the way UINavigationController animates a push, so opening a profile
-// from a list feels like the push it conceptually is.
-//
-// The numbers below are not tuned by eye -- they were read off a real IG push by
-// logging the CAAnimations UIKit installs (~/dev/frida/nav-push-timing.js).
-// UIKit uses a spring, not a timing curve, which is why an eased version always
-// felt slower and softer no matter how the duration was adjusted.
-static const NSTimeInterval kSPKProfilePushDuration = 0.3508;
-static const CGFloat kSPKProfilePushMass = 2.21;
-static const CGFloat kSPKProfilePushStiffness = 1532.0;
-static const CGFloat kSPKProfilePushDamping = 500.0;
-// Measured but deliberately unused: UIKit slides the outgoing view a fixed 50pt
-// (identical at 375pt and 402pt screen widths) and fades a dim over it. We do
-// neither, because the surface underneath a presentation is not ours to move --
-// see the note in interruptibleAnimatorForTransition:. Kept as a record in case
-// the snapshot-based version is ever built.
-//   parallax distance: 50.0pt      dim alpha: ~0.12
-// The back swipe is NOT edge limited, because IG's is not either. IG installs
-// IGTransitionAnimationPanInteractiveDriver on the view controller's own view --
-// two IGDirectionalPanGestureRecognizers (permissableActivationDirections 1 and
-// 2, left and right) covering the whole screen, no UIScreenEdgePan anywhere. A
-// drag activates once it has moved this far, and then only if it is horizontal:
-//
-//   if (max(|dx|, |dy|) < 10) return;                 // not yet a gesture
-//   horizontal = maxDegrees > 0 ? |dx| * tan(maxDegrees) > |dy|
-//                               : |dx| > |dy|;        // plain axis dominance
-//
-// (from -[IGDirectionalPanGestureRecognizer touchesMoved:withEvent:], 440.0.0).
-// The degrees variant is opt-in per screen via the navExtras key
-// kPushNavigationPanMaxHorizontalDegreesProvider; the default path is the plain
-// dominance test, which is what we do. A UIPanGestureRecognizer already waits
-// for ~10pt on its own, so only the dominance test has to be reimplemented.
-static const CGFloat kSPKProfilePanActivationDistance = 10.0;
-
-// Releasing an interactive drag does NOT reuse the push spring. UIKit settles
-// with a critically damped one (damping == 2*sqrt(stiffness*mass)) that carries
-// the fling velocity, which is why a released swipe feels snappier than a
-// tapped back button. Measured off a real interactive pop.
-static const CGFloat kSPKProfileReleaseMass = 1.0;
-static const CGFloat kSPKProfileReleaseStiffness = 1082.7113;
-static const CGFloat kSPKProfileReleaseDamping = 65.8092;
-
-// An empty stack slot below the profile, so the profile can be a real push onto
-// a real IGNavigationController rather than a modal root pretending to be one.
-//
-// It draws nothing at all. The whole host stack is presented over the live
-// screen, so what shows through this controller IS the screen you came from,
-// still running. An earlier version put a window snapshot here to give IG's
-// animator something to parallax; that bought the depth cue at the price of a
-// frozen image sitting where a live screen should be, which was the worse trade.
-// The surface behind a presentation is not ours to move, so with nothing to
-// parallax the push simply slides the profile in over a stationary backdrop.
+// An invisible screen placed under a profile, so the profile opens and closes with Instagram's
+// own navigation. The screen behind stays visible and keeps running.
 @interface SPKProfilePushHostViewController : UIViewController
 @property (nonatomic, assign) BOOL didPush;
-/// Runs once the host has torn itself down, i.e. the pushed screen was popped and
-/// the screen underneath is live again. The presenter never receives appearance
-/// callbacks of its own here, because the host is presented over it rather than in
-/// place of it, so this is the only signal that the trip is over.
+/// Runs when the profile is closed and the screen behind is active again.
 @property (nonatomic, copy, nullable) void (^onDismiss)(void);
 @end
 
 @implementation SPKProfilePushHostViewController
 
-// IG asks the top view controller this; a bar over a see-through controller
-// would be a second bar floating above the real screen's own.
+// Instagram would otherwise draw a second bar over the visible screen.
 - (BOOL)prefersNavigationBarHidden {
     return YES;
 }
@@ -102,9 +46,7 @@ static const CGFloat kSPKProfileReleaseDamping = 65.8092;
     self.view.opaque = NO;
 }
 
-// Reached only by popping the profile off, since nothing else can make this the
-// top view controller. Leaving without animation is invisible: the live screen
-// underneath has been there the whole time.
+// Shown only once the profile is closed. It then leaves too, without animation.
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     if (self.didPush && self.navigationController.viewControllers.count == 1) {
@@ -120,12 +62,8 @@ static const CGFloat kSPKProfileReleaseDamping = 65.8092;
 
 @end
 
-// IGViewController overrides the modalPresentationStyle GETTER to consult its own
-// adaptive presentation context, so assigning a style to an IGNavigationController
-// is not reliably honoured. Presenting over the live screen instead of replacing
-// it is the entire point here, so the style is pinned in a subclass rather than
-// merely requested. Built at runtime because the superclass only exists inside
-// the host app.
+// Instagram's navigation class ignores the style it is given, so this subclass, created at
+// launch, always stays over the current screen.
 static Class SPKProfilePushNavigationClass(void) {
     static Class navClass = Nil;
     static dispatch_once_t onceToken;
@@ -148,364 +86,38 @@ static Class SPKProfilePushNavigationClass(void) {
     return navClass;
 }
 
-@interface SPKProfileSlideTransition : NSObject <UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning, UIViewControllerInteractiveTransitioning, UIGestureRecognizerDelegate>
-@property (nonatomic, assign) BOOL presenting;
-@property (nonatomic, weak) UINavigationController *host;
-@property (nonatomic, assign) BOOL interactive;
-@property (nonatomic, strong) id<UIViewControllerContextTransitioning> interactiveContext;
-@property (nonatomic, strong) UIViewPropertyAnimator *runningAnimator;
-@end
-
-@implementation SPKProfileSlideTransition
-
-- (id<UIViewControllerAnimatedTransitioning>)animationControllerForPresentedController:(UIViewController *)presented presentingController:(UIViewController *)presenting sourceController:(UIViewController *)source {
-    self.presenting = YES;
-    return self;
+// Tries the readable name first, then the one built for Swift.
+Class SPKResolveIGClass(NSString *qualifiedName) {
+    Class cls = NSClassFromString(qualifiedName);
+    NSArray<NSString *> *parts = [qualifiedName componentsSeparatedByString:@"."];
+    if (cls || parts.count != 2)
+        return cls;
+    NSString *mangled = [NSString stringWithFormat:@"_TtC%lu%@%lu%@", (unsigned long)parts[0].length, parts[0], (unsigned long)parts[1].length, parts[1]];
+    return objc_getClass(mangled.UTF8String);
 }
-
-- (id<UIViewControllerAnimatedTransitioning>)animationControllerForDismissedController:(UIViewController *)dismissed {
-    self.presenting = NO;
-    return self;
-}
-
-// Non-nil only while a finger is down, which is what makes the dismissal track
-// the drag instead of playing back after the lift. We drive the interaction
-// ourselves rather than using UIPercentDrivenInteractiveTransition, because that
-// class finishes on a timing curve and gives no way to settle on the measured
-// release spring.
-- (id<UIViewControllerInteractiveTransitioning>)interactionControllerForDismissal:(id<UIViewControllerAnimatedTransitioning>)animator {
-    return self.interactive ? self : nil;
-}
-
-- (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)transitionContext {
-    self.interactiveContext = transitionContext;
-    UIViewPropertyAnimator *animator = (UIViewPropertyAnimator *)[self interruptibleAnimatorForTransition:transitionContext];
-    // Paused, the animator becomes a scrubbable timeline for the drag.
-    [animator pauseAnimation];
-    [transitionContext updateInteractiveTransition:0];
-}
-
-// UIKit normalises the fling as "remaining distance per second", so a flick that
-// would cover the rest of the travel in one second arrives as 1.0.
-- (UISpringTimingParameters *)spk_releaseSpringForVelocity:(CGFloat)velocity remainingDistance:(CGFloat)distance {
-    CGFloat normalised = distance > 1.0 ? fabs(velocity) / distance : 0.0;
-    return [[UISpringTimingParameters alloc] initWithMass:kSPKProfileReleaseMass
-                                                stiffness:kSPKProfileReleaseStiffness
-                                                  damping:kSPKProfileReleaseDamping
-                                          initialVelocity:CGVectorMake(normalised, 0)];
-}
-
-// ---------------------------------------------------------------- edge drag
-
-- (void)attachTo:(UINavigationController *)nav {
-    if (!nav)
-        return;
-    self.host = nav;
-    // A plain pan rather than UIScreenEdgePanGestureRecognizer, and deliberately
-    // not limited to the leading edge -- see kSPKProfilePanActivationDistance.
-    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(spk_handleBackPan:)];
-    pan.maximumNumberOfTouches = 1;
-    pan.delegate = self;
-    [nav.view addGestureRecognizer:pan];
-}
-
-- (void)spk_handleBackPan:(UIPanGestureRecognizer *)gesture {
-    UINavigationController *nav = self.host;
-    if (!nav)
-        return;
-    CGFloat width = MAX(nav.view.bounds.size.width, 1.0);
-    CGFloat progress = MIN(MAX([gesture translationInView:nav.view].x / width, 0.0), 1.0);
-
-    switch (gesture.state) {
-        case UIGestureRecognizerStateBegan:
-            // Kick off a real dismissal; startInteractiveTransition: then pauses
-            // the animator so the drag can scrub it.
-            self.interactive = YES;
-            [nav dismissViewControllerAnimated:YES completion:nil];
-            break;
-        case UIGestureRecognizerStateChanged:
-            self.runningAnimator.fractionComplete = progress;
-            [self.interactiveContext updateInteractiveTransition:progress];
-            break;
-        case UIGestureRecognizerStateEnded:
-        case UIGestureRecognizerStateCancelled: {
-            CGFloat velocity = [gesture velocityInView:nav.view].x;
-            BOOL commit = (gesture.state == UIGestureRecognizerStateEnded) && (progress > 0.33 || velocity > 800.0);
-            UIViewPropertyAnimator *animator = self.runningAnimator;
-            id<UIViewControllerContextTransitioning> context = self.interactiveContext;
-
-            // Distance still to travel, so the fling can be normalised the way
-            // UIKit does it. Committing runs to the end; cancelling reverses.
-            CGFloat remaining = (commit ? (1.0 - progress) : progress) * width;
-            UISpringTimingParameters *spring = [self spk_releaseSpringForVelocity:velocity remainingDistance:remaining];
-
-            if (commit)
-                [context finishInteractiveTransition];
-            else
-                [context cancelInteractiveTransition];
-
-            animator.reversed = !commit;
-            // durationFactor 0 lets the spring's own settling time decide.
-            [animator continueAnimationWithTimingParameters:spring durationFactor:0];
-
-            self.interactive = NO;
-            self.interactiveContext = nil;
-            break;
-        }
-        default:
-            break;
-    }
-}
-
-// A horizontal pager under the finger gets to page first, and only hands the
-// drag over once it has nothing left to scroll. That is what makes a right swipe
-// on the profile's posts/reels/reposts pager change tab on tabs 2 and 3 but go
-// back on tab 1, without special casing either.
-static BOOL SPKPagerWantsRightwardDrag(UIView *root, CGPoint point) {
-    UIView *hit = [root hitTest:point withEvent:nil];
-    while (hit && hit != root) {
-        if ([hit isKindOfClass:[UIScrollView class]]) {
-            UIScrollView *scroll = (UIScrollView *)hit;
-            BOOL scrollsHorizontally = scroll.contentSize.width > CGRectGetWidth(scroll.bounds) + 1.0;
-            // Rightward means moving towards the content's leading edge, so it is
-            // only the pager's drag while it still has content to the left.
-            CGFloat leading = -scroll.adjustedContentInset.left;
-            if (scrollsHorizontally && scroll.contentOffset.x > leading + 1.0)
-                return YES;
-        }
-        hit = hit.superview;
-    }
-    return NO;
-}
-
-// Only drive the dismiss at the root; once IG has pushed something of its own
-// the standard interactive pop owns the gesture. Beyond that this is IG's own
-// test: anywhere on screen, activate on a drag that is more horizontal than
-// vertical and heading right, leaving vertical scrolling alone.
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
-    if (self.host.viewControllers.count > 1)
-        return NO;
-
-    UIView *view = self.host.view;
-    if (![gestureRecognizer isKindOfClass:[UIPanGestureRecognizer class]])
-        return YES;
-
-    UIPanGestureRecognizer *pan = (UIPanGestureRecognizer *)gestureRecognizer;
-    CGPoint translation = [pan translationInView:view];
-    if (MAX(fabs(translation.x), fabs(translation.y)) < kSPKProfilePanActivationDistance)
-        return NO;
-    if (translation.x <= 0 || fabs(translation.x) <= fabs(translation.y))
-        return NO;
-
-    return !SPKPagerWantsRightwardDrag(view, [pan locationInView:view]);
-}
-
-// Having already yielded to a pager that can still scroll, never fail for one
-// that cannot -- otherwise a swipe anywhere over the grid would be swallowed
-// instead of going back.
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
-    return NO;
-}
-
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRequireFailureOfGestureRecognizer:(UIGestureRecognizer *)other {
-    return NO;
-}
-
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return NO;
-}
-
-- (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)transitionContext {
-    return kSPKProfilePushDuration;
-}
-
-// Only runs for a non-interactive transition: a present, or a dismissal from the
-// back button. The measured push spring is the right one here -- the snappier
-// release spring is applied in the gesture handler instead.
-- (void)animateTransition:(id<UIViewControllerContextTransitioning>)transitionContext {
-    [[self interruptibleAnimatorForTransition:transitionContext] startAnimation];
-}
-
-// UIViewPropertyAnimator with UISpringTimingParameters takes UIKit's own
-// mass/stiffness/damping, so this reproduces the push curve rather than
-// approximating it. Returning an interruptible animator also lets the percent
-// driven interaction scrub it; scrubsLinearly (on by default) keeps the drag
-// linear while still springing on release.
-- (id<UIViewImplicitlyAnimating>)interruptibleAnimatorForTransition:(id<UIViewControllerContextTransitioning>)transitionContext {
-    if (self.runningAnimator)
-        return self.runningAnimator;
-
-    UIView *container = transitionContext.containerView;
-    // Views UIKit hands us are ours to move, resize and reparent. Under
-    // UIModalPresentationFullScreen it often vends nil for the outgoing side, in
-    // which case we fall back to the view controller's view purely to animate it
-    // -- never to reframe or reparent it. Doing that to a host we do not own
-    // resized the story mentions sheet to full screen and detached it from its
-    // own presentation container, leaving an empty dimmed backdrop behind.
-    UIView *vendedTo = [transitionContext viewForKey:UITransitionContextToViewKey];
-    UIView *vendedFrom = [transitionContext viewForKey:UITransitionContextFromViewKey];
-    UIView *toView = vendedTo ?: [transitionContext viewControllerForKey:UITransitionContextToViewControllerKey].view;
-    UIView *fromView = vendedFrom ?: [transitionContext viewControllerForKey:UITransitionContextFromViewControllerKey].view;
-
-    CGFloat width = container.bounds.size.width;
-
-    // No parallax, no dim on the surface underneath. UIKit gets to move the
-    // outgoing view during a push because both views belong to the same stack
-    // and it owns them. Here the surface underneath is a host we do not own --
-    // a sheet with its own presentation controller, or a presenting view that
-    // UIKit yanks out of the window once the transition completes -- so
-    // transforming it fights UIKit's bookkeeping instead of reading as depth.
-    // Faking it convincingly would mean animating a snapshot inside the
-    // container rather than the live view; until then the incoming slide, which
-    // is measured and correct, carries the transition on its own.
-
-    UIView *incoming = self.presenting ? toView : fromView;
-    UIView *outgoing = self.presenting ? fromView : toView;
-    // YES only when the surface being revealed is one UIKit gave us to place.
-    BOOL outgoingIsOurs = self.presenting ? (vendedFrom != nil) : (vendedTo != nil);
-    if (!incoming) {
-        [transitionContext completeTransition:YES];
-        return nil;
-    }
-
-    if (self.presenting) {
-        toView.frame = container.bounds;
-        [container addSubview:toView];
-        toView.transform = CGAffineTransformMakeTranslation(width, 0);
-    } else if (outgoing && outgoingIsOurs) {
-        // Placing a view UIKit vended is required; it has none of the hazards of
-        // transforming a host we do not own.
-        outgoing.frame = container.bounds;
-        [container insertSubview:outgoing belowSubview:incoming];
-    }
-
-    UISpringTimingParameters *spring = [[UISpringTimingParameters alloc] initWithMass:kSPKProfilePushMass
-                                                                            stiffness:kSPKProfilePushStiffness
-                                                                              damping:kSPKProfilePushDamping
-                                                                      initialVelocity:CGVectorMake(0, 0)];
-    UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:kSPKProfilePushDuration
-                                                                       timingParameters:spring];
-
-    // Only the incoming view is animated; the host underneath is left untouched.
-    BOOL presenting = self.presenting;
-    [animator addAnimations:^{
-        incoming.transform = presenting ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(width, 0);
-    }];
-
-    __weak typeof(self) weakSelf = self;
-    [animator addCompletion:^(UIViewAnimatingPosition finalPosition) {
-        // A cancelled interactive dismissal leaves the view mid-slide.
-        incoming.transform = CGAffineTransformIdentity;
-        [transitionContext completeTransition:!transitionContext.transitionWasCancelled];
-        weakSelf.runningAnimator = nil;
-    }];
-
-    self.runningAnimator = animator;
-    return animator;
-}
-
-- (void)animationEnded:(BOOL)transitionCompleted {
-    self.runningAnimator = nil;
-}
-
-@end
 
 Class SPKReelsVerticalUFIClass(void) {
-    // IG 436+ : Swift-mangled name (module + class both "IGSundialViewerVerticalUFI").
-    Class cls = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
-    // IG <=435 : class exposed to ObjC under its plain name.
-    if (!cls)
-        cls = objc_getClass("IGSundialViewerVerticalUFI");
-    // Defensive: demangled "Module.Class" form some runtimes report.
-    if (!cls)
-        cls = objc_getClass("IGSundialViewerVerticalUFI.IGSundialViewerVerticalUFI");
-    return cls;
-}
-
-Class SPKResolveIGClass(NSString *qualified, NSString *legacy) {
-    Class c = Nil;
-    if (qualified.length) {
-        // NSClassFromString demangles a Swift "Module.Class" spelling (IG 436+).
-        c = NSClassFromString(qualified);
-        if (!c) {
-            // Fall back to building the mangled _TtC<len><Module><len><Class> symbol.
-            NSArray<NSString *> *p = [qualified componentsSeparatedByString:@"."];
-            if (p.count == 2) {
-                NSString *m = p[0], *n = p[1];
-                NSString *mangled = [NSString stringWithFormat:@"_TtC%lu%@%lu%@",
-                                                               (unsigned long)m.length, m, (unsigned long)n.length, n];
-                c = objc_getClass(mangled.UTF8String);
-            }
-        }
-    }
-    // IG <=435 : plain ObjC name.
-    if (!c && legacy.length)
-        c = NSClassFromString(legacy);
-    return c;
+    return SPKResolveIGClass(@"IGSundialViewerVerticalUFI.IGSundialViewerVerticalUFI");
 }
 
 Class SPKStoryFullscreenSectionControllerClass(void) {
-    return SPKResolveIGClass(@"IGStoryFullscreenSectionController.IGStoryFullscreenSectionController",
-                             @"IGStoryFullscreenSectionController");
+    return SPKResolveIGClass(@"IGStoryFullscreenSectionController.IGStoryFullscreenSectionController");
 }
 
 Class SPKStoryViewerItemSeenReporterClass(void) {
-    return SPKResolveIGClass(@"IGStoryViewerItemSeenReporter.IGStoryViewerItemSeenReporter",
-                             @"IGStoryViewerItemSeenReporter");
+    return SPKResolveIGClass(@"IGStoryViewerItemSeenReporter.IGStoryViewerItemSeenReporter");
 }
 
-Class SPKDirectSwiftInboxClass(void) {
-    return SPKResolveIGClass(@"IGDirectInboxViewController.IGDirectInboxViewController", nil)
-               ?: SPKResolveIGClass(@"IGDirectInboxSwiftViewController.IGDirectInboxSwiftViewController", nil);
+Class SPKDirectInboxClass(void) {
+    return SPKResolveIGClass(@"IGDirectInboxViewController.IGDirectInboxViewController");
 }
 
-Class SPKDirectObjCInboxClass(void) {
-    Class objcInbox = objc_getClass("IGDirectInboxViewController");
-    return objcInbox == SPKDirectSwiftInboxClass() ? Nil : objcInbox;
-}
-
-static NSString *SPKTrimmedLogBody(NSString *body) {
-    return [body stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-}
-
-static NSString *SPKNormalizedLogBody(NSString *category, NSString *body, NSString **outCategory) {
-    NSString *resolvedCategory = category.length ? category : @"General";
-    NSString *resolvedBody = body ?: @"";
-    NSArray<NSDictionary<NSString *, NSString *> *> *legacyPrefixes = @[
-        @{@"prefix" : @"[Sparkle][startup]", @"category" : @"Startup"},
-        @{@"prefix" : @"[Sparkle Gallery]", @"category" : @"Gallery"},
-        @{@"prefix" : @"[Sparkle BulkDownload]", @"category" : @"BulkDownload"},
-        @{@"prefix" : @"[Sparkle]", @"category" : resolvedCategory},
-    ];
-
-    for (NSDictionary<NSString *, NSString *> *entry in legacyPrefixes) {
-        NSString *prefix = entry[@"prefix"];
-        if ([resolvedBody hasPrefix:prefix]) {
-            resolvedCategory = entry[@"category"] ?: resolvedCategory;
-            resolvedBody = SPKTrimmedLogBody([resolvedBody substringFromIndex:prefix.length]);
-            break;
-        }
-    }
-
-    if (outCategory) {
-        *outCategory = resolvedCategory;
-    }
-    return resolvedBody;
-}
-
-void SPKLogMessage(NSString *category, os_log_type_t type, NSString *format, ...) {
-    NSString *body = @"";
-    if (format.length > 0) {
-        va_list args;
-        va_start(args, format);
-        body = [[NSString alloc] initWithFormat:format arguments:args];
-        va_end(args);
-    }
-
-    NSString *resolvedCategory = nil;
-    NSString *resolvedBody = SPKNormalizedLogBody(category, body ?: @"", &resolvedCategory);
-    NSString *line = [NSString stringWithFormat:@"[Sparkle %@]: %@", resolvedCategory ?: @"General", resolvedBody ?: @""];
-    os_log_with_type(OS_LOG_DEFAULT, type, "%{public}s", line.UTF8String);
+void SPKLog(NSString *category, NSString *format, ...) {
+    va_list args;
+    va_start(args, format);
+    NSString *message = [[NSString alloc] initWithFormat:format arguments:args];
+    va_end(args);
+    os_log_error(OS_LOG_DEFAULT, "[PrimeGram %{public}@] %{public}@", category, message);
 }
 
 static NSNumber *SPKNumericValueForSelector(id target, NSString *selectorName) {
@@ -574,8 +186,7 @@ static id SPKObjectForSelector(id target, NSString *selectorName) {
     return ((id (*)(id, SEL))objc_msgSend)(target, selector);
 }
 
-// Declared here rather than by importing ActionButtonLookupUtils.h, whose other
-// helpers share names with this file's private statics.
+// In ActionButtonLookupUtils.m.
 BOOL SPKKVCKeyIsResolvable(id target, NSString *key);
 
 static id SPKKVCObject(id target, NSString *key) {
@@ -675,15 +286,6 @@ static UIColor *SPKDynamicInstagramColor(CGFloat lightRed,
     }];
 }
 
-static UIColor *SPKInstagramColorFromClassSelector(NSString *className, SEL selector) {
-    Class colorClass = NSClassFromString(className);
-    if (!colorClass || ![colorClass respondsToSelector:selector])
-        return nil;
-
-    id color = ((id (*)(id, SEL))objc_msgSend)(colorClass, selector);
-    return [color isKindOfClass:[UIColor class]] ? color : nil;
-}
-
 static UIColor *SPKInstagramPrimaryAccentColor(void) {
     return [UIColor colorWithDynamicProvider:^UIColor *_Nonnull(UITraitCollection *_Nonnull traitCollection) {
         if (traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark) {
@@ -708,24 +310,7 @@ static NSArray *SPKImageVersionsFromPhoto(IGPhoto *photo) {
     if (!photo)
         return nil;
 
-    NSArray *versions = SPKArrayFromCollection(SPKObjectForSelector(photo, @"imageVersions"));
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKArrayFromCollection([SPKUtils getIvarForObj:photo name:"_originalImageVersions"]);
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKArrayFromCollection(SPKObjectForSelector(photo, @"imageVersionDictionaries"));
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKArrayFromCollection([SPKUtils getIvarForObj:photo name:"_imageVersions"]);
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKArrayFromCollection([SPKUtils getIvarForObj:photo name:"_imageVersionDictionaries"]);
-    return versions.count > 0 ? versions : nil;
+    return SPKArrayFromCollection([SPKUtils getIvarForObj:photo name:"_originalImageVersions"]);
 }
 
 static NSArray *SPKVideoVersionsFromVideo(IGVideo *video) {
@@ -736,15 +321,7 @@ static NSArray *SPKVideoVersionsFromVideo(IGVideo *video) {
     if (versions.count > 0)
         return versions;
 
-    versions = SPKArrayFromCollection(SPKObjectForSelector(video, @"videoVersionDictionaries"));
-    if (versions.count > 0)
-        return versions;
-
     versions = SPKArrayFromCollection([SPKUtils getIvarForObj:video name:"_videoVersions"]);
-    if (versions.count > 0)
-        return versions;
-
-    versions = SPKArrayFromCollection([SPKUtils getIvarForObj:video name:"_videoVersionDictionaries"]);
     return versions.count > 0 ? versions : nil;
 }
 
@@ -884,23 +461,7 @@ static NSURL *SPKHDProfilePicURL(id user) {
     if (url)
         return url;
 
-    url = SPKURLFromStringOrURL(SPKObjectForSelector(user, @"HDProfilePicURL"));
-    if (url)
-        return url;
-
-    url = SPKProfilePictureURLFromInfo(SPKObjectForSelector(user, @"_private_hdProfilePicUrlInfo"));
-    if (url)
-        return url;
-
-    url = SPKProfilePictureURLFromInfo(SPKObjectForSelector(user, @"HDProfilePicURLInfo"));
-    if (url)
-        return url;
-
-    url = SPKURLFromStringOrURL(SPKObjectForSelector(user, @"profile_pic_url_hd"));
-    if (url)
-        return url;
-
-    return SPKURLFromStringOrURL(SPKKVCObject(user, @"profile_pic_url_hd"));
+    return SPKURLFromStringOrURL(SPKObjectForSelector(user, @"HDProfilePicURL"));
 }
 
 static NSURL *SPKThumbProfilePicURL(id user) {
@@ -916,14 +477,6 @@ static NSURL *SPKThumbProfilePicURL(id user) {
         return url;
 
     url = SPKURLFromStringOrURL(SPKObjectForSelector(user, @"profilePicURL"));
-    if (url)
-        return url;
-
-    url = SPKURLFromStringOrURL(SPKObjectForSelector(user, @"_private_profilePicURLString"));
-    if (url)
-        return url;
-
-    url = SPKURLFromStringOrURL(SPKObjectForSelector(user, @"_private_profilePicUrl"));
     if (url)
         return url;
 
@@ -955,8 +508,7 @@ static NSArray<NSString *> *SPKSanitizedInstagramPathSegments(NSArray<NSString *
     return segments;
 }
 
-// Post, reel, story and profile links carry everything they need in the path, and
-// Instagram keeps minting new tracking parameter names, so those keep an allowlist.
+// A post, reel, story or profile link only needs its path, so only known parameters are kept.
 static BOOL SPKInstagramPathIsShareContent(NSArray<NSString *> *segments) {
     if (segments.count == 0)
         return NO;
@@ -990,8 +542,7 @@ static NSArray<NSURLQueryItem *> *SPKSanitizedInstagramQueryItems(NSArray<NSURLQ
     NSMutableArray<NSURLQueryItem *> *kept = [NSMutableArray array];
     for (NSURLQueryItem *item in items) {
         NSString *name = item.name.lowercaseString;
-        // Other Instagram pages (sign-in, help, redirects) keep unknown parameters,
-        // which are usually what makes the link work.
+        // Other pages, such as sign-in and help, need their parameters to work.
         BOOL keep = shareContent ? [allowedKeys containsObject:name] : ![blockedKeys containsObject:name];
         if (keep) {
             [kept addObject:item];
@@ -1007,8 +558,7 @@ static NSArray<NSURLQueryItem *> *SPKSanitizedInstagramQueryItems(NSArray<NSURLQ
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    // Measure the cache in the background as soon as Settings opens, so the size
-    // is ready by the time the Clear cache row of Storage & backup is on screen.
+    // Measured as soon as the settings open, so the size is ready when the page is reached.
     [SPKUtils cachedFormattedCacheSize];
 }
 
@@ -1038,14 +588,8 @@ static void SPKPresentSettingsAfterUnlock(UIViewController *presenter, dispatch_
 
 @implementation SPKUtils
 
-// Master kill switch overlay: when "Disable All Settings" is on, runtime
-// reads of feature prefs return the registered default instead of the user's
-// stored value. The toggles themselves still display the saved state because
-// the settings UI reads NSUserDefaults directly (boolForKey:), not these
-// accessors.
-//
-// A handful of keys must bypass the overlay so the kill switch and the
-// settings shortcut keep working. They're enumerated here.
+// Settings that keep working while "Disable All Settings" is on. Every other one is read as its
+// default value; the switches still show the saved one.
 static NSSet<NSString *> *SPKMasterDisableBypassKeys(void) {
     static NSSet<NSString *> *keys;
     static dispatch_once_t onceToken;
@@ -1067,15 +611,13 @@ static BOOL SPKMasterDisableActive(void) {
 
 #pragma mark - Per-account preference namespacing
 
-// Read directly (never through the namespacing accessors) to avoid recursion;
-// the toggle itself is global.
+// Read directly: the usual methods depend on this value.
 static BOOL SPKPrefPerAccountEnabled(void) {
     return [[NSUserDefaults standardUserDefaults] boolForKey:kSPKPrefPerAccountSettings];
 }
 
-// Keys that must never be per-account: physically single (app icon), device/app
-// wide (master kill switch, safe mode), appearance/Liquid Glass, download
-// encoding params, and all gallery view/lock/folder prefs.
+// Settings shared by every account: the app icon, the look, the tabs, downloads, the Gallery
+// and the tools.
 static BOOL SPKPrefIsGlobalKey(NSString *key) {
     static NSSet<NSString *> *globalExact;
     static dispatch_once_t onceToken;
@@ -1088,7 +630,6 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
             @"tools_fix_duplicate_notifications",
             @"app_first_run",
             @"app_safe_startup",
-            @"app_startup_profiling",
             @"interface_disable_liquid_glass",
             @"interface_liquid_glass_tabbar_mode",
             @"interface_scroll_edge_style",
@@ -1097,8 +638,7 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
             @"interface_oled_dark_mode",
             @"interface_oled_black_glass",
             @"downloads_adv_encoding",
-            // Tab/launch layout is configured once at launch and can't re-apply
-            // on a live account switch, so it stays global (maintainer's call).
+            // The tabs are built once, at launch.
             @"interface_nav_order",
             @"interface_custom_tab_order",
             @"interface_swipe_tabs",
@@ -1113,35 +653,22 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
             @"interface_hide_create_tab",
             @"interface_hide_tab_bar_in_messages_only",
             @"interface_saved_tab_carrier",
-            // The Settings quick-access long-press is attached to tab-bar buttons
-            // as they're built during early launch — before the account session
-            // resolves — so a per-account effective key resolves against the
-            // wrong PK and the gesture sticks to whatever account owned the bar at
-            // launch. Kept global so it's reliable and matches the (global)
-            // gallery quick-access shortcut.
+            // The long press is added while the tabs are built, before the account is known.
             @"tools_settings_shortcut",
-            // Suppressing the TestFlight popup runs early in %ctor before the account
-            // session resolves, and is inherently an application/install-wide setting.
+            // Read at launch, before the account is known.
             @"tools_hide_testflight_popup",
-            // Main feed mode (For You / Following) is read during early feed
-            // setup before the account resolves, so it stays global.
+            // Read while the feed is built, before the account is known.
             @"feed_mode",
-            // The feed playback strategy is created during early launch, before
-            // the account session resolves (currentUserPK == nil), so a
-            // per-account effective key would resolve against the wrong PK and
-            // miss the value. Read the plain global key — no session dependency.
+            // Read at launch, before the account is known.
             @"feed_disable_autoplay",
-            // Reels doom scroll and limits are application-wide behavioral controls,
-            // and must resolve early/reliably regardless of account session state.
+            // These limits apply to the app as a whole.
             @"reels_prevent_doom_scroll",
             @"reels_doom_scroll_limit",
             @"reels_disable_scrolling",
-            // Instagram keeps one sound state for the whole app, and the hooks that
-            // mute it install once per launch.
+            // Instagram has one sound state for the whole app.
             @"reels_disable_auto_unmute",
-            // Saved fake locations are a library of places, not a setting: every
-            // account picks from the same list, while the active place and the on
-            // switch stay per account.
+            // The saved places are a shared list. The active place and the switch stay per
+            // account.
             @"msgs_fake_location_saved_places",
         ]];
     });
@@ -1150,18 +677,13 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
     if ([key hasPrefix:@"downloads_encoding_"])
         return YES;
 #if SPK_DEV
-    // Hook-bisect skip flags: read during hook installation (before the session
-    // PK resolves) and meaningless per-account — a bisect must behave the same
-    // whichever account is live.
+    // Read while hooks are installed, before the account is known.
     if ([key hasPrefix:@"tools_bisect_"])
-        return YES;
-    // Performance meter: a diagnostic instrument, not a per-account preference.
-    if ([key hasPrefix:@"tools_perf_"])
         return YES;
 #endif
     if ([key hasPrefix:@"gallery_"])
         return YES;
-    // interface_hide_*_tab (tab layout) + interface_hide_ui_on_capture.
+    // The hidden tabs, and hiding buttons in screenshots.
     if ([key hasPrefix:@"interface_hide_"])
         return YES;
     return NO;
@@ -1182,20 +704,14 @@ NSString *SPKEffectivePreferenceKey(NSString *key) {
         return key;
     if (SPKPrefIsGlobalKey(key))
         return key;
-    // Use the best-effort namespace PK: during the early-launch window the live
-    // session isn't resolved yet (currentAccountPK == nil), so this falls back
-    // to the last-active account from the roster. Without it, hooks that fire
-    // early (e.g. feed autoplay strategy creation) read the global default
-    // instead of the per-account value the user actually set.
+    // At launch the account is not known yet, so the last active one is used.
     NSString *pk = [SPKAccountManager preferenceNamespacePK];
     if (pk.length == 0)
         return key; // no known account → use global
     return [NSString stringWithFormat:@"u_%@_%@", pk, key];
 }
 
-// Namespaced direct-defaults access for callers that read/write NSUserDefaults
-// outside the SPKUtils getXPref accessors (action-button config, manual-seen
-// list, etc.). Mirrors the accessor's per-account → global inheritance.
+// For code that reads settings outside the usual methods.
 id SPKPreferenceObjectForKey(NSString *key) {
     if (key.length == 0)
         return nil;
@@ -1225,8 +741,7 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
     NSString *effectiveKey = SPKEffectivePreferenceKey(key);
     if (![effectiveKey isEqualToString:key]) {
         id perAccountValue = [defaults objectForKey:effectiveKey];
-        // Inherit the global value (and its registered default) until this
-        // account overrides the key.
+        // An account uses the shared value until it has its own.
         if (perAccountValue != nil)
             return perAccountValue;
     }
@@ -1261,25 +776,26 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
 // MARK: Misc
 + (BOOL)tabOrderSetTo:(NSString *)ordering {
     return [[[NSUserDefaults standardUserDefaults] stringForKey:@"interface_nav_order"] isEqualToString:ordering];
-};
+}
 
 + (NSString *)IGVersionString {
     return [[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleShortVersionString"];
-};
+}
 
-// Instagram's glass launcher flags, answered for it.
-//
-// These once forced the flags to YES, because the glass sat behind a server
-// gate that not every account had. Instagram now ships it everywhere, so
-// forcing YES changes nothing; forcing NO is what has a use, and gives back the
-// solid bar from before iOS 26.
+// Instagram's glass switches: NO brings back the solid bars.
 + (_Bool)spk_liquidGlassLauncherPrefKey:(NSString *)key orig:(_Bool)fallback {
     return [SPKUtils spk_isLiquidGlassDisabled] ? NO : fallback;
 }
 
+// Read once per launch, so the app never shows half of each look before the restart.
 + (BOOL)spk_isLiquidGlassDisabled {
-    return [SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass] &&
-           !SPKStabilityGuardIsSafeStartupMode();
+    static BOOL disabled;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        disabled = [SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass] &&
+                   !SPKStabilityGuardIsSafeStartupMode();
+    });
+    return disabled;
 }
 
 // MARK: Session / user
@@ -1308,9 +824,6 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
 + (NSString *)pkFromIGUser:(id)user {
     if (!user)
         return nil;
-    // Prefer the public accessor — robust even when the backing ivar is renamed
-    // or absent (Swift-bridged classes). IGUser exposes `pk` as a readonly
-    // property; the raw `_pk` ivar isn't reliable across IG versions.
     @try {
         if ([user respondsToSelector:@selector(pk)]) {
             id pk = ((id (*)(id, SEL))objc_msgSend)(user, @selector(pk));
@@ -1330,7 +843,6 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
     } @catch (__unused NSException *e) {
     }
 
-    // Fallback: read the _pk ivar directly.
     Ivar pkIvar = NULL;
     for (Class cls = [user class]; cls && !pkIvar; cls = class_getSuperclass(cls)) {
         pkIvar = class_getInstanceVariable(cls, "_pk");
@@ -1398,8 +910,7 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
     NSFileManager *fileManager = [NSFileManager defaultManager];
     NSMutableArray<NSError *> *deletionErrors = [NSMutableArray array];
 
-    // Temp folder
-    // * disabled bc app crashed trying to delete certain files inside it
+    // Temporary files
     NSArray *tempFolderContents = [fileManager contentsOfDirectoryAtURL:[NSURL fileURLWithPath:NSTemporaryDirectory()] includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
 
     for (NSURL *fileURL in tempFolderContents) {
@@ -1442,19 +953,17 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
             [deletionErrors addObject:previewCacheDeletionError];
     }
 
-    // Log errors
     if (deletionErrors.count > 1) {
 
         for (NSError *error in deletionErrors) {
-            SPKLog(@"General", @"[Sparkle] File Deletion Error: %@", error);
+            SPKLog(@"Storage", @"Could not delete a cached file: %@", error);
         }
     }
 
     [SPKUtils markCacheClearedNow];
 }
 
-// Cache clears and size walks enumerate every file under tmp, Caches and analytics (seconds on
-// a large cache), so they run on one serial queue, off the main thread and never overlapping.
+// Clearing and measuring can take seconds, so both run on one background queue, one at a time.
 static dispatch_queue_t SPKCacheWorkQueue(void) {
     static dispatch_queue_t queue;
     static dispatch_once_t onceToken;
@@ -1466,7 +975,7 @@ static dispatch_queue_t SPKCacheWorkQueue(void) {
 
 static const NSTimeInterval kSPKCacheSizeRefreshInterval = 5.0;
 
-// Main-thread state for the last measured cache size.
+// The last measured size. Main thread only.
 static NSString *sSPKCachedCacheSizeText;
 static CFAbsoluteTime sSPKCacheSizeMeasuredAt;
 static BOOL sSPKCacheSizeRefreshing;
@@ -1563,9 +1072,7 @@ static void SPKPublishCacheSize(unsigned long long bytes) {
 }
 
 + (NSString *)spk_localizedTimeComponent {
-    // `j` resolves to whichever hour cycle the locale/device prefers; if the
-    // resolved template keeps the AM/PM designator ("a") we're on a 12-hour
-    // clock, otherwise the device is set to 24-hour time.
+    // "j" becomes the hour format of the phone; an "a" in the result means a 12-hour clock.
     NSString *resolved = [NSDateFormatter dateFormatFromTemplate:@"jmm"
                                                          options:0
                                                           locale:[NSLocale currentLocale]];
@@ -1580,7 +1087,7 @@ static void SPKPublishCacheSize(unsigned long long bytes) {
                                                           locale:[NSLocale currentLocale]];
     if (resolved.length)
         return resolved;
-    return includeYear ? @"MMM d, yyyy" : @"MMM d";  // safe fallback
+    return includeYear ? @"MMM d, yyyy" : @"MMM d";
 }
 
 static double SPKTimestampFromValue(id value) {
@@ -1609,15 +1116,13 @@ static NSDate *SPKDateFromTimestampValue(id value) {
     return [NSDate dateWithTimeIntervalSince1970:timestamp];
 }
 
-// Guard for the loosely-named keys below (`timestamp`, `sentAt`, ...): those names
-// are also used for playback positions, durations and cache ages, which decode into
-// absurd dates. Anything outside "Instagram existed and it isn't tomorrow" is not a
-// posted date.
+// The same names are used for playback times and durations. A date before 2010 or after
+// tomorrow is not a publication date.
 static BOOL SPKDateIsPlausiblePostedDate(NSDate *date) {
     if (!date)
         return NO;
     NSTimeInterval t = date.timeIntervalSince1970;
-    return t > 1262304000.0 /* 2010-01-01 */ && t < [NSDate date].timeIntervalSince1970 + 86400.0;
+    return t > 1262304000.0 && t < [NSDate date].timeIntervalSince1970 + 86400.0;
 }
 
 static id SPKFieldCacheValue(id target, NSString *key) {
@@ -1645,10 +1150,8 @@ static NSDate *SPKRecursiveDateForKeys(id target, NSArray<NSString *> *keys, NSI
             return date;
     }
 
-    // `message` / `metadata` / `visualMediaInfo` reach the DM envelope: a direct
-    // story reply or view-once visual message (IGDirectVisualMessage) carries no
-    // date of its own, only its IGDirectUIMessage envelope does.
-    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"rootItem", @"clipsItem", @"clipsMedia", @"post", @"message", @"metadata", @"visualMediaInfo" ]) {
+    // A story reply or a view-once message keeps its date in the message around it.
+    for (NSString *selectorName in @[ @"media", @"item", @"storyItem", @"visualMessage", @"explorePostInFeed", @"clipsMedia", @"post", @"message", @"metadata", @"visualMediaInfo" ]) {
         id nested = SPKObjectForSelector(target, selectorName);
         if (!nested)
             nested = SPKKVCObject(target, selectorName);
@@ -1662,8 +1165,7 @@ static NSDate *SPKRecursiveDateForKeys(id target, NSArray<NSString *> *keys, NSI
     return nil;
 }
 
-// Does this key name look like it holds a send/post time? Used both to rank the
-// known-key list and to drive the last-resort property scan below.
+// YES when a name looks like a publication date.
 static BOOL SPKKeyNameLooksLikePostedDate(NSString *name) {
     if (name.length == 0)
         return NO;
@@ -1675,11 +1177,8 @@ static BOOL SPKKeyNameLooksLikePostedDate(NSString *name) {
     return NO;
 }
 
-// Last resort for objects whose date field we don't know by name — notably IG's
-// devirtualized value objects (IGDirectUIMessage and friends), whose fields are
-// generated per build and change names between IG versions. Only object/number
-// properties declared by the class itself are read, and every candidate still has
-// to pass the plausibility guard, so a stray "timestamp" duration can't win.
+// Last resort when no known name has the date: reads the object's own properties whose name
+// looks like a date.
 static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     if (!target || depth > 2)
         return nil;
@@ -1704,8 +1203,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
             if (!SPKKeyNameLooksLikePostedDate(name))
                 continue;
 
-            // Object, integer and floating-point properties only: reading a struct
-            // or C-pointer getter through KVC/objc_msgSend would misinterpret it.
+            // Reads objects and numbers only; anything else would be misread.
             char *type = property_copyAttributeValue(properties[i], "T");
             BOOL readable = type && (type[0] == '@' || type[0] == 'q' || type[0] == 'Q' ||
                                      type[0] == 'i' || type[0] == 'I' || type[0] == 'l' ||
@@ -1724,8 +1222,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
             return found;
     }
 
-    // The interesting object is often not the one handed to us: IGDirectUIMessage
-    // declares no properties at all, and the date sits on its `metadata`.
+    // A message keeps its date in its metadata.
     for (NSString *selectorName in @[ @"message", @"metadata", @"visualMediaInfo", @"media", @"item" ]) {
         id nested = SPKObjectForSelector(target, selectorName) ?: SPKKVCObject(target, selectorName);
         if (!nested || nested == target)
@@ -1751,13 +1248,9 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     NSDate *date = SPKRecursiveDateForKeys(media, @[
         @"taken_at", @"takenAt", @"takenAtDate", @"device_timestamp", @"deviceTimestamp",
         @"created_at", @"createdAt", @"upload_time", @"uploadTime", @"published_time", @"publishedTime",
-        // DM envelopes: the "posted" date of a story reply / visual message is when it
-        // was sent. `sentDate` is the live one on IG 440 — IGDirectVisualMessage.message
-        // (IGDirectUIMessage) declares nothing itself, its `.metadata`
-        // (IGDirectUIMessageMetadata) holds the NSDate. `timestamp` covers
-        // IGDirectAggregatedMedia in the aggregated viewer.
-        @"sentDate", @"timestamp", @"timestampInMicroseconds", @"timestampUs", @"timestampMs", @"timestampInMs",
-        @"timestampSeconds", @"timestampInSec", @"serverTimestamp", @"sentAt", @"sentTime"
+        // For a story reply or a view-once message, the date it was sent.
+        @"sentDate", @"timestamp", @"timestampInMicroseconds", @"timestampUs", @"timestampMs",
+        @"timestampSeconds", @"serverTimestamp", @"sentAt"
     ],
                                            0);
     if (date)
@@ -1818,7 +1311,6 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     if (![self shouldAutomaticallyClearCacheNow])
         return;
     dispatch_async(SPKCacheWorkQueue(), ^{
-        SPKLog(@"General", @"[Sparkle] Automatically clearing cache...");
         [SPKUtils cleanCache];
     });
 }
@@ -1832,12 +1324,8 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     }
     [topMostController() presentViewController:acVC animated:true completion:nil];
 }
-// Presents Sparkle over a controller the caller already holds.
-//
-// A button living inside a presented screen cannot go through the window: that
-// window's root is already presenting, and a controller that is presenting
-// refuses to present again — the tap simply does nothing. The screen that owns
-// the button is the one that can show it.
+// Opens the settings from the screen that holds the button. The window cannot do it while that
+// screen is open.
 + (void)showSettingsFromController:(UIViewController *)controller {
     UIViewController *presenter = controller;
     while (presenter.presentedViewController)
@@ -1857,10 +1345,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
 }
 
 + (void)showSettingsVC:(UIWindow *)window {
-    // Present from whatever is on top, not from the root. Instagram's own
-    // Settings and activity is itself presented over the root, and a controller
-    // that is already presenting refuses to present again — which is why the
-    // Sparkle entry inside that screen did nothing at all when tapped.
+    // Opens from the screen on top: a screen already showing another one cannot open a second.
     UIViewController *rootController = topMostController() ?: [window rootViewController];
     SPKPresentSettingsAfterUnlock(rootController, ^{
         SPKSettingsViewController *settingsViewController = [SPKSettingsViewController new];
@@ -1892,7 +1377,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
         if (matchedRow.navViewController) {
             settingsViewController = matchedRow.navViewController;
         } else if (matchedRow.navSections.count > 0) {
-            settingsViewController = [[SPKSettingsViewController alloc] initWithTitle:title sections:matchedRow.navSections reduceMargin:NO];
+            settingsViewController = [[SPKSettingsViewController alloc] initWithTitle:title sections:matchedRow.navSections];
             settingsViewController.title = title;
         }
     }
@@ -1944,7 +1429,7 @@ static const void *kSPKRevealKeyAssociation = &kSPKRevealKeyAssociation;
         return NO;
     UIViewController *host = UIApplication.sharedApplication.keyWindow.rootViewController;
     for (; host; host = host.presentedViewController) {
-        // A screen on its way out can't be revealed; a fresh one is presented instead.
+        // A screen that is closing cannot be brought back, so a new one opens.
         if (host.isBeingDismissed)
             return NO;
         UINavigationController *nav = [host isKindOfClass:UINavigationController.class] ? (UINavigationController *)host : nil;
@@ -2052,10 +1537,7 @@ static const void *kSPKRevealKeyAssociation = &kSPKRevealKeyAssociation;
 }
 
 + (UIColor *)SPKColor_ListRowPressedOverlay {
-    // Subtle text-tinted overlay used by the Sparkle Gallery list rows. Shared by
-    // the other custom list UIs (deleted messages, profile analyzer, downloads
-    // history) so their tap feedback matches the gallery rather than the heavier
-    // settings-cell pressed background.
+    // The light highlight of a pressed row in the Gallery and similar lists.
     return [[SPKUtils SPKColor_InstagramPrimaryText] colorWithAlphaComponent:0.06];
 }
 
@@ -2142,31 +1624,8 @@ static const void *kSPKRevealKeyAssociation = &kSPKRevealKeyAssociation;
     }
 }
 
-+ (id)spk_createRefWithTarget:(id)target selector:(SEL)sel argument:(id)arg {
-    if (!target || !sel || !arg || ![target respondsToSelector:sel]) return nil;
-    @try {
-        NSMethodSignature *sig = [target methodSignatureForSelector:sel];
-        if (!sig) return nil;
-        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
-        [inv setTarget:target];
-        [inv setSelector:sel];
-        [inv setArgument:&arg atIndex:2];
-        [inv invoke];
-        void *rawPtr = NULL;
-        [inv getReturnValue:&rawPtr];
-        if (!rawPtr) return nil;
-        return (__bridge id)rawPtr;
-    } @catch (NSException *e) {
-        return nil;
-    }
-}
-
-// IGUserReference is an FB sum type with no ObjC constructor, so the only route
-// is ivar injection. _subtype is the case index over the ivar declaration order
-// -- _usernameFuture(0), _objectFuture(1), _user(2), _fbidFuture(3) -- so the
-// "we have a real IGUser" case is 2. Device-verified on IG 440: at any other
-// value -pk / -username / -user all read back nil and IG ends up fetching
-// users/null/info/, which is the "User not found" toast.
+// The case that holds a full user object. Any other value opens a profile that says "User not
+// found".
 static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
 
 + (id)spk_userReferenceForUser:(id)user username:(NSString *)username pk:(NSString *)pk {
@@ -2177,7 +1636,6 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
     Ivar userIvar = class_getInstanceVariable(userRefClass, "_user");
     Ivar subtypeIvar = class_getInstanceVariable(userRefClass, "_subtype");
     if (!userIvar || !subtypeIvar) {
-        SPKLog(@"OpenProfile", @"IGUserReference ivars missing (_user=%p _subtype=%p)", userIvar, subtypeIvar);
         return nil;
     }
 
@@ -2185,7 +1643,6 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
     @try {
         ref = [[userRefClass alloc] init];
     } @catch (NSException *e) {
-        SPKLog(@"OpenProfile", @"IGUserReference init threw: %@", e);
         return nil;
     }
     if (!ref)
@@ -2194,25 +1651,20 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
     object_setIvar(ref, userIvar, user);
     *(unsigned long long *)((char *)(__bridge void *)ref + ivar_getOffset(subtypeIvar)) = kSPKUserReferenceSubtypeUser;
 
-    // The reference is worthless if the case did not take, and handing a blank
-    // one to IGProfileConfig is what produces the "Something went wrong" sheet.
+    // Checks that the user can be read back. An empty reference opens an error page.
     NSString *readBackPK = nil;
     @try {
         if ([ref respondsToSelector:@selector(pk)])
             readBackPK = [ref performSelector:@selector(pk)];
     } @catch (NSException *e) {}
     if (readBackPK.length == 0) {
-        SPKLog(@"OpenProfile", @"userRef did not take (pk nil after injection) for pk=%@ username=%@", pk, username);
         return nil;
     }
 
-    SPKLog(@"OpenProfile", @"userRef ok (subtype %llu) pk=%@ username=%@", kSPKUserReferenceSubtypeUser, readBackPK, username);
     return ref;
 }
 
-// userWithDict: is an IGUserMap instance method, not an IGUser class method.
-// Passing both keys matters: the map merges onto the canonical instance for a
-// pk it already knows, but a user IG has never loaded needs the username too.
+// Instagram's own object for an account. The username is needed for an account it never loaded.
 + (id)spk_canonicalUserForPK:(NSString *)pk username:(NSString *)username session:(id)session {
     if (pk.length == 0 || !session)
         return nil;
@@ -2221,8 +1673,6 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
     @try {
         if ([session respondsToSelector:@selector(userMap)])
             userMap = [session valueForKey:@"userMap"];
-        if (!userMap && [session respondsToSelector:@selector(userStore)])
-            userMap = [session valueForKey:@"userStore"];
     } @catch (NSException *e) {}
     if (!userMap || ![userMap respondsToSelector:@selector(userWithDict:)])
         return nil;
@@ -2234,14 +1684,12 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
     @try {
         return [userMap performSelector:@selector(userWithDict:) withObject:dict];
     } @catch (NSException *e) {
-        SPKLog(@"OpenProfile", @"userWithDict: threw: %@", e);
         return nil;
     }
 }
 
-// IGUserReference -> IGProfileConfig -> IGProfileViewController. Every step is
-// guarded: IG moves these between versions, and a nil here just means we fall
-// back to the URL handler rather than crash.
+// Builds Instagram's profile page. nil when a step fails; the profile then opens through a
+// link.
 + (UIViewController *)spk_nativeProfileViewControllerForUser:(id)user session:(id)session {
     Class configClass = objc_getClass("IGProfileConfig");
     Class profileVCClass = objc_getClass("IGProfileViewController");
@@ -2266,17 +1714,8 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
         id vc = [[profileVCClass alloc] initWithConfiguration:config accountSwitcherPresenter:nil isMainProfileSurface:NO];
         return [vc isKindOfClass:[UIViewController class]] ? vc : nil;
     } @catch (NSException *e) {
-        SPKLog(@"OpenProfile", @"native profile VC threw: %@", e);
         return nil;
     }
-}
-
-// The profile is presented off a thin {pk, username} user, so the header starts
-// sparse. Refetching and re-feeding the map updates the same canonical instance
-// in place, keeping the network round trip off the critical path.
-+ (BOOL)pushViewControllerOnNativeHost:(UIViewController *)viewController
-                    fromViewController:(UIViewController *)presentingVC {
-    return [self pushViewControllerOnNativeHost:viewController fromViewController:presentingVC onDismiss:nil];
 }
 
 + (BOOL)pushViewControllerOnNativeHost:(UIViewController *)viewController
@@ -2295,14 +1734,11 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
     if (!nav)
         return NO;
 
-    // The subclass pins this; assigning it too keeps the intent readable
-    // and covers any path that reads the stored value directly.
     nav.modalPresentationStyle = UIModalPresentationOverFullScreen;
     nav.view.backgroundColor = UIColor.clearColor;
     nav.view.opaque = NO;
-    // Presented without animation, and invisible when it lands: the host
-    // draws nothing and the screen behind is left in place. The push that
-    // follows is the whole transition, and it is IG's own.
+    // The invisible screen comes first, without animation. The profile is then pushed by
+    // Instagram.
     [presentingVC presentViewController:nav
                               animated:NO
                             completion:^{
@@ -2339,13 +1775,6 @@ static const unsigned long long kSPKUserReferenceSubtypeUser = 2;
                                 }];
 }
 
-// Target for the injected back button. The class object is a stable target, so
-// nothing has to be kept alive alongside the bar button item.
-+ (void)spk_closeProfileSheet:(id)sender {
-    UIViewController *top = topMostController();
-    [top dismissViewControllerAnimated:YES completion:nil];
-}
-
 static NSString *SPKValidatedUsername(NSString *clean) {
     if (clean.length == 0 || clean.length > 30)
         return nil;
@@ -2355,8 +1784,7 @@ static NSString *SPKValidatedUsername(NSString *clean) {
     return clean;
 }
 
-// instagram.com/<name>, instagram.com/_u/<name> and instagram.com/stories/<name>/...,
-// with or without a scheme or query. Media and app routes are not usernames.
+// The username in a profile or story link, with or without https.
 static NSString *SPKUsernameFromProfileLink(NSString *text) {
     NSString *lower = text.lowercaseString;
     if ([lower rangeOfString:@"instagram.com/"].location == NSNotFound && [lower rangeOfString:@"instagr.am/"].location == NSNotFound)
@@ -2409,12 +1837,11 @@ static NSString *SPKUsernameFromProfileLink(NSString *text) {
     return SPKValidatedUsername(clean);
 }
 
-// Typed or pasted input from an Add User prompt: accepts a copied profile link, drops invisible
-// format characters and skips the metadata deny-list (typing "audio" means the account audio).
+// Accepts a profile link and removes invisible characters.
 + (NSString *)usernameFromUserInput:(NSString *)input {
     if (![input isKindOfClass:[NSString class]])
         return nil;
-    // Cc + Cf: zero-width spaces, bidi marks, BOMs.
+    // Invisible characters.
     NSString *clean = [[input componentsSeparatedByCharactersInSet:[NSCharacterSet controlCharacterSet]] componentsJoinedByString:@""];
     clean = [clean stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
@@ -2428,9 +1855,7 @@ static NSString *SPKUsernameFromProfileLink(NSString *text) {
     return SPKValidatedUsername(clean);
 }
 
-// Memo of username -> pk for the openInstagramProfile... path. Main thread only,
-// which every caller already is by the time it is consulted. Deliberately not
-// persisted: it is a within-session shortcut, not a source of truth.
+// Account numbers already found, by username, until the app closes. Main thread only.
 static NSMutableDictionary<NSString *, NSString *> *SPKUsernamePKCache(void) {
     static NSMutableDictionary<NSString *, NSString *> *cache = nil;
     static dispatch_once_t onceToken;
@@ -2466,8 +1891,7 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
         return;
     }
 
-    // Nothing changes on screen until this lands, so a transient pill shows it, cleared on both
-    // outcomes. Cancelling drops the completion (nothing opens); the answer is still memoised.
+    // The search takes a moment, so a small banner shows it. Cancelling opens nothing.
     __block BOOL cancelled = NO;
     [[SPKNotificationCenter shared] beginTransientProgressWithTitle:@"Opening profile..."
                                                            onCancel:^{
@@ -2507,23 +1931,14 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
 
     id session = [self activeUserSession];
     if (!session) {
-        SPKLog(@"OpenProfile", @"No activeUserSession found!");
         return NO;
     }
 
-    // A pk is mandatory from here on -- everything downstream keys on it, and a
-    // user object without one is the shell that makes IG fetch users/null/info/.
+    // Every later step needs the account number.
     if (pk.length == 0 && user)
         pk = [self pkFromIGUser:user];
 
-    // Username only: resolve to a pk first, then re-enter. The URL handler is
-    // the last resort, not a co-equal path, because it re-routes the whole app.
-    //
-    // Nothing appears on screen until that lookup returns, so a caller holding a
-    // pk should always pass it. This memo makes the cost fall on the first open
-    // of a given username only; usernames are stable enough for a session, and a
-    // stale one resolves to a pk whose profile then 404s the same way the fresh
-    // lookup would have.
+    // With only a username, the account number is searched first, then this method runs again.
     if (pk.length == 0 && username.length > 0)
         pk = SPKResolvedPKForUsername(username);
 
@@ -2537,7 +1952,6 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
                             if (resolvedPK.length > 0) {
                                 [SPKUtils openInstagramProfileForUser:nil pk:resolvedPK username:resolvedUsername fromViewController:weakTarget];
                             } else {
-                                SPKLog(@"OpenProfile", @"could not resolve pk for %@, falling back to URL handler", resolvedUsername);
                                 [SPKUtils spk_openProfileViaURLHandlerForUsername:resolvedUsername session:session];
                             }
                         }];
@@ -2552,31 +1966,15 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
     UIViewController *targetVC = presentingVC ?: topMostController();
     UIViewController *profileVC = [self spk_nativeProfileViewControllerForUser:user session:session];
     if (!profileVC) {
-        SPKLog(@"OpenProfile", @"native profile VC unavailable for pk=%@, falling back to URL handler", pk);
         return [self spk_openProfileViaURLHandlerForUsername:username session:session];
     }
 
     if (!targetVC)
         return NO;
 
-    // Never pushed onto the CALLER's stack: a host like the story mentions sheet
-    // is sized to its own content, so a pushed profile inherits a detent-height
-    // viewport and is unusable. Instead the profile is pushed onto a stack of our
-    // own, presented full screen.
-    //
-    // That stack is a real IGNavigationController, and the profile is a real
-    // push onto it, because IG's navigation feel is not UIKit's and cannot be
-    // reproduced from outside: IGNavigationController owns an
-    // IGNavigationControllerTransitionHandler which vends
-    // IGNavigationControllerInteractiveAnimator (a UIViewPropertyAnimator driven
-    // by the server-configured spring in _IGNavigationControllerDefaultExperimentTraits)
-    // and installs IGTransitionAnimationPanInteractiveDriver -- the full-screen
-    // directional pan that is why IG pops from anywhere, not just the bezel. All
-    // of that engages ONLY for a push/pop on the stack. Presenting the profile as
-    // the stack's root, as we used to, ran none of it, which is exactly why the
-    // hand-rolled imitation never felt right.
-    // Resuming falls to the presenter: a player underneath keeps running audio
-    // while the profile is up, and gets no appearance callback when it closes.
+    // The profile opens on its own full-screen stack. A sheet such as the story mentions would
+    // make it too small.
+    // A player under the profile is told when it closes, so it can resume.
     void (^onDismiss)(void) = nil;
     if ([targetVC respondsToSelector:@selector(resumeAfterNavigationBack)]) {
         __weak UIViewController *weakTarget = targetVC;
@@ -2584,44 +1982,13 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
             [(id)weakTarget resumeAfterNavigationBack];
         };
     }
-    if ([self pushViewControllerOnNativeHost:profileVC fromViewController:targetVC onDismiss:onDismiss]) {
-        [self spk_hydrateCanonicalUserForPK:pk session:session];
-        SPKLog(@"OpenProfile", @"pushed native profile for pk=%@ username=%@ from %@", pk, username, targetVC);
-        return YES;
-    }
-
-    // Fallback for a build where IGNavigationController is missing or refuses to
-    // construct: present the profile as the root of a plain stack and imitate the
-    // push with SPKProfileSlideTransition. Visibly not the real thing, but it
-    // still opens the profile rather than dropping the tap.
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:profileVC];
-    if (!nav)
-        return NO;
-
-    nav.modalPresentationStyle = UIModalPresentationFullScreen;
-    SPKProfileSlideTransition *slide = [SPKProfileSlideTransition new];
-    nav.transitioningDelegate = slide;
-    // transitioningDelegate is weak; the nav has to own the animator.
-    objc_setAssociatedObject(nav, @selector(transitioningDelegate), slide, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [slide attachTo:nav];
-
-    // No stack below it here, so there is no real back button to inherit.
-    if (!profileVC.navigationItem.leftBarButtonItem && profileVC.navigationItem.leftBarButtonItems.count == 0) {
-        profileVC.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"chevron.backward"]
-                                                                                      style:UIBarButtonItemStylePlain
-                                                                                     target:[SPKUtils class]
-                                                                                     action:@selector(spk_closeProfileSheet:)];
-    }
-
-    [targetVC presentViewController:nav animated:YES completion:nil];
+    if (![self pushViewControllerOnNativeHost:profileVC fromViewController:targetVC onDismiss:onDismiss])
+        return [self spk_openProfileViaURLHandlerForUsername:username session:session];
     [self spk_hydrateCanonicalUserForPK:pk session:session];
-    SPKLog(@"OpenProfile", @"presented native profile for pk=%@ username=%@ from %@", pk, username, targetVC);
     return YES;
 }
 
-// Last-resort route: hand the username to IG's own URL engine, which resolves
-// it server side. It re-routes the app rather than presenting over the current
-// stack, so it is only used when the native path could not be built.
+// Last resort: opens the profile as a link, which replaces the current screen.
 + (BOOL)spk_openProfileViaURLHandlerForUsername:(NSString *)username session:(id)session {
     if (username.length == 0)
         return NO;
@@ -2644,10 +2011,6 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
     return NO;
 }
 
-+ (BOOL)openInstagramProfileForUsername:(NSString *)username {
-    return [self openInstagramProfileForUsername:username fromViewController:nil];
-}
-
 + (BOOL)openInstagramProfileForUsername:(NSString *)username fromViewController:(UIViewController *)presentingVC {
     return [self openInstagramProfileForUser:nil pk:nil username:username fromViewController:presentingVC];
 }
@@ -2656,8 +2019,7 @@ static void SPKSetResolvedPKForUsername(NSString *username, NSString *pk) {
     return [self openInstagramMediaURL:url dismissingPresentedViewControllers:YES];
 }
 
-// A post, reel or IGTV permalink lands in the Home feed as a hoisted post and needs the
-// router's home tap; every other route opens its own page, so the feed reset is unwanted.
+// A post or reel link opens inside the Home feed. Every other link opens its own page.
 static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     NSString *scheme = url.scheme.lowercaseString ?: @"";
     if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"])
@@ -2667,10 +2029,10 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
         if (segment.length > 0)
             [segments addObject:segment.lowercaseString];
     }
-    // An audio page (/reels/audio/<id>/) opens its own page, like a profile.
+    // An audio link opens its own page.
     if (segments.count >= 2 && [segments[0] isEqualToString:@"reels"] && [segments[1] isEqualToString:@"audio"])
         return NO;
-    // instagram.com/<username>/p/<code>/ is the same post link with the author in front.
+    // The same post link, with the author in front.
     if (segments.count >= 3 && [@[ @"p", @"reel", @"reels", @"tv" ] containsObject:segments[1]])
         return YES;
     return segments.count >= 2 && [@[ @"p", @"reel", @"reels", @"tv" ] containsObject:segments[0]];
@@ -2685,9 +2047,8 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     UIApplication *application = [UIApplication sharedApplication];
     id<UIApplicationDelegate> delegate = application.delegate;
 
-    // Callers that intend to keep their own UI on screen (the Gallery redirecting
-    // the router's push onto a native host) pass NO. Everything else clears the
-    // way first, because the router pushes onto a tab stack that a modal hides.
+    // A page opened by Instagram would stay hidden behind an open screen, so it is closed
+    // first.
     if (dismiss)
         [self dismissPresentedViewControllers];
 
@@ -2713,11 +2074,8 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     return [self openURL:url];
 }
 
-// Returns a cleaned canonical Instagram URL, or `nil` when there is nothing to
-// sanitize (the input isn't an http/https Instagram URL). Callers MUST treat
-// nil as "leave the original untouched": `+URLWithString:` on iOS 17+ leniently
-// percent-encodes arbitrary text (captions, etc.) into a URL, so returning that
-// input back would mangle plain-text clipboard writes into %20/%E2%80%A2 noise.
+// The link without its tracking parameters. nil when the text is not an Instagram link, and
+// must then be left as it was.
 + (NSURL *)sanitizedInstagramShareURL:(NSURL *)url {
     if (!url)
         return nil;
@@ -2785,7 +2143,7 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     if (mediaPK.length == 0)
         return nil;
 
-    // Media pk may arrive as "<pk>" or "<pk>_<userpk>"; only the leading id matters.
+    // The number can be followed by the author's; only the first part is used.
     NSString *identifier = [mediaPK componentsSeparatedByString:@"_"].firstObject ?: mediaPK;
     if (identifier.length == 0)
         return nil;
@@ -2856,15 +2214,6 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     if (videoURL)
         return videoURL;
 
-    // The past (pre v398)
-    if ([video respondsToSelector:@selector(sortedVideoURLsBySize)]) {
-        id sorted = [video sortedVideoURLsBySize];
-        videoURL = SPKURLFromVideoURLCollection(sorted);
-        if (videoURL)
-            return videoURL;
-    }
-
-    // The present (post v398)
     if ([video respondsToSelector:@selector(allVideoURLs)]) {
         videoURL = SPKURLFromVideoURLCollection([video allVideoURLs]);
         if (videoURL)
@@ -2893,14 +2242,12 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     if (viewportHeight <= 0.0)
         return;
 
+    // Before the first layout the size is zero, which does not mean that the content fits.
     UIEdgeInsets insets = scrollView.adjustedContentInset;
-    // A content size not laid out yet reads as zero, which must not count as "fits".
     if (scrollView.contentSize.height <= 0.0)
         return;
 
-    // The insets are part of the scrollable extent (the bar above the list counts).
     CGFloat contentHeight = scrollView.contentSize.height + insets.top + insets.bottom;
-    // A point of slack absorbs rounding at the exact viewport height.
     BOOL overflows = contentHeight > viewportHeight + 1.0;
 
     if (scrollView.isDragging || scrollView.isDecelerating)
@@ -2910,8 +2257,7 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
         [scrollView setContentOffset:CGPointMake(scrollView.contentOffset.x, -insets.top) animated:NO];
     }
 
-    // Only the bounce is switched, never `scrollEnabled`: a disabled scroll view hands
-    // the first drag to the sheet, so the scroll it asked for lands on the second try.
+    // Only the bounce changes: a list that cannot scroll would move the sheet instead.
     scrollView.bounces = overflows;
     scrollView.alwaysBounceVertical = overflows;
 }
@@ -2924,14 +2270,11 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     if (contentHeight <= 0.0)
         return 0.0;
 
-    // A custom detent is a height within the sheet's safe area, so the bottom safe inset
-    // carried by the adjusted inset is taken back out.
     UIEdgeInsets insets = scrollView.adjustedContentInset;
     CGFloat height = contentHeight + insets.top + insets.bottom - scrollView.safeAreaInsets.bottom;
     return ceil(MAX(height, 0.0));
 }
 
-// MARK: View Controller Helpers
 + (UIViewController *)viewControllerForView:(UIView *)view {
     NSString *viewDelegate = @"viewDelegate";
     if ([view respondsToSelector:NSSelectorFromString(viewDelegate)]) {
@@ -2954,18 +2297,12 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
     return [self viewControllerForView:view] ?: [self viewControllerForAncestralView:view];
 }
 
-// Functions
-
 // MARK: Alerts
-+ (BOOL)showConfirmation:(void (^)(void))okHandler title:(NSString *)title {
-    return [self showConfirmation:okHandler cancelHandler:nil title:title message:nil];
-};
+
 + (BOOL)showConfirmation:(void (^)(void))okHandler title:(NSString *)title message:(NSString *)message {
     return [self showConfirmation:okHandler cancelHandler:nil title:title message:message];
-};
-+ (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title {
-    return [self showConfirmation:okHandler cancelHandler:cancelHandler title:title message:nil];
-};
+}
+
 + (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title message:(NSString *)message {
     [SPKDialog presentFromController:topMostController()
                                                   title:title ?: @"Confirm action"
@@ -2986,15 +2323,11 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
                                                 ]];
     return YES;
 };
-+ (BOOL)showConfirmation:(void (^)(void))okHandler {
-    return [self showConfirmation:okHandler title:nil];
-};
-+ (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler {
-    return [self showConfirmation:okHandler cancelHandler:cancelHandler title:nil];
-}
+
+;
+
 + (void)showRestartConfirmation {
-    // Sparkle's dialog rather than Instagram's: this question comes from the
-    // tweak, and the screen behind it is the tweak's own.
+    // PrimeGram's own dialog, since the question comes from the tweak.
     UIWindow *window = topMostController().view.window ?: UIApplication.sharedApplication.keyWindow;
     [SPKDialog presentInWindow:window
                          title:@"Restart to apply"
@@ -3009,19 +2342,17 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
                                                         exit(0);
                                                     }],
                        ]];
-};
+}
 
-// MARK: Math
 + (NSUInteger)decimalPlacesInDouble:(double)value {
     NSNumberFormatter *formatter = [[NSNumberFormatter alloc] init];
     [formatter setNumberStyle:NSNumberFormatterDecimalStyle];
-    [formatter setMaximumFractionDigits:15]; // Allow enough digits for double precision
+    [formatter setMaximumFractionDigits:15];
     [formatter setMinimumFractionDigits:0];
-    [formatter setDecimalSeparator:@"."]; // Force dot for internal logic, then respect locale for final display if needed
+    [formatter setDecimalSeparator:@"."];
 
     NSString *stringValue = [formatter stringFromNumber:@(value)];
 
-    // Find decimal separator
     NSRange decimalRange = [stringValue rangeOfString:formatter.decimalSeparator];
 
     if (decimalRange.location == NSNotFound) {
@@ -3054,7 +2385,7 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
 + (NSString *)igImageNameForImage:(UIImage *)image {
     if (![image isKindOfClass:UIImage.class])
         return nil;
-    // IG tags loaded images with their asset name on the ig_imageName property.
+    // Instagram keeps the icon's name on the image.
     SEL sel = NSSelectorFromString(@"ig_imageName");
     if (![image respondsToSelector:sel])
         return nil;

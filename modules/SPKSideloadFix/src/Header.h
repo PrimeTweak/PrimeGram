@@ -3,16 +3,11 @@
 
 static inline void SPKSideloadLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static inline void SPKSideloadLog(NSString *format, ...) {
-	NSString *body = @"";
-	if (format.length > 0) {
-		va_list args;
-		va_start(args, format);
-		body = [[NSString alloc] initWithFormat:format arguments:args];
-		va_end(args);
-	}
-
-	NSString *line = [NSString stringWithFormat:@"[Sparkle SideloadFix]: %@", body ?: @""];
-	os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEFAULT, "%{public}s", line.UTF8String);
+	va_list args;
+	va_start(args, format);
+	NSString *message = [[NSString alloc] initWithFormat:format arguments:args];
+	va_end(args);
+	os_log_error(OS_LOG_DEFAULT, "[PrimeGram SideloadFix] %{public}@", message);
 }
 
 extern void rebindSecFuncs();

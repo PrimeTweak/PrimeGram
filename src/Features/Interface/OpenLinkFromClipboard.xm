@@ -93,9 +93,7 @@ static BOOL SPKOpenClipboardURLWithSavedRoutingBypass(NSURL *url) {
     return NO;
 }
 
-// Every post link takes this route, not only when Saved borrows a tab slot: the
-// web permalink resolves through continueUserActivity:, which newer Instagram
-// builds land in the main feed instead of the post's own page.
+// Opens the post on its own page. The web link would open it in the feed.
 static BOOL SPKOpenClipboardMediaLikeGallery(NSURL *webURL) {
     NSString *shortcode = SPKClipboardMediaShortcode(webURL);
     NSString *mediaPK = SPKClipboardMediaPKFromShortcode(shortcode);
@@ -111,7 +109,7 @@ static BOOL SPKOpenClipboardMediaLikeGallery(NSURL *webURL) {
         NSURL *mediaURL = SPKClipboardAuthenticatedMediaURL(fullMediaID);
         UIViewController *livePresenter = presenter;
         if (!mediaURL || !livePresenter || !livePresenter.view.window) {
-            SPKWarnLog(@"Interface", @"[Sparkle] Explore long-press: native media resolution failed for %@ (%@), using permalink", shortcode, error);
+            SPKLog(@"Interface", @"Could not open the copied post in place: %@", error);
             SPKOpenClipboardURLWithSavedRoutingBypass(webURL);
             return;
         }
@@ -136,8 +134,8 @@ static NSURL *SPKNormalizedInstagramClipboardURL(NSString *raw) {
     if (trimmed.length == 0)
         return nil;
     if (![trimmed containsString:@"://"]) {
-        // Without a scheme only a host-shaped string is a link; a copied handle such as
-        // "@instagram" or "instagramfan" is left to the username shortcut.
+        // Without https, only a text that looks like an address is a link. "@name" is a
+        // username.
         if ([trimmed hasPrefix:@"@"] || ![trimmed containsString:@"."])
             return nil;
         trimmed = [@"https://" stringByAppendingString:trimmed];
@@ -191,8 +189,7 @@ static BOOL SPKCanAttemptOpenInstagramClipboardURL(NSURL *url) {
     return NO;
 }
 
-// A copied handle, with or without its @, that Instagram would accept as a username.
-// Sentences, emails and links are left to search.
+// A copied username, with or without @. Sentences and emails are ignored.
 static NSString *SPKClipboardUsername(NSString *raw) {
     NSString *trimmed = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if ([trimmed hasPrefix:@"@"])
@@ -202,8 +199,7 @@ static NSString *SPKClipboardUsername(NSString *raw) {
     return [SPKUtils sanitizedInstagramUsername:trimmed];
 }
 
-// The real press has ended when the username lookup returns, so a miss replays a whole
-// press to IG's handler: some builds only arm a flag on Began and open search on Ended.
+// Imitates the long press, which is over by the time the search for the username ends.
 @interface SPKReplayedLongPressGesture : UILongPressGestureRecognizer
 @property (nonatomic, weak) UIGestureRecognizer *spk_original;
 @property (nonatomic) UIGestureRecognizerState spk_state;
@@ -221,29 +217,23 @@ static NSString *SPKClipboardUsername(NSString *raw) {
 }
 @end
 
-// Intercept the clipboard link at the moment IG's own long-press handler fires.
-// Returns YES when the gesture opened a link, NO to let IG open search.
+// YES when the long press opened the copied link.
 static BOOL SPKHandleExploreLongPressClipboard(void) {
     if (![SPKUtils getBoolPref:@"interface_open_clipboard_link"]) {
-        SPKLog(@"Interface", @"[Sparkle] Explore long-press: clipboard-link feature disabled, falling through to search");
         return NO;
     }
 
     NSString *clipboard = UIPasteboard.generalPasteboard.string;
     NSURL *url = SPKNormalizedInstagramClipboardURL(clipboard);
     if (!SPKCanAttemptOpenInstagramClipboardURL(url)) {
-        SPKLog(@"Interface", @"[Sparkle] Explore long-press: clipboard (%@) is not an openable Instagram link, falling through to search", clipboard.length ? clipboard : @"<empty>");
         return NO;
     }
 
-    if (SPKOpenClipboardMediaLikeGallery(url)) {
-        SPKLog(@"Interface", @"[Sparkle] Explore long-press: resolving clipboard media for native push %@", url);
-    } else if (!SPKOpenClipboardURLWithSavedRoutingBypass(url)) {
-        SPKWarnLog(@"Interface", @"[Sparkle] Explore long-press: failed to open %@, falling through to search", url);
+    if (!SPKOpenClipboardMediaLikeGallery(url) && !SPKOpenClipboardURLWithSavedRoutingBypass(url)) {
+        SPKLog(@"Interface", @"Could not open the copied link");
         return NO;
     }
 
-    SPKLog(@"Interface", @"[Sparkle] Explore long-press: opened clipboard link %@", url);
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [feedback impactOccurred];
     return YES;
@@ -254,19 +244,18 @@ static BOOL SPKHandleExploreLongPressClipboard(void) {
 %hook IGTabBarController
 
 - (void)_exploreButtonLongPressed:(id)gesture {
-    // IG's own long-press recognizer fires here (opening search). Only act on the
-    // gesture's initial recognition, not on every update callback.
+    // Only when the press starts.
     BOOL began = YES;
     if ([gesture isKindOfClass:[UIGestureRecognizer class]]) {
         began = ([(UIGestureRecognizer *)gesture state] == UIGestureRecognizerStateBegan);
     }
 
     if (began && SPKHandleExploreLongPressClipboard()) {
-        return; // consumed: skip IG's search behavior
+        return; // done
     }
 
-    // A copied username is looked up first: a match opens the profile, a miss says so and
-    // opens IG's search as usual.
+    // The account is looked for first. When it does not exist, a message says so and the search
+    // opens as usual.
     NSString *username = nil;
     if (began && [SPKUtils getBoolPref:@"interface_open_clipboard_username"])
         username = SPKClipboardUsername(UIPasteboard.generalPasteboard.string);

@@ -20,9 +20,7 @@ static CGSize (*sSPKIGAlertOriginalSizeThatFits)(id, SEL, CGSize);
 static void (*sSPKIGAlertOriginalLayoutSubviews)(id, SEL);
 static BOOL sSPKIGAlertHooksInstalled;
 
-// Keeps a tall dialog's buttons above the keyboard. The card is re-framed on every
-// layout pass, so moving it by frame or transform is undone; scrolling the
-// full-screen backdrop it sits in survives those passes.
+// Keeps the buttons above the keyboard, by scrolling the window behind.
 @interface SPKIGAlertKeyboardAvoider : NSObject
 @property (nonatomic, weak) UIView *alertView;
 @property (nonatomic, weak) UIView *card;
@@ -44,9 +42,7 @@ static BOOL sSPKIGAlertHooksInstalled;
     return self;
 }
 
-// Scrolls the backdrop so the card rises by `lift`. Anything else living in the
-// backdrop (the dimming layer) is pushed back down by the same amount, so only
-// the card appears to move and no undimmed strip opens up at the bottom.
+// Moves the window up. The dark background stays in place.
 static void SPKIGAlertSetBackdropLift(UIView *container, UIView *card, CGFloat lift) {
     CGRect bounds = container.bounds;
     bounds.origin.y = lift;
@@ -79,15 +75,14 @@ static void SPKIGAlertSetBackdropLift(UIView *container, UIView *card, CGFloat l
     UIViewAnimationOptions curve = (UIViewAnimationOptions)([notification.userInfo[UIKeyboardAnimationCurveUserInfoKey] unsignedIntegerValue] << 16);
     [self applyAnimated:duration > 0.0 duration:duration options:curve];
 
-    // The keyboard can be announced before the dialog is in a window.
+    // The keyboard can come first.
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf applyAnimated:YES duration:0.25 options:UIViewAnimationOptionCurveEaseOut];
     });
 }
 
-// The card is the outermost ancestor that is still smaller than the window; the
-// view it sits in is the modal's full-screen backdrop. Found once per dialog.
+// The window itself, found once.
 - (UIView *)cardForAlertView:(UIView *)alertView inWindow:(UIWindow *)window {
     UIView *card = self.card;
     if (card.window == window)
@@ -110,8 +105,7 @@ static void SPKIGAlertSetBackdropLift(UIView *container, UIView *card, CGFloat l
 
     UIView *card = [self cardForAlertView:alertView inWindow:window];
     UIView *container = card.superview;
-    // Scrolling the backdrop must never drag the app itself along, so it has to
-    // be a view of the modal, not the window or anything the root screen is in.
+    // Never moves the app behind.
     UIView *rootView = window.rootViewController.viewIfLoaded;
     if (!container || container == window || (rootView && [rootView isDescendantOfView:container]))
         return;
@@ -120,15 +114,13 @@ static void SPKIGAlertSetBackdropLift(UIView *container, UIView *card, CGFloat l
     CGFloat lift = 0.0;
     if (!CGRectIsNull(self.keyboardScreenFrame)) {
         CGRect keyboard = [window convertRect:self.keyboardScreenFrame fromCoordinateSpace:window.screen.coordinateSpace];
-        // On-screen position includes the scroll already applied; add it back
-        // to get where the card rests, so repeated passes converge.
+        // Without the scroll already made.
         CGRect onScreen = [card convertRect:card.bounds toView:nil];
         CGFloat restingBottom = CGRectGetMaxY(onScreen) + applied;
         CGFloat restingTop = CGRectGetMinY(onScreen) + applied;
         if (CGRectGetMinY(keyboard) < CGRectGetHeight(window.bounds)) {
             lift = MAX(0.0, restingBottom + kSPKIGAlertKeyboardGap - CGRectGetMinY(keyboard));
-            // Never push the title off the top; a dialog taller than the space
-            // above the keyboard keeps its header visible.
+            // The title stays visible.
             lift = MIN(lift, MAX(0.0, restingTop - (window.safeAreaInsets.top + kSPKIGAlertKeyboardGap)));
         }
     }
@@ -186,7 +178,7 @@ static UIAlertActionStyle SPKUIKitActionStyle(SPKIGAlertActionStyle style) {
     case SPKIGAlertActionStyleCancel:
         return UIAlertActionStyleCancel;
     case SPKIGAlertActionStyleDestructive:
-        /// A UIKit alert's destructive tint is not customizable: UIAlertAction exposes no supported per-action color API.
+        /// iOS chooses this red.
         return UIAlertActionStyleDestructive;
     case SPKIGAlertActionStyleDefault:
     default:
@@ -194,16 +186,13 @@ static UIAlertActionStyle SPKUIKitActionStyle(SPKIGAlertActionStyle style) {
     }
 }
 
-// IGDSAlertDialogView styles: 0 primary, 1 secondary, 2 secondary emphasized,
-// 3 destructive, 4 destructive emphasized. Any other value aborts inside the
-// dialog's initializer, so a raw Sparkle style is never passed through.
+// Instagram's numbers: 0 main, 1 other, 2 other in bold, 3 delete, 4 delete in bold. Any other
+// one closes the app.
 static const long long kSPKIGNativeAlertStylePrimary = 0;
 static const long long kSPKIGNativeAlertStyleSecondary = 1;
 static const long long kSPKIGNativeAlertStyleDestructiveEmphasized = 4;
 
-// A dialog gets at most one emphasized button. A lone affirmative next to Cancel
-// is the tinted primary; with several ordinary choices (or a destructive one
-// already carrying the weight) none of them is singled out.
+// Only one button stands out.
 static BOOL SPKIGActionsHaveSinglePrimary(NSArray<SPKIGAlertAction *> *actions) {
     NSUInteger ordinary = 0;
     for (SPKIGAlertAction *action in actions) {
@@ -228,8 +217,7 @@ static long long SPKIGNativeAlertActionStyle(SPKIGAlertActionStyle style, BOOL s
 }
 
 static long long SPKIGNativeActionSheetStyle(SPKIGAlertActionStyle style) {
-    // IGActionSheetControllerAction has its own enum (0 default, 1 destructive,
-    // 2 cancel), unrelated to the dialog styles above and to Sparkle's raw enum.
+    // Another list of numbers: 0 normal, 1 delete, 2 cancel.
     switch (style) {
     case SPKIGAlertActionStyleCancel:
         return 2;
@@ -241,8 +229,7 @@ static long long SPKIGNativeActionSheetStyle(SPKIGAlertActionStyle style) {
     }
 }
 
-// Instagram stacks dialog buttons vertically with the dismissing action last, so
-// callers that list Cancel first (the side-by-side convention) are reordered.
+// Cancel goes last.
 static NSArray<SPKIGAlertAction *> *SPKIGActionsInDialogOrder(NSArray<SPKIGAlertAction *> *actions) {
     NSMutableArray<SPKIGAlertAction *> *ordered = [NSMutableArray arrayWithCapacity:actions.count];
     NSMutableArray<SPKIGAlertAction *> *cancels = [NSMutableArray array];
@@ -378,8 +365,7 @@ static UIView *SPKIGCreateInputView(NSString *placeholder, NSString *initialText
     textField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 12.0, 1.0)];
     textField.leftViewMode = UITextFieldViewModeAlways;
 
-    // IGFormField underlines itself with a divider layer tinted by focus state,
-    // which reads as a stray line across the bottom of the rounded field.
+    // Removes the line under the field.
     CALayer *bottomDivider = SPKIGGetIvarObject(textField, "_bottomDivider");
     if ([bottomDivider isKindOfClass:[CALayer class]])
         bottomDivider.hidden = YES;
@@ -404,7 +390,7 @@ static CGFloat SPKIGMeasuredBottomForLabelInView(UIView *labelView, UIView *targ
     if (labelView.alpha <= 0.01)
         return CGFLOAT_MIN;
 
-    // Check if UILabel is empty
+    // An empty text
     if ([labelView isKindOfClass:[UILabel class]]) {
         UILabel *label = (UILabel *)labelView;
         if (label.text.length == 0 && label.attributedText.length == 0) {
@@ -478,7 +464,7 @@ static void SPKIGShiftButtonRegionToStartAtY(UIView *root, UIView *coordinateVie
     if (delta <= 0.0)
         return;
 
-    // Collect unique direct-child ancestors of each button within root.
+    // The views that hold the buttons.
     NSMutableSet<NSValue *> *shifted = [NSMutableSet set];
     for (UIView *button in buttons) {
         UIView *ancestor = SPKIGDirectChildAncestor(button, root);
@@ -494,7 +480,7 @@ static void SPKIGShiftButtonRegionToStartAtY(UIView *root, UIView *coordinateVie
         ancestor.frame = frame;
     }
 
-    // Also shift any other direct subviews of root that sit in the button region.
+    // And what is beside them.
     for (UIView *subview in root.subviews) {
         if (subview == inputView)
             continue;
@@ -514,7 +500,7 @@ static void SPKIGShiftButtonRegionToStartAtY(UIView *root, UIView *coordinateVie
         subview.frame = frame;
     }
 
-    // Grow root if shifted content exceeds its bounds.
+    // Makes room.
     CGFloat maxBottom = 0.0;
     for (NSValue *val in shifted) {
         UIView *v = [val nonretainedObjectValue];
@@ -534,7 +520,7 @@ static NSArray<UIView *> *SPKIGFindAlertButtons(id alertView) {
         return @[];
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
 
-    // 1. Try _buttons ivar
+    // 1. The known list
     id ivarButtons = SPKIGGetIvarObject(alertView, "_buttons");
     if ([ivarButtons isKindOfClass:[NSArray class]]) {
         for (id btn in ivarButtons) {
@@ -546,7 +532,7 @@ static NSArray<UIView *> *SPKIGFindAlertButtons(id alertView) {
             return buttons.copy;
     }
 
-    // 2. Try keyEnumerator on _buttonToActionMap
+    // 2. The other list
     id buttonToActionMap = SPKIGGetIvarObject(alertView, "_buttonToActionMap");
     if ([buttonToActionMap respondsToSelector:@selector(keyEnumerator)]) {
         for (id key in [buttonToActionMap keyEnumerator]) {
@@ -558,7 +544,7 @@ static NSArray<UIView *> *SPKIGFindAlertButtons(id alertView) {
             return buttons.copy;
     }
 
-    // 3. Recursive subview search
+    // 3. Searches the screen
     if ([alertView isKindOfClass:[UIView class]]) {
         NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:alertView];
         while (queue.count > 0) {
@@ -640,7 +626,7 @@ static void SPKIGAlertHookLayoutSubviews(id self, SEL _cmd) {
     NSArray<UIView *> *buttons = SPKIGFindAlertButtons(self);
     CGFloat minimumButtonY = CGRectGetMaxY(inputView.frame) + kSPKIGAlertInputBottomPadding;
     if (scrollView && [buttons isKindOfClass:[NSArray class]]) {
-        // Separate buttons into those inside vs outside the scrollView.
+        // Buttons that scroll, and the others.
         NSMutableArray<UIView *> *buttonsInScroll = [NSMutableArray array];
         NSMutableArray<UIView *> *buttonsOutsideScroll = [NSMutableArray array];
         for (UIView *button in buttons) {
@@ -662,10 +648,10 @@ static void SPKIGAlertHookLayoutSubviews(id self, SEL _cmd) {
             }
         }
 
-        // Shift buttons inside the scrollView using scrollView-local coordinates.
+        // Moves those that scroll.
         if (buttonsInScroll.count > 0) {
             SPKIGShiftButtonRegionToStartAtY(scrollView, scrollView, buttonsInScroll, minimumButtonY);
-            // Grow scrollView content if needed.
+            // Makes room.
             if ([scrollView isKindOfClass:[UIScrollView class]]) {
                 CGFloat maxBottom = 0.0;
                 for (UIView *sub in scrollView.subviews) {
@@ -677,7 +663,7 @@ static void SPKIGAlertHookLayoutSubviews(id self, SEL _cmd) {
             }
         }
 
-        // Shift buttons outside the scrollView using alertView coordinates.
+        // Moves the others.
         if (buttonsOutsideScroll.count > 0) {
             CGRect inputFrameInAlert = SPKIGFrameInView(inputView, alertView);
             CGFloat minimumButtonYInAlert = CGRectIsNull(inputFrameInAlert)
@@ -689,7 +675,7 @@ static void SPKIGAlertHookLayoutSubviews(id self, SEL _cmd) {
         SPKIGShiftButtonRegionToStartAtY(container, container, buttons, minimumButtonY);
     }
 
-    // Trim the alert to tightly fit the actual content after repositioning.
+    // No empty space at the end.
     if (buttons.count > 0) {
         CGFloat maxButtonBottom = 0.0;
         for (UIView *button in buttons) {
@@ -709,7 +695,7 @@ static void SPKIGAlertHookLayoutSubviews(id self, SEL _cmd) {
                 bounds.size.height = desiredHeight;
                 alertView.bounds = bounds;
 
-                // Also resize the immediate container if it wraps the alert tightly.
+                // And the view around it.
                 UIView *wrapper = alertView.superview;
                 if (wrapper && fabs(CGRectGetHeight(wrapper.bounds) - currentHeight) < 2.0) {
                     CGRect wrapperFrame = wrapper.frame;
@@ -843,9 +829,7 @@ static void SPKIGInstallAlertHooksIfNeeded(Class alertClass) {
 
     NSMutableArray *nativeActions = [NSMutableArray arrayWithCapacity:actions.count];
     for (SPKIGAlertAction *action in actions) {
-        // Include caller-provided cancel actions: the native IGActionSheetController
-        // does not render a built-in Cancel on iOS 18 and lower, so skipping them
-        // left the sheet with no way to dismiss. (iOS 26 takes the alert path above.)
+        // With Cancel, since Instagram's sheet has none before iOS 26.
         id nativeAction = ((id (*)(id, SEL, id, id, long long, id, id, id))objc_msgSend)([actionClass alloc], actionSelector, action.title, nil, SPKIGNativeActionSheetStyle(action.style), ^{
             SPKIGCallActionHandler(action);
         },

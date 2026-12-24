@@ -1,3 +1,4 @@
+#import <dlfcn.h>
 #import <objc/runtime.h>
 #import <substrate.h>
 
@@ -9,20 +10,12 @@
 #pragma clang diagnostic ignored "-Wundeclared-selector"
 
 typedef BOOL (*SPK_BOOL_MSG)(id self, SEL _cmd);
-typedef void (*SPK_VOID_MSG)(id self, SEL _cmd);
-typedef void (*SPK_SET_CGFLOAT_MSG)(id self, SEL _cmd, CGFloat value);
 
 static BOOL SPKIsLiquidGlassDisabled(void) {
     return [SPKUtils spk_isLiquidGlassDisabled];
 }
 
-// MARK: - Experiment-helper overrides (IG 433+)
-//
-// On 433+ the real per-account gate is
-// IGLiquidGlassExperimentHelper.IGLiquidGlassNavigationExperimentHelper, which
-// exposes @objc override setters (overrideIsEnabled: etc.). Driving these is
-// IG's own QE-override path and propagates consistently to the nav chrome /
-// follow button, unlike swizzling individual getters.
+// MARK: - Instagram's own switches for the glass
 
 static Class SPKLiquidGlassNavHelperClass(void) {
     Class c = objc_getClass("_TtC29IGLiquidGlassExperimentHelper39IGLiquidGlassNavigationExperimentHelper");
@@ -38,8 +31,15 @@ static id SPKLiquidGlassSharedSingleton(Class cls) {
     return nil;
 }
 
-// Calls a "-(void)overrideXxx:" setter, adapting to whether the first argument
-// is a scalar BOOL or a boxed object (Bool? bridges to NSNumber *).
+// The main switch: Instagram turns it on by itself since iOS 26, and most of the glass follows it.
+static void SPKLiquidGlassTurnOffMainSwitch(void) {
+    BOOL *(*switchAddress)(void) = (BOOL * (*)(void)) dlsym(RTLD_DEFAULT, "$s13IGLiquidGlassAAC9isEnabledSbvau");
+    BOOL *mainSwitch = switchAddress ? switchAddress() : NULL;
+    if (mainSwitch)
+        *mainSwitch = NO;
+}
+
+// Calls one of these switches, which take a plain or a wrapped yes or no.
 static void SPKLiquidGlassCallOverrideBool(id target, SEL sel, BOOL value) {
     if (!target || ![target respondsToSelector:sel])
         return;
@@ -54,23 +54,16 @@ static void SPKLiquidGlassCallOverrideBool(id target, SEL sel, BOOL value) {
     }
 }
 
-// Force the navigation Liquid Glass experiment on, matching the gate values
-// observed on a server-enabled account (isEnabled=YES, everything else left at
-// its natural value).
-extern "C" void SPKApplyLiquidGlassExperimentOverridesIfEnabled(void) {
-    if (!SPKIsLiquidGlassDisabled())
-        return;
-    id nav = SPKLiquidGlassSharedSingleton(SPKLiquidGlassNavHelperClass());
-    if (!nav) {
-        SPKLog(@"LiquidGlass", @"NavExperimentHelper unavailable; override skipped");
-        return;
-    }
-    SPKLiquidGlassCallOverrideBool(nav, @selector(overrideIsEnabled:), YES);
-    SPKLog(@"LiquidGlass", @"Applied NavExperimentHelper overrideIsEnabled:YES");
+// Turns the glass off the way Instagram does, before it builds its first screen.
+static void SPKLiquidGlassTurnOffSwitches(void) {
+    SPKLiquidGlassTurnOffMainSwitch();
+    id buttons = SPKLiquidGlassSharedSingleton(SPKResolveIGClass(@"IGLiquidGlassSwizzle.IGLiquidGlassSwizzleToggle"));
+    SPKLiquidGlassCallOverrideBool(buttons, @selector(setIsEnabled:), NO);
+    id bars = SPKLiquidGlassSharedSingleton(SPKLiquidGlassNavHelperClass());
+    SPKLiquidGlassCallOverrideBool(bars, @selector(overrideIsEnabled:), NO);
 }
 
-// MARK: - UIScrollEdgeEffect declaration
-// iOS 26+ SDKs declare the class publicly; older ones need the full declaration.
+// MARK: - Scroll edge effect, missing from older SDKs
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
 #define SPK_SCROLL_EDGE_EFFECT_DECL UIScrollEdgeEffect (SPKPrivate)
 #else
@@ -82,30 +75,28 @@ extern "C" void SPKApplyLiquidGlassExperimentOverridesIfEnabled(void) {
 - (void)ig_setIsHidden:(BOOL)hidden;
 @end
 
-// MARK: - Native button experiment
+// MARK: - Buttons and top bars
 
 static SPK_BOOL_MSG orig_swizzleToggle_isEnabled;
 static BOOL hook_swizzleToggle_isEnabled(id self, SEL _cmd) {
-    return SPKIsLiquidGlassDisabled() ? YES : (orig_swizzleToggle_isEnabled ? orig_swizzleToggle_isEnabled(self, _cmd) : NO);
+    return SPKIsLiquidGlassDisabled() ? NO : (orig_swizzleToggle_isEnabled ? orig_swizzleToggle_isEnabled(self, _cmd) : NO);
 }
 
 static SPK_BOOL_MSG orig_navigationExperiment_isEnabled;
 static BOOL hook_navigationExperiment_isEnabled(id self, SEL _cmd) {
-    return SPKIsLiquidGlassDisabled() ? YES : (orig_navigationExperiment_isEnabled ? orig_navigationExperiment_isEnabled(self, _cmd) : NO);
+    return SPKIsLiquidGlassDisabled() ? NO : (orig_navigationExperiment_isEnabled ? orig_navigationExperiment_isEnabled(self, _cmd) : NO);
 }
 
 static SPK_BOOL_MSG orig_navigationExperiment_isHomeFeedHeaderEnabled;
 static BOOL hook_navigationExperiment_isHomeFeedHeaderEnabled(id self, SEL _cmd) {
-    return SPKIsLiquidGlassDisabled() ? YES : (orig_navigationExperiment_isHomeFeedHeaderEnabled ? orig_navigationExperiment_isHomeFeedHeaderEnabled(self, _cmd) : NO);
+    return SPKIsLiquidGlassDisabled() ? NO : (orig_navigationExperiment_isHomeFeedHeaderEnabled ? orig_navigationExperiment_isHomeFeedHeaderEnabled(self, _cmd) : NO);
 }
 
-// MARK: - Native surface feature symbols
+// MARK: - Shape of the tab bar
 
 static BOOL (*orig_IGFloatingTabBarEnabled)(void);
 static BOOL (*orig_IGTabBarDynamicSizingEnabled)(void);
-static BOOL (*orig_IGTabBarEnhancedDynamicSizingEnabled)(void);
 static BOOL (*orig_IGTabBarHomecomingWithFloatingTabEnabled)(void);
-static BOOL (*orig_IGTabBarViewPointFixEnabled)(void);
 static NSInteger (*orig_IGTabBarStyleForLauncherSet)(NSInteger launcherSet);
 
 #define SPK_LIQUID_GLASS_BOOL_FISHHOOK(name)                                        \
@@ -115,16 +106,14 @@ static NSInteger (*orig_IGTabBarStyleForLauncherSet)(NSInteger launcherSet);
 
 SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGFloatingTabBarEnabled)
 SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarDynamicSizingEnabled)
-SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarEnhancedDynamicSizingEnabled)
 SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarHomecomingWithFloatingTabEnabled)
-SPK_LIQUID_GLASS_BOOL_FISHHOOK(IGTabBarViewPointFixEnabled)
 
-// Style 0 is the solid bar; 1 is the floating glass one.
+// 0 is the solid bar, 1 the floating one.
 static NSInteger hook_IGTabBarStyleForLauncherSet(NSInteger launcherSet) {
     return SPKIsLiquidGlassDisabled() ? 0 : (orig_IGTabBarStyleForLauncherSet ? orig_IGTabBarStyleForLauncherSet(launcherSet) : launcherSet);
 }
 
-// MARK: - Tab bar scroll state
+// MARK: - Tab bar while scrolling
 
 typedef NS_ENUM(NSInteger, SPKLiquidGlassTabBarMode) {
     SPKLiquidGlassTabBarModeDefault = 0,
@@ -164,7 +153,7 @@ static void SPKApplyLiquidGlassTabBarHiddenState(UIView *bar, BOOL hidden) {
 
 static void (*orig_tabBar_setScaleProgress)(id self, SEL _cmd, double progress);
 static void hook_tabBar_setScaleProgress(id self, SEL _cmd, double progress) {
-    SPKLiquidGlassTabBarMode mode = SPKIsLiquidGlassDisabled() ? SPKCurrentLiquidGlassTabBarMode() : SPKLiquidGlassTabBarModeDefault;
+    SPKLiquidGlassTabBarMode mode = SPKCurrentLiquidGlassTabBarMode();
     if (mode == SPKLiquidGlassTabBarModeFixed) {
         SPKApplyLiquidGlassTabBarHiddenState((UIView *)self, NO);
         progress = 0.0;
@@ -178,70 +167,13 @@ static void hook_tabBar_setScaleProgress(id self, SEL _cmd, double progress) {
         orig_tabBar_setScaleProgress(self, _cmd, progress);
 }
 
-static void (*orig_tabBar_scaleDownWithInteraction)(id self, SEL _cmd, id interaction);
-static void hook_tabBar_scaleDownWithInteraction(id self, SEL _cmd, id interaction) {
-    SPKLiquidGlassTabBarMode mode = SPKIsLiquidGlassDisabled() ? SPKCurrentLiquidGlassTabBarMode() : SPKLiquidGlassTabBarModeDefault;
+static void (*orig_tabBar_scaleDownWithInteraction)(id self, SEL _cmd, NSInteger interaction);
+static void hook_tabBar_scaleDownWithInteraction(id self, SEL _cmd, NSInteger interaction) {
+    SPKLiquidGlassTabBarMode mode = SPKCurrentLiquidGlassTabBarMode();
     if (mode != SPKLiquidGlassTabBarModeDefault)
         return;
     if (orig_tabBar_scaleDownWithInteraction)
         orig_tabBar_scaleDownWithInteraction(self, _cmd, interaction);
-}
-
-// MARK: - Direct inbox separator workaround
-
-static Class SPKDirectInboxNavigationHeaderViewClass(void) {
-    Class cls = objc_getClass("IGDirectInboxNavigationHeaderView");
-    if (!cls) {
-        cls = objc_getClass("IGDirectInboxNavigationHeaderView.IGDirectInboxNavigationHeaderView");
-    }
-    return cls;
-}
-
-static UIView *SPKDirectInboxHeaderSeparatorView(id headerView) {
-    if (![headerView isKindOfClass:UIView.class])
-        return nil;
-
-    NSArray<UIView *> *subviews = [(UIView *)headerView subviews];
-    if (subviews.count <= 1)
-        return nil;
-
-    UIView *candidate = subviews[1];
-    if (![candidate isKindOfClass:UIView.class])
-        return nil;
-
-    CGFloat height = MAX(candidate.bounds.size.height, candidate.frame.size.height);
-    return (subviews.count == 2 || height <= 3.0) ? candidate : nil;
-}
-
-static void SPKRemoveDirectInboxHeaderSeparator(id headerView) {
-    if (!SPKIsLiquidGlassDisabled())
-        return;
-    UIView *separator = SPKDirectInboxHeaderSeparatorView(headerView);
-    separator.alpha = 0.0;
-    separator.hidden = YES;
-    [separator removeFromSuperview];
-}
-
-static SPK_VOID_MSG orig_directInboxHeader_layoutSubviews;
-static void hook_directInboxHeader_layoutSubviews(id self, SEL _cmd) {
-    if (orig_directInboxHeader_layoutSubviews)
-        orig_directInboxHeader_layoutSubviews(self, _cmd);
-    SPKRemoveDirectInboxHeaderSeparator(self);
-}
-
-static SPK_VOID_MSG orig_directInboxHeader_didMoveToWindow;
-static void hook_directInboxHeader_didMoveToWindow(id self, SEL _cmd) {
-    if (orig_directInboxHeader_didMoveToWindow)
-        orig_directInboxHeader_didMoveToWindow(self, _cmd);
-    SPKRemoveDirectInboxHeaderSeparator(self);
-}
-
-static SPK_SET_CGFLOAT_MSG orig_directInboxHeader_setSeparatorAlpha;
-static void hook_directInboxHeader_setSeparatorAlpha(id self, SEL _cmd, CGFloat alpha) {
-    if (orig_directInboxHeader_setSeparatorAlpha) {
-        orig_directInboxHeader_setSeparatorAlpha(self, _cmd, SPKIsLiquidGlassDisabled() ? 0.0 : alpha);
-    }
-    SPKRemoveDirectInboxHeaderSeparator(self);
 }
 
 static void SPKHookInstanceMethodIfPresent(Class cls, SEL selector, IMP replacement, IMP *original) {
@@ -250,59 +182,52 @@ static void SPKHookInstanceMethodIfPresent(Class cls, SEL selector, IMP replacem
     }
 }
 
+// "When scrolling" moves the glass tab bar, the only one that shrinks while scrolling.
+static void SPKInstallTabBarScrollingHooks(void) {
+    if (SPKCurrentLiquidGlassTabBarMode() == SPKLiquidGlassTabBarModeDefault)
+        return;
+    Class tabBar = objc_getClass("IGLiquidGlassInteractiveTabBar");
+    SPKHookInstanceMethodIfPresent(tabBar, @selector(setScaleProgress:), (IMP)hook_tabBar_setScaleProgress, (IMP *)&orig_tabBar_setScaleProgress);
+    SPKHookInstanceMethodIfPresent(tabBar, @selector(scaleDownWithInteraction:), (IMP)hook_tabBar_scaleDownWithInteraction, (IMP *)&orig_tabBar_scaleDownWithInteraction);
+}
+
 extern "C" void SPKInstallLiquidGlassHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // The tab bar reshape (floating pill) is shape-only and works on any
-        // iOS — the tab bar experiment gates just change the bar's layout, not
-        // its material. These always install when the pref is on.
-        int result = rebind_symbols((struct rebinding[]){
-                                        {"IGFloatingTabBarEnabled", (void *)hook_IGFloatingTabBarEnabled, (void **)&orig_IGFloatingTabBarEnabled},
-                                        {"IGTabBarDynamicSizingEnabled", (void *)hook_IGTabBarDynamicSizingEnabled, (void **)&orig_IGTabBarDynamicSizingEnabled},
-                                        {"IGTabBarEnhancedDynamicSizingEnabled", (void *)hook_IGTabBarEnhancedDynamicSizingEnabled, (void **)&orig_IGTabBarEnhancedDynamicSizingEnabled},
-                                        {"IGTabBarHomecomingWithFloatingTabEnabled", (void *)hook_IGTabBarHomecomingWithFloatingTabEnabled, (void **)&orig_IGTabBarHomecomingWithFloatingTabEnabled},
-                                        {"IGTabBarViewPointFixEnabled", (void *)hook_IGTabBarViewPointFixEnabled, (void **)&orig_IGTabBarViewPointFixEnabled},
-                                        {"IGTabBarStyleForLauncherSet", (void *)hook_IGTabBarStyleForLauncherSet, (void **)&orig_IGTabBarStyleForLauncherSet},
-                                    },
-                                    6);
-        SPKLog(@"LiquidGlass", @"Surface fishhook result=%d", result);
-
-        Class cls = objc_getClass("IGLiquidGlassInteractiveTabBar");
-        SPKHookInstanceMethodIfPresent(cls, @selector(setScaleProgress:), (IMP)hook_tabBar_setScaleProgress, (IMP *)&orig_tabBar_setScaleProgress);
-        SPKHookInstanceMethodIfPresent(cls, @selector(scaleDownWithInteraction:), (IMP)hook_tabBar_scaleDownWithInteraction, (IMP *)&orig_tabBar_scaleDownWithInteraction);
-
-        // The remaining hooks force IG's Liquid Glass *material* onto the nav
-        // chrome — back / Follow buttons, profile tab chips, feed header, DM
-        // inbox header. iOS 18 and lower can't render that material, so these
-        // would leave those controls as barely-visible translucent blobs. Only
-        // install them where the glass material actually exists (iOS 26+); on
-        // older systems the pref means "Pill-Shaped Tab Bar", nothing more.
-        if (!SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"26.0")) {
-            SPKLog(@"LiquidGlass", @"Pre-iOS 26: tab bar pill only, skipping chrome glass hooks");
+        if (!SPKIsLiquidGlassDisabled()) {
+            SPKInstallTabBarScrollingHooks();
             return;
         }
 
-        cls = objc_getClass("IGLiquidGlassSwizzle.IGLiquidGlassSwizzleToggle");
+        // The shape of the tab bar, on every iOS.
+        rebind_symbols((struct rebinding[]){
+                                        {"IGFloatingTabBarEnabled", (void *)hook_IGFloatingTabBarEnabled, (void **)&orig_IGFloatingTabBarEnabled},
+                                        {"IGTabBarDynamicSizingEnabled", (void *)hook_IGTabBarDynamicSizingEnabled, (void **)&orig_IGTabBarDynamicSizingEnabled},
+                                        {"IGTabBarHomecomingWithFloatingTabEnabled", (void *)hook_IGTabBarHomecomingWithFloatingTabEnabled, (void **)&orig_IGTabBarHomecomingWithFloatingTabEnabled},
+                                        {"IGTabBarStyleForLauncherSet", (void *)hook_IGTabBarStyleForLauncherSet, (void **)&orig_IGTabBarStyleForLauncherSet},
+                                    },
+                                    4);
+
+        // The rest is about the glass itself, which only exists since iOS 26.
+        if (!SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"26.0")) {
+            return;
+        }
+
+        Class cls = SPKResolveIGClass(@"IGLiquidGlassSwizzle.IGLiquidGlassSwizzleToggle");
         SPKHookInstanceMethodIfPresent(cls, @selector(isEnabled), (IMP)hook_swizzleToggle_isEnabled, (IMP *)&orig_swizzleToggle_isEnabled);
 
-        cls = objc_getClass("IGLiquidGlassExperimentHelper.IGLiquidGlassNavigationExperimentHelper");
+        cls = SPKLiquidGlassNavHelperClass();
         SPKHookInstanceMethodIfPresent(cls, @selector(isEnabled), (IMP)hook_navigationExperiment_isEnabled, (IMP *)&orig_navigationExperiment_isEnabled);
         SPKHookInstanceMethodIfPresent(cls, @selector(isHomeFeedHeaderEnabled), (IMP)hook_navigationExperiment_isHomeFeedHeaderEnabled, (IMP *)&orig_navigationExperiment_isHomeFeedHeaderEnabled);
 
-        cls = SPKDirectInboxNavigationHeaderViewClass();
-        SPKHookInstanceMethodIfPresent(cls, @selector(layoutSubviews), (IMP)hook_directInboxHeader_layoutSubviews, (IMP *)&orig_directInboxHeader_layoutSubviews);
-        SPKHookInstanceMethodIfPresent(cls, @selector(didMoveToWindow), (IMP)hook_directInboxHeader_didMoveToWindow, (IMP *)&orig_directInboxHeader_didMoveToWindow);
-        SPKHookInstanceMethodIfPresent(cls, @selector(setSeparatorAlpha:), (IMP)hook_directInboxHeader_setSeparatorAlpha, (IMP *)&orig_directInboxHeader_setSeparatorAlpha);
-
-        SPKApplyLiquidGlassExperimentOverridesIfEnabled();
+        SPKLiquidGlassTurnOffSwitches();
     });
 }
 
 // MARK: - Scroll edge style hooks
 
-// Drives the top edge effect of scroll views whose content runs under a top bar;
-// other edges and scroll views keep the system treatment. Every mode but Off
-// applies live; Off needs a restart to bring back Instagram's own hides.
+// The effect at the top of a list, under the title bar. A change applies right away, except
+// Off, which needs a restart.
 
 typedef NS_ENUM(NSInteger, SPKScrollEdgeMode) {
     SPKScrollEdgeModeOff = 0,
@@ -312,17 +237,14 @@ typedef NS_ENUM(NSInteger, SPKScrollEdgeMode) {
 };
 
 static SPKScrollEdgeMode sSPKScrollEdgeMode = SPKScrollEdgeModeOff;
-// Set while a live sweep runs; collects every scroll view whose edge effect
-// changed.
+// The lists changed during an update.
 static NSHashTable<UIScrollView *> *sSPKScrollEdgeChangedScrollViews;
 
-// Stamped on the effect fetched through -topEdgeEffect. The effect object has
-// no public edge identity, and the setter hooks must leave other edges alone.
-// Holds whether the owning scroll view is eligible for a forced style.
+// Marks the effect of a list's top edge, and whether that list can have a style.
 static char kSPKScrollEdgeTopKey;
-// Stamped when Sparkle hid the effect, so only those hides are ever undone.
+// Marks an effect hidden here, so only those are shown again.
 static char kSPKScrollEdgeSparkleHiddenKey;
-// Stamped when Sparkle replaced the style, so default can restore automatic.
+// Marks a style set here, so it can be removed.
 static char kSPKScrollEdgeForcedStyleKey;
 
 static SPKScrollEdgeMode SPKScrollEdgeModeForPreference(NSString *preference) {
@@ -342,7 +264,7 @@ static id SPKScrollEdgeStyleObject(SEL selector) {
     return ((id (*)(id, SEL))objc_msgSend)(styleClass, selector);
 }
 
-// The style Sparkle pins on top edges, or nil to follow the system.
+// The chosen style, or nil for the one of iOS.
 static id SPKScrollEdgeForcedStyle(void) {
     switch (sSPKScrollEdgeMode) {
     case SPKScrollEdgeModeSoft:
@@ -354,8 +276,7 @@ static id SPKScrollEdgeForcedStyle(void) {
     }
 }
 
-// A top bar or header shows up as a real top inset. Containers report none,
-// and inner lists only a few points of padding.
+// A list under a title bar has a top margin; an inner list has almost none.
 static BOOL SPKScrollEdgeIsEligible(UIScrollView *scrollView) {
     return scrollView.adjustedContentInset.top >= 20.0;
 }
@@ -376,9 +297,8 @@ static BOOL SPKTopEdgeEffectIsEligible(id effect) {
     return [objc_getAssociatedObject(effect, &kSPKScrollEdgeTopKey) boolValue];
 }
 
-// Hides the top edge of ineligible scroll views, and in Hard mode while the
-// content rests at the top: an explicitly set hard style stays visible once
-// shown, unlike the system-resolved one, which fades out at rest.
+// Hides the effect where there is no title bar and, for the Hard style, while the list is at
+// the top.
 static BOOL SPKUpdateTopEdgeVisibility(UIScrollView *scrollView, id effect) {
     if (!effect || ![effect respondsToSelector:@selector(setHidden:)] || ![effect respondsToSelector:@selector(isHidden)])
         return NO;
@@ -386,7 +306,7 @@ static BOOL SPKUpdateTopEdgeVisibility(UIScrollView *scrollView, id effect) {
     if (sSPKScrollEdgeMode != SPKScrollEdgeModeOff && !SPKTopEdgeEffectIsEligible(effect)) {
         wantsHidden = YES;
     } else if (sSPKScrollEdgeMode == SPKScrollEdgeModeHard && scrollView.window) {
-        // Half a point of slack absorbs fractional insets and rubber-band settling.
+        // Half a point of tolerance for rounding.
         wantsHidden = scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + 0.5;
     }
     BOOL isHidden = ((BOOL (*)(id, SEL))objc_msgSend)(effect, @selector(isHidden));
@@ -406,8 +326,7 @@ static BOOL SPKUpdateTopEdgeVisibility(UIScrollView *scrollView, id effect) {
     return NO;
 }
 
-// Returns whether the edge effect's style or visibility actually changed, so
-// live sweeps can leave untouched scroll views alone.
+// Returns whether something changed.
 static BOOL SPKApplyScrollEdgeMode(UIScrollView *scrollView) {
     id effect = SPKTopEdgeEffect(scrollView);
     if (!effect || ![effect respondsToSelector:@selector(setStyle:)] || ![effect respondsToSelector:@selector(style)])
@@ -449,8 +368,7 @@ static void SPKForEachScrollView(UIView *root, void (^block)(UIScrollView *scrol
     }
 }
 
-// UIKit does not rebuild an edge effect's layers after a live style or
-// visibility change until the scroll view and the effect view lay out again.
+// iOS draws the change only after a new layout.
 static void SPKNudgeScrollEdgeLayout(UIScrollView *scrollView) {
     [scrollView setNeedsLayout];
     for (UIView *container in scrollView.subviews) {
@@ -463,9 +381,7 @@ static void SPKNudgeScrollEdgeLayout(UIScrollView *scrollView) {
     }
 }
 
-// Rebuilding an edge effect can change a scroll view's top inset, which moves
-// an open list. Keep each list's distance from its top edge rather than its raw
-// offset: the raw offset fights UIKit whenever the inset really changed.
+// The change can move the top margin, so each list keeps its distance from it.
 static void SPKKeepScrollDistances(NSMapTable<UIScrollView *, NSNumber *> *distances) {
     for (UIScrollView *scrollView in distances) {
         if (scrollView.isTracking || scrollView.isDecelerating)
@@ -484,9 +400,7 @@ static void SPKReapplyScrollEdgeModeEverywhere(void) {
     sSPKScrollEdgeChangedScrollViews = [NSHashTable weakObjectsHashTable];
     NSMapTable<UIScrollView *, NSNumber *> *distances = [NSMapTable weakToStrongObjectsMapTable];
 
-    // Everything, including the layout that rebuilds the effects and the
-    // offset correction, commits in one transaction, so no frame ever shows
-    // the list moved.
+    // All in one step, so the list never seems to jump.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [UIView performWithoutAnimation:^{
@@ -506,7 +420,7 @@ static void SPKReapplyScrollEdgeModeEverywhere(void) {
             SPKNudgeScrollEdgeLayout(scrollView);
             [scrollView layoutIfNeeded];
         }
-        // Only the lists that were touched get corrected.
+        // Only the lists that changed.
         for (UIScrollView *scrollView in distances.keyEnumerator.allObjects) {
             if (![changed containsObject:scrollView])
                 [distances removeObjectForKey:scrollView];
@@ -515,7 +429,7 @@ static void SPKReapplyScrollEdgeModeEverywhere(void) {
     }];
     [CATransaction commit];
 
-    // Insets that settle on the following pass get the same correction.
+    // The margin can still change once more.
     if (distances.count > 0) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [UIView performWithoutAnimation:^{
@@ -523,13 +437,12 @@ static void SPKReapplyScrollEdgeModeEverywhere(void) {
             }];
         });
     }
-    SPKLog(@"LiquidGlass", @"Scroll edge style applied live, style=%@, rebuilt=%lu", preference, (unsigned long)distances.count);
 }
 
 %group SPKScrollEdgeHooks
 %hook UIScrollEdgeEffect
 + (void)hide {
-    // Instagram hides edge effects globally; every mode but Off keeps them.
+    // Instagram hides these effects everywhere; only Off keeps it that way.
     if (sSPKScrollEdgeMode == SPKScrollEdgeModeOff)
         %orig;
 }
@@ -542,17 +455,14 @@ static void SPKReapplyScrollEdgeModeEverywhere(void) {
     %orig(sSPKScrollEdgeMode == SPKScrollEdgeModeOff ? hidden : NO);
 }
 
-// UIKit writes the automatic style again while navigation chrome changes, and
-// it resolves to hard on iOS 27, so pin top edges on every write.
+// iOS sets its own style again while the title bar changes, so the chosen one is set each time.
 - (void)setStyle:(id)style {
     id forced = SPKTopEdgeEffectIsEligible(self) ? SPKScrollEdgeForcedStyle() : nil;
     %orig(forced ?: style);
 }
 %end
 
-// Edge effects are created lazily with the automatic style, so the mode applies
-// as each scroll view lands in a window, through the private window move every
-// subclass funnels through.
+// The effect is created when the list appears, so the style is set then.
 %hook UIScrollView
 - (void)_didMoveFromWindow:(UIWindow *)fromWindow toWindow:(UIWindow *)toWindow {
     %orig;
@@ -574,7 +484,7 @@ static void SPKReapplyScrollEdgeModeEverywhere(void) {
 
 - (void)adjustedContentInsetDidChange {
     %orig;
-    // Eligibility follows the top inset, which settles after the first layout.
+    // The margin is known only after the first layout.
     if (sSPKScrollEdgeMode != SPKScrollEdgeModeOff && self.window)
         SPKApplyScrollEdgeMode(self);
 }
@@ -586,7 +496,6 @@ extern "C" void SPKInstallProgressiveBlurHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         if (!objc_getClass("UIScrollEdgeEffect")) {
-            SPKLog(@"LiquidGlass", @"UIScrollEdgeEffect class not found at runtime, skipping hooks.");
             return;
         }
         NSString *preference = [SPKUtils getStringPref:kSPKPrefInterfaceScrollEdgeStyle];
@@ -598,7 +507,6 @@ extern "C" void SPKInstallProgressiveBlurHooksIfEnabled(void) {
                                                       usingBlock:^(__unused NSNotification *notification) {
                                                           SPKReapplyScrollEdgeModeEverywhere();
                                                       }];
-        SPKLog(@"LiquidGlass", @"Scroll edge hooks installed, style=%@", preference);
     });
 }
 

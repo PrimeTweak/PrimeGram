@@ -2,9 +2,8 @@
 
 @class SPKSetting;
 
-/// Diagnostic page: switch individual hook installers off for the next launch,
-/// to bisect a crash or a performance regression down to one installer. Backed
-/// by SPKHookBisect (src/App/SPKHookBisect.h).
+/// Turns parts of the tweak off for the next launch, to find the one that causes a problem.
+/// Test builds only.
 @interface SPKHookBisectSettingsProvider : NSObject
 + (SPKSetting *)rootSetting;
 @end

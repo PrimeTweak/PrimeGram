@@ -1,7 +1,7 @@
 #import "../../Shared/Messages/SPKDirectReflection.h"
 #import "../../Utils.h"
 
-// Instagram decides again each time it fills, lays out or mutes a chat of the inbox.
+// Instagram decides again each time a chat changes.
 static void SPKHideMutedIcon(id cell) {
     UIView *icon = [SPKUtils getBoolPref:@"msgs_hide_muted_icon"] ? SPKDirectValueForSelectorNamed(cell, @"muteIcon") : nil;
     if ([icon isKindOfClass:UIView.class] && !icon.hidden)
@@ -21,7 +21,7 @@ static void SPKHideMutedIcon(id cell) {
     SPKHideMutedIcon(self);
 }
 
-// Before Instagram's layout, which keeps no room for a hidden icon.
+// Before the layout, so no space is left for it.
 - (void)layoutSubviews {
     SPKHideMutedIcon(self);
     %orig;
@@ -37,6 +37,6 @@ void SPKInstallHideMutedIconHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKHideMutedIconHooks,
-                       IGDirectInboxThreadCell = SPKResolveIGClass(@"IGDirectInboxThreadCellUI.IGDirectInboxThreadCell", @"IGDirectInboxThreadCell"));
+                       IGDirectInboxThreadCell = SPKResolveIGClass(@"IGDirectInboxThreadCellUI.IGDirectInboxThreadCell"));
     });
 }

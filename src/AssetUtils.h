@@ -3,16 +3,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Point size for icons in Sparkle's own menus.
+// Icon size in PrimeGram's own menus.
 FOUNDATION_EXPORT const CGFloat kSPKMenuIconPointSize;
-// Native point size of Instagram's menu glyphs, for rows Sparkle adds to them.
+// Size of the icons in Instagram's menus, for rows added to them.
 FOUNDATION_EXPORT const CGFloat kSPKInstagramMenuIconPointSize;
-
-typedef NS_ENUM(NSInteger, SPKAssetCatalogSource) {
-    SPKAssetCatalogSourceAutomatic = 0,
-    SPKAssetCatalogSourceFBSharedFramework = 1,
-    SPKAssetCatalogSourceMainApp = 2,
-};
 
 typedef NS_ENUM(NSInteger, SPKResolvedImageSource) {
     SPKResolvedImageSourceAutomatic = 0,
@@ -26,34 +20,17 @@ typedef NS_ENUM(NSInteger, SPKResolvedImageSource) {
 + (nullable UIImage *)instagramIconNamed:(NSString *)name pointSize:(CGFloat)pointSize;
 + (nullable UIImage *)instagramIconNamed:(NSString *)name pointSize:(CGFloat)pointSize renderingMode:(UIImageRenderingMode)renderingMode;
 
-+ (nullable UIImage *)instagramIconNamed:(NSString *)name
-                               pointSize:(CGFloat)pointSize
-                                  source:(SPKAssetCatalogSource)source
-                           renderingMode:(UIImageRenderingMode)renderingMode;
-
-// Icon for a UIMenu / UIAction / UIContextualAction slot. Loads the pristine
-// catalog image at its native size (no rasterising downscale): iOS 16's UIMenu
-// renders a re-rasterised bitmap blank for vector-backed (.svg) glyphs, so menu
-// rows using those come up iconless. The menu scales the native image into its
-// own fixed slot, so the on-screen size is unchanged. Always use this — never a
-// sized instagramIconNamed: — when building menu / action icons. Returns an
-// AlwaysTemplate image.
+// An icon for a menu row. It is never redrawn, because iOS 16 menus show a redrawn vector
+// icon as blank. It takes the color of the menu.
 + (nullable UIImage *)menuIconNamed:(NSString *)name;
 
-// menuIconNamed: at an explicit point size. Pass kSPKInstagramMenuIconPointSize
-// for a row Sparkle inserts into one of Instagram's own menus, whose glyphs are
-// 24pt: a 22pt row next to them reads as a smaller, foreign icon.
+// Same, at a given size. Rows added to Instagram's menus use kSPKInstagramMenuIconPointSize.
 + (nullable UIImage *)menuIconNamed:(NSString *)name pointSize:(CGFloat)pointSize;
 
-// Same 22pt menu sizing as menuIconNamed:, but applied to an already-resolved
-// image — for callers that build the icon themselves (e.g. the action-button
-// menu, which picks reels/toggle variants). Pass an image loaded at its native
-// size (no downscale); this reinterprets its scale to 22pt with no redraw, so
-// it stays renderable in iOS 16's UIMenu. Returns an AlwaysTemplate image.
+// Gives an icon that is already loaded the size of a menu icon, without redrawing it.
 + (nullable UIImage *)menuSizedIcon:(nullable UIImage *)image;
 
-// menuSizedIcon: at an explicit point size. A size at or above the image's
-// native size returns it untouched.
+// Same, at a given size. An icon that is already that small is returned as is.
 + (nullable UIImage *)menuSizedIcon:(nullable UIImage *)image pointSize:(CGFloat)pointSize;
 
 + (nullable UIImage *)resolvedImageNamed:(NSString *)name
@@ -69,11 +46,8 @@ typedef NS_ENUM(NSInteger, SPKResolvedImageSource) {
                                   source:(SPKResolvedImageSource)source
                            renderingMode:(UIImageRenderingMode)renderingMode;
 
-// Resolves a name (shorthand alias like "carousel"/"action", or a raw
-// "ig_icon_*" catalog name) to the canonical Instagram catalog asset name that
-// actually renders for it — i.e. the inverse direction of instagramIconNamed:.
-// Returns nil if nothing resolves. Used to match a stored icon name against the
-// runtime Instagram icon list.
+// The full Instagram icon name behind a short name such as "carousel", or nil when no icon
+// has that name.
 + (nullable NSString *)resolvedInstagramIconNameForName:(NSString *)name;
 
 @end

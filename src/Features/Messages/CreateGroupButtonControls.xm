@@ -1,6 +1,5 @@
 #import "../../Utils.h"
 #import <objc/runtime.h>
-#import "../../App/SPKPerfMeter.h"
 
 static NSString *const kSPKConfirmCreateGroupButtonPref = @"general_confirm_create_group";
 static NSString *const kSPKHideCreateGroupButtonPref = @"general_hide_create_group";
@@ -21,12 +20,11 @@ static BOOL SPKShouldConfirmCreateGroupButton(void) {
     return !SPKShouldHideCreateGroupButton() && [SPKUtils getBoolPref:kSPKConfirmCreateGroupButtonPref];
 }
 
-// IG 451 moved the share sheet's Swift module from IGShareSheet to IGDirectShareSheetUI.
 static Class SPKResolveCreateGroupButtonClass(void) {
     static Class cls;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGDirectShareSheetUI.IGShareSheetCreateOrSendToGroupFacepileButton", @"IGShareSheet.IGShareSheetCreateOrSendToGroupFacepileButton");
+        cls = SPKResolveIGClass(@"IGDirectShareSheetUI.IGShareSheetCreateOrSendToGroupFacepileButton");
     });
     return cls;
 }
@@ -35,7 +33,7 @@ static Class SPKResolveBottomButtonsViewClass(void) {
     static Class cls;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGDirectShareSheetUI.IGSharesheetBottomButtonsView", @"IGShareSheet.IGSharesheetBottomButtonsView");
+        cls = SPKResolveIGClass(@"IGDirectShareSheetUI.IGSharesheetBottomButtonsView");
     });
     return cls;
 }
@@ -44,7 +42,7 @@ static Class SPKResolveBottomButtonsContainerClass(void) {
     static Class cls;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        cls = SPKResolveIGClass(@"IGDirectShareSheetUI.IGShareSheetBottomButtonsViewContainer", @"IGShareSheet.IGShareSheetBottomButtonsViewContainer");
+        cls = SPKResolveIGClass(@"IGDirectShareSheetUI.IGShareSheetBottomButtonsViewContainer");
     });
     return cls;
 }
@@ -171,7 +169,6 @@ static void SPKApplyBottomButtonsCollapse(UIView *view) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"CreateGroupButtonControls.layoutSubviews");
     if (SPKShouldHideCreateGroupButton()) {
         SPKApplyCreateGroupButtonVisibility(self);
     }
@@ -243,7 +240,6 @@ static void SPKApplyBottomButtonsCollapse(UIView *view) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"CreateGroupButtonControls.layoutSubviews2");
     SPKApplyBottomButtonsCollapse(self);
 }
 
@@ -277,7 +273,6 @@ static void SPKApplyBottomButtonsCollapse(UIView *view) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"CreateGroupButtonControls.layoutSubviews3");
     if (!SPKShouldHideCreateGroupButton())
         return;
 

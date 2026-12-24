@@ -17,8 +17,7 @@
 %end
 %end
 
-// IG 457 shows its Beta update screen even with the receipt renamed. The screen is
-// refused when presented, or taken down if it appears another way.
+// Refuses Instagram's beta update screen, or closes it if it appears another way.
 static Class SPKTestFlightNudgeClass = Nil;
 
 %group SPKHideTestFlightNudge
@@ -27,7 +26,6 @@ static Class SPKTestFlightNudgeClass = Nil;
                      animated:(BOOL)animated
                    completion:(void (^)(void))completion {
     if ([viewControllerToPresent isKindOfClass:SPKTestFlightNudgeClass]) {
-        SPKLog(@"Tools", @"[Sparkle TestFlight] Beta update screen not presented");
         if (completion)
             completion();
         return;
@@ -43,14 +41,10 @@ static Class SPKTestFlightNudgeClass = Nil;
     UIViewController *parent = nudge.parentViewController;
     if (nudge.presentingViewController) {
         [nudge dismissViewControllerAnimated:NO completion:nil];
-        SPKLog(@"Tools", @"[Sparkle TestFlight] Beta update screen dismissed");
     } else if (parent) {
         [nudge willMoveToParentViewController:nil];
         [nudge.view removeFromSuperview];
         [nudge removeFromParentViewController];
-        SPKLog(@"Tools", @"[Sparkle TestFlight] Beta update screen removed from %@", NSStringFromClass(parent.class));
-    } else {
-        SPKLog(@"Tools", @"[Sparkle TestFlight] Beta update screen is a window root, left in place");
     }
 }
 %end
@@ -64,7 +58,7 @@ static Class SPKTestFlightNudgeClass = Nil;
 
     if (shouldInit) {
         %init(SPKHideTestFlightNagReceipt);
-        SPKTestFlightNudgeClass = SPKResolveIGClass(@"IGCoreRootTestFlightNagPlugin.TestFlightUpdateNudgeViewController", nil);
+        SPKTestFlightNudgeClass = SPKResolveIGClass(@"IGCoreRootTestFlightNagPlugin.TestFlightUpdateNudgeViewController");
         if (SPKTestFlightNudgeClass)
             %init(SPKHideTestFlightNudge, SPKTestFlightNudgeViewController = SPKTestFlightNudgeClass);
     }

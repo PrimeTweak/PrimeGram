@@ -3,9 +3,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Posted on the main thread whenever the active fake location, its on/off state,
-/// or the saved places change, so live UI (the Friends Map button, the settings
-/// page) can refresh without polling defaults.
+/// Sent when the fake location or the saved places change.
 FOUNDATION_EXPORT NSNotificationName const SPKFakeLocationDidChangeNotification;
 
 FOUNDATION_EXPORT NSString *const kSPKFakeLocationEnabledKey;
@@ -13,8 +11,7 @@ FOUNDATION_EXPORT NSString *const kSPKFakeLocationPlaceKey;
 FOUNDATION_EXPORT NSString *const kSPKFakeLocationSavedPlacesKey;
 FOUNDATION_EXPORT NSString *const kSPKFakeLocationMapButtonKey;
 
-/// A named coordinate. Saved places carry a stable identifier so a rename or a
-/// delete finds the right row even when two places share a name.
+/// A saved place. Its identifier tells two places with the same name apart.
 @interface SPKFakeLocationPlace : NSObject
 @property (nonatomic, copy) NSString *identifier;
 @property (nonatomic, copy) NSString *name;
@@ -24,22 +21,20 @@ FOUNDATION_EXPORT NSString *const kSPKFakeLocationMapButtonKey;
 + (instancetype)placeWithName:(NSString *)name address:(nullable NSString *)address coordinate:(CLLocationCoordinate2D)coordinate;
 + (nullable instancetype)placeFromDictionary:(nullable id)dictionary;
 - (NSDictionary *)dictionaryRepresentation;
-/// Address when known, otherwise the coordinate as text.
+/// The address, or the coordinates.
 - (NSString *)displaySubtitle;
 @end
 
 @interface SPKFakeLocation : NSObject
 
-/// YES when the account has the fake location switched on AND a place is set.
+/// YES when it is on and a place is chosen.
 + (BOOL)isActive;
 + (BOOL)isEnabled;
 + (nullable SPKFakeLocationPlace *)currentPlace;
 
-/// Switching on without a place set is refused (returns NO), so the caller can
-/// send the user to the picker instead of spoofing a meaningless coordinate.
+/// NO without a place, so the map opens instead.
 + (BOOL)setEnabled:(BOOL)enabled;
-/// Stores `place` as the active location and, when `enable` is YES, switches the
-/// fake location on. Pushes the change to the Friends Map straight away.
+/// Chooses a place, and turns the option on if asked.
 + (void)applyPlace:(SPKFakeLocationPlace *)place enable:(BOOL)enable;
 
 + (NSArray<SPKFakeLocationPlace *> *)savedPlaces;
@@ -48,16 +43,13 @@ FOUNDATION_EXPORT NSString *const kSPKFakeLocationMapButtonKey;
 + (void)renameSavedPlaceWithIdentifier:(NSString *)identifier toName:(NSString *)name;
 + (BOOL)savedPlaceMatchesCurrent:(SPKFakeLocationPlace *)place;
 
-/// The fix Instagram's location stack should see, or nil when the fake location
-/// is off. Safe to call from any thread: it reads a cache that the main thread
-/// refreshes, so IG's own location thread never touches the account session.
+/// The place given to Instagram, or nil when off. Can be asked from anywhere.
 + (nullable CLLocation *)spoofedLocation;
 
-/// Re-reads the preferences into the cache. Main thread only.
+/// Reads the settings again. Main thread only.
 + (void)reloadCache;
 
-/// Asks Instagram's Friends Map service to upload the current location now (it
-/// otherwise waits for its next foreground or timer) and recentres any open map.
+/// Asks Instagram to update the map now.
 + (void)pushToFriendsMap;
 
 @end

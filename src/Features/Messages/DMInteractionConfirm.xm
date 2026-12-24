@@ -13,7 +13,7 @@ void SPKMarkDirectThreadSeenAfterReaction(id source);
 
 %group SPKDMInteractionConfirmHooks
 
-// ─── Double-tap like ────────────────────────────────────────────────
+// Double tap to like
 
 %hook IGDirectMessageSectionController
 
@@ -35,18 +35,8 @@ void SPKMarkDirectThreadSeenAfterReaction(id source);
 
 %end
 
-// ─── Emoji reaction picker ──────────────────────────────────────────
-// When the user long-presses a message and picks an emoji, the call
-// chain is:
-//
-//   IGDirectMessageReactionSelectionViewController
-//       -reactionContainerView:didSelectEmojiAtIndex:       ← we hook HERE
-//           → internally delegates to IGDirectMessageReactionController
-//               -messageReactionSelectionViewController:didToggleEmoji:...
-//
-// We ONLY hook the picker VC entry point. Hooking the delegate too
-// causes a double-prompt because %orig on the picker method cascades
-// into the delegate.
+// Reactions. The question is asked where the emoji is picked: asking later in the chain would
+// ask twice.
 
 %hook IGDirectMessageReactionSelectionViewController
 
@@ -68,9 +58,8 @@ void SPKMarkDirectThreadSeenAfterReaction(id source);
 
 %end
 
-// ─── Reel viewer "Send to group/chat" button ────────────────────────
-// The reels viewer opened from a DM thread sends the active reel with one tap, through the
-// button target or the button tray delegate; a reentrancy flag keeps one tap to one prompt.
+// The Send button of a reel opened from a chat. It can arrive two ways, but the question is
+// asked once.
 
 static BOOL sSPKReelSendToThreadConfirmed = NO;
 
@@ -92,8 +81,7 @@ static NSString *SPKReelSendString(id value) {
     return nil;
 }
 
-// The thread the viewer was opened from sits beneath it (same navigation stack or presenter);
-// its context is accepted only when its thread id matches the viewer's own.
+// The chat behind the reel, used only when it is the same one.
 static SPKDirectThreadContext *SPKReelSendThreadContext(UIViewController *viewer, NSString *threadId) {
     NSMutableArray<UIViewController *> *candidates = [NSMutableArray array];
     for (UIViewController *vc in viewer.navigationController.viewControllers.reverseObjectEnumerator) {
@@ -119,8 +107,7 @@ static SPKDirectThreadContext *SPKReelSendThreadContext(UIViewController *viewer
     return nil;
 }
 
-// "@username" for a 1:1 chat, the group's title for a group, nil when neither resolves.
-// outIsGroup picks the format: only a group title is quoted.
+// "@username" for a person, the title for a group, nil when unknown.
 static NSString *SPKReelSendTargetName(UIViewController *viewer, BOOL *outIsGroup) {
     *outIsGroup = NO;
     NSString *threadId = SPKReelSendString([SPKUtils getIvarForObj:viewer name:"_threadId"]);
@@ -141,7 +128,7 @@ static NSString *SPKReelSendTargetName(UIViewController *viewer, BOOL *outIsGrou
         return SPKReelSendString(SPKReelSendKVC(viewer, @"threadName"));
     }
 
-    // 1:1 fallback: the reel's sharer is the partner unless it was you.
+    // For a person, whoever shared the reel, unless it was sent from this account.
     id sender = [SPKUtils getIvarForObj:viewer name:"_sender"];
     NSString *senderPk = SPKReelSendString(SPKReelSendKVC(sender, @"pk"));
     NSString *username = SPKReelSendString(SPKReelSendKVC(sender, @"username"));
@@ -191,7 +178,7 @@ static void SPKConfirmReelSendToThread(UIViewController *viewer, void (^send)(vo
 
 %end
 
-%end // group SPKDMInteractionConfirmHooks
+%end
 
 #pragma mark - Entry point
 

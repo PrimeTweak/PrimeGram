@@ -2,20 +2,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A premium, reusable vector-drawn Sparkle logo view with built-in twinkling
-/// and breathing micro-animations. It automatically scales to fit its bounds.
+/// The logo of the tweak, drawn and animated.
 @interface SPKBrandLogoView : UIView
 
 @property (nonatomic, strong, readonly) UIView *mainStarContainer;
 @property (nonatomic, strong, readonly) UIView *flankingStarsContainer;
 
-/// Starts the twinkling and breathing animations.
+/// Starts the animation.
 - (void)startAnimating;
 
-/// Stops the animations.
+/// Stops it.
 - (void)stopAnimating;
 
-/// Dynamically scales and fades the logo parts based on the scroll progress of the onboarding sheet.
+/// Follows the page of the welcome screen.
 - (void)setScrollProgress:(CGFloat)progress;
 
 @end

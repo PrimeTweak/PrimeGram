@@ -5,12 +5,8 @@
 
 #import <objc/runtime.h>
 
-// Instagram's own ordinals, device-verified identical on 410.1.0 and 444.0.0:
-// 0 none, 1 loading, 2 follow, 3 following, 4 requested, 5 user not found,
-// 6 follow back, 7 unblock. Class-dump output omits enumerations, so re-deriving
-// them after an Instagram release means walking buttonState on a throwaway
-// control and reading back its titleLabel. A wrong ordinal only mis-renders the
-// control, so a shifted ladder shows the wrong label rather than misbehaving.
+// Instagram's numbers: 0 none, 1 loading, 2 follow, 3 following, 4 requested, 5 not found, 6
+// follow back, 7 unblock.
 static long long const kSPKNativeStateLoading = 1;
 static long long const kSPKNativeStateNotFollowing = 2;
 static long long const kSPKNativeStateFollowing = 3;
@@ -24,10 +20,9 @@ static CGFloat const kSPKFollowButtonCornerRadius = 8.0;
 static const void *kSPKFollowButtonIsNativeKey = &kSPKFollowButtonIsNativeKey;
 static const void *kSPKFollowButtonStateKey = &kSPKFollowButtonStateKey;
 
-// MARK: - Sparkle stand-in
+// MARK: - Similar button
 
-/// Used when Instagram's control cannot be resolved. Owns its spinner so both
-/// paths present an in-flight state the same way from the caller's side.
+/// Used when Instagram's own is missing.
 @interface SPKFollowButtonFallback : UIButton
 @property (nonatomic, strong) UIActivityIndicatorView *spinner;
 @end
@@ -56,13 +51,12 @@ static const void *kSPKFollowButtonStateKey = &kSPKFollowButtonStateKey;
 
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
-    // UIButtonTypeCustom does not dim on touch the way the system type does.
+    // Darkens while pressed.
     self.alpha = highlighted ? 0.6 : 1.0;
 }
 
 - (CGSize)intrinsicContentSize {
-    // Carries its own metrics so callers can drop it in wherever Instagram's
-    // control goes, including cells that pin no explicit size.
+    // The same size as Instagram's.
     CGSize size = [super intrinsicContentSize];
     size.width = MAX(size.width + 28.0, kSPKFollowButtonMinimumWidth);
     size.height = MAX(size.height + 12.0, kSPKFollowButtonHeight);
@@ -71,21 +65,15 @@ static const void *kSPKFollowButtonStateKey = &kSPKFollowButtonStateKey;
 
 @end
 
-// MARK: - Runtime resolution
+// MARK: - Finding it
 
 static Class SPKNativeFollowButtonClass(void) {
     static Class buttonClass;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Plain Objective-C on older builds; a Swift class in its own module on
-        // newer ones, where the runtime name is mangled.
-        for (NSString *name in @[ @"IGFollowButton", @"_TtC14IGFollowButton14IGFollowButton" ]) {
-            Class candidate = NSClassFromString(name);
-            if (candidate && [candidate instancesRespondToSelector:@selector(setViewConfiguration:)]) {
-                buttonClass = candidate;
-                break;
-            }
-        }
+        Class candidate = SPKResolveIGClass(@"IGFollowButton.IGFollowButton");
+        if ([candidate instancesRespondToSelector:@selector(setViewConfiguration:)])
+            buttonClass = candidate;
     });
     return buttonClass;
 }
@@ -101,7 +89,7 @@ static id SPKNativeFollowButtonConfiguration(void) {
     }
 }
 
-// MARK: - State mapping
+// MARK: - States
 
 static long long SPKNativeStateForState(SPKFollowButtonState state) {
     switch (state) {
@@ -131,7 +119,7 @@ static NSString *SPKFallbackTitleForState(SPKFollowButtonState state) {
     return @"Follow";
 }
 
-// MARK: - Public API
+// MARK: - Use
 
 @implementation SPKFollowButton
 
@@ -182,8 +170,7 @@ static NSString *SPKFallbackTitleForState(SPKFollowButtonState state) {
         return;
     SPKFollowButtonFallback *fallback = (SPKFollowButtonFallback *)button;
 
-    // Following and Requested are both settled relationships, so they take the
-    // quiet treatment; the two calls to action stay prominent.
+    // Gray once followed or requested.
     BOOL prominent = (state == SPKFollowButtonStateNotFollowing || state == SPKFollowButtonStateFollowBack);
     [fallback setTitle:SPKFallbackTitleForState(state) forState:UIControlStateNormal];
     [fallback setTitleColor:prominent ? UIColor.whiteColor : [SPKUtils SPKColor_InstagramPrimaryText]
@@ -217,8 +204,7 @@ static NSString *SPKFallbackTitleForState(SPKFollowButtonState state) {
     button.userInteractionEnabled = !loading;
 
     if (!loading) {
-        // Both paths come back the same way: repaint the resting state that
-        // applyState: recorded, so nothing has to stash a title of its own.
+        // Shows the previous state again.
         if ([button isKindOfClass:SPKFollowButtonFallback.class])
             [((SPKFollowButtonFallback *)button).spinner stopAnimating];
         NSNumber *resting = objc_getAssociatedObject(button, kSPKFollowButtonStateKey);
@@ -227,8 +213,7 @@ static NSString *SPKFallbackTitleForState(SPKFollowButtonState state) {
     }
 
     if ([self isNativeButton:button]) {
-        // Instagram models the in-flight request as a button state of its own, so
-        // use that rather than layering a spinner over its title.
+        // Instagram has a state for this.
         ((id<SPKIGFollowButtonConforming>)button).buttonState = kSPKNativeStateLoading;
         return;
     }

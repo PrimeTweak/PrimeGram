@@ -22,12 +22,12 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
 @property (nonatomic, strong) UITextField *nameField;
 @property (nonatomic, strong) UITextField *usernameField;
 @property (nonatomic, strong) UIDatePicker *datePicker;
-// Pending owner-account selection (applied on save). nil PK = unassigned.
+// The chosen account, saved at the end. nil for none.
 @property (nonatomic, copy, nullable) NSString *selectedOwnerPK;
 @property (nonatomic, copy, nullable) NSString *selectedOwnerUsername;
-// Read-only (label, value) info pairs.
+// The other details.
 @property (nonatomic, copy) NSArray<NSArray<NSString *> *> *infoRows;
-// The item's original link, shown as the last info row and copied on tap.
+// The link to the post.
 @property (nonatomic, strong, nullable) NSURL *originalLink;
 @end
 
@@ -98,8 +98,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
     }
     self.originalLink = [self.file originalWebURL];
     if (self.originalLink) {
-        // Without the scheme and "www.", which say nothing and push the part
-        // that identifies the link out of a one-line cell.
+        // Without "https://www.", to fit on one line.
         NSString *shown = self.originalLink.absoluteString;
         for (NSString *prefix in @[ @"https://", @"http://", @"www." ]) {
             if ([shown hasPrefix:prefix])
@@ -154,7 +153,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
     return section == 0 ? @"Details" : @"Info";
 }
 
-// The settings pages' template: their headers, and bands between groups.
+// Same look as the settings.
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
     return SPKSettingsSectionHeaderView([self tableView:tableView titleForHeaderInSection:section], section, nil, NULL);
 }
@@ -215,7 +214,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
         cell.textLabel.text = row.firstObject;
         cell.detailTextLabel.text = row.lastObject;
         if ([self isLinkRowAtIndexPath:indexPath]) {
-            // The one info row that does something: tapping it copies the link.
+            // A tap copies the link.
             cell.detailTextLabel.textColor = [SPKUtils SPKColor_InstagramBlue];
             cell.detailTextLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -238,9 +237,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
     return username.length > 0 ? [@"@" stringByAppendingString:username] : self.selectedOwnerPK;
 }
 
-// Accounts offered in the picker: the roster of seen accounts, plus the file's
-// current owner if it isn't in the roster (so an external/edited owner stays
-// selectable).
+// The known accounts, with the one of the file.
 - (NSArray<NSDictionary *> *)pickerAccounts {
     NSMutableArray<NSDictionary *> *accounts = [[SPKAccountManager knownAccounts] mutableCopy];
     BOOL hasSelected = NO;

@@ -20,8 +20,7 @@
 @property (nonatomic, strong) UIImageView *favoriteBadge;
 @property (nonatomic, strong) UIImageView *selectionBadge;
 @property (nonatomic, strong) NSLayoutConstraint *favoriteTrailingConstraint;
-/// Bumped on every reconfigure so an async thumbnail that finishes after the cell
-/// has been recycled is dropped instead of painted onto the wrong item.
+/// Changes each time the tile is used again, so a late preview is not shown on the wrong file.
 @property (nonatomic, assign) NSUInteger thumbnailToken;
 
 @end
@@ -42,8 +41,7 @@
         _thumbnailView.clipsToBounds = YES;
         [self.contentView addSubview:_thumbnailView];
 
-        // Bottom gradient scrim so the video glyph / duration stay legible over
-        // bright thumbnails. Sits above the thumbnail, below the badges.
+        // Darkens the bottom, so the text is readable.
         _bottomScrim = [CAGradientLayer layer];
         _bottomScrim.colors = @[ (id)[UIColor clearColor].CGColor,
                                  (id)[[UIColor blackColor] colorWithAlphaComponent:0.95].CGColor ];
@@ -52,7 +50,7 @@
         _bottomScrim.hidden = YES;
         [self.contentView.layer addSublayer:_bottomScrim];
 
-        // Top gradient scrim keeps the source badge / favorite legible.
+        // Same at the top.
         _topScrim = [CAGradientLayer layer];
         _topScrim.colors = @[ (id)[[UIColor blackColor] colorWithAlphaComponent:0.95].CGColor,
                               (id)[UIColor clearColor].CGColor ];
@@ -84,7 +82,7 @@
         _durationLabel.hidden = YES;
         [self.contentView addSubview:_durationLabel];
 
-        // Bottom-left vertical stack for username & folder context.
+        // Username and folder
         _bottomLeftStack = [[UIStackView alloc] init];
         _bottomLeftStack.translatesAutoresizingMaskIntoConstraints = NO;
         _bottomLeftStack.axis = UILayoutConstraintAxisVertical;
@@ -147,7 +145,7 @@
             [_thumbnailView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor],
             [_thumbnailView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
 
-            // Source badge (top-left).
+            // Source
             [_sourceBadge.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor
                                                        constant:6],
             [_sourceBadge.topAnchor constraintEqualToAnchor:self.contentView.topAnchor
@@ -155,7 +153,7 @@
             [_sourceBadge.widthAnchor constraintEqualToConstant:14],
             [_sourceBadge.heightAnchor constraintEqualToConstant:14],
 
-            // Video glyph + duration (bottom-right).
+            // Duration of a video
             [_durationLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor
                                                           constant:-6],
             [_durationLabel.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor
@@ -167,7 +165,6 @@
             [_videoBadge.widthAnchor constraintEqualToConstant:14],
             [_videoBadge.heightAnchor constraintEqualToConstant:14],
 
-            // Bottom-left stack constraints.
             [_bottomLeftStack.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor
                                                            constant:6],
             [_bottomLeftStack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor
@@ -204,10 +201,8 @@
     CGFloat height = CGRectGetHeight(self.contentView.bounds);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    // Bottom scrim spans the lower third of the cell.
     CGFloat bottomHeight = MAX(28.0, height * 0.34);
     self.bottomScrim.frame = CGRectMake(0.0, height - bottomHeight, width, bottomHeight);
-    // Top scrim is identical to bottom scrim.
     CGFloat topHeight = bottomHeight;
     self.topScrim.frame = CGRectMake(0.0, 0.0, width, topHeight);
     [CATransaction commit];
@@ -215,13 +210,7 @@
 
 - (void)prepareForReuse {
     [super prepareForReuse];
-    // Deliberately minimal. Every other property this cell displays is
-    // unconditionally reassigned by configureWithGalleryFile:... immediately
-    // after dequeue, so clearing it here is redundant work on every reuse.
-    //
-    // The invariant this relies on: a dequeued cell is always configured before
-    // it is shown. If a caller ever dequeues one without configuring it, it will
-    // display the previous item's content.
+    // The rest is filled right after, so nothing else is cleared.
     self.thumbnailToken++;
     self.file = nil;
     self.thumbnailView.image = nil;
@@ -277,9 +266,7 @@ static NSString *SPKGalleryGridFormatDuration(double seconds) {
                    showsUsername:(BOOL)showsUsername
                       folderName:(nullable NSString *)folderName {
     self.file = file;
-    // Only an in-memory hit is resolved inline. Anything that needs the disk (or
-    // a render) goes to the background, so a fast scroll never blocks the main
-    // thread on a file read plus a JPEG decode per cell.
+    // In memory: shown now. Otherwise loaded away from the screen.
     NSUInteger token = ++self.thumbnailToken;
     UIImage *thumb = [SPKGalleryFile cachedThumbnailForFile:file];
     if (thumb) {
@@ -307,7 +294,6 @@ static NSString *SPKGalleryGridFormatDuration(double seconds) {
     self.durationLabel.text = durationText;
     self.durationLabel.hidden = (durationText == nil);
 
-    // Source-type badge (top-left).
     if (showsSource) {
         NSString *symbol = [SPKGalleryFile symbolNameForSource:(SPKGallerySource)file.source];
         NSString *filledSymbol = [symbol stringByAppendingString:@"_filled"];
@@ -324,7 +310,6 @@ static NSString *SPKGalleryGridFormatDuration(double seconds) {
         self.sourceBadge.hidden = YES;
     }
 
-    // Username caption (bottom-left), truncated to fit.
     NSString *username = file.sourceUsername.length > 0 ? file.sourceUsername : nil;
     if (showsUsername && username) {
         self.usernameLabel.text = [NSString stringWithFormat:@"@%@", username];
@@ -334,7 +319,6 @@ static NSString *SPKGalleryGridFormatDuration(double seconds) {
         self.usernameLabel.hidden = YES;
     }
 
-    // Folder caption (bottom-left), below username.
     if (folderName.length > 0) {
         self.folderLabel.text = folderName;
         self.folderStack.hidden = NO;
@@ -343,9 +327,7 @@ static NSString *SPKGalleryGridFormatDuration(double seconds) {
         self.folderStack.hidden = YES;
     }
 
-    // Scrims only when there is overlay content to keep legible. Toggle their
-    // hidden state with implicit layer animations disabled, otherwise the scrim
-    // fades in/out when the cell is reconfigured and reads as a flash.
+    // Darkened only under a text, and without animation, or it would flash.
     BOOL hasBottomOverlay = hasTypeBadge || (showsUsername && username != nil) || (folderName.length > 0);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

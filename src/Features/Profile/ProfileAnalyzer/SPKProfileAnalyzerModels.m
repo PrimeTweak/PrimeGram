@@ -1,8 +1,7 @@
 #import "SPKProfileAnalyzerModels.h"
 #import <objc/runtime.h>
 
-// Reads a value from an IGUser's `_fieldCache` dict, walking the superclass
-// chain to find the ivar. Returns nil for missing keys and NSNull.
+// Reads a value of an account from Instagram's own storage. nil when missing.
 static id spkFieldCacheValue(id obj, NSString *key) {
     if (!obj || !key)
         return nil;
@@ -148,7 +147,7 @@ static NSString *spkStringFromValue(id value) {
     double first = [d[@"first_seen"] doubleValue];
     double last = [d[@"last_seen"] doubleValue];
     if (last <= 0)
-        last = [[NSDate date] timeIntervalSince1970]; // legacy zero -> "now"
+        last = [[NSDate date] timeIntervalSince1970]; // no date: now
     if (first <= 0)
         first = last;
     SPKProfileAnalyzerVisit *v = [self new];
@@ -244,8 +243,7 @@ static NSString *spkStringFromValue(id value) {
 - (BOOL)fullNameChanged {
     return ![(self.previous.fullName ?: @"") isEqualToString:(self.current.fullName ?: @"")];
 }
-// Compare profile_pic_id (stable per upload); URL diffing is useless because
-// IG rotates the CDN host per request. Skip when either side lacks the id.
+// Compares the number of the picture, since its address changes all the time.
 - (BOOL)profilePicChanged {
     NSString *a = self.previous.profilePicID;
     NSString *b = self.current.profilePicID;
@@ -310,7 +308,7 @@ static NSArray *spkIntersect(NSArray *a, NSSet *bSet) {
         r.youStartedFollowing = spkSubtract(current.following, prevFollowing);
         r.youUnfollowed = spkSubtract(previous.following, followingSet);
 
-        // Same pk in both snapshots, any tracked field differs.
+        // The same account in both scans, with something different.
         NSMutableDictionary *prevByPK = [NSMutableDictionary dictionary];
         for (SPKProfileAnalyzerUser *u in previous.followers)
             prevByPK[u.pk] = u;
@@ -367,7 +365,7 @@ static NSArray *spkIntersect(NSArray *a, NSSet *bSet) {
     SPKProfileAnalyzerChangeEvent *e = [self new];
     e.type = [d[@"type"] integerValue];
     e.user = u;
-    e.previousUser = [SPKProfileAnalyzerUser userFromJSONDict:d[@"previous_user"]]; // nil-safe
+    e.previousUser = [SPKProfileAnalyzerUser userFromJSONDict:d[@"previous_user"]]; // can be nil
     e.date = [NSDate dateWithTimeIntervalSince1970:[d[@"date"] doubleValue]];
     e.seen = [d[@"seen"] boolValue];
     return e;

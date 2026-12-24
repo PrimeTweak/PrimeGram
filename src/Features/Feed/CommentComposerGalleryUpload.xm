@@ -6,13 +6,9 @@
 #import "../../Shared/Gallery/SPKGalleryPickerViewController.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
-// Long-press the comment composer's photo entry button to attach an image from the
-// in-app Sparkle Gallery. A normal tap still opens Instagram's own photo
-// gallery; the long-press routes through our gallery picker sheet instead and feeds
-// the chosen image into the composer via the same entry point IG uses internally
-// (-setupImageBeforeCommentComposingBeginWithSelectedPhoto:, which takes a UIImage).
+// Holding the photo button of the comment field opens the Gallery and attaches the chosen
+// photo. A tap still opens Instagram's own photos.
 
 static NSString *const kSPKCommentGalleryUploadPref = @"general_comments_gallery_upload";
 static const void *kSPKCommentGalleryGestureKey = &kSPKCommentGalleryGestureKey;
@@ -21,8 +17,7 @@ static inline BOOL SPKCommentGalleryUploadEnabled(void) {
     return [SPKUtils getBoolPref:kSPKCommentGalleryUploadPref];
 }
 
-// _lazyPhotoEntryButton / _lazyPhotoCommentButton are IGLazyView wrappers (NOT UIViews).
-// The real button view is created lazily and retrieved via -viewIfLoaded.
+// Instagram creates the button only when needed; nil until then.
 static UIView *SPKCommentComposerLoadedView(id lazyView) {
     if (![lazyView respondsToSelector:@selector(viewIfLoaded)])
         return nil;
@@ -43,8 +38,7 @@ static UIView *SPKCommentComposerPhotoEntryButton(UIView *composerView) {
     return nil;
 }
 
-// The composer view's delegate is the IGCommentComposerController, which exposes the
-// public attach entry point used here. Walk up from the button to find the composer.
+// The comment field that holds this button.
 static UIView *SPKCommentComposerViewForView(UIView *view) {
     UIView *candidate = view;
     while (candidate && ![candidate isKindOfClass:NSClassFromString(@"IGCommentComposerView")]) {
@@ -68,7 +62,7 @@ static void SPKCommentComposerAttachImage(UIView *composerView, UIImage *image) 
     @try {
         ((void (*)(id, SEL, id))objc_msgSend)(controller, setup, image);
     } @catch (NSException *exception) {
-        SPKLog(@"Comments", @"[Sparkle] attach photo threw: %@", exception);
+        SPKLog(@"Comments", @"Could not attach the photo: %@", exception);
     }
 }
 
@@ -145,7 +139,6 @@ static void SPKCommentComposerInstallLongPress(UIView *composerView) {
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"CommentComposerGalleryUpload.layoutSubviews");
     SPKCommentComposerInstallLongPress((UIView *)self);
 }
 

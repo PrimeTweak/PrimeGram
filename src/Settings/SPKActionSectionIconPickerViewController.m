@@ -25,10 +25,8 @@
     return self;
 }
 
-// Maps any stored icon name (a shorthand alias like "carousel"/"action", or a
-// raw "ig_icon_*" catalog name) to the canonical catalog name actually rendered,
-// so a selection made via the old shorthand "Shortcuts" list still highlights the
-// matching real icon in the unified Instagram list.
+// The full Instagram name of a saved icon, which can be a short name, so the list highlights
+// the right one.
 + (NSString *)canonicalNameForIconName:(NSString *)iconName {
     if (iconName.length == 0)
         return @"";
@@ -56,10 +54,7 @@
 }
 
 - (UIImage *)imageForItem:(SPKIconPickerItem *)item {
-    return [SPKAssetUtils instagramIconNamed:item.identifier
-                                   pointSize:28.0
-                                      source:[SPKInstagramIconCatalog isInstagramBundleIconName:item.identifier] ? SPKAssetCatalogSourceFBSharedFramework : SPKAssetCatalogSourceAutomatic
-                               renderingMode:UIImageRenderingModeAlwaysTemplate];
+    return [SPKAssetUtils instagramIconNamed:item.identifier pointSize:28.0];
 }
 
 - (BOOL)isSelectedItem:(SPKIconPickerItem *)item {

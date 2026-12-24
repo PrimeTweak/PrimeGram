@@ -3,8 +3,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Storage / maintenance page for the deleted-messages log. Mirrors the gallery
-// settings layout: storage stats up top, then destructive maintenance actions.
+// The space used by the deleted messages, and what clears it.
 @interface SPKDeletedMessagesStorageViewController : SPKSettingsViewController
 @end
 

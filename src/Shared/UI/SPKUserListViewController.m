@@ -24,8 +24,8 @@ typedef NS_ENUM(NSInteger, SPKUserListSortMode) {
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UIImageView *verifiedBadge;
 @property (nonatomic, strong) UILabel *subtitleLabel;
-@property (nonatomic, strong) NSLayoutConstraint *nameTopConstraint;    // active with a subtitle
-@property (nonatomic, strong) NSLayoutConstraint *nameCenterConstraint; // active when name stands alone
+@property (nonatomic, strong) NSLayoutConstraint *nameTopConstraint;    // with a second line
+@property (nonatomic, strong) NSLayoutConstraint *nameCenterConstraint; // without one
 @end
 
 @implementation SPKUserListCell
@@ -89,7 +89,7 @@ typedef NS_ENUM(NSInteger, SPKUserListSortMode) {
     return self;
 }
 
-// With no subtitle, vertically center the title instead of top-aligning it.
+// Centered without a second line.
 - (void)setSubtitleShown:(BOOL)shown {
     self.subtitleLabel.hidden = !shown;
     self.nameCenterConstraint.active = !shown;
@@ -178,21 +178,18 @@ typedef NS_ENUM(NSInteger, SPKUserListSortMode) {
 #pragma mark - Bar buttons
 
 - (void)installBarButtons {
-    // Keep the toolbar to at most two items: a "+" for the primary add action,
-    // and a single "•••" overflow that folds sort + "How It Works" together.
+    // Two buttons at most: "+" and a menu.
     NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
     if (self.showsAddButton)
         [items addObject:SPKMediaChromeTopBarButtonItemWithTint(@"plus", self, @selector(spk_addTapped), [SPKUtils SPKColor_InstagramPrimaryText], @"Add")];
-    // When the overflow folds nothing but sort, say so with the sort glyph: "•••"
-    // promises more than the menu delivers. It only earns the dots once something
-    // else ("How It Works") shares it.
+    // The icon of the order when the menu has nothing else.
     if (self.enablesSort || self.infoText.length) {
         BOOL sortOnly = (self.enablesSort && self.infoText.length == 0);
         [items addObject:SPKMediaChromeTopBarMenuButtonItem(sortOnly ? @"sort" : @"more",
                                                             [self moreMenu],
                                                             sortOnly ? @"Sort" : @"More")];
     }
-    // A subclass's own buttons get their own bubble at the trailing edge.
+    // The other buttons are on their own.
     NSArray<UIBarButtonItem *> *extraItems = [self additionalTrailingBarItems] ?: @[];
     if (extraItems.count)
         SPKMediaChromeSetTrailingTopBarItemGroups(self.navigationItem, @[ items, extraItems ]);
@@ -423,12 +420,11 @@ typedef NS_ENUM(NSInteger, SPKUserListSortMode) {
 }
 
 - (void)didSelectItem:(SPKUserListItem *)item {
-    // Default: open the profile if the title is an @username.
+    // Opens the profile.
     NSString *title = item.title;
     if ([title hasPrefix:@"@"])
         title = [title substringFromIndex:1];
-    // The pk goes along for the ride whenever the item carries one: opening by
-    // username alone costs a network round trip before anything is presented.
+    // With its number, the profile opens right away.
     if (item.pk.length || title.length)
         [SPKUtils openInstagramProfileForUser:nil pk:item.pk username:title fromViewController:self];
 }

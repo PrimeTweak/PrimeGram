@@ -11,7 +11,6 @@
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
 static NSInteger const kSPKAudioPageDownloadButtonTag = 1351;
 static const void *kSPKAudioPageButtonKey = &kSPKAudioPageButtonKey;
@@ -72,7 +71,7 @@ static NSURL *SPKAudioPageURL(id object, NSArray<NSString *> *names) {
 }
 
 static NSURL *SPKAudioPageResolveAudioURL(id asset) {
-    NSURL *url = SPKAudioPageURL(asset, @[ @"audioFileUrl", @"audioFileURL", @"progressiveDownloadURL", @"playableAudioURL", @"audioURL" ]);
+    NSURL *url = SPKAudioPageURL(asset, @[ @"audioFileUrl", @"audioFileURL", @"playableAudioURL", @"audioURL" ]);
     if (url)
         return url;
     NSData *manifestData = SPKAudioPageReadIvar(asset, "_dashManifestData");
@@ -173,7 +172,7 @@ static UIImage *SPKAudioPageMenuIcon(NSString *iconName) {
 }
 
 static UIImage *SPKAudioPageActionIcon(NSString *identifier, NSString *fallbackIconName) {
-    UIImage *actionButtonIcon = SPKActionButtonMenuIconForIdentifier(identifier, 22.0);
+    UIImage *actionButtonIcon = SPKActionButtonMenuIconForIdentifier(identifier);
     if (actionButtonIcon)
         return actionButtonIcon;
     return SPKAudioPageMenuIcon(fallbackIconName);
@@ -191,8 +190,8 @@ static NSDictionary *SPKAudioPageResolvedPayload(UIView *sourceView) {
 
     SPKGallerySaveMetadata *metadata = [[SPKGallerySaveMetadata alloc] init];
     metadata.source = (int16_t)SPKGallerySourceAudioPage;
-    // `artist` is the owning account; `artistDisplayName` is a display name ("Taylor Swift")
-    // for songs, which is not a username and must not become one.
+    // The account that owns the sound. For a song, the other name is the singer's, not an
+    // account.
     id artist = SPKAudioPageCall(asset, @"artist");
     NSString *username = [SPKUtils sanitizedInstagramUsername:SPKAudioPageStringForAsset(artist, @[ @"username" ])];
     if (username.length > 0) {
@@ -201,7 +200,7 @@ static NSDictionary *SPKAudioPageResolvedPayload(UIView *sourceView) {
     } else {
         NSString *rawArtist = SPKAudioPageStringForAsset(asset, @[ @"artistDisplayName", @"username", @"displayArtist" ]);
         metadata.sourceUsername = [SPKUtils sanitizedInstagramUsername:rawArtist];
-        // A name that is not a handle still names the file, never the profile attribution.
+        // This name is only used for the file.
         if (metadata.sourceUsername.length == 0 && rawArtist.length > 0)
             metadata.importFileNameStem = rawArtist;
     }
@@ -287,7 +286,7 @@ static UIButton *SPKAudioPageButtonForHost(UIView *host) {
 }
 
 static void SPKAudioPageInstallButton(UIView *bar) {
-    // Master audio-downloads toggle also gates the audio-page button entirely.
+    // Also depends on the main switch of audio downloads.
     if (![SPKUtils getBoolPref:@"downloads_audio_enabled"] ||
         ![SPKUtils getBoolPref:@"downloads_audio_page_button"]) {
         [[bar viewWithTag:kSPKAudioPageDownloadButtonTag] removeFromSuperview];
@@ -309,9 +308,7 @@ static void SPKAudioPageInstallButton(UIView *bar) {
         [host addSubview:canvas];
         SPKAudioPagePinEdges(canvas, host);
 
-        // Keep a native UIButton as the menu source so iOS 26 can morph the
-        // button image with the menu, but put it inside SPKChromeCanvas so
-        // Hide UI on Capture redacts it instead of removing it from screen.
+        // Held by a view that disappears from screenshots, when that option is on.
         button = [UIButton buttonWithType:UIButtonTypeSystem];
         button.showsMenuAsPrimaryAction = NO;
         button.adjustsImageWhenHighlighted = YES;
@@ -367,9 +364,7 @@ SPKAudioPageRunDefaultAction(sender ?: (UIView *)self);
 %hook _TtC16IGAudioPageSwift26IGAudioPageHeaderActionBar
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"AudioPageDownload.layoutSubviews");
-    // Only install/reposition if the button doesn't exist yet or the anchor moved.
-    // Avoid touching the button mid-animation (menu morph) which breaks Liquid Glass.
+    // Moving it while its menu opens would break the animation.
     UIView *existing = [(UIView *)self viewWithTag:kSPKAudioPageDownloadButtonTag];
     if ([existing isKindOfClass:UIView.class] && !existing.hidden && !CGRectIsEmpty(existing.frame)) {
         UIView *anchor = SPKAudioPageButtonAnchor((UIView *)self);
@@ -379,7 +374,7 @@ SPKAudioPageRunDefaultAction(sender ?: (UIView *)self);
                                          CGRectGetMidY(anchor.frame) - side / 2.0,
                                          side, side);
             if (CGRectEqualToRect(existing.frame, expected)) {
-                return; // Nothing changed, don't touch the button.
+                return; // already in place
             }
         }
     }

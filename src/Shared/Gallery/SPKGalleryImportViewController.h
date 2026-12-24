@@ -2,7 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Queue media from the Files picker, edit full `SPKGallerySaveMetadata` per file or via shared defaults, then import into the gallery folder `destinationFolderPath` (nil = root).
+/// Imports files into the Gallery: chooses them, fills their details, then adds them to a
+/// folder, or to none with nil.
 @interface SPKGalleryImportViewController : UITableViewController
 
 - (instancetype)initWithDestinationFolderPath:(nullable NSString *)folderPath NS_DESIGNATED_INITIALIZER;

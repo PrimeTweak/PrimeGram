@@ -18,13 +18,11 @@ NSArray<NSNumber *> *SPKGalleryHiddenSources(void) {
 
 NSPredicate *SPKGalleryAccountScopePredicate(void) {
     if (![SPKUtils getBoolPref:@"gallery_filter_current_account"])
-        return nil; // "All accounts"
+        return nil; // all accounts
     NSString *pk = [SPKAccountManager currentAccountPK];
     if (pk.length == 0)
-        return nil; // logged out / unresolved — don't hide anything
-    // Strictly the current account's files. Pre-existing/unassigned files are
-    // not shown here; the settings toggle offers to claim them on enable, and
-    // any file can be (re)assigned from its edit-details sheet.
+        return nil; // unknown account: nothing is hidden
+    // Only this account. A file without one can be given to an account in its details.
     return [NSPredicate predicateWithFormat:@"ownerAccountPK == %@", pk];
 }
 

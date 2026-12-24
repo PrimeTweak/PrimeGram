@@ -10,11 +10,9 @@ static BOOL SPKShouldConfirmCall(NSString *key) {
 %group SPKCallConfirmHooks
 
 %hook IGDirectThreadCallButtonsCoordinator
-// Voice Call
+// Voice call
 - (void)_didTapAudioButton {
     if (SPKShouldConfirmCall(kSPKAudioCallConfirmKey)) {
-        SPKLog(@"General", @"[Sparkle] Call confirm triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -26,26 +24,9 @@ static BOOL SPKShouldConfirmCall(NSString *key) {
     }
 }
 
-- (void)_didTapAudioButton:(id)arg1 {
-    if (SPKShouldConfirmCall(kSPKAudioCallConfirmKey)) {
-        SPKLog(@"General", @"[Sparkle] Call confirm triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-            }
-                       title:@"Start audio call"
-                     message:@"The call starts as soon as you confirm."];
-    } else {
-        return %orig;
-    }
-}
-
-// Video Call
+// Video call
 - (void)_didTapVideoButton {
     if (SPKShouldConfirmCall(kSPKVideoCallConfirmKey)) {
-        SPKLog(@"General", @"[Sparkle] Call confirm triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -57,20 +38,6 @@ static BOOL SPKShouldConfirmCall(NSString *key) {
     }
 }
 
-- (void)_didTapVideoButton:(id)arg1 {
-    if (SPKShouldConfirmCall(kSPKVideoCallConfirmKey)) {
-        SPKLog(@"General", @"[Sparkle] Call confirm triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-            }
-                       title:@"Start video call"
-                     message:@"The call starts as soon as you confirm."];
-    } else {
-        return %orig;
-    }
-}
 %end
 
 %end

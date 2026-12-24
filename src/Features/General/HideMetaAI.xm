@@ -1,6 +1,5 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 #import "ExternalShareOptionHiding.h"
 
 static inline BOOL SPKHideMetaAIDirect(void) {
@@ -23,9 +22,27 @@ static inline BOOL SPKHideMetaAIGlobal(void) {
     return [SPKUtils getBoolPref:@"general_hide_meta_ai_global"];
 }
 
-// Drops the gen-AI rows from a Direct message long-press menu.
-// 31: Restyle
-// 41: Make AI image
+// The list without the rows that belong to Meta AI.
+static NSArray *SPKHideMetaAIRows(NSArray *rows, BOOL (^isMetaAI)(id row)) {
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:rows.count];
+    for (id row in rows) {
+        if (!isMetaAI(row))
+            [kept addObject:row];
+    }
+    return [kept copy];
+}
+
+// Writes one field of an Instagram configuration object. The fields are generated at build
+// time, so a name that no longer exists raises an exception.
+static void SPKHideMetaAISet(id config, NSString *field, id value) {
+    @try {
+        [config setValue:value forKeyPath:field];
+    } @catch (NSException *exception) {
+        SPKLog(@"General", @"Could not hide a Meta AI button: %@", exception.reason);
+    }
+}
+
+// Removes "Restyle" (31) and "Make AI image" (41) from a message's long-press menu.
 static NSArray *SPKHideMetaAIDirectMenuOptions(NSArray *options) {
     if (!SPKHideMetaAIDirect() || ![options isKindOfClass:NSArray.class])
         return options;
@@ -33,134 +50,141 @@ static NSArray *SPKHideMetaAIDirectMenuOptions(NSArray *options) {
     return [options filteredArrayUsingPredicate:predicate];
 }
 
-static void SPKHideMetaAIImagineTile(IGDirectMediaPickerConfig *config) {
-    if (!SPKHideMetaAIDirect() || !config)
-        return;
-    SPKLog(@"General", @"[Sparkle] Hiding meta ai: imagine tile in media picker");
-    @try {
-        IGDirectMediaPickerGalleryConfig *galleryConfig = [config valueForKey:@"galleryConfig"];
-        [galleryConfig setValue:0 forKey:@"isImagineEntryPointEnabled"];
-    }
-    @catch (NSException *exception) {
-        SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-    }
+// YES for a search bar that belongs to the messages.
+static BOOL SPKHideMetaAISearchBarIsInMessages(UIView *view) {
+    while (view && ![view isKindOfClass:%c(IGSearchBar)])
+        view = view.superview;
+    id delegate = [(IGSearchBar *)view rightAccessoryButtonDelegate];
+    return delegate && [NSStringFromClass([delegate class]) containsString:@"IGDirect"];
+}
+
+// YES for a person of the list who is in fact an AI.
+static BOOL SPKHideMetaAIRecipientIsBot(id recipient) {
+    return ([recipient respondsToSelector:@selector(isMetaAiBot)] && [(IGDirectShareRecipient *)recipient isMetaAiBot]) ||
+           ([recipient respondsToSelector:@selector(isConnectedAIBot)] && [(IGDirectShareRecipient *)recipient isConnectedAIBot]) ||
+           [SPKUtils getIvarForObj:recipient name:"_genAIBotMetadata"] != nil;
 }
 
 %group SPKHideMetaAIHooks
 
-// Direct
+#pragma mark - Messages
 
-// Meta AI button functionality on direct search bar
-%hook IGDirectInboxViewController
-- (void)searchBarMetaAIButtonTappedOnSearchBar:(id)arg1 {
-    if (SPKHideMetaAIDirect()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct search bar functionality");
+// The Meta AI button of the search bars in messages, when it is still on screen.
+%hook _TtC31IGDirectInboxSearchBarPresenter31IGDirectInboxSearchBarPresenter
+- (void)searchBarMetaAIButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
+}
 
-        return;
-    }
-
-    return %orig;
+- (void)searchBarMetaAIVoiceButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
 }
 %end
 
-// AI agents in direct new message view
-%hook IGDirectRecipientGenAIBotsResult
-- (id)initWithGenAIBots:(id)arg1 lastFetchedTimestamp:(id)arg2 {
-    if (SPKHideMetaAIDirect()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct recipient ai agents");
+%hook IGDirectInboxSearchController
+- (void)searchBarMetaAIButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
+}
 
-        return nil;
-    }
-
-    return %orig;
+- (void)searchBarMetaAIVoiceButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
 }
 %end
 
-// Meta AI in message composer
+// The AI sections of the message search.
+%hook IGDirectInboxSearchSectionComponentHelpers
++ (id)querySectionPartitioningComponentsWithEnableUnconnectedChannelRecommendations:(BOOL)channels
+                                                                   includeGenAIBots:(BOOL)bots
+                                                            includeAskMetaAISection:(BOOL)askMetaAI
+                                                        includeMetaAISnippetSection:(BOOL)snippet
+                                                             enableNewSecionTitles:(BOOL)newTitles
+                                                     enableMoreAccountsSectionTitle:(BOOL)moreAccounts
+                                                             maxInitialGenAIResults:(long long)maxBots
+                                                   maxInitialTypeaheadPromptResults:(long long)maxPrompts
+                                                             suggestedSectionParams:(id)suggested
+                                                              discoverSectionParams:(id)discover
+                                                    interestBasedChatsSectionParams:(id)interests
+                                                                       sectionOrder:(id)order {
+    BOOL allowed = !SPKHideMetaAIDirect();
+    return %orig(channels, bots && allowed, askMetaAI && allowed, snippet && allowed, newTitles, moreAccounts,
+                 maxBots, maxPrompts, suggested, discover, interests, order);
+}
+%end
+
+// The AI chats entry and the suggested AIs of the new message page. A title is removed too when
+// nothing is left under it.
+%hook IGDirectThreadCreationViewController
+- (id)objectsForListAdapter:(id)arg1 {
+    NSArray *rows = %orig;
+    if (!SPKHideMetaAIDirect())
+        return rows;
+
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:rows.count];
+    BOOL removedUnderTitle = NO;
+    for (id row in rows) {
+        if ([row isKindOfClass:%c(IGLabelItemViewModel)]) {
+            if (removedUnderTitle && [kept.lastObject isKindOfClass:%c(IGLabelItemViewModel)])
+                [kept removeLastObject];
+            removedUnderTitle = NO;
+        } else if (([row isKindOfClass:%c(IGDirectCreateChatCellViewModel)] && [[row diffIdentifier] isEqual:@"agents"]) ||
+                   ([row isKindOfClass:%c(IGDirectRecipientCellViewModel)] && SPKHideMetaAIRecipientIsBot([row recipient]))) {
+            removedUnderTitle = YES;
+            continue;
+        }
+        [kept addObject:row];
+    }
+    if (removedUnderTitle && [kept.lastObject isKindOfClass:%c(IGLabelItemViewModel)])
+        [kept removeLastObject];
+    return [kept copy];
+}
+%end
+
+// The "Summarize" button above new messages. Instagram has two versions of it.
+%hook _TtC48IGDirectThreadViewMetaAISummaryFeatureController48IGDirectThreadViewMetaAISummaryFeatureController
+- (BOOL)shouldShowInThreadFloatingButtonForNewMessagesSeparatorViewModel:(id)viewModel entryPointIsInboxSummaryShortcut:(BOOL)fromInbox {
+    return SPKHideMetaAIDirect() ? NO : %orig;
+}
+%end
+
+%hook _TtC54IGDirectThreadViewMetaAISummaryModernFeatureController54IGDirectThreadViewMetaAISummaryModernFeatureController
+- (BOOL)shouldShowInThreadFloatingButtonForNewMessagesSeparatorViewModel:(id)viewModel entryPointIsInboxSummaryShortcut:(BOOL)fromInbox {
+    return SPKHideMetaAIDirect() ? NO : %orig;
+}
+%end
+
+// The same summary, inside the conversation.
+%hook _TtC26IGDirectMetaAISummaryUtils26IGDirectMetaAISummaryUtils
++ (BOOL)isAISummaryEnabledForUser:(id)user
+                              launcherSet:(id)launcherSet
+                           threadMetadata:(id)metadata
+      isGroupThreadOrEligible1To1Thread:(BOOL)eligible
+            recipientsIncludeBusinessUser:(BOOL)business
+    canShareChatMessagesWithMetaAiAir131:(BOOL)canShare {
+    return SPKHideMetaAIDirect() ? NO : %orig;
+}
+%end
+
+// Meta AI and /imagine in the composer's command list.
 %hook IGDirectCommandSystemListViewController
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
-    NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
-
-    for (id obj in originalObjs) {
-        BOOL shouldHide = NO;
-
-        if (SPKHideMetaAIDirect()) {
-
-            if ([obj isKindOfClass:%c(IGDirectCommandSystemViewModel)]) {
-                IGDirectCommandSystemViewModel *typedObj = (IGDirectCommandSystemViewModel *)obj;
-                IGDirectCommandSystemRow *cmdSystemRow = (IGDirectCommandSystemRow *)[typedObj row];
-
-                IGDirectCommandSystemResult *_commandResult_command = MSHookIvar<IGDirectCommandSystemResult *>(cmdSystemRow, "_commandResult_command");
-
-                if (_commandResult_command != nil) {
-
-                    // Meta AI
-                    if ([[_commandResult_command title] isEqualToString:@"Meta AI"]) {
-                        SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct message composer suggestion");
-
-                        shouldHide = YES;
-                    }
-
-                    // Meta AI (Imagine)
-                    else if ([[_commandResult_command commandString] hasPrefix:@"/imagine"]) {
-                        SPKLog(@"General", @"[Sparkle] Hiding meta ai: direct message composer /imagine suggestion");
-
-                        shouldHide = YES;
-                    }
-                }
-            }
-        }
-
-        // Populate new objs array
-        if (!shouldHide) {
-            [filteredObjs addObject:obj];
-        }
-    }
-
-    return [filteredObjs copy];
+    NSArray *rows = %orig;
+    if (!SPKHideMetaAIDirect())
+        return rows;
+    return SPKHideMetaAIRows(rows, ^BOOL(id row) {
+        if (![row isKindOfClass:%c(IGDirectCommandSystemViewModel)])
+            return NO;
+        IGDirectCommandSystemRow *commandRow = (IGDirectCommandSystemRow *)[(IGDirectCommandSystemViewModel *)row row];
+        IGDirectCommandSystemResult *command = MSHookIvar<IGDirectCommandSystemResult *>(commandRow, "_commandResult_command");
+        return [[command title] isEqualToString:@"Meta AI"] || [[command commandString] hasPrefix:@"/imagine"];
+    });
 }
 %end
 
-// Suggested AI chats in direct inbox header
-%hook IGDirectInboxNavigationHeaderView
-- (id)initWithFrame:(CGRect)arg1
-                title:(id)arg2
-            titleView:(id)arg3
-    directInboxConfig:(IGDirectInboxConfig *)config
-          userSession:(id)arg5
-      loggingDelegate:(id)arg6 {
-    if (SPKHideMetaAIDirect()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai chats in direct inbox header");
-
-        @try {
-            [config setValue:0 forKey:@"shouldShowAIChatsEntrypointButton"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-    }
-
-    return %orig(arg1, arg2, arg3, [config copy], arg5, arg6);
-}
-%end
-
-// Meta AI "imagine" in media picker. IG 410 uses the short initializer; newer
-// builds insert the two cutout senders after messageSender.
+// The Imagine tile of the photo picker.
 %hook IGDirectMediaPickerViewController
-- (id)initWithUserSession:(id)arg1
-                    config:(IGDirectMediaPickerConfig *)config
-              capabilities:(id)arg3
-            threadMetadata:(id)arg4
-             messageSender:(id)arg5
-     threadAnalyticsLogger:(id)arg6
-      multimodalPerfLogger:(id)arg7
-      localSendSpeedLogger:(id)arg8
-    sendAttributionFactory:(id)arg9 {
-    SPKHideMetaAIImagineTile(config);
-    return %orig(arg1, [config copy], arg3, arg4, arg5, arg6, arg7, arg8, arg9);
-}
-
 - (id)initWithUserSession:(id)arg1
                         config:(IGDirectMediaPickerConfig *)config
                   capabilities:(id)arg3
@@ -172,139 +196,48 @@ static void SPKHideMetaAIImagineTile(IGDirectMediaPickerConfig *config) {
           multimodalPerfLogger:(id)arg9
           localSendSpeedLogger:(id)arg10
         sendAttributionFactory:(id)arg11 {
-    SPKHideMetaAIImagineTile(config);
+    if (SPKHideMetaAIDirect())
+        SPKHideMetaAISet(config, @"galleryConfig.isImagineEntryPointEnabled", @NO);
     return %orig(arg1, [config copy], arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11);
 }
 %end
 
-// Write with meta ai in message composer
-%hook IGDirectComposer
-- (id)initWithLayoutSpecProvider:(id)arg1
-                     userSession:(id)arg2
-                 userLauncherSet:(id)arg3
-                          config:(IGDirectComposerConfig *)config
-                           style:(id)arg5
-                            text:(id)arg6 {
-    return %orig(arg1, arg2, arg3, [self patchConfig:config], arg5, arg6);
+// "Write with Meta AI" in the composer.
+%hook _TtC16IGDirectComposer16IGDirectComposer
+- (void)setConfig:(id)config {
+    if (SPKHideMetaAIDirect())
+        SPKHideMetaAISet(config, @"writeWithAIEnabled", @NO);
+    %orig;
 }
 
-- (id)initWithLayoutSpecProvider:(id)arg1
-                     userSession:(id)arg2
-                 userLauncherSet:(id)arg3
-                          config:(IGDirectComposerConfig *)config
-                           style:(id)arg5
-                            text:(id)arg6
-           shouldUpdateModeLater:(BOOL)arg7 {
-    return %orig(arg1, arg2, arg3, [self patchConfig:config], arg5, arg6, arg7);
-}
-
-- (id)_initializeWithLayoutSpecProvider:(id)arg1
-                            userSession:(id)arg2
-                        userLauncherSet:(id)arg3
-                                 config:(IGDirectComposerConfig *)config
-                                  style:(id)arg5
-                                   text:(id)arg6
-                  shouldUpdateModeLater:(BOOL)arg7 {
-    return %orig(arg1, arg2, arg3, [self patchConfig:config], arg5, arg6, arg7);
-}
-
-- (void)setConfig:(IGDirectComposerConfig *)config {
-    %orig([self patchConfig:config]);
-
-    return;
-}
-
-%new - (IGDirectComposerConfig *)patchConfig:(IGDirectComposerConfig *)config {
-if (SPKHideMetaAIDirect()) {
-
-    SPKLog(@"General", @"[Sparkle] Hiding meta ai: reconfiguring direct composer");
-
-    // writeWithAIEnabled
-    @try {
-        [config setValue:0 forKey:@"writeWithAIEnabled"];
-    }
-    @catch (NSException *exception) {
-        SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-    }
-}
-
-return [config copy];
+- (id)initWithLayoutSpecProvider:(id)arg1 userSession:(id)arg2 mobileConfig:(id)arg3 config:(id)config style:(id)arg5 text:(id)arg6 shouldUpdateModeLater:(BOOL)arg7 {
+    if (SPKHideMetaAIDirect())
+        SPKHideMetaAISet(config, @"writeWithAIEnabled", @NO);
+    return %orig;
 }
 %end
 
-// Demangled name: IGAIRewrite.IGAIRewriteStoryRepliesPresenter
+// The rewrite button of story replies.
 %hook _TtC11IGAIRewrite32IGAIRewriteStoryRepliesPresenter
 - (BOOL)shouldShowAIRewriteButton:(id)arg1 input:(id)arg2 {
-    if (SPKHideMetaAIDirect()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: disable ai rewrite story reply presenter");
-
-        return NO;
-    }
-
-    return %orig(arg1, arg2);
+    return SPKHideMetaAIDirect() ? NO : %orig;
 }
-
 %end
 
-// Direct sticker tray picker view
+// AI stickers in the sticker tray.
 %hook IGStickerTrayListAdapterDataSource
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
-    NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
-
-    for (id obj in originalObjs) {
-        BOOL shouldHide = NO;
-
-        if (SPKHideMetaAIDirect()) {
-
-            if ([obj isKindOfClass:%c(IGDirectUnifiedComposerAIStickerModel)]) {
-                SPKLog(@"General", @"[Sparkle] Hiding meta ai: AI stickers option in sticker view");
-
-                shouldHide = YES;
-            }
-        }
-
-        // Populate new objs array
-        if (!shouldHide) {
-            [filteredObjs addObject:obj];
-        }
-    }
-
-    return [filteredObjs copy];
+    NSArray *rows = %orig;
+    if (!SPKHideMetaAIDirect())
+        return rows;
+    return SPKHideMetaAIRows(rows, ^BOOL(id row) {
+        return [row isKindOfClass:%c(IGDirectUnifiedComposerAIStickerModel)];
+    });
 }
 %end
 
-// Long press menu on messages
-// Demangled name: IGDirectMessageMenuConfiguration.IGDirectMessageMenuConfiguration
+// The long-press menu of a message.
 %hook _TtC32IGDirectMessageMenuConfiguration32IGDirectMessageMenuConfiguration
-+ (id)menuConfigurationWithEligibleOptions:(id)options
-                          messageViewModel:(id)arg2
-                               contentType:(id)arg3
-                                 isSticker:(_Bool)arg4
-                            isMusicSticker:(_Bool)arg5
-                          directNuxManager:(id)arg6
-                       sessionUserDefaults:(id)arg7
-                               launcherSet:(id)arg8
-                               userSession:(id)arg9
-                                tapHandler:(id)arg10 {
-    return %orig(SPKHideMetaAIDirectMenuOptions(options), arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10);
-}
-
-// IG 448 renamed the launcherSet: argument to mobileConfig: with the same shape.
-+ (id)menuConfigurationWithEligibleOptions:(id)options
-                          messageViewModel:(id)arg2
-                               contentType:(id)arg3
-                                 isSticker:(_Bool)arg4
-                            isMusicSticker:(_Bool)arg5
-                          directNuxManager:(id)arg6
-                       sessionUserDefaults:(id)arg7
-                              mobileConfig:(id)arg8
-                               userSession:(id)arg9
-                                tapHandler:(id)arg10 {
-    return %orig(SPKHideMetaAIDirectMenuOptions(options), arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10);
-}
-
-// IG 456 appended the More submenu tap handlers.
 + (id)menuConfigurationWithEligibleOptions:(id)options
                           messageViewModel:(id)arg2
                                contentType:(id)arg3
@@ -321,8 +254,7 @@ return [config copy];
 }
 %end
 
-// Expanded in-chat photo UI
-// Demangled name: IGDirectAggregatedMediaViewerComponentsSwift.IGDirectAggregatedMediaViewerViewControllerTitleViewModelObject
+// The Restyle button of a photo opened from a chat.
 %hook _TtC44IGDirectAggregatedMediaViewerComponentsSwift63IGDirectAggregatedMediaViewerViewControllerTitleViewModelObject
 - (id)initWithAuthorProfileImage:(id)arg1
                   authorUsername:(id)arg2
@@ -346,96 +278,82 @@ return [config copy];
 }
 %end
 
-// AI generated DM channel themes
+// The "create with AI" entry of the chat theme picker.
 %hook IGDirectThreadThemePickerViewController
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
-    NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
-
-    for (id obj in originalObjs) {
-        BOOL shouldHide = NO;
-
-        if (SPKHideMetaAIDirect()) {
-
-            if (
-                [obj isKindOfClass:%c(IGDirectThreadThemePickerOption)] && [[obj valueForKey:@"themeId"] isEqualToString:@"direct_ai_theme_creation"]) {
-                SPKLog(@"General", @"[Sparkle] Hiding meta ai: AI generated DM channel themes");
-
-                shouldHide = YES;
-            }
-        }
-
-        // Populate new objs array
-        if (!shouldHide) {
-            [filteredObjs addObject:obj];
-        }
-    }
-
-    return [filteredObjs copy];
+    NSArray *rows = %orig;
+    if (!SPKHideMetaAIDirect())
+        return rows;
+    return SPKHideMetaAIRows(rows, ^BOOL(id row) {
+        return [row isKindOfClass:%c(IGDirectThreadThemePickerOption)] &&
+               [[row valueForKey:@"themeId"] isEqualToString:@"direct_ai_theme_creation"];
+    });
 }
 %end
 
-// "Click to summarize" pill under DM navigation bar
-%hook IGDirectThreadViewMetaAISummaryFeatureController
-- (id)initWithUserSession:(id)arg1 mutableStateProvider:(id)arg2 threadViewControllerFeatureDelegate:(id)arg3 presentingViewController:(id)arg4 {
-    if (SPKHideMetaAIDirect()) {
-        return nil;
-    }
+// Meta AI in the list of people to share with.
+%hook IGDirectRecipientListViewController
+- (id)objectsForListAdapter:(id)arg1 {
+    NSArray *rows = %orig;
+    if (!SPKHideMetaAIDirect())
+        return rows;
+    return SPKHideMetaAIRows(rows, ^BOOL(id row) {
+        return [row isKindOfClass:%c(IGDirectRecipientCellViewModel)] &&
+               ([[[row recipient] threadName] isEqualToString:@"Meta AI"] || SPKHideMetaAIRecipientIsBot([row recipient]));
+    });
+}
 
-    return %orig(arg1, arg2, arg3, arg4);
+- (void)searchBarMetaAIButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
+}
+
+- (void)searchBarMetaAIVoiceButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
 }
 %end
 
-/////////////////////////////////////////////////////////////////////////////
+%hook IGDirectRecipientPickerViewController
+- (void)searchBarMetaAIButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
+}
 
-// Explore
+- (void)searchBarMetaAIVoiceButtonTappedOnSearchBar:(id)searchBar {
+    if (!SPKHideMetaAIDirect())
+        %orig;
+}
+%end
 
-// Meta AI explore search summary
+#pragma mark - Explore
+
+// The Meta AI summary above search results.
 %hook IGDiscoveryListKitGQLDataSource
 - (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
-    NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
-
-    for (id obj in originalObjs) {
-        BOOL shouldHide = NO;
-
-        // Meta AI summary
-        if ([obj isKindOfClass:%c(IGSearchMetaAIHCMModel)]) {
-
-            if (SPKHideMetaAIExplore()) {
-                SPKLog(@"General", @"[Sparkle] Hiding explore meta ai search summary");
-
-                shouldHide = YES;
-            }
-        }
-
-        // Populate new objs array
-        if (!shouldHide) {
-            [filteredObjs addObject:obj];
-        }
-    }
-
-    return [filteredObjs copy];
+    NSArray *rows = %orig;
+    if (!SPKHideMetaAIExplore())
+        return rows;
+    return SPKHideMetaAIRows(rows, ^BOOL(id row) {
+        return [row isKindOfClass:%c(IGSearchMetaAIHCMModel)];
+    });
 }
 %end
 
-// Meta AI search bar ring button
+// The Meta AI ring in the search bar. In messages, it follows the option for messages.
 %hook IGSearchBarDonutButton
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"HideMetaAI.didMoveToWindow");
 
-    if (SPKHideMetaAIExplore()) {
+    if (SPKHideMetaAIExplore() || (SPKHideMetaAIDirect() && SPKHideMetaAISearchBarIsInMessages(self))) {
         [self removeFromSuperview];
     }
 }
 %end
 
-/////////////////////////////////////////////////////////////////////////////
+#pragma mark - Comments
 
-// Reels/Sundial
-
-// Suggested AI searches in comment section
+// Suggested AI searches above the comments.
 %hook IGCommentConfig
 - (id)initWithUserSession:(id)session
        commentThreadConfiguration:(IGCommentThreadConfiguration *)threadConfig
@@ -445,53 +363,15 @@ return [config copy];
                   loggingDelegate:(id)loggingDelegate
          presentingViewController:(id)vc
        childCommentThreadDelegate:(id)threadDelegate {
-    if (SPKHideMetaAIComments()) {
-        [threadConfig setValue:@(YES) forKey:@"disableMetaAICarousel"];
-    }
-    return %orig(session, threadConfig, supportConfig, context, text, loggingDelegate, vc, threadDelegate);
-}
-%end
-
-// Suggested AI searches in comment section (workaround if setting comment thread config fails)
-%hook IGCommentThreadAICarousel
-- (id)initWithLauncherSet:(id)arg1 hasSearchPrefix:(BOOL)arg2 {
-    if (SPKHideMetaAIComments()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai searches comment carousel");
-
-        return nil;
-    }
-
-    return %orig;
-}
-
-// IG 451 added a trailing floatsAsCenteredPill: to this initializer.
-- (id)initWithLauncherSet:(id)arg1 hasSearchPrefix:(BOOL)arg2 floatsAsCenteredPill:(BOOL)arg3 {
-    if (SPKHideMetaAIComments()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai searches comment carousel");
-
-        return nil;
-    }
-
+    if (SPKHideMetaAIComments())
+        SPKHideMetaAISet(threadConfig, @"disableMetaAICarousel", @YES);
     return %orig;
 }
 %end
 
 %hook _TtC34IGCommentThreadAICarouselPillSwift30IGCommentThreadAICarouselSwift
-- (id)initWithLauncherSet:(id)arg1 hasSearchPrefix:(BOOL)arg2 {
-    if (SPKHideMetaAIComments()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai searches comment carousel");
-
-        return nil;
-    }
-
-    return %orig;
-}
-
-// IG 451 added a trailing floatsAsCenteredPill: to this initializer.
 - (id)initWithLauncherSet:(id)arg1 hasSearchPrefix:(BOOL)arg2 floatsAsCenteredPill:(BOOL)arg3 {
     if (SPKHideMetaAIComments()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: suggested ai searches comment carousel");
-
         return nil;
     }
 
@@ -499,37 +379,32 @@ return [config copy];
 }
 %end
 
-/////////////////////////////////////////////////////////////////////////////
+#pragma mark - Creation
 
-// Story
-
-// AI images "add to story" suggestion
-// Demangled name: IGGalleryDestinationToolbar.IGGalleryDestinationToolbarView
+// The AI tools of the gallery's toolbar.
 %hook _TtC27IGGalleryDestinationToolbar31IGGalleryDestinationToolbarView
 - (void)setTools:(id)tools {
-    NSArray *newTools = [tools copy];
-
     if (SPKHideMetaAICreation()) {
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: ai images add to story suggestion");
-
         NSPredicate *predicate = [NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @(9), @(10), @(11) ]];
-        newTools = [tools filteredArrayUsingPredicate:predicate];
+        tools = [tools filteredArrayUsingPredicate:predicate];
     }
-
-    %orig(newTools);
-
-    return;
+    %orig(tools);
 }
 %end
 
-// AI generated fonts in text entry
-%hook IGCreationTextToolView
-- (id)initWithMenuConfiguration:(unsigned long long)configuration userSession:(id)session creationEntryPoint:(long long)point isAIFontsEnabled:(_Bool)enabled genAINuxManager:(id)manager showFontBadge:(_Bool)badge {
-    return %orig(configuration, session, point, SPKHideMetaAICreation() ? false : enabled, manager, badge);
+// The AI fonts of the story text tool.
+%hook _TtC30IGStoryPostCaptureTextControls22IGCreationTextToolView
+- (id)initWithMenuConfiguration:(unsigned long long)configuration
+                    launcherSet:(id)launcherSet
+             creationEntryPoint:(long long)entryPoint
+               isAIFontsEnabled:(BOOL)aiFonts
+                genAINuxManager:(id)nuxManager
+                  showFontBadge:(BOOL)badge {
+    return %orig(configuration, launcherSet, entryPoint, aiFonts && !SPKHideMetaAICreation(), nuxManager, badge);
 }
 %end
 
-// Text rewrite in text entry
+// Text and image rewriting in the story text tool.
 %hook IGStoryTextMentionLocationPickerView
 - (id)initWithIsTextRewriteEnabled:(_Bool)arg1
              isImageRewriteEnabled:(_Bool)arg2
@@ -537,15 +412,13 @@ return [config copy];
           isMentionLocationVisible:(_Bool)arg4
            isEnabledForFeedCaption:(_Bool)arg5
                   isFeedEntryPoint:(_Bool)arg6 {
-    _Bool isTextRewriteEnabled = SPKHideMetaAICreation() ? false : arg1;
-    _Bool isImageRewriteEnabled = SPKHideMetaAICreation() ? false : arg2;
-
-    return %orig(isTextRewriteEnabled, isImageRewriteEnabled, arg3, arg4, arg5, arg6);
+    BOOL allowed = !SPKHideMetaAICreation();
+    return %orig(arg1 && allowed, arg2 && allowed, arg3, arg4, arg5, arg6);
 }
 %end
 
-// "Imagine background" and Restyle in the story editor toolbars: filtering the button array
-// before layout lets the other tools close the gap. Entries are a button or a labeled wrapper.
+// The story editor's buttons without the AI background and Restyle. An entry is either a
+// button or a wrapper that holds a button and its label.
 static NSArray *SPKCreationToolbarButtonsWithoutAI(id buttons) {
     if (!SPKHideMetaAICreation() || ![buttons isKindOfClass:NSArray.class])
         return buttons;
@@ -577,84 +450,32 @@ static NSArray *SPKCreationToolbarButtonsWithoutAI(id buttons) {
 }
 %end
 
-%hook _TtC17IGCreationOSSwift35IGCreationVerticalScrollableToolbar
-- (void)setButtons:(id)buttons {
-    %orig(SPKCreationToolbarButtonsWithoutAI(buttons));
-}
+#pragma mark - Everywhere
 
-- (void)setButtons:(id)buttons numDynamicButtons:(NSInteger)count {
-    %orig(SPKCreationToolbarButtonsWithoutAI(buttons), count);
-}
-%end
-
-/////////////////////////////////////////////////////////////////////////////
-
-// Other
-
-// Meta AI-branded search bars
-%hook IGSearchBar
-- (id)initWithConfig:(IGSearchBarConfig *)config {
-    return %orig([self sanitizePlaceholderForConfig:config]);
-}
-
-- (id)initWithConfig:(IGSearchBarConfig *)config userSession:(id)arg2 {
-    return %orig([self sanitizePlaceholderForConfig:config], arg2);
-}
-
-- (void)setConfig:(IGSearchBarConfig *)config {
-    %orig([self sanitizePlaceholderForConfig:config]);
-
-    return;
-}
-
-%new - (IGSearchBarConfig *)sanitizePlaceholderForConfig:(IGSearchBarConfig *)config {
-if (SPKHideMetaAIGlobal()) {
-
-    SPKLog(@"General", @"[Sparkle] Hiding meta ai: reconfiguring search bar");
-
-    NSString *placeholder = [config valueForKey:@"placeholder"];
-
-    if ([placeholder containsString:@"Meta AI"]) {
-
-        // placeholder
-        @try {
-            [config setValue:@"Search" forKey:@"placeholder"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-
-        // shouldAnimatePlaceholder
-        @
-        try {
-            [config setValue:0 forKey:@"shouldAnimatePlaceholder"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-
-        SPKLog(@"General", @"[Sparkle] Changed search bar placeholder from: \"%@\" to \"%@\"", placeholder, [config valueForKey:@"placeholder"]);
-
-        // leftIconStyle
-        @try {
-            [config setValue:0 forKey:@"leftIconStyle"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
-
-        // rightButtonStyle
-        @
-        try {
-            [config setValue:0 forKey:@"rightButtonStyle"];
-        }
-        @catch (NSException *exception) {
-            SPKLog(@"General", @"[Sparkle] WARNING: %@\n\nFull object: %@", exception.reason, config);
-        }
+// Turns a search bar branded with Meta AI back into a plain one.
+static id SPKHideMetaAISearchBarConfig(id config) {
+    if (!SPKHideMetaAIGlobal())
+        return config;
+    if ([[config valueForKey:@"placeholder"] containsString:@"Meta AI"]) {
+        SPKHideMetaAISet(config, @"placeholder", @"Search");
+        SPKHideMetaAISet(config, @"shouldAnimatePlaceholder", @NO);
+        SPKHideMetaAISet(config, @"leftIconStyle", @0);
+        SPKHideMetaAISet(config, @"rightButtonStyle", @0);
     }
+    return [config copy];
 }
 
-return [config copy];
+%hook IGSearchBar
+- (id)initWithConfig:(id)config {
+    return %orig(SPKHideMetaAISearchBarConfig(config));
+}
+
+- (id)initWithConfig:(id)config userSession:(id)arg2 {
+    return %orig(SPKHideMetaAISearchBarConfig(config), arg2);
+}
+
+- (void)setConfig:(id)config {
+    %orig(SPKHideMetaAISearchBarConfig(config));
 }
 %end
 
@@ -664,15 +485,8 @@ return [config copy];
 @interface IGDirectMessageCellShortcutManager : NSObject
 @end
 
-// The "Restyle / Create with Meta AI" shortcut on a DM message-cell action row.
-// Identify it by the icon button's accessibility metadata — the same signal the
-// old per-view hook used, but read off the model object so it works even if the
-// button was already pulled from the view hierarchy elsewhere.
-// Signals for the Restyle button are language-independent and shared via SPKUtils:
-// its tap target-action (_didTapRestyleShortcut) and its gen-AI glyph asset name.
-// The target-action is primary — a code symbol wired at button creation, so it's
-// present when our hooks run (unlike currentImage, which loads later).
-
+// Recognizes the Restyle shortcut beside a message by its tap action, its type, its picture,
+// its identifier, then its English label.
 static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
     if (![shortcutView isKindOfClass:UIView.class])
         return NO;
@@ -680,40 +494,27 @@ static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
         UIButton *iconButton = MSHookIvar<UIButton *>(shortcutView, "_iconButton");
         if (iconButton == nil)
             return NO;
-
-        // Primary: the Restyle tap action (language-independent, always wired).
         if ([SPKUtils control:iconButton hasTapActionContaining:@"Restyle"])
             return YES;
-
-        // 437 backstop: the shortcut view's type enum (6 == Restyle / Create-with-AI).
-        long long shortcutType = MSHookIvar<long long>(shortcutView, "_shortcutType");
-        if (shortcutType == 6)
+        if (MSHookIvar<long long>(shortcutView, "_shortcutType") == 6)
+            return YES;
+        if ([[SPKUtils igImageNameForImage:iconButton.currentImage] containsString:@"gen_ai"])
             return YES;
 
-        // The gen-AI paintbrush glyph asset name.
-        NSString *iconName = [SPKUtils igImageNameForImage:iconButton.currentImage];
-        if ([iconName containsString:@"gen_ai"])
-            return YES;
-
-        // Automation identifier — also not localized.
-        NSString *identifier = [iconButton accessibilityIdentifier] ?: @"";
+        NSString *identifier = iconButton.accessibilityIdentifier ?: @"";
         if ([identifier containsString:@"restyle"] || [identifier containsString:@"meta_ai"])
             return YES;
 
-        // Last-resort English label match (localized: only helps on English).
-        NSString *label = [iconButton accessibilityLabel] ?: @"";
+        NSString *label = iconButton.accessibilityLabel ?: @"";
         return ([label caseInsensitiveCompare:@"Restyle"] == NSOrderedSame ||
                 [label caseInsensitiveCompare:@"Create with Meta AI"] == NSOrderedSame);
-    }
-    @catch (NSException *exception) {
+    } @catch (__unused NSException *exception) {
         return NO;
     }
 }
 
-// Prune the AI shortcut at the manager level, right after it builds the view
-// row, so the layout pass sees one fewer item and reserves no slot for it — the
-// remaining shortcuts fill the space as if the AI button never existed. (The old
-// approach removed the view from its superview after layout, leaving its gap.)
+// Removes the shortcut from the manager's own list, before layout, so the other shortcuts
+// take its place.
 %hook IGDirectMessageCellShortcutManager
 - (void)configureWithEligibleViewModels:(id)models
           needsUserInterfaceStyleUpdate:(BOOL)update
@@ -734,7 +535,6 @@ static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
             if (!SPKShortcutViewIsMetaAI(shortcutView))
                 continue;
 
-            SPKLog(@"General", @"[Sparkle] Removing Meta AI shortcut from DM cell action row");
             [order removeObjectIdenticalTo:shortcutView];
             if ([byType isKindOfClass:NSDictionary.class]) {
                 for (id key in [byType allKeys]) {
@@ -744,115 +544,44 @@ static BOOL SPKShortcutViewIsMetaAI(UIView *shortcutView) {
             }
             [shortcutView removeFromSuperview];
         }
-    }
-    @catch (NSException *exception) {
-        SPKLog(@"General", @"[Sparkle] WARNING: Meta AI shortcut prune failed: %@", exception.reason);
+    } @catch (NSException *exception) {
+        SPKLog(@"General", @"Could not remove the Meta AI shortcut: %@", exception.reason);
     }
 }
 %end
 
-// Older IG (e.g. 410.1.0) has no IGDirectMessageCellShortcutManager. Cache its
-// presence once so the button-level fallback below only engages on builds that
-// lack the manager path.
-static BOOL SPKHasShortcutManager(void) {
-    static BOOL has;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        has = (NSClassFromString(@"IGDirectMessageCellShortcutManager") != nil);
-    });
-    return has;
+// Identifiers of Meta AI buttons.
+static BOOL SPKHideMetaAIMatchesIdentifier(NSString *identifier) {
+    if (!SPKHideMetaAIDirect() && !SPKHideMetaAICreation() && !SPKHideMetaAIGlobal())
+        return NO;
+    for (NSString *part in @[ @"meta_ai", @"restyle", @"magic_mod", @"imagine" ]) {
+        if ([identifier containsString:part])
+            return YES;
+    }
+    return NO;
 }
 
-// Themed in-app buttons
 %hook UIButton
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"HideMetaAI.didMoveToWindow2");
 
-    if (SPKHideMetaAIDirect() || SPKHideMetaAICreation() || SPKHideMetaAIGlobal()) {
-        NSString *accessibilityID = self.accessibilityIdentifier;
-        BOOL matchByID = ([accessibilityID containsString:@"meta_ai"] ||
-                          [accessibilityID containsString:@"restyle"] ||
-                          [accessibilityID containsString:@"magic_mod"] ||
-                          [accessibilityID containsString:@"ai_restyle"] ||
-                          [accessibilityID containsString:@"imagine"]);
-
-        // On builds without the shortcut manager, the DM "Restyle / Create with
-        // Meta AI" affordance is a bare IGTapButton. Identify it primarily by its
-        // tap target-action (_didTapRestyleShortcut) — a code symbol, so it's
-        // language-independent and already wired here (the icon loads later, which
-        // is why the currentImage check missed). Fall back to the gen-AI glyph name.
-        // Where the manager DOES exist it prunes the shortcut row instead.
-        //
-        // Scope strictly to IGTapButton: matching every UIButton reaches UIKit's
-        // private nav/toolbar buttons (_UIButtonBarButton, _UIModernBarButton), and
-        // removeFromSuperview on those corrupts the button bar's constraint graph
-        // ("no common ancestor" Auto Layout crash).
-        BOOL matchesRestyle = NO;
-        if (!matchByID && !SPKHasShortcutManager() && [self isKindOfClass:%c(IGTapButton)]) {
-            matchesRestyle = [SPKUtils control:self hasTapActionContaining:@"Restyle"] ||
-                             [[SPKUtils igImageNameForImage:self.currentImage] containsString:@"gen_ai"];
-        }
-
-        if (matchByID) {
-            SPKLog(@"General", @"[Sparkle] Hiding UIButton (id: %@)", accessibilityID);
-            self.hidden = YES;
-            [self removeFromSuperview];
-        } else if (matchesRestyle) {
-            // On 410 the IGTapButton sits inside a circular background wrapper view
-            // ([button] -> [circle] -> [container]). Removing only the button leaves
-            // the empty circle, so lift up to the wrapper — but never remove a view
-            // that also hosts another control (the shared container with the forward
-            // button), which would take the forward button down with it.
-            UIView *viewToRemove = self;
-            UIView *wrapper = self.superview;
-            if ([wrapper isKindOfClass:UIView.class]) {
-                NSUInteger controlSiblings = 0;
-                for (UIView *sub in wrapper.subviews) {
-                    if ([sub isKindOfClass:UIControl.class])
-                        controlSiblings++;
-                }
-                if (controlSiblings <= 1)
-                    viewToRemove = wrapper; // wrapper hosts only this button
-            }
-            SPKLog(@"General", @"[Sparkle] Hiding DM Restyle button (410), removing %@", [viewToRemove class]);
-            self.hidden = YES;
-            [viewToRemove removeFromSuperview];
-        }
+    if (SPKHideMetaAIMatchesIdentifier(self.accessibilityIdentifier)) {
+        self.hidden = YES;
+        [self removeFromSuperview];
     }
 }
 
 - (void)setAccessibilityIdentifier:(NSString *)accessibilityIdentifier {
     %orig;
 
-    if (SPKHideMetaAIDirect() || SPKHideMetaAICreation() || SPKHideMetaAIGlobal()) {
-        if ([accessibilityIdentifier containsString:@"meta_ai"] ||
-            [accessibilityIdentifier containsString:@"restyle"] ||
-            [accessibilityIdentifier containsString:@"magic_mod"] ||
-            [accessibilityIdentifier containsString:@"ai_restyle"] ||
-            [accessibilityIdentifier containsString:@"imagine"]) {
-
-            SPKLog(@"General", @"[Sparkle] Hiding UIButton via setAccessibilityIdentifier: %@", accessibilityIdentifier);
-            self.hidden = YES;
-            [self removeFromSuperview];
-        }
-    }
-}
-%end
-
-// Home feed meta ai button
-%hook IGFloatingActionButton.IGFloatingActionButton
-- (void)didMoveToSuperview {
-    %orig;
-    if (SPKHideMetaAIGlobal()) {
+    if (SPKHideMetaAIMatchesIdentifier(accessibilityIdentifier)) {
+        self.hidden = YES;
         [self removeFromSuperview];
-        SPKLog(@"General", @"[Sparkle] Hiding meta ai: home feed meta ai button");
     }
 }
 %end
 
-// Share sheet "Meta AI" destination in the external share row, hidden after UIKit's
-// layoutSubviews (the Swift module's own calls reach no hook). IG 454 logs it as "meta_ai".
+// The Meta AI destination of the share sheet.
 %hook _TtC22IGExternalShareOptions26IGExternalShareOptionsView
 - (void)layoutSubviews {
     %orig;
@@ -861,37 +590,6 @@ static BOOL SPKHasShortcutManager(void) {
     SPKExternalShareOptionsViewCollapseMatching(self, ^BOOL(NSString *loggingName) {
         return [loggingName isEqualToString:@"meta_ai"];
     });
-}
-%end
-
-// Share menu recipients
-%hook IGDirectRecipientListViewController
-- (id)objectsForListAdapter:(id)arg1 {
-    NSArray *originalObjs = %orig();
-    NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
-
-    for (id obj in originalObjs) {
-        BOOL shouldHide = NO;
-
-        if (SPKHideMetaAIDirect()) {
-            if ([obj isKindOfClass:%c(IGDirectRecipientCellViewModel)]) {
-
-                // Meta AI (catch-all)
-                if ([[[obj recipient] threadName] isEqualToString:@"Meta AI"]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding meta ai suggested as recipient (share menu)");
-
-                    shouldHide = YES;
-                }
-            }
-        }
-
-        // Populate new objs array
-        if (!shouldHide) {
-            [filteredObjs addObject:obj];
-        }
-    }
-
-    return [filteredObjs copy];
 }
 %end
 
@@ -909,9 +607,6 @@ extern "C" void SPKInstallHideMetaAIHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKHideMetaAIHooks,
-                       IGCreationTextToolView = SPKResolveIGClass(@"IGStoryPostCaptureTextControls.IGCreationTextToolView", @"IGCreationTextToolView"),
-                       IGDirectInboxNavigationHeaderView = SPKResolveIGClass(@"IGDirectInboxNavigationHeaderView.IGDirectInboxNavigationHeaderView", @"IGDirectInboxNavigationHeaderView"),
-                       IGDirectMediaPickerViewController = SPKResolveIGClass(@"IGDirectMediaPicker.IGDirectMediaPickerViewController", @"IGDirectMediaPickerViewController"),
-                       IGDirectThreadViewMetaAISummaryFeatureController = SPKResolveIGClass(@"IGDirectThreadViewMetaAISummaryFeatureController.IGDirectThreadViewMetaAISummaryFeatureController", @"IGDirectThreadViewMetaAISummaryFeatureController"));
+                       IGDirectMediaPickerViewController = SPKResolveIGClass(@"IGDirectMediaPicker.IGDirectMediaPickerViewController"));
     });
 }

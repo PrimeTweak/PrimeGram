@@ -33,9 +33,7 @@ static BOOL SPKShouldHideFriendsMapObject(id object) {
     if ([className containsString:@"FriendMap"])
         return YES;
 
-    // IG 436+ : the friend-map entry is an opaque IGDirectNotesTrayUserViewModel
-    // (IGDevirtualizedValueObject), so the class name no longer says "FriendMap".
-    // The notePk heuristic is kept as a fallback for builds that still expose it.
+    // The map can be recognized by its note.
     id notePk = SPKValueForSelectorOrKey(object, @"notePk");
     if ([notePk isKindOfClass:[NSString class]] &&
         ([notePk isEqualToString:@"friends_map"] || [notePk isEqualToString:@"friend_map"])) {
@@ -51,7 +49,6 @@ static NSArray *SPKFilterFriendsMapObjects(NSArray *originalObjs) {
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
     for (id obj in originalObjs) {
         if (SPKShouldHideFriendsMapObject(obj)) {
-            SPKLog(@"General", @"[Sparkle] Hiding friends map");
             continue;
         }
         [filteredObjs addObject:obj];
@@ -60,11 +57,7 @@ static NSArray *SPKFilterFriendsMapObjects(NSArray *originalObjs) {
     return [filteredObjs copy];
 }
 
-// Model-independent friend-map removal: IGListKit picks the section controller
-// for each object via -listAdapter:sectionControllerForObject:. The friend-map
-// entry is the object whose section controller is an
-// IGDirectNotesTrayFriendMapSectionController — true regardless of the (now
-// opaque) view-model's class or note PK. Filter those out of the objects array.
+// Or by the object that draws it, whatever its name.
 static NSArray *SPKFilterFriendsMapObjectsForDataSource(id dataSource, id adapter, NSArray *originalObjs) {
     BOOL hideFriendMap = [SPKUtils getBoolPref:@"msgs_hide_friends_map"];
     if (!hideFriendMap)
@@ -81,14 +74,12 @@ static NSArray *SPKFilterFriendsMapObjectsForDataSource(id dataSource, id adapte
     NSMutableArray *filteredObjs = [NSMutableArray arrayWithCapacity:[originalObjs count]];
     for (id obj in originalObjs) {
         if (hideFriendMap && SPKShouldHideFriendsMapObject(obj)) {
-            SPKLog(@"General", @"[Sparkle] Hiding friends map");
             continue;
         }
         if (canResolveSection) {
             @try {
                 id sectionController = ((id (*)(id, SEL, id, id))objc_msgSend)(dataSource, scSelector, adapter, obj);
                 if (hideFriendMap && friendMapSection && [sectionController isKindOfClass:friendMapSection]) {
-                    SPKLog(@"General", @"[Sparkle] Hiding friends map (section match)");
                     continue;
                 }
             } @catch (__unused NSException *exception) {
@@ -117,7 +108,6 @@ static NSArray *SPKFilterFriendsMapObjectsForDataSource(id dataSource, id adapte
 %hook _TtC24IGDirectNotesTrayUISwift43IGDirectNotesTrayFriendMapSectionController
 - (long long)numberOfItems {
     if ([SPKUtils getBoolPref:@"msgs_hide_friends_map"]) {
-        SPKLog(@"General", @"[Sparkle] Hiding friends map section");
         return 0;
     }
     return %orig();
@@ -127,12 +117,11 @@ static NSArray *SPKFilterFriendsMapObjectsForDataSource(id dataSource, id adapte
 %end
 
 void SPKInstallHideFriendsMapHooksIfEnabled(void) {
-    // Installed unconditionally: each hook re-reads its pref at call time, so the
-    // toggle takes effect without a restart.
+    // Always installed, since the option is read each time.
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKHideFriendsMapHooks,
-                       IGDirectNotesTrayRowCell = SPKResolveIGClass(@"IGDirectNotesTrayUISwift.IGDirectNotesTrayRowCell", @"IGDirectNotesTrayRowCell"));
+                       IGDirectNotesTrayRowCell = SPKResolveIGClass(@"IGDirectNotesTrayUISwift.IGDirectNotesTrayRowCell"));
     });
 }

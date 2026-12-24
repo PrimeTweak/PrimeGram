@@ -2,8 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A button that adopts iOS 26+ Liquid Glass (.prominentGlass)
-/// and falls back cleanly to the standard solid-color prominent style on older iOS versions.
+/// A large button, in glass since iOS 26 and in one color before.
 @interface SPKGlassButton : UIButton
 
 - (void)setText:(NSString *)text;

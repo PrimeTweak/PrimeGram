@@ -23,7 +23,7 @@ static CGFloat const kSPKInstantsIconSide = 25.0;
     return self;
 }
 
-// Instants are private: the picture keeps to examples.
+// Only examples, since Instants are private.
 - (void)build {
     SPKPicturePlace([self inboxCard], self.canvas, 8.0, 0.0, SPKPictureFree, 0.0);
     UIView *viewer = [self screenNamed:@"Viewing" sample:SPKPictureSampleStars];

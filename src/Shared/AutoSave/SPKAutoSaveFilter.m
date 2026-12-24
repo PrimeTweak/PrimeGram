@@ -22,12 +22,16 @@ BOOL SPKAutoSaveFilterEnabled(SPKAutoSaveFilterConfig *config) {
 }
 
 BOOL SPKAutoSaveFilterAllMode(SPKAutoSaveFilterConfig *config) {
+    if (!config.filterModeKey)
+        return NO;
     NSString *mode = [SPKUtils getStringPref:config.filterModeKey];
-    // Default "all": enabling auto-save should just work without curating a list first.
+    // Everyone by default.
     return mode.length == 0 || [mode isEqualToString:@"all"];
 }
 
 NSString *SPKAutoSaveFilterListTitle(SPKAutoSaveFilterConfig *config) {
+    if (!config.filterModeKey)
+        return config.subjectPlural;
     return [NSString stringWithFormat:@"%@ %@",
                                       SPKAutoSaveFilterAllMode(config) ? @"Excluded" : @"Selected",
                                       config.subjectPlural];
@@ -39,8 +43,7 @@ static NSString *SPKAutoSaveFilterActiveListKey(SPKAutoSaveFilterConfig *config)
 
 #pragma mark - List storage
 
-// A username identity is normalized on both write and read, so entries stay comparable
-// no matter how they were typed in.
+// A name is cleaned when it is saved and when it is read.
 static BOOL SPKAutoSaveFilterIdentityIsUsername(SPKAutoSaveFilterConfig *config) {
     return [config.identityField isEqualToString:@"username"];
 }
@@ -63,8 +66,7 @@ static NSArray<NSDictionary *> *SPKAutoSaveFilterEntriesFromRawValue(SPKAutoSave
         NSDictionary *dict = (NSDictionary *)value;
 
         NSMutableDictionary *entry = [dict mutableCopy];
-        // Normalize before the identity is read, so a username identity dedupes on its
-        // normalized form.
+        // Cleaned first, so the same name is not added twice.
         NSString *username = SPKAutoSaveFilterNormalizedUsername(dict[@"username"]);
         if (username.length > 0)
             entry[@"username"] = username;
@@ -112,7 +114,7 @@ BOOL SPKAutoSaveFilterListContains(SPKAutoSaveFilterConfig *config, NSString *id
 
 BOOL SPKAutoSaveFilterApplies(SPKAutoSaveFilterConfig *config, NSString *identity) {
     BOOL listed = SPKAutoSaveFilterListContains(config, identity);
-    // All -> the list excludes; Selected -> the list includes.
+    // All: the list is left out. Selected: only the list.
     return SPKAutoSaveFilterAllMode(config) ? !listed : listed;
 }
 

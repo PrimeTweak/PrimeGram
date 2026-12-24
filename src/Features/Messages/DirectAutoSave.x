@@ -3,16 +3,12 @@
 #import "../../Shared/Messages/SPKDirectAutoSave.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 
-// Its own group: the DM action button's hooks are gated on `msgs_action_btn`, and
-// auto-save must work whether or not that's on.
+// Separate from the action button, since auto-save works without it.
 %group SPKDirectAutoSaveHooks
 
 %hook IGDirectVisualMessageViewerController
 
-// Swiping between visual messages doesn't relayout the controller's view, so a layout
-// hook wouldn't fire per item. The controller is the story-player media delegate, so
-// these callbacks land on every item change -- the same seam the DM action button uses
-// to reconfigure itself.
+// Called each time another photo or video comes on screen.
 - (void)storyPlayerMediaViewDidLoad:(id)load loadSource:(id)source networkRequestSummary:(id)summary {
     %orig;
     SPKDirectAutoSaveConsiderController((UIViewController *)self);
@@ -23,9 +19,7 @@
     SPKDirectAutoSaveConsiderController((UIViewController *)self);
 }
 
-// Leaving the viewer ends the session. The summary may land a while later -- downloads
-// and merges outlive the viewer -- but clearing the seen set now is harmless: the
-// Gallery duplicate check still stops anything being saved twice.
+// Downloads continue after the viewer closes. The Gallery refuses duplicates anyway.
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
     SPKAutoSaveSessionDidEnd();
@@ -36,9 +30,7 @@
 
 %end
 
-// Installed unconditionally: SPKDirectAutoSaveConsiderController re-reads the pref on
-// every call, so gating the install here would instead mean toggling the feature on
-// requires a restart (the installer is dispatch_once).
+// Always installed, since the option is read each time.
 void SPKInstallDirectAutoSaveHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{

@@ -6,19 +6,17 @@
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 
-// Pins people and groups to the top of the share sheet. Holding a person toggles
-// their pin; holding a group keeps Instagram's member preview and adds a pin button
-// under it. Pinned recipients move to the first slot and carry a pin badge.
+// Pins people and groups to the top of the share sheet. Hold a person to pin them; for a group,
+// Instagram's preview gets a Pin button.
 
 static NSString *const kSPKShareSheetPinsEnabledKey = @"general_share_sheet_pins";
-// Per account, most recently pinned first. A person is @{ pk, username }, a group
-// is @{ thread, title }.
+// For each account, the latest first. A person is { pk, username }, a group { thread, title }.
 static NSString *const kSPKShareSheetPinnedKey = @"general_share_sheet_pinned";
 static NSString *const kSPKShareSheetPinPKKey = @"pk";
 static NSString *const kSPKShareSheetPinUsernameKey = @"username";
 static NSString *const kSPKShareSheetPinThreadKey = @"thread";
 static NSString *const kSPKShareSheetPinTitleKey = @"title";
-// Group identities share the pin list with user pks, so they carry a prefix no pk has.
+// Tells groups from people in the same list.
 static NSString *const kSPKShareSheetGroupIdentityPrefix = @"thread:";
 
 static BOOL SPKShareSheetPinsEnabled(void) {
@@ -51,12 +49,11 @@ static NSArray<NSDictionary *> *SPKShareSheetPinEntries(void) {
     return entries;
 }
 
-// Cell layout reads the pins on every pass, so they are cached per effective key: the
-// key changes with the active account, and a toggle drops the cache.
+// Read at every layout, so kept in memory until a pin changes or the account does.
 static NSArray<NSString *> *SPKShareSheetCachedPins;
 static NSString *SPKShareSheetCachedPinsKey;
 
-/// Pinned identities, most recently pinned first.
+/// The latest first.
 static NSArray<NSString *> *SPKShareSheetPinnedIdentities(void) {
     NSString *effectiveKey = SPKEffectivePreferenceKey(kSPKShareSheetPinnedKey);
     if (SPKShareSheetCachedPins && [SPKShareSheetCachedPinsKey isEqualToString:effectiveKey])
@@ -75,8 +72,7 @@ static BOOL SPKShareSheetIsPinned(NSString *identity) {
 
 #pragma mark - Recipient resolution
 
-/// What a pin is made from: the identity it is stored under, the entry that stores it,
-/// and the name the toast shows.
+/// What to pin: its id, what to save, and the name to show.
 @interface SPKShareSheetPinTarget : NSObject
 @property (nonatomic, copy) NSString *identity;
 @property (nonatomic, copy) NSDictionary *entry;
@@ -110,8 +106,7 @@ static NSString *SPKShareSheetRecipientString(id recipient, SEL selector) {
     return [value isKindOfClass:[NSString class]] && [value length] > 0 ? value : nil;
 }
 
-/// A person by pk, a group by thread id. Channels are left out: they are not a
-/// conversation the user shares into the way a chat is.
+/// A person or a group. Channels cannot be pinned.
 static SPKShareSheetPinTarget *SPKShareSheetPinTargetForObject(id object) {
     id recipient = SPKShareSheetRecipientForObject(object);
     if (!recipient || SPKShareSheetRecipientFlag(recipient, @selector(isBroadcastChannel)))
@@ -161,8 +156,7 @@ static id SPKShareSheetObjectAtIndexPath(IGDirectRecipientListViewController *co
 
 #pragma mark - Ordering
 
-/// Moves each pinned recipient's first appearance to the first recipient slot, leaving
-/// whatever Instagram places ahead of the recipients (story targets, headers) alone.
+/// Moves the pinned ones first, after whatever Instagram puts before people.
 static NSArray *SPKShareSheetApplyPins(NSArray *objects) {
     if (!SPKShareSheetPinsEnabled() || ![objects isKindOfClass:[NSArray class]] || objects.count < 2)
         return objects;
@@ -209,8 +203,7 @@ static BOOL SPKShareSheetViewIsShown(UIView *view, UIView *root) {
     return YES;
 }
 
-/// The photo that is actually drawn: the cell keeps more than one image view, so the
-/// largest visible square in the cell is taken.
+/// The picture on screen: a cell has several, so the largest is taken.
 static UIView *SPKShareSheetPhotoViewInCell(UICollectionViewCell *cell, UIView *badge) {
     UIView *best = nil;
     CGFloat bestSide = 0.0;
@@ -231,8 +224,7 @@ static UIView *SPKShareSheetPhotoViewInCell(UICollectionViewCell *cell, UIView *
     return best;
 }
 
-// Instagram's selection check on the same photo: a 21pt disc in a 27.5pt ring of
-// the sheet colour, centred just outside the 45 degree rim point.
+// Same size and place as Instagram's checkmark, on the other side.
 static const CGFloat kSPKShareSheetPinDiscSize = 21.0;
 static const CGFloat kSPKShareSheetPinBadgeSize = 27.5;
 static const CGFloat kSPKShareSheetPinGlyphSize = 12.0;
@@ -241,13 +233,12 @@ static const NSInteger kSPKShareSheetPinRingTag = 0x5350524E;
 static const NSInteger kSPKShareSheetPinDiscTag = 0x53505244;
 static const NSInteger kSPKShareSheetPinGlyphTag = 0x53505247;
 
-/// The selection check's fill (#455EFE), the same blue in light and dark mode.
+/// The blue of Instagram's checkmark.
 static UIColor *SPKShareSheetPinDiscColor(void) {
     return [UIColor colorWithRed:0x45 / 255.0 green:0x5E / 255.0 blue:0xFE / 255.0 alpha:1.0];
 }
 
-/// Mirrors Instagram's selection check at the other end of its diagonal. It sits in a
-/// capture-redacted canvas, ring included, so Hide UI on Capture leaves no hole.
+/// Disappears from screenshots, when that option is on.
 static UIView *SPKShareSheetMakePinBadge(void) {
     UIView *badge = [UIView new];
     badge.userInteractionEnabled = NO;
@@ -273,8 +264,7 @@ static UIView *SPKShareSheetMakePinBadge(void) {
     glyphView.tag = kSPKShareSheetPinGlyphTag;
     glyphView.contentMode = UIViewContentModeScaleAspectFit;
 
-    // Constrained to the canvas itself: only constraints to the canvas survive its
-    // move into the secure layer.
+    // Attached to the view that moves into the hidden layer.
     [canvas.contentContainer addSubview:ring];
     [canvas.contentContainer addSubview:disc];
     [canvas.contentContainer addSubview:glyphView];
@@ -299,7 +289,7 @@ static UIView *SPKShareSheetMakePinBadge(void) {
     return badge;
 }
 
-/// The colour the photo sits on: the first opaque background above the grid.
+/// The color behind the picture.
 static UIColor *SPKShareSheetBackdropColor(UIView *view) {
     for (UIView *current = view.superview; current; current = current.superview) {
         UIColor *color = current.backgroundColor;
@@ -315,7 +305,7 @@ static void SPKShareSheetRoundBadgeParts(UIView *badge, UIColor *ringColor) {
     while (queue.count > 0) {
         UIView *view = queue.firstObject;
         [queue removeObjectAtIndex:0];
-        // The glyph takes the ring's colour, so it reads as cut through the disc.
+        // The pin looks cut out of the disc.
         if (view.tag == kSPKShareSheetPinRingTag)
             view.backgroundColor = ringColor;
         if (view.tag == kSPKShareSheetPinGlyphTag)
@@ -326,8 +316,7 @@ static void SPKShareSheetRoundBadgeParts(UIView *badge, UIColor *ringColor) {
     }
 }
 
-/// Hosted inside the photo view: Instagram moves the photo within a recycled cell
-/// after the cell's layout pass, and as its subview the badge moves with it.
+/// Added inside the picture, so it follows it.
 static void SPKShareSheetLayoutPinBadge(UICollectionViewCell *cell) {
     UIView *badge = objc_getAssociatedObject(cell, kSPKShareSheetPinBadgeKey);
     BOOL pinned = NO;
@@ -364,8 +353,7 @@ static void SPKShareSheetLayoutPinBadge(UICollectionViewCell *cell) {
 
 static const void *kSPKShareSheetPinBadgePendingKey = &kSPKShareSheetPinBadgePendingKey;
 
-/// The photo is sized after the cell's first layout pass, so a freshly shown cell is
-/// checked once more on the next run loop turn; passes within one turn share it.
+/// The picture gets its size later, so the badge is placed again a moment later.
 static void SPKShareSheetSchedulePinBadge(UICollectionViewCell *cell) {
     SPKShareSheetLayoutPinBadge(cell);
     if (objc_getAssociatedObject(cell, kSPKShareSheetPinBadgePendingKey))
@@ -409,7 +397,6 @@ static void SPKShareSheetTogglePin(SPKShareSheetPinTarget *target, IGDirectRecip
     SPKPreferenceSetObject(entries, kSPKShareSheetPinnedKey);
     SPKShareSheetCachedPins = nil;
 
-    SPKLog(@"Messages", @"[Sparkle ShareSheetPins] %@ %@", pinned ? @"pinned" : @"unpinned", target.identity);
     SPKNotify(kSPKNotificationShareSheetPin,
               pinned ? @"Pinned to top" : @"Unpinned",
               target.displayName,
@@ -420,8 +407,7 @@ static void SPKShareSheetTogglePin(SPKShareSheetPinTarget *target, IGDirectRecip
 
 #pragma mark - Group member preview
 
-// The group whose member preview is about to open, recorded when the hold begins:
-// the preview only receives Instagram's member view models.
+// The group whose preview is about to open, noted when the press starts.
 static SPKShareSheetPinTarget *SPKShareSheetPendingGroup;
 static CFAbsoluteTime SPKShareSheetPendingGroupTime;
 
@@ -436,7 +422,7 @@ static void SPKShareSheetNoteHeldObject(id object) {
 static SPKShareSheetPinTarget *SPKShareSheetConsumePendingGroup(void) {
     SPKShareSheetPinTarget *target = SPKShareSheetPendingGroup;
     SPKShareSheetPendingGroup = nil;
-    // A preview opening long after the hold came from somewhere else.
+    // A preview that opens much later is about something else.
     if (CFAbsoluteTimeGetCurrent() - SPKShareSheetPendingGroupTime > 3.0)
         return nil;
     return target;
@@ -458,7 +444,7 @@ static const void *kSPKShareSheetGroupHandlerKey = &kSPKShareSheetGroupHandlerKe
     if (!target)
         return;
     SPKShareSheetTogglePin(target, SPKShareSheetActiveList);
-    // Closed through Instagram's own outside-tap handler, as a tap on the backdrop.
+    // Closed the way a tap outside would.
     SEL dismiss = NSSelectorFromString(@"handleTapGesture");
     if ([preview respondsToSelector:dismiss])
         ((void (*)(id, SEL))objc_msgSend)(preview, dismiss);
@@ -493,7 +479,7 @@ static UIButton *SPKShareSheetMakeGroupPinButton(SPKShareSheetPinTarget *target,
     return button;
 }
 
-/// Sits under the member card, matching its width, like a context menu's actions.
+/// Under the preview, with the same width.
 static void SPKShareSheetLayoutGroupPinButton(UIViewController *preview) {
     UIButton *button = objc_getAssociatedObject(preview, kSPKShareSheetGroupButtonKey);
     if (!button)
@@ -537,8 +523,7 @@ static const void *kSPKShareSheetPinGestureKey = &kSPKShareSheetPinGestureKey;
     return SPKShareSheetObjectAtIndexPath(self.controller, indexPath);
 }
 
-// Begins only on a person; a group hold is noted for its member preview and left
-// to Instagram.
+// Starts on a person. For a group, Instagram opens its preview.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     if (!SPKShareSheetPinsEnabled())
         return NO;
@@ -552,7 +537,7 @@ static const void *kSPKShareSheetPinGestureKey = &kSPKShareSheetPinGestureKey;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    // The grid keeps scrolling: a press that starts moving fails this recogniser.
+    // A press that moves is a scroll.
     return YES;
 }
 
@@ -577,15 +562,14 @@ static void SPKShareSheetAttachPinGesture(IGDirectRecipientListViewController *c
     UILongPressGestureRecognizer *recognizer = [[UILongPressGestureRecognizer alloc] initWithTarget:target
                                                                                             action:@selector(handleLongPress:)];
     recognizer.delegate = target;
-    // The press that pins never also lands as a tap, which would select or send.
+    // The press that pins must not also select the person.
     recognizer.cancelsTouchesInView = YES;
     [collectionView addGestureRecognizer:recognizer];
-    // The recogniser holds its target weakly; the collection view keeps both alive.
+    // The list keeps this object alive.
     objc_setAssociatedObject(collectionView, kSPKShareSheetPinGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-/// Instagram's own hold on a person is swallowed while pinning owns that gesture; a
-/// group hold always reaches Instagram, which opens the member preview.
+/// Instagram's own long press on a person is ignored; on a group, it opens the preview.
 static BOOL SPKShareSheetHandleNativeLongPress(id viewModel) {
     if (!SPKShareSheetPinsEnabled())
         return NO;
@@ -610,7 +594,7 @@ static BOOL SPKShareSheetHandleNativeLongPress(id viewModel) {
 
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    // The collection view is not always in place by viewDidLoad.
+    // The list can be created later.
     SPKShareSheetAttachPinGesture(self);
     SPKShareSheetActiveList = self;
 }
@@ -677,15 +661,14 @@ static BOOL SPKShareSheetHandleNativeLongPress(id viewModel) {
 
 %end
 
-// Installed unconditionally: the toggle and the pins are per account, so both are
-// read at call time.
+// Always installed, since the option and the pins depend on the account.
 void SPKInstallShareSheetPinsHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class cell = SPKResolveIGClass(@"IGDirectSupershareSwiftV3.IGDirectSupershareV3Cell", nil);
+        Class cell = SPKResolveIGClass(@"IGDirectSupershareSwiftV3.IGDirectSupershareV3Cell");
         if (NSClassFromString(@"IGDirectRecipientListViewController") && cell)
             %init(SPKShareSheetPinsHooks, IGDirectSupershareV3Cell = cell);
-        Class preview = SPKResolveIGClass(@"IGDirectSharesheetRevealGroupMembersViewController.IGDirectSharesheetRevealGroupMembersViewController", nil);
+        Class preview = SPKResolveIGClass(@"IGDirectSharesheetRevealGroupMembersViewController.IGDirectSharesheetRevealGroupMembersViewController");
         if (preview)
             %init(SPKShareSheetGroupPreviewHooks, IGDirectSharesheetRevealGroupMembersViewController = preview);
     });

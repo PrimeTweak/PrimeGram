@@ -228,7 +228,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 #pragma mark Wiggle
 
-// As apps do on the Home Screen while they can be edited.
+// The small shake of icons being edited on the Home Screen.
 - (void)wiggle {
     CGFloat angle = ([self isWide] ? 0.35 : 2.2) * M_PI / 180.0;
     CAKeyframeAnimation *wiggle = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];

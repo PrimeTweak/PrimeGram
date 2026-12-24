@@ -11,8 +11,7 @@
 
 #pragma mark - Lazy weak-ref cache
 
-// Stash a weak ref at insert; on unsend, promote to strong and snapshot.
-// Aged-out messages fall back to a `_messagesByServerId` read.
+// Remembers messages without keeping them in memory.
 
 static NSMapTable *spkMessageRefs(void) {
     static NSMapTable *t;
@@ -163,7 +162,7 @@ static double spkDoubleSelector(id obj, NSString *selName) {
     return 0;
 }
 
-// Filter out NSObject's `<ClassName: 0xaddr>` description fallback.
+// Refuses the default description of an object.
 static BOOL spkIsDescriptionFallback(NSString *s) {
     if (!s.length)
         return NO;
@@ -516,7 +515,7 @@ static void spkCollectIvarNames(id obj, int depth, NSMutableSet *visited, NSMuta
     if ([cn hasPrefix:@"NS"] || [cn hasPrefix:@"_NS"] || [cn hasPrefix:@"OS"] || [cn hasPrefix:@"__"])
         return;
     [out addObject:cn.lowercaseString];
-    // Only object-typed ivars holding values — IG declares every variant slot up-front, most nil.
+    // The values an object holds; most are empty.
     for (Class c = cls; c && c != [NSObject class]; c = class_getSuperclass(c)) {
         unsigned int n = 0;
         Ivar *list = class_copyIvarList(c, &n);
@@ -592,7 +591,7 @@ static NSDate *spkSentAtFromMessage(id m) {
     return nil;
 }
 
-// fieldCache (snake_case Pando dict) — KVC returns NSNull for many IGUser fields.
+// Instagram's own storage of these values.
 static void spkResolveSenderInfo(NSString *pk, NSString **outUser, NSString **outName, NSString **outPic) {
     if (!pk.length)
         return;
@@ -638,7 +637,7 @@ static void spkResolveSenderInfo(NSString *pk, NSString **outUser, NSString **ou
 
 #pragma mark - Share/link title fallback
 
-// Walks string ivars by name (title/caption/headline/...). First non-empty wins; longer wins ties.
+// The longest title or text found.
 static NSString *spkExtractShareTitle(id obj) {
     if (!obj)
         return nil;
@@ -736,8 +735,6 @@ static void spkScanVoiceMetadata(id media, double *outDuration, NSArray **outWav
                 for (Class c = [cur class]; c && c != [NSObject class]; c = class_getSuperclass(c)) {
                     Ivar iv = class_getInstanceVariable(c, "_durationMs");
                     if (!iv)
-                        iv = class_getInstanceVariable(c, "_instamadillo_durationMs");
-                    if (!iv)
                         continue;
                     const char *t = ivar_getTypeEncoding(iv);
                     ptrdiff_t off = ivar_getOffset(iv);
@@ -785,16 +782,14 @@ static void spkScanVoiceMetadata(id media, double *outDuration, NSArray **outWav
 
 #pragma mark - Share subtype / preview helpers
 
-// Classify what a shared post actually is from its deep-link / target URL and
-// (as a hint) the XMA content type. Returns "reel"/"post"/"story"/"profile"/
-// "note"/"location"/"audio", or nil when it's an ordinary link or unknowable.
+// What was shared: reel, post, story, profile, note, location or sound. nil for a plain link.
 static NSString *spkShareSubtypeFromTarget(NSString *urlStr, NSString *contentType) {
     NSString *ct = [contentType isKindOfClass:[NSString class]] ? contentType.lowercaseString : @"";
     NSURL *u = urlStr.length ? [NSURL URLWithString:urlStr] : nil;
     NSString *path = (u.path.length ? u.path : urlStr).lowercaseString;
     NSString *host = u.host.lowercaseString ?: @"";
 
-    // Path is the most reliable signal for IG permalinks / deep links.
+    // The address tells it most of the time.
     if ([path containsString:@"/reel/"] || [path containsString:@"/reels/"] || [path containsString:@"clips_viewer"])
         return @"reel";
     if ([path containsString:@"/stories/"] || [path containsString:@"story_viewer"])
@@ -804,7 +799,7 @@ static NSString *spkShareSubtypeFromTarget(NSString *urlStr, NSString *contentTy
     if ([path containsString:@"audio_page"])
         return @"audio";
 
-    // Content-type hints when the URL is opaque.
+    // Otherwise, the type given by Instagram.
     if ([ct containsString:@"clip"] || [ct containsString:@"reel"])
         return @"reel";
     if ([ct containsString:@"story"])
@@ -818,7 +813,7 @@ static NSString *spkShareSubtypeFromTarget(NSString *urlStr, NSString *contentTy
     if ([ct containsString:@"media_share"] || [ct containsString:@"felix"] || [ct containsString:@"clips"])
         return @"post";
 
-    // A bare instagram.com/<handle> path (single component) is a profile share.
+    // instagram.com/name is a profile.
     if ([host containsString:@"instagram.com"]) {
         NSMutableArray<NSString *> *parts = [NSMutableArray array];
         for (NSString *p in [path componentsSeparatedByString:@"/"])
@@ -830,9 +825,7 @@ static NSString *spkShareSubtypeFromTarget(NSString *urlStr, NSString *contentTy
     return nil;
 }
 
-// Whether a URL string looks like a fetchable preview image (CDN image host or
-// image extension). Lets us recover a post cover even when the preview sits
-// under an unhinted key the scorer wouldn't classify as a thumbnail.
+// YES when the address looks like a picture.
 static BOOL spkURLLooksLikeImage(NSString *s) {
     if (![s isKindOfClass:[NSString class]] || !s.length)
         return NO;
@@ -847,14 +840,13 @@ static BOOL spkURLLooksLikeImage(NSString *s) {
         if ([pathPart hasSuffix:ext])
             return YES;
     }
-    // IG/FB image CDN hosts serve images even without an extension in the path.
+    // These servers send pictures even without an extension.
     if (([lower containsString:@"cdninstagram.com"] || [lower containsString:@"fbcdn.net"]) && ([lower containsString:@".jpg"] || [lower containsString:@".webp"] || [lower containsString:@".heic"] || [lower containsString:@"=jpg"] || [lower containsString:@"stp="]))
         return YES;
     return NO;
 }
 
-// Depth-first hunt for the first image-looking URL anywhere under `obj` (strings,
-// URLs, collections, and object ivars). Cycle-guarded; stops at the first hit.
+// The first picture address inside an object.
 static void spkCollectImageURL(id obj, int depth, NSMutableSet *visited, NSString **out) {
     if (*out || !obj || depth < 0)
         return;
@@ -912,7 +904,7 @@ static void spkCollectImageURL(id obj, int depth, NSMutableSet *visited, NSStrin
 
 #pragma mark - Snapshot builder
 
-// Returns nil for system / placeholder / non-user rows.
+// nil for messages that do not come from a person.
 static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
     NSString *sid = spkSidFromMessage(message);
     if (!sid.length)
@@ -935,9 +927,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
     if (threadId.length)
         snap[@"thread_id"] = threadId;
 
-    // Stamp group-ness + title from the open thread's metadata when this capture
-    // happens while the chat is foregrounded (the common case). Read-time
-    // grouping falls back to a multi-sender heuristic when this isn't available.
+    // The name of the group, when the chat is open.
     if (threadId.length) {
         SPKDirectThreadContext *ctx = SPKDirectActiveThreadContext();
         if (ctx && [ctx.threadId isEqualToString:threadId]) {
@@ -964,13 +954,11 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
     if (sentAt)
         snap[@"sent_at"] = sentAt;
 
-    // Reply id can sit on metadata, on the message, or as a Pando-resolved value-key.
+    // The message it answers can be in several places.
     @try {
         id meta = spkAnyIvar(message, "_metadata");
         NSString *replyId = nil;
-        for (NSString *k in @[ @"_replyToMessageId", @"_replyMessageId",
-                               @"_quotedMessageId", @"_repliedToMessageId",
-                               @"_parentMessageId" ]) {
+        for (NSString *k in @[ @"_replyMessageId", @"_repliedToMessageId" ]) {
             NSString *v = spkStrIvar(meta, k.UTF8String) ?: spkStrIvar(message, k.UTF8String);
             if (v.length) {
                 replyId = v;
@@ -979,8 +967,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
         }
         if (!replyId.length) {
             for (NSString *k in @[ @"replyToMessageId", @"replyMessageId",
-                                   @"quotedMessageId", @"repliedToMessageId",
-                                   @"reply_message_id" ]) {
+                                   @"quotedMessageId", @"repliedToMessageId" ]) {
                 @try {
                     id v = [message valueForKey:k];
                     if ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) {
@@ -1026,12 +1013,11 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
         text = txt;
     }
 
-    // Media branch — photo / video / voice / gif / sticker.
+    // Photo, video, voice, GIF or sticker.
     id media = spkAnyIvar(content, "_media");
     if (media) {
         id stickerPayload = spkAnyIvar(media, "_sticker") ?: spkTryObjectSelector(media, @"sticker");
-        id instamadilloGif = spkTryObjectSelector(media, @"gif")
-                                 ?: spkFindObjectWithClassNames(media, @[ @"IGDirectInstamadilloGif" ], 5);
+        id instamadilloGif = spkTryObjectSelector(media, @"gif");
         id giphy = spkAnyIvar(media, "_thirdPartyAnimatedMedia_gif")
                        ?: spkFindObjectWithClassNames(media, @[ @"IGGiphyGIFModel" ], 5);
         BOOL hasSemanticSticker = NO;
@@ -1080,7 +1066,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
                 snap[@"waveform"] = wf;
         }
 
-        // Visual media is an info wrapper. Its payload mirrors permanent media.
+        // A view-once photo or video has the same content inside.
         id visualInfo = spkAnyIvar(media, "_visualMedia");
         id visualPayload = spkAnyIvar(visualInfo, "_media") ?: spkTryObjectSelector(visualInfo, @"media");
         if (visualInfo) {
@@ -1102,7 +1088,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
             }
         }
 
-        // IGVideo sits under _permanentMedia_permanentMedia, not on media.
+        // The video is one level deeper.
         if (kind == SPKDeletedMessageKindVideo) {
             id permanent = spkAnyIvar(media, "_permanentMedia_permanentMedia");
             id video = nil;
@@ -1113,14 +1099,13 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
                 overlayPhoto = spkAnyIvar(permanent, "_video_overlayPhoto")
                                    ?: spkAnyIvar(permanent, "_videoMemo_videoMemoPhoto");
             }
-            // visualMedia fallback — view-once flows.
+            // View-once messages
             if (!video) {
                 if (visualPayload) {
                     video = spkAnyIvar(visualPayload, "_video_video")
                                 ?: spkAnyIvar(visualPayload, "_video");
                     if (!overlayPhoto)
-                        overlayPhoto = spkAnyIvar(visualPayload, "_video_overlayPhoto")
-                                           ?: spkAnyIvar(visualPayload, "_overlayPhoto");
+                        overlayPhoto = spkAnyIvar(visualPayload, "_video_overlayPhoto");
                 }
             }
 
@@ -1135,7 +1120,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
                         mediaURL = bestV.url.absoluteString;
                         mediaScore = 100;
                     }
-                    // DASH video + audio are separate reps; muxed via SPKMediaFFmpeg later.
+                    // The picture and the sound of a video are separate, and joined later.
                     if (bestA.url.absoluteString.length)
                         snap[@"audio_url"] = bestA.url.absoluteString;
                 }
@@ -1167,9 +1152,9 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
         spkScanForURLsRecursive(media, 5, &mediaURL, &mediaScore, &thumbURL, &thumbScore, @"media");
     }
 
-    // Some XMA and outgoing layouts keep animated media outside `_media`.
+    // Some messages keep the GIF elsewhere.
     if (kind == SPKDeletedMessageKindUnknown) {
-        id animated = spkFindObjectWithClassNames(content, @[ @"IGDirectInstamadilloGif", @"IGGiphyGIFModel" ], 5);
+        id animated = spkFindObjectWithClassNames(content, @[ @"IGGiphyGIFModel" ], 5);
         if (animated) {
             BOOL foundSticker = NO;
             kind = spkSemanticIsSticker(animated, &foundSticker) && foundSticker
@@ -1184,7 +1169,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
         }
     }
 
-    // Reshare branch.
+    // A shared post
     id reshare = spkAnyIvar(content, "_reshare_attachment");
     if (reshare && kind == SPKDeletedMessageKindUnknown) {
         kind = SPKDeletedMessageKindShare;
@@ -1205,7 +1190,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
         shareAuthor = spkTryStringSelectors(reshare, @[ @"username", @"ownerUsername", @"name" ]);
     }
 
-    // Link branch — IGDirectLinkContext has direct ivars.
+    // A link
     id link = spkAnyIvar(content, "_link_linkContext");
     if (link && kind == SPKDeletedMessageKindUnknown) {
         kind = SPKDeletedMessageKindLink;
@@ -1231,8 +1216,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
             text = [parts componentsJoinedByString:@"\n"];
     }
 
-    // XMA — Pando-backed wrapper. IGDirectXMA has zero ivars; data comes
-    // via valueForKey on names mirroring IGDirectXMABuilder / IGDirectXMAShareBuilder.
+    // Other shared content, read by name.
     if (kind == SPKDeletedMessageKindUnknown) {
         id xmaLike = spkAnyIvar(content, "_xma")
                          ?: spkAnyIvar(content, "_bloksXMA")
@@ -1249,7 +1233,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
             } @catch (__unused id e) {
             }
 
-            // Audio share heuristic — generic_xma with playableAudioURL or /reels_audio_page targetURL.
+            // A shared sound
             BOOL isAudio = NO;
             @try {
                 id items = [xmaLike valueForKey:@"xmaItems"];
@@ -1276,7 +1260,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
             else
                 kind = SPKDeletedMessageKindShare;
 
-            // Real share payload sits on xmaItems[0] (IGDirectXMAShare).
+            // The content is in the first item.
             NSMutableArray *probeTargets = [NSMutableArray arrayWithObject:xmaLike];
             @try {
                 id items = [xmaLike valueForKey:@"xmaItems"];
@@ -1329,9 +1313,8 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
                 return nil;
             };
 
-            // IGDirectXMAShareBuilder mirror keys. Author (the shared content's
-            // owner) and caption are pulled separately so the card can show
-            // "@author" as the title and the caption underneath.
+            // The author and the text are read separately: one is the title, the other goes
+            // below.
             NSArray<NSString *> *authorKeys = @[
                 @"headerTitleText", @"quotedAttributionText", @"groupName",
                 @"overlayTitle", @"titleText"
@@ -1342,7 +1325,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
                 @"quotedCaptionBodyText", @"quotedTitleText", @"targetURLTitle",
                 @"caption", @"text", @"summary", @"description", @"title"
             ];
-            // Audio: prefer .mp4 (download/play); others: targetURL (in-app open).
+            // A sound uses its file, anything else its address.
             NSArray<NSString *> *mediaKeys = (kind == SPKDeletedMessageKindAudioShare)
                                                  ? @[ @"playableAudioURL", @"playableURL", @"accessoryPlayableURL",
                                                       @"fullSizeURL", @"targetURL",
@@ -1375,8 +1358,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
             }
             if (!text.length && captionParts.count)
                 text = [captionParts componentsJoinedByString:@"\n"];
-            // No caption found — fall back to the author so the row isn't blank
-            // and stays searchable.
+            // Without a text, the author is shown.
             if (!text.length && shareAuthor.length)
                 text = shareAuthor;
 
@@ -1401,8 +1383,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
 
             spkScanForURLsRecursive(xmaLike, 5, &mediaURL, &mediaScore, &thumbURL, &thumbScore, @"xma");
 
-            // Recover a post cover the scorer may have missed: if we still have no
-            // thumbnail, hunt for the first image-looking URL anywhere in the XMA.
+            // No picture yet: searches everywhere.
             if (!thumbURL.length) {
                 NSMutableSet *seen = [NSMutableSet set];
                 NSString *img = nil;
@@ -1413,7 +1394,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
                 }
             }
 
-            // Unwrap IG/FB outbound redirector — `l.instagram.com/?u=<real>`.
+            // The real address behind Instagram's redirection.
             if (kind == SPKDeletedMessageKindLink && mediaURL.length) {
                 NSURL *u = [NSURL URLWithString:mediaURL];
                 NSString *host = u.host.lowercaseString;
@@ -1437,8 +1418,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
     if (kind == SPKDeletedMessageKindUnknown && text.length)
         kind = SPKDeletedMessageKindText;
 
-    // Reshare and other non-XMA share paths don't carry a content type, but the
-    // target URL alone is usually enough to classify the subtype.
+    // The address is usually enough.
     if (kind == SPKDeletedMessageKindShare && !shareSubtype.length) {
         shareSubtype = spkShareSubtypeFromTarget(mediaURL, nil);
     }
@@ -1459,9 +1439,7 @@ static NSDictionary *spkBuildSnapshot(id message, NSString *ownerHint) {
 
 #pragma mark - Media download
 
-// Tiny helper: download a URL into a temp file synchronously on the
-// download queue. Used during video+audio mux. Completion is dispatched on
-// the same queue that called us so we can chain steps.
+// Downloads to a temporary file, then continues.
 static void spkDownloadToTempFile(NSURL *url, void (^done)(NSURL *file, NSError *err)) {
     if (!url) {
         done(nil, [NSError errorWithDomain:@"SPKDM" code:0 userInfo:nil]);
@@ -1528,7 +1506,7 @@ static BOOL spkPersistStagedPath(NSString *relativePath,
     return patched || attached;
 }
 
-// DASH video reps are silent — download video + audio reps and mux to mp4.
+// Downloads the picture and the sound of a video, then joins them.
 static void spkDownloadAndMuxVideo(NSString *videoURL, NSString *audioURL,
                                    NSString *messageId, NSString *ownerPk,
                                    BOOL staged) {
@@ -1625,9 +1603,7 @@ static void spkDownloadMedia(NSString *urlString, NSString *messageId,
     NSString *ext = url.pathExtension.length
                         ? url.pathExtension
                         : ((isThumbnail || kind == SPKDeletedMessageKindPhoto) ? @"jpg" : @"bin");
-    // Voice notes are served with a video container extension (.mp4) even though
-    // they are audio-only. Force an audio extension so the file is typed as audio
-    // everywhere downstream (preview player, share, save).
+    // A voice message is named like a video, so it gets the name of a sound.
     if (!isThumbnail && kind == SPKDeletedMessageKindVoice) {
         ext = @"m4a";
     }
@@ -1728,9 +1704,7 @@ static id spkDirectCacheFromApplicator(id applicator) {
     }
 }
 
-// `applicator._cache.threadClientStateForThreadId:tid` returns an
-// IGDirectThreadClientState whose `_messagesByServerId` ivar is a dict
-// keyed by sid → IGDirectMessage. Direct ivar read skips method dispatch.
+// The message, as Instagram still has it.
 static id spkFallbackLookupMessage(id applicator, NSString *sid, NSString *threadId) {
     if (!applicator || !sid.length || !threadId.length)
         return nil;
@@ -1740,13 +1714,8 @@ static id spkFallbackLookupMessage(id applicator, NSString *sid, NSString *threa
             return nil;
         id state = nil;
         SEL sel = NSSelectorFromString(@"threadClientStateForThreadId:");
-        if ([cache respondsToSelector:sel]) {
+        if ([cache respondsToSelector:sel])
             state = ((id (*)(id, SEL, id))objc_msgSend)(cache, sel, threadId);
-        } else {
-            id states = spkAnyIvar(cache, "_threadClientStateByThreadIds");
-            if ([states isKindOfClass:[NSDictionary class]])
-                state = states[threadId];
-        }
         if (!state)
             return nil;
         for (Class c = [state class]; c && c != [NSObject class]; c = class_getSuperclass(c)) {
@@ -1791,7 +1760,7 @@ static id spkFindMessageInFetchedThread(id value, NSString *sid, NSInteger depth
         }
         return nil;
     }
-    for (NSString *name in @[ @"_messagesByServerId", @"_messages", @"_publishedMessages", @"_messageList" ]) {
+    for (NSString *name in @[ @"_messagesByServerId", @"_messages" ]) {
         id child = spkAnyIvar(value, name.UTF8String);
         id found = spkFindMessageInFetchedThread(child, sid, depth - 1, visited);
         if (found)
@@ -1848,7 +1817,7 @@ static NSString *spkExtractKeySid(id key) {
 static NSString *spkExtractKeyMutationId(id key) {
     if (!key)
         return nil;
-    for (NSString *name in @[ @"_mutationId", @"_mutationID", @"_clientMutationId" ]) {
+    for (NSString *name in @[ @"_mutationId" ]) {
         NSString *value = spkStrIvar(key, name.UTF8String);
         if (value.length)
             return value;
@@ -1978,8 +1947,7 @@ static BOOL spkFinalizeSnapshot(NSDictionary *snap, NSString *sid, NSString *thr
     if (![SPKDeletedMessagesStorage saveMessage:m forOwnerPK:owner])
         return NO;
 
-    // Save the log entry before promoting media so an in-flight staged download
-    // can attach itself even if it finishes while this unsend is being finalized.
+    // Saved first, so a download that ends now finds it.
     NSDictionary *latestCandidate = [SPKDeletedMessagesStorage pendingCandidateSnapshotForMessageId:sid ownerPK:owner] ?: snap;
     m.mediaMimeType = latestCandidate[@"media_mime"] ?: m.mediaMimeType;
     m.mediaPath = [SPKDeletedMessagesStorage promoteStagedRelativePath:latestCandidate[@"staged_media_path"]
@@ -2045,12 +2013,9 @@ static void spkFetchThreadForPendingRemoval(id applicator, NSString *sid, NSStri
     };
 
     SEL publicFetch = NSSelectorFromString(@"fetchThreadWithThreadId:completion:");
-    SEL legacyFetch = NSSelectorFromString(@"_fetchThreadFromCacheWithThreadId:completion:");
     @try {
         if ([cache respondsToSelector:publicFetch]) {
             ((void (*)(id, SEL, id, id))objc_msgSend)(cache, publicFetch, thread, completion);
-        } else if ([cache respondsToSelector:legacyFetch]) {
-            ((void (*)(id, SEL, id, id))objc_msgSend)(cache, legacyFetch, thread, completion);
         } else {
             @synchronized(spkPendingFetches()) {
                 [spkPendingFetches() removeObject:fetchKey];
@@ -2070,7 +2035,7 @@ void spkDMCaptureNoteRemoveKeys(NSArray *keys, id applicator,
     NSString *owner = ownerPk.length ? [ownerPk copy] : @"";
     NSString *thread = threadId.length ? [threadId copy] : nil;
 
-    // Resolve the real group name from IG's cache (deduped per thread).
+    // The name of the group
     if (thread.length && owner.length)
         spkDMCaptureResolveThreadMeta(applicator, thread, owner);
 
@@ -2151,8 +2116,7 @@ static NSString *spkGroupCustomName(id metadata) {
     return name.length ? name : nil;
 }
 
-// metadata.groupMetadata.groupPhotoIdentifier.groupImageSpecifier.remoteImageURL.url
-// Only set for groups with an explicit custom photo.
+// The picture of a group, when it has its own.
 static NSString *spkGroupPhotoURL(id metadata) {
     id groupMeta = spkTryObjectSelector(metadata, @"groupMetadata") ?: spkAnyIvar(metadata, "_groupMetadata");
     if (!groupMeta)
@@ -2216,8 +2180,8 @@ static id spkThreadMetadataFromObject(id threadObj) {
     return meta;
 }
 
-// YES when metadata was read (group-ness known), even for a 1:1. *outTitle is
-// set only for groups: the custom name, else IG-style joined participant names.
+// YES once the chat was read. `outTitle` is only for groups: its name, or the names of its
+// members.
 static BOOL spkExtractThreadMeta(id threadObj, BOOL *outIsGroup, NSString **outTitle, NSString **outPhotoURL) {
     id meta = spkThreadMetadataFromObject(threadObj);
     if (!meta)
@@ -2271,8 +2235,7 @@ void spkDMCaptureResolveThreadMeta(id applicator, NSString *threadId, NSString *
             [spkResolvedThreadMetaKeys() removeObject:key];
         }
     };
-    // Returns YES once metadata was read (group or confirmed 1:1) so we stop
-    // re-resolving; NO means try again on the next unsend in this thread.
+    // YES once it is known, so it is not looked for again.
     BOOL (^apply)(id) = ^BOOL(id threadObj) {
         BOOL isGroup = NO;
         NSString *title = nil;
@@ -2290,7 +2253,7 @@ void spkDMCaptureResolveThreadMeta(id applicator, NSString *threadId, NSString *
         return;
     }
 
-    // Synchronous attempt via the in-memory client state.
+    // In memory first
     @try {
         SEL sel = NSSelectorFromString(@"threadClientStateForThreadId:");
         if ([cache respondsToSelector:sel]) {
@@ -2301,7 +2264,7 @@ void spkDMCaptureResolveThreadMeta(id applicator, NSString *threadId, NSString *
     } @catch (__unused id e) {
     }
 
-    // Async cache fetch — the thread object carries IGDirectThreadMetadata.
+    // Then in Instagram's storage
     SEL publicFetch = NSSelectorFromString(@"fetchThreadWithThreadId:completion:");
     @try {
         if ([cache respondsToSelector:publicFetch]) {
@@ -2322,8 +2285,7 @@ static BOOL spkReactionCaptureEnabled(void) {
     return [SPKUtils getBoolPref:@"msgs_deleted_log_reactions"];
 }
 
-// Resolve the message a reaction targeted, by server id. Prefers the live weak
-// ref cache (populated on insert), then falls back to the thread client state.
+// The message that had the reaction.
 static id spkResolveReactionTargetMessage(NSString *messageId, id applicator, NSString *threadId) {
     if (!messageId.length)
         return nil;
@@ -2336,7 +2298,7 @@ static id spkResolveReactionTargetMessage(NSString *messageId, id applicator, NS
     return msg;
 }
 
-// Best-effort one-line preview of the message a reaction was attached to.
+// A line of that message.
 static NSString *spkReactionTargetPreview(id targetMessage) {
     if (!targetMessage)
         return nil;
@@ -2373,7 +2335,7 @@ NSDictionary *spkDMCaptureNoteReactionUnsend(id reaction,
 
     NSString *owner = ownerPk.length ? [ownerPk copy] : @"";
 
-    // Emoji + reactor + timestamp from IGDirectMessageReaction.
+    // The emoji, who and when
     NSString *emoji = spkStrIvar(reaction, "_userBasedReaction_emojiUnicode");
     NSString *pk = reactorPk.length ? reactorPk : spkStrIvar(reaction, "_userBasedReaction_userId");
     if (!pk.length)
@@ -2384,8 +2346,7 @@ NSDictionary *spkDMCaptureNoteReactionUnsend(id reaction,
     if ([ts isKindOfClass:[NSDate class]])
         reactedAt = ts;
 
-    // The "message id" of a reaction record is synthetic but stable so repeated
-    // deltas dedupe: target message id + reactor + emoji.
+    // Built so the same event always gives the same name.
     NSString *recordId = [NSString stringWithFormat:@"reaction:%@:%@:%@",
                                                     targetMessageId.length ? targetMessageId : @"?",
                                                     pk,
@@ -2429,7 +2390,7 @@ NSDictionary *spkDMCaptureNoteReactionUnsend(id reaction,
         m.kind = SPKDeletedMessageKindReaction;
         m.reactionEmoji = emoji;
         m.reactionTargetPreview = targetPreview;
-        // Human-readable body used by previews / search.
+        // The text for the list and the search.
         if (emoji.length && targetPreview.length) {
             m.text = [NSString stringWithFormat:@"Removed %@ from \"%@\"", emoji, targetPreview];
         } else if (emoji.length) {

@@ -5,49 +5,47 @@
 NS_ASSUME_NONNULL_BEGIN
 
 typedef NS_ENUM(NSInteger, SPKIconPickerCellStyle) {
-    SPKIconPickerCellStyleGlyph = 0,   // template monochrome glyph (action/section icons)
-    SPKIconPickerCellStyleAppIcon = 1, // full-colour rounded app-icon artwork
+    SPKIconPickerCellStyleGlyph = 0,   // one-color icon, for actions and menus
+    SPKIconPickerCellStyleAppIcon = 1, // full-color app icon
 };
 
-/// One selectable entry in an icon picker.
+/// One icon of a picker.
 @interface SPKIconPickerItem : NSObject
-@property (nonatomic, copy) NSString *identifier;           // value matched for selection / handed back on tap
+@property (nonatomic, copy) NSString *identifier;           // returned when picked
 @property (nonatomic, copy, nullable) NSString *title;      // display label
-@property (nonatomic, copy, nullable) NSString *searchText; // lowercased haystack for search
-@property (nonatomic, strong, nullable) id userInfo;        // optional subclass payload
+@property (nonatomic, copy, nullable) NSString *searchText; // text used by the search
+@property (nonatomic, strong, nullable) id userInfo;        // free for the subclass
 + (instancetype)itemWithIdentifier:(NSString *)identifier
                              title:(nullable NSString *)title
                         searchText:(nullable NSString *)searchText;
 @end
 
-/// A titled group of items. A nil/empty title renders without a header.
+/// A titled group of icons. No title, no header.
 @interface SPKIconPickerSection : NSObject
 @property (nonatomic, copy, nullable) NSString *title;
 @property (nonatomic, copy) NSArray<SPKIconPickerItem *> *items;
 + (instancetype)sectionWithTitle:(nullable NSString *)title items:(NSArray<SPKIconPickerItem *> *)items;
 @end
 
-/// Shared grid + search + scroll-to-selection scaffolding for every Sparkle icon
-/// picker (app icon, action-button section/submenu/bulk icons). Subclasses supply
-/// the data, the artwork, and the selection behaviour by overriding the hooks below.
+/// The base of every icon picker: grid, search and scrolling to the current choice. Subclasses
+/// give the icons and say what a tap does.
 @interface SPKIconPickerViewController : UIViewController
 
 @property (nonatomic, copy, nullable) NSString *selectedIdentifier;
 
-/// Updates the highlighted cell and scrolls it into view.
+/// Highlights the current icon and scrolls to it.
 - (void)refreshSelectionHighlight;
 
 #pragma mark - Subclass hooks (override)
 
-/// Required: the grouped items to display.
+/// Required: the icons, by group.
 - (NSArray<SPKIconPickerSection *> *)buildSections;
-/// Required: artwork for an item (cached by identifier by the base class).
+/// Required: the picture of an icon.
 - (nullable UIImage *)imageForItem:(SPKIconPickerItem *)item;
-/// Required: handle a tap. The base class does NOT auto-pop; the subclass owns navigation.
+/// Required: what a tap does. The subclass closes the page itself.
 - (void)didSelectItem:(SPKIconPickerItem *)item;
 
-/// Optional configuration. Defaults: Glyph style, 3 columns, style-derived height,
-/// "Search Icons" placeholder, identifier equality for the selection check.
+/// Optional. By default: one-color icons, three columns, "Search Icons".
 - (SPKIconPickerCellStyle)cellStyle;
 - (NSInteger)columnCountForWidth:(CGFloat)width;
 - (CGFloat)itemHeight;

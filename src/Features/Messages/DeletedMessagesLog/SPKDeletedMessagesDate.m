@@ -14,17 +14,6 @@
     return f;
 }
 
-+ (NSDateFormatter *)mediumFormatter {
-    static NSDateFormatter *f;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        f = [NSDateFormatter new];
-        f.dateStyle = NSDateFormatterMediumStyle;
-        f.timeStyle = NSDateFormatterShortStyle;
-    });
-    return f;
-}
-
 + (NSDateFormatter *)dayMonthFormatter {
     static NSDateFormatter *f;
     static dispatch_once_t once;
@@ -48,10 +37,7 @@
     return f;
 }
 
-// Tight relative-time formatter — "now", "Nm ago", "Nh ago", "Nd ago"
-// (up to 6 days), otherwise falls back to abbreviated month-day. Today's
-// times are shown as the time-only string so the user can tell which
-// message is most recent at a glance.
+// "now", "5m ago", "2h ago", up to six days, then the date.
 + (NSString *)relativeStringForDate:(NSDate *)d {
     if (!d)
         return @"";
@@ -82,12 +68,6 @@
     if (![mode isEqualToString:@"absolute"])
         return [self relativeStringForDate:d];
     return [[self shortFormatter] stringFromDate:d];
-}
-
-+ (NSString *)verboseStringForDate:(NSDate *)d {
-    if (!d)
-        return @"";
-    return [[self mediumFormatter] stringFromDate:d];
 }
 
 @end

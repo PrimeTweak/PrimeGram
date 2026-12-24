@@ -19,7 +19,7 @@ static NSArray *SPKInstantsSettingsSections(void);
 
 @implementation SPKInstantsSettingsViewController
 - (instancetype)init {
-    return [super initWithTitle:@"Instants" sections:SPKInstantsSettingsSections() reduceMargin:NO];
+    return [super initWithTitle:@"Instants" sections:SPKInstantsSettingsSections()];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -36,7 +36,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
     };
 
-    // Hiding the entry while capture still works would leave a camera with no way in.
+    // Hidden only when the camera is off too, or it could no longer be reached.
     SPKSetting *plusButton = SPKVisibleSwitchSetting(@"+ button", @"plus", @"instants_hide_inbox_entry", @"hide instants button inbox plus");
     plusButton.helpText = @"Off removes the + from the inbox.";
     plusButton.hiddenProvider = ^BOOL {
@@ -47,7 +47,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
     SPKInstantsPictureRows *shown = [SPKInstantsPictureRows new];
     shown.inInbox = SPKVisibleSwitchSetting(@"Instants in inbox", @"messages", @"instants_hide_in_inbox", @"hide instants in inbox stack card");
     shown.inInbox.helpText = @"Off keeps the Instants stack out of your inbox, like Instagram's own setting. Instants can't be opened then.";
-    // Detaches a stack already mounted in the inbox now.
+    // Removes the Instants already on screen.
     shown.inInbox.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKInstantsHideInInboxDidChangeNotification" object:nil];
     };
@@ -58,7 +58,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
     skipCamera.helpText = @"Instagram opens its camera after you watch the last Instant you received. This skips it.";
     skipCamera.searchKeywords = @"skip camera after sending";
 
-    // Same glyph the button itself wears: the global Menu icon choice.
+    // The icon chosen under Menu icon.
     shown.cameraButton = [SPKSetting switchCellWithTitle:@"PrimeGram button"
                                                     icon:SPKSettingsIcon(SPKActionButtonOpenMenuIconName())
                                              defaultsKey:@"instants_camera_btn"];
@@ -80,13 +80,13 @@ static NSArray *SPKInstantsSettingsSections(void) {
                                    icon:SPKSettingsIcon(@"action")
                             defaultsKey:kSPKInstantsActionButtonEnabledKey],
         SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceInstants),
-        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceInstants, @"Instants", SPKActionButtonSupportedActionsForSource(SPKActionButtonSourceInstants), SPKActionButtonDefaultSectionsForSource(SPKActionButtonSourceInstants)),
+        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceInstants, @"Instants"),
     ]);
 
     SPKToggleMenuItem *video = [SPKToggleMenuItem itemWithTitle:@"Video Instant"
                                                        iconName:@"instants_burst"
                                                     defaultsKey:@"instants_confirm_capture"];
-    // The camera re-reads its hardware button state live.
+    // The camera follows right away.
     video.changeHandler = ^(BOOL isOn) {
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
     };
@@ -109,10 +109,6 @@ static NSArray *SPKInstantsSettingsSections(void) {
 }
 
 @implementation SPKInstantsSettingsProvider
-
-+ (UIViewController *)makeSettingsViewController {
-    return [[SPKInstantsSettingsViewController alloc] init];
-}
 
 + (SPKSetting *)rootSetting {
     SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Instants"

@@ -1,8 +1,7 @@
 #import "../../Utils.h"
 #import <objc/runtime.h>
 
-// Adds a Sparkle button and a close button to the navigation bar of Instagram's
-// own "Settings and activity" screen, seated once per appearance.
+// Adds the PrimeGram button and a close button at the top of Instagram's settings.
 
 static const void *kSPKSettingsEntryItemAssocKey = &kSPKSettingsEntryItemAssocKey;
 static const void *kSPKSettingsCloseItemAssocKey = &kSPKSettingsCloseItemAssocKey;
@@ -25,15 +24,14 @@ static const void *kSPKSettingsCloseTargetAssocKey = &kSPKSettingsCloseTargetAss
     return target;
 }
 
-// Presents from the screen the button lives on: Instagram's settings already sit
-// over the window's root, which would refuse a second presentation.
+// Opens from this screen: another one is already open under it.
 - (void)openSparkleSettings:(id)sender {
     [SPKUtils showSettingsFromController:self.owner];
 }
 
 @end
 
-// One per screen, so a later settings screen never takes over another's button.
+// One per screen.
 @interface SPKNativeSettingsCloseTarget : NSObject
 @property (nonatomic, weak) UIViewController *controller;
 - (void)close:(id)sender;
@@ -41,8 +39,7 @@ static const void *kSPKSettingsCloseTargetAssocKey = &kSPKSettingsCloseTargetAss
 
 @implementation SPKNativeSettingsCloseTarget
 
-// The profile menu pushes the screen and the instagram://settings route presents
-// it, so the button goes back in the first case and dismisses in the second.
+// Goes back or closes, depending on how the settings were opened.
 - (void)close:(id)sender {
     UIViewController *controller = self.controller;
     UINavigationController *navigation = controller.navigationController;
@@ -60,8 +57,7 @@ static const void *kSPKSettingsCloseTargetAssocKey = &kSPKSettingsCloseTargetAss
 
 @end
 
-// The controller is a Swift generic whose mangled name varies, so it is matched
-// by class-name substring or by the title Instagram gives the screen.
+// Recognized by the class or the title.
 static BOOL SPKIsNativeSettingsController(UIViewController *controller) {
     if (!controller)
         return NO;
@@ -71,9 +67,7 @@ static BOOL SPKIsNativeSettingsController(UIViewController *controller) {
     return [controller.title isEqualToString:@"Settings and activity"];
 }
 
-// Instagram's own left button is backed by a custom view that ignores title, image
-// and tint, so it is replaced by a black close mark; the Sparkle entry takes the
-// trailing side.
+// Instagram's own button cannot be changed, so it is replaced by a close button.
 static void SPKArrangeSettingsBar(UIViewController *controller, UIBarButtonItem *entry) {
     UIColor *ink = [SPKUtils SPKColor_InstagramPrimaryText];
     controller.navigationController.navigationBar.tintColor = ink;
@@ -102,8 +96,7 @@ static void SPKArrangeSettingsBar(UIViewController *controller, UIBarButtonItem 
     controller.navigationItem.rightBarButtonItems = @[ entry ];
 }
 
-// Arranged on every appearance: Instagram restyles this bar and would otherwise
-// bring its blue button back when the screen is revisited.
+// Each time, since Instagram puts its own button back.
 static void SPKSeatSettingsEntryItem(UIViewController *controller) {
     if (!SPKIsNativeSettingsController(controller))
         return;
@@ -130,13 +123,13 @@ static void SPKSeatSettingsEntryItem(UIViewController *controller) {
 
 %hook UIViewController
 
-// Before the first paint, so Instagram's blue button never shows for a frame.
+// Before the screen shows, so Instagram's button never flashes.
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     SPKSeatSettingsEntryItem(self);
 }
 
-// Again after appearance: some transitions restyle the bar once the screen is up.
+// Once more after it, for the same reason.
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     SPKSeatSettingsEntryItem(self);

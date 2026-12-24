@@ -2,52 +2,47 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// A single row in an SPKUserListViewController. `representedObject` carries the
-// caller's own model (e.g. a thread/user dictionary) back to the action hooks.
+// A row. `representedObject` is given back when it is tapped.
 @interface SPKUserListItem : NSObject
-@property (nonatomic, copy, nullable) NSString *pk;            // numeric PK → avatar self-heal
-@property (nonatomic, copy, nullable) NSString *title;         // bold line, e.g. "@username"
-@property (nonatomic, copy, nullable) NSString *subtitle;      // secondary line
+@property (nonatomic, copy, nullable) NSString *pk;            // the account, for its picture
+@property (nonatomic, copy, nullable) NSString *title;         // "@username"
+@property (nonatomic, copy, nullable) NSString *subtitle;      // second line
 @property (nonatomic, copy, nullable) NSString *avatarURLString;
-@property (nonatomic, assign) BOOL isGroup;                    // group-glyph placeholder
+@property (nonatomic, assign) BOOL isGroup;                    // the icon of a group
 @property (nonatomic, assign) BOOL isVerified;
 @property (nonatomic, strong, nullable) id representedObject;
 @end
 
-// Plain user-list screen matching the Profile Analyzer lists: a native table of
-// avatar rows with search, a sort menu, an empty state, and swipe-to-delete —
-// no settings-cell scaffolding. Subclass it, override -buildItems and the
-// action hooks, then call -reloadItems whenever the backing data changes.
+// The base of every list of people: search, order, swipe to delete. Each list gives its rows.
 @interface SPKUserListViewController : UIViewController
 
-// Empty-state copy.
+// The texts of an empty list.
 @property (nonatomic, copy) NSString *emptyTitle;
 @property (nonatomic, copy) NSString *emptySubtitle;
 @property (nonatomic, copy, nullable) NSString *emptySearchSubtitle;
-// Empty-state glyph; defaults to "users_empty". Set before the view loads.
+// Its icon.
 @property (nonatomic, copy, nullable) NSString *emptyIconName;
 
-// When set, an "info" bar button presents this text in a "How It Works" alert.
+// Adds an explanation, "How it works".
 @property (nonatomic, copy, nullable) NSString *infoText;
 
-// Trailing bar buttons. Add shows a "+" that calls -didTapAdd. Sort/search are
-// on by default; turn them off for short, fixed lists.
+// The buttons at the top.
 @property (nonatomic, assign) BOOL showsAddButton;
-@property (nonatomic, assign) BOOL enablesSearch; // default YES
-@property (nonatomic, assign) BOOL enablesSort;   // default YES
-@property (nonatomic, assign) BOOL allowsDelete;  // default YES
+@property (nonatomic, assign) BOOL enablesSearch; // YES by default
+@property (nonatomic, assign) BOOL enablesSort;   // YES by default
+@property (nonatomic, assign) BOOL allowsDelete;  // YES by default
 
-// Rebuild + re-filter + reload from -buildItems. Safe to call repeatedly.
+// Reads the list again.
 - (void)reloadItems;
 
 #pragma mark - Subclass overrides
 
 - (NSArray<SPKUserListItem *> *)buildItems;                 // required
-- (void)didSelectItem:(SPKUserListItem *)item;              // default: opens the @username profile
-- (void)didDeleteItem:(SPKUserListItem *)item;              // default: no-op
-- (void)didTapAdd;                                          // default: no-op
-- (void)listDidUpdateItemCount:(NSUInteger)count;          // default: no-op (override to retitle)
-- (NSArray<UIBarButtonItem *> *)additionalTrailingBarItems; // default: none; own bubble at the trailing edge
+- (void)didSelectItem:(SPKUserListItem *)item;              // opens the profile by default
+- (void)didDeleteItem:(SPKUserListItem *)item;              // does nothing by default
+- (void)didTapAdd;                                          // does nothing by default
+- (void)listDidUpdateItemCount:(NSUInteger)count;          // to change the title
+- (NSArray<UIBarButtonItem *> *)additionalTrailingBarItems; // other buttons
 
 @end
 

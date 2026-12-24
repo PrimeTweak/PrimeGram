@@ -221,12 +221,6 @@ static size_t const kPBKDF2KeyLength = 32;
     return YES;
 }
 
-- (BOOL)changePasscodeFromOld:(NSString *)oldPasscode toNew:(NSString *)newPasscode {
-    if (![self verifyPasscode:oldPasscode])
-        return NO;
-    return [self setPasscode:newPasscode];
-}
-
 - (BOOL)verifyPasscode:(NSString *)passcode {
     if (passcode.length == 0)
         return NO;

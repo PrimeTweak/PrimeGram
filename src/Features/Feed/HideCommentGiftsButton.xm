@@ -2,7 +2,6 @@
 #import "../../Utils.h"
 
 #import <objc/message.h>
-#import "../../App/SPKPerfMeter.h"
 
 static NSString *const kSPKHideCommentGiftsButtonPref = @"general_comments_hide_gifts_button";
 
@@ -14,10 +13,7 @@ static BOOL SPKViewMatchesCommentGiftButton(UIView *view) {
     if (![view isKindOfClass:[UIControl class]])
         return NO;
 
-    // Language-independent signals first: a gift tap action or the gift glyph asset
-    // name. accessibilityLabel ("Gifts button") is localized, so it's the fallback.
-    // The primary code path finds this button via the composer's _giftButton /
-    // _lazyGiftButton ivar; this matcher only gates the subtree-search fallback.
+    // The tap action and the icon first, since the label changes with the language.
     if ([SPKUtils control:(UIControl *)view hasTapActionContaining:@"gift"])
         return YES;
     if ([view isKindOfClass:UIButton.class]) {
@@ -129,7 +125,6 @@ static void SPKHideCommentComposerGiftButton(UIView *composerView) {
 }
 
 - (void)layoutSubviews {
-    SPK_PERF_SCOPE(@"HideCommentGiftsButton.layoutSubviews");
     if (SPKHideCommentGiftsButtonEnabled()) {
         SPKSetCommentComposerGiftButtonEnabled(self, NO);
     }

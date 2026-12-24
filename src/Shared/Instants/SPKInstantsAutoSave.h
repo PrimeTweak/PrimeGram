@@ -9,47 +9,34 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// This surface's filter: mode + dual lists, keyed by username.
-///
-/// Username rather than pk because that's all a resolved snap carries -- Instants have
-/// no author pk on the item -- which also means the list can be curated by typing a
-/// username without a lookup round-trip.
+/// Whose Instants are saved. The list uses usernames, since an Instant only has that.
 SPKAutoSaveFilterConfig *SPKInstantsAutoSaveFilterConfig(void);
 
 BOOL SPKInstantsAutoSaveAllUsersMode(void);
 NSString *SPKInstantsAutoSaveListTitle(void);
 BOOL SPKInstantsAutoSaveAppliesToUsername(NSString *_Nullable username);
 UIViewController *SPKInstantsAutoSaveListViewController(void);
-/// One-line state for the Downloads > Auto-Save surfaces row.
+/// The state shown in the settings.
 NSString *SPKInstantsAutoSaveSettingsSummary(void);
 
 #pragma mark - Current-user rule (action menu)
 
-/// Menu title for toggling the on-screen instant's author, e.g. "Auto-Save @user".
-/// Nil when no username could be read, which is what hides the action.
+/// "Auto-Save @user", or nil when the username is unknown.
 NSString *_Nullable SPKInstantsAutoSaveActionTitleForUsername(NSString *_Nullable username);
 NSString *_Nullable SPKInstantsAutoSaveConfirmationTitleForUsername(NSString *_Nullable username);
 NSString *_Nullable SPKInstantsAutoSaveConfirmationMessageForUsername(NSString *_Nullable username);
 
-/// Adds or removes `username` from the filter list. Returns NO when the username is
-/// unusable. On success the out-params carry the notification copy for the caller.
+/// Adds or removes a username. NO when it cannot be used. Also gives the text of the message.
 BOOL SPKInstantsToggleAutoSaveForUsername(NSString *_Nullable username,
                                           NSString *_Nullable *_Nullable notificationTitle,
                                           NSString *_Nullable *_Nullable notificationSubtitle);
 
-/// Considers an already-resolved snap for auto-save. Resolution lives in the feature
-/// hook (the Instants resolver is ObjC++), so this takes the snap object -- the download
-/// pipeline duck-types it via its `sparkle*URL` properties, exactly as the action button
-/// does.
-///
-/// `snapKey` is any stable identity for the snap; the caller owns deriving it, since a
-/// view-resolved snap often has no media pk to use.
+/// Saves an Instant when it should be. `snapKey` tells it apart from the others.
 void SPKInstantsAutoSaveConsiderSnap(id _Nullable snap, NSString *_Nullable username, NSString *_Nullable snapKey);
-/// Clears the per-session dedupe set when the Instants viewer closes.
+/// Forgets what was seen when the viewer closes.
 void SPKInstantsAutoSaveViewerSessionDidEnd(void);
 
-/// Re-considers the instant currently on screen. Implemented in the feature hook,
-/// which owns snap resolution. `viewInHierarchy` is any view in the viewer's window.
+/// Checks the Instant on screen again.
 void SPKInstantsAutoSaveConsiderCurrentSnapInView(UIView *_Nullable viewInHierarchy);
 
 #ifdef __cplusplus

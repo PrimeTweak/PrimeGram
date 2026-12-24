@@ -4,17 +4,10 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreLocation/CoreLocation.h>
 
-// Forward declarations for every class this header defines, so a property can
-// name a type that is only laid out further down.
-@class FLEXAlert;
-@class FLEXAlertAction;
-@class FLEXManager;
+// Declared first, so any class below can refer to another one.
 @class IGAccountSwitcher;
-@class IGActionableConfirmationToastPresenter;
 @class IGActionableConfirmationToastView;
 @class IGActionableConfirmationToastViewModel;
-@class IGAnimatablePlaceholderTextField;
-@class IGAnimatablePlaceholderTextFieldContainer;
 @class IGAppCoordinator;
 @class IGAudioStatusAnnouncer;
 @class IGBadgedNavigationButton;
@@ -36,27 +29,16 @@
 @class IGDirectCommandSystemResult;
 @class IGDirectCommandSystemRow;
 @class IGDirectCommandSystemViewModel;
-@class IGDirectComposer;
-@class IGDirectComposerConfig;
 @class IGDirectGatingService;
 @class IGDirectInboxCameraMediaCoordinator;
-@class IGDirectInboxConfig;
 @class IGDirectInboxFeatureManager;
 @class IGDirectInboxHeaderCellViewModel;
 @class IGDirectInboxNavigationHeaderView;
-@class IGDirectInboxSearchAIAgentsPillsContainerCell;
-@class IGDirectInboxSearchAIAgentsSuggestedPromptRowCell;
 @class IGDirectInboxSuggestedThreadCellViewModel;
 @class IGDirectInboxSwiftViewController;
 @class IGDirectInboxViewController;
 @class IGDirectLeftAlignedTitleView;
 @class IGDirectMediaPickerConfig;
-@class IGDirectMediaPickerGalleryConfig;
-@class IGDirectMessageContentMutation;
-@class IGDirectRealtimeIrisDelta;
-@class IGDirectRealtimeIrisDeltaPayload;
-@class IGDirectRealtimeIrisThreadDelta;
-@class IGDirectRealtimeIrisThreadDeltaPayload;
 @class IGDirectRecipientCellViewModel;
 @class IGDirectRecipientListViewController;
 @class IGDirectShareRecipient;
@@ -67,7 +49,6 @@
 @class IGDirectTypingStatusService;
 @class IGDirectVisualMessage;
 @class IGDirectVisualMessageViewerController;
-@class IGDirectVisualMessageViewerViewModeAwareDataSource;
 @class IGDiscoveryGridItem;
 @class IGExploreChipBarView;
 @class IGExploreGridViewController;
@@ -76,62 +57,44 @@
 @class IGFeedItemHeaderCoreTextView;
 @class IGFeedItemMediaCell;
 @class IGFeedItemPagePhotoCell;
-@class IGFeedItemPhotoCell;
-@class IGFeedItemPhotoCellConfiguration;
 @class IGFeedItemTextCell;
 @class IGFeedItemUFICell;
 @class IGFeedItemVideoView;
 @class IGFeedPhotoView;
 @class IGFollowButtonViewConfiguration;
-@class IGFollowController;
 @class IGFriendsMapSecondaryButtonsStackView;
 @class IGGalleryAssetProvider;
 @class IGGalleryDataSource;
 @class IGGalleryImageStickerView;
 @class IGGalleryVideoStickerModel;
 @class IGGalleryVideoStickerView;
-@class IGGrowingTextView;
 @class IGHomeFeedHeaderView;
-@class IGImageProgressView;
-@class IGImageRequest;
 @class IGImageSpecifier;
 @class IGImageView;
-@class IGImageWithAccessoryButton;
 @class IGInstagramAppDelegate;
-@class IGLabel;
 @class IGLabelItemViewModel;
 @class IGLabelSupplementaryView;
-@class IGLazyView;
 @class IGLiquidGlassInteractiveTabBar;
 @class IGLocationManager;
 @class IGMainAppScrollingContainerViewController;
 @class IGMainAppSurfaceIntent;
-@class IGMainFeedAppHeaderController;
 @class IGMedia;
-@class IGModernFeedVideoCell;
 @class IGPageMediaView;
 @class IGPhoto;
 @class IGPostItem;
 @class IGPresenceManager;
 @class IGPresencePeriodicScheduler;
 @class IGProfileConfig;
-@class IGProfileMenuSheetViewController;
 @class IGProfilePictureImageView;
-@class IGProfilePicturePreviewViewController;
-@class IGProfileSheetTableViewCell;
 @class IGProfileViewController;
 @class IGQuickSnapExperimentationHelper;
 @class IGQuickSnapPresentationManager;
 @class IGRefreshControl;
 @class IGRepostModel;
-@class IGRootViewController;
-@class IGSaveHomeIntentTarget;
 @class IGSearchBar;
-@class IGSearchBarConfig;
 @class IGSearchBarDonutButton;
 @class IGSearchResultViewModel;
 @class IGSeeAllItemConfiguration;
-@class IGShakeWindow;
 @class IGShimmeringGridView;
 @class IGStatefulVideoPlayer;
 @class IGStickerGalleryViewController;
@@ -141,16 +104,11 @@
 @class IGStoryFullscreenDefaultFooterView;
 @class IGStoryFullscreenOverlayView;
 @class IGStoryFullscreenSectionController;
-@class IGStoryGalleryConfiguration;
 @class IGStoryMediaCompositionEditingViewController;
 @class IGStoryMediaSeenStateStore;
-@class IGStoryModernVideoView;
-@class IGStoryPhotoView;
 @class IGStoryPogSeenStateStore;
-@class IGStoryPostCaptureEditingViewController;
 @class IGStorySeenStateStore;
 @class IGStoryStickerTrayViewController;
-@class IGStoryTextEntryControlsOverlayView;
 @class IGStoryTextEntryViewController;
 @class IGStoryTrayViewModel;
 @class IGStoryVideoView;
@@ -160,21 +118,15 @@
 @class IGStoryViewerViewModel;
 @class IGStoryViewersListViewController;
 @class IGStyledString;
-@class IGSundialFeedDataSource;
 @class IGSundialFeedViewController;
-@class IGSundialViewerBottomBar;
 @class IGSundialViewerCarouselCell;
-@class IGSundialViewerNavigationBarOld;
 @class IGSundialViewerPhotoCell;
-@class IGSundialViewerPhotoView;
 @class IGSundialViewerVerticalUFI;
 @class IGSundialViewerVideoCell;
-@class IGTabBar;
 @class IGTabBarButton;
 @class IGTabBarController;
 @class IGTabBarControllerSwipeCoordinator;
 @class IGTabBarViewControllerManager;
-@class IGTableViewCell;
 @class IGTallNavigationBarView;
 @class IGTapButton;
 @class IGThreadedLocationManager;
@@ -199,7 +151,6 @@
 @class _TtC27IGGalleryDestinationToolbar31IGGalleryDestinationToolbarView;
 @class _TtC29IGConsumerSubsStoryPeekPlugin30IGConsumerSubsStoryPeekManager;
 @class _TtC32IGSundialOrganicCTAContainerView32IGSundialOrganicCTAContainerView;
-@class _TtC35IGConsumerSubsStoryPeekDirectPlugin36IGConsumerSubsStoryPeekDirectManager;
 #include <objc/NSObject.h>
 
 #ifdef __cplusplus
@@ -207,7 +158,6 @@
 #endif
 
 @interface NSURL ()
-- (id)normalizedURL; // method provided by Instagram app
 @end
 
 @interface IGActionableConfirmationToastViewModel : NSObject {
@@ -216,8 +166,7 @@
 }
 @end
 
-// Drawn by Sparkle itself, in its own notification window, for the Instagram
-// notification style. The model is filled through KVC (see SPKNotificationPillView).
+// Instagram's own banner, drawn by PrimeGram for the "Instagram" notification style.
 @interface IGActionableConfirmationToastView : UIView
 - (void)configureWithViewModel:(id)model;
 @end
@@ -227,20 +176,7 @@
 @property (readonly, nonatomic) UIView *overlayView;
 @end
 
-@interface IGActionableConfirmationToastPresenter : NSObject
-- (void)showAlertWithViewModel:(id)model isAnimated:(_Bool)animated animationDuration:(double)duration presentationPriority:(long long)priority tapActionBlock:(id)tap presentedHandler:(id)presented dismissedHandler:(id)dismissed;
-- (void)hideAlert;
-@end
-
-@interface IGRootViewController : UIViewController
-- (IGActionableConfirmationToastPresenter *)toastPresenter;
-
-- (void)addHandleLongPress;                                     // new
-- (void)handleLongPress:(UILongPressGestureRecognizer *)sender; // new
-@end
-
 @interface IGViewController : UIViewController
-- (void)_superPresentViewController:(UIViewController *)viewController animated:(BOOL)animated completion:(id)completion;
 @end
 
 @interface IGDSDefaultPartialModalSheetViewController : UIViewController
@@ -248,10 +184,6 @@
 - (BOOL)disablePanToClose;
 - (BOOL)disableVerticalPan;
 - (unsigned long long)targetSheetState; // 0 closed, 1 partial, 2 expanded
-@end
-
-@interface IGMainFeedAppHeaderController : UIViewController
-- (void)_superPresentViewController:(UIViewController *)viewController animated:(BOOL)animated completion:(id)completion; // new
 @end
 
 @interface IGShimmeringGridView : UIView
@@ -265,9 +197,7 @@
 - (NSString *)ig_imageName;
 @end
 
-// Built only by ivar injection -- see SPKUtils spk_userReferenceForUser:. The
-// factory methods you would expect (+user:, +username:, ...) are Swift-only and
-// throw "unrecognized selector sent to class", so they are deliberately absent.
+// Instagram offers no way to create one from Objective-C, so its variables are filled directly.
 @interface IGUserReference : NSObject
 - (nullable NSString *)pk;
 - (nullable NSString *)username;
@@ -294,27 +224,14 @@
 - (void)setCount:(id)count;
 @end
 
-@interface IGProfileMenuSheetViewController : IGViewController
-@end
-
-@interface IGTabBar : UIView
-- (instancetype)initWithFrame:(CGRect)frame
-    defaultConfig:(id)defaultConfig
-    immersiveConfig:(id)immersiveConfig
-    backgroundView:(id)backgroundView
-    launcherSet:(id)launcherSet;
-@end
-
 @interface IGLiquidGlassInteractiveTabBar : UIView
 - (instancetype)initWithFrame:(CGRect)frame;
 - (void)setConfig:(id)config;
-- (void)setImmersiveConfig:(id)config;
 @end
 
 @interface IGTabBarController : UIViewController
 @property (readonly, nonatomic) UIView *tabBar;
 @property (readonly, nonatomic) UIViewController *selectedViewController;
-- (NSInteger)tabBarStyle;
 - (void)_exploreButtonLongPressed:(id)gesture;
 - (void)_updateTabBarVisibilityForController:(id)controller;
 - (id)_buttonForTabBarSurface:(id)surface;
@@ -335,16 +252,6 @@
 
 @interface IGDirectInboxNavigationHeaderView : UIView
 @property (readonly, nonatomic) UIButton *messageButton;
-// v410's legacy Obj-C header additionally exposes cameraButton; used to detect
-// that older header shape (v439's Swift header does not respond to this).
-@property (readonly, nonatomic) UIButton *cameraButton;
-@end
-
-@interface IGTableViewCell : UITableViewCell
-- (id)initWithReuseIdentifier:(NSString *)identifier;
-@end
-
-@interface IGProfileSheetTableViewCell : IGTableViewCell
 @end
 
 @interface IGTallNavigationBarView : UIView
@@ -352,7 +259,6 @@
 
 @interface UIView (RCTViewUnmounting)
 @property (retain, nonatomic) UIViewController *viewController;
-- (UIView *)_rootView;
 @end
 
 @interface IGImageSpecifier : NSObject
@@ -360,8 +266,7 @@
 @end
 
 @interface IGVideo : NSObject
-- (id)sortedVideoURLsBySize; // Before Instagram v398
-- (id)allVideoURLs;          // After Instagram v398
+- (id)allVideoURLs;
 @end
 
 @interface IGPhoto : NSObject
@@ -376,25 +281,16 @@
 @property (readonly) IGVideo *video;
 @property (readonly) IGPhoto *photo;
 - (BOOL)isClipsMedia;
-- (BOOL)isIGTVMedia;
-- (BOOL)isFeedPost;
-@end
-
-@interface IGPostItem : NSObject
-@property (readonly) IGVideo *video;
-@property (readonly) IGPhoto *photo;
 @end
 
 @interface IGPageMediaView : UIView
 @property (readonly) NSMutableArray<IGPostItem *> *items;
-- (IGPostItem *)currentMediaItem;
 @end
 
 @interface IGFeedItem : NSObject
 @property long long likeCount;
 @property (readonly) IGVideo *video;
 - (BOOL)isSponsored;
-- (BOOL)isSponsoredApp;
 @end
 
 @interface IGImageView : UIImageView
@@ -406,22 +302,8 @@
 @property (nonatomic, strong) IGPostItem *pagePhotoPost;
 @end
 
-@interface IGProfilePicturePreviewViewController : UIViewController {
-    IGImageView *_profilePictureView;
-}
-- (void)addHandleLongPress;                                     // new
-- (void)handleLongPress:(UILongPressGestureRecognizer *)sender; // new
-@end
-
 @interface IGFeedItemMediaCell : UICollectionViewCell
 @property (retain, nonatomic) IGMedia *post;
-- (UIImage *)mediaCellCurrentlyDisplayedImage;
-@end
-
-@interface IGFeedItemPhotoCell : IGFeedItemMediaCell
-@end
-
-@interface IGFeedItemPhotoCellConfiguration : NSObject
 @end
 
 @interface IGFeedPhotoView : UIView
@@ -432,9 +314,6 @@
 @property (nonatomic, strong) id delegate;
 @end
 
-@interface IGModernFeedVideoCell : UIView
-- (id)mediaCellFeedItem;
-@end
 
 @interface IGSundialViewerVideoCell : UIView
 @property (readonly, nonatomic) IGMedia *video;
@@ -446,20 +325,9 @@
 @interface IGSundialViewerCarouselCell : UIView
 @end
 
-@interface IGSundialViewerPhotoView : UIView
-@end
-
-@interface IGImageProgressView : UIView
-@property (retain, nonatomic) IGImageSpecifier *imageSpecifier;
-@end
-
 @interface IGStatefulVideoPlayer : NSObject
 - (void)playWithReason:(long long)reason callsiteContext:(id)context;
 - (void)seekToTime:(double)time preciseTime:(BOOL)preciseTime;
-@end
-
-@interface IGStoryPhotoView : UIView
-- (id)item;
 @end
 
 @interface IGStoryFullscreenSectionController : NSObject
@@ -474,25 +342,16 @@
 @interface IGStoriesMidcardsController : NSObject
 - (void)fetchMidcards;
 - (BOOL)_isEligibleForAYPromo;
-- (BOOL)_isEligibleForSUMidcard;
 @end
 
 @interface IGStoryVideoView : UIView
-@property (nonatomic, weak, readwrite) IGStoryFullscreenSectionController *captionDelegate;
 @property (nonatomic, readonly) BOOL isAudioAvailable;
 @end
 
-@interface IGStoryModernVideoView : UIView
-@property (nonatomic, readonly) IGMedia *item;
-@end
-
 @interface IGStoryFullscreenOverlayView : UIView
-@property (nonatomic, weak, readwrite) id gestureDelegate;
-- (id)gestureDelegate;
 @end
 
-// Real superclass is IGViewController; UIViewController is enough for the
-// appearance callbacks Sparkle hooks here.
+// Its real parent is IGViewController; UIViewController is enough for the methods used here.
 @interface IGStoryViewerViewController : UIViewController
 @end
 
@@ -503,20 +362,15 @@
 - (void)scrollViewDidEndDecelerating:(id)scrollView;
 @end
 
-// Full-screen viewer for permanent DM media (camera-roll photos/videos, chat-menu
-// media). Sparkle installs its action button here; see AggregatedMediaActionButton.xm.
+// The full-screen viewer of a photo or video in a chat.
 @interface IGDirectAggregatedMediaViewerViewController : UIViewController
 - (void)scrollViewDidEndDecelerating:(id)scrollView;
 @end
 
-// Reels viewer opened from a shared reel in a DM thread; hosts the one-tap
-// "Send to Chat/Group" button.
+// The reels viewer opened from a reel shared in a chat.
 @interface IGDirectReplySundialFeedViewController : UIViewController
 - (void)_handleShareButtonTap;
 - (void)directReplySundialButtonTrayDidTapShareToThreadButton;
-@end
-
-@interface IGDirectVisualMessageViewerViewModeAwareDataSource : NSObject
 @end
 
 @interface IGDirectVisualMessage : NSObject
@@ -526,11 +380,6 @@
 @interface IGUser : NSObject
 @property NSInteger followStatus;
 @property (copy) NSString *username;
-@property BOOL followsCurrentUser;
-@end
-
-@interface IGFollowController : NSObject
-@property IGUser *user;
 @end
 
 @interface IGCoreTextView : UIView
@@ -543,14 +392,9 @@
 
 @interface IGUserSession : NSObject
 @property (readonly, nonatomic) IGUser *user;
-- (id)presenceManager;
 @end
 
 @interface IGWindow : UIWindow
-@property (nonatomic) __weak IGUserSession *userSession;
-@end
-
-@interface IGShakeWindow : UIWindow
 @property (nonatomic) __weak IGUserSession *userSession;
 @end
 
@@ -564,24 +408,16 @@
 @interface IGInstagramAppDelegate : NSObject <UIApplicationDelegate>
 @end
 
-@interface IGDirectInboxSearchAIAgentsPillsContainerCell : UIView
-@end
-
 @interface IGTapButton : UIButton
 - (void)setEDR:(_Bool)edr;
 @end
 
-// Your-own-story viewer list (swipe up on your story). `_item` is the
-// id<IGStoryItemType> whose media pk we resolve to fetch the full viewer list.
+// The list of people who viewed a story of the account. `_item` is that story.
 @interface IGStoryViewersListViewController : UIViewController
 @end
 
-// Collection section-header view used for the "Who viewed this story" label in
-// the viewer list — we pin the Sparkle viewer-search button to its trailing edge.
+// The "Who viewed this story" header, where the search button goes.
 @interface IGLabelSupplementaryView : UICollectionReusableView
-@end
-
-@interface IGLabel : UILabel
 @end
 
 @interface IGLabelItemViewModel : NSObject
@@ -590,8 +426,7 @@
 @interface IGDirectInboxSuggestedThreadCellViewModel : NSObject
 @end
 
-// Backs the main DM inbox list; a Swift class of the same bare name on newer
-// builds, so it is resolved through SPKResolveIGClass.
+// The chats of the inbox.
 @interface IGDirectInboxListAdapterDataSource : NSObject
 - (id)objectsForListAdapter:(id)adapter;
 @end
@@ -629,11 +464,7 @@
 - (NSInteger)sectionType;
 @end
 
-@interface IGDirectInboxSearchAIAgentsSuggestedPromptRowCell : UIView
-@end
-
-// Chat header title view — holds the "Active now" / "Active Xh ago" presence
-// subtitle we rewrite into an absolute timestamp (Full Last Active feature).
+// The title of a chat, with the "Active now" line under the name.
 @interface IGDirectLeftAlignedTitleView : UIView
 @property (nonatomic, retain) id titleViewModel;
 - (id)delegate;
@@ -642,16 +473,10 @@
 - (void)animationCoordinatorDidUpdate:(id)coordinator;
 @end
 
-// Inbox row view model — its `socialContextText` carries the "Active Xh ago"
-// presence line rendered into the cell's social-context label (Full Last Active).
+// A chat row of the inbox. `socialContextText` is its "Active" line.
 @interface IGDSSegmentedPillBarView : UIView
 - (id)delegate;
 - (CGSize)sizeThatFits:(CGSize)size expanded:(BOOL)expanded;
-@end
-
-@interface IGImageWithAccessoryButton : IGTapButton
-- (void)addLongPressGestureRecognizer;                      // new
-- (void)handleLongPress:(UILongPressGestureRecognizer *)gr; // new
 @end
 
 @interface IGHomeFeedHeaderView : UIView
@@ -662,9 +487,6 @@
 @end
 
 @interface IGSearchBarDonutButton : UIView
-@end
-
-@interface IGAnimatablePlaceholderTextField : UITextField
 @end
 
 @interface IGDirectCommandSystemViewModel : NSObject
@@ -679,11 +501,6 @@
 - (id)commandString;
 @end
 
-@interface IGGrowingTextView : UIView
-- (id)placeholderText;
-- (void)setPlaceholderText:(id)arg1;
-@end
-
 @interface IGUnifiedVideoCollectionView : UICollectionView
 @end
 
@@ -692,28 +509,7 @@
 @end
 
 @interface IGSearchBar : UIView
-- (NSObject *)sanitizePlaceholderForConfig:(NSObject *)config; // new
-@end
-
-@interface IGSearchBarConfig : NSObject
-@end
-
-@interface IGDirectComposer : UIView
-- (NSObject *)patchConfig:(NSObject *)config; // new
-- (void)menuDidDismiss;
-- (void)_didTapMore:(id)more;
-- (void)_didTapRedesignOverflowButton:(id)button;
-- (void)_didTapPlusButton:(id)button;
-- (void)_didTapOpenTrayButton:(id)button;
-@end
-
-@interface IGDirectComposerConfig : NSObject
-@end
-
-@interface IGAnimatablePlaceholderTextFieldContainer : UIView
-@end
-
-@interface IGDirectInboxConfig : NSObject
+- (id)rightAccessoryButtonDelegate;
 @end
 
 @interface IGDirectInboxFeatureManager : NSObject
@@ -730,14 +526,10 @@
 - (id)initWithUserSession:(id)session threadId:(id)threadId onLoadCompletion:(id)completion;
 - (id)initWithUserSession:(id)session threadId:(id)threadId shouldApplyThreadTheme:(BOOL)shouldApplyThreadTheme onLoadCompletion:(id)completion;
 - (void)setShouldHideHeader:(BOOL)shouldHideHeader;
-- (void)setBypassSeenStateUpdate:(BOOL)bypassSeenStateUpdate;
 - (void)setShouldSkipScrollToNewMessagesSeparator:(BOOL)shouldSkip;
 @end
 
 @interface IGDirectMediaPickerConfig : NSObject
-@end
-
-@interface IGDirectMediaPickerGalleryConfig : NSObject
 @end
 
 @interface IGStoryEyedropperToggleButton : UIControl
@@ -749,8 +541,7 @@
 @end
 
 @interface IGStoryTextEntryViewController : UIViewController
-- (void)textViewControllerDidUpdateWithColor:(id)color colorSource:(NSInteger)source;
-- (void)textViewControllerDidUpdateWithColor:(id)color colorSource:(NSInteger)source textColorEffect:(id)effect; // 446+
+- (void)textViewControllerDidUpdateWithColor:(id)color colorSource:(NSInteger)source textColorEffect:(id)effect;
 @end
 
 @interface IGStoryColorPaletteView : UIView
@@ -760,58 +551,31 @@
 @property (nonatomic, readonly) IGUser *userGQL;
 @end
 
-@interface IGImageRequest : NSObject
-- (id)url;
-@end
-
 @interface IGDiscoveryGridItem : NSObject
 - (id)model;
-@end
-
-@interface IGStoryTextEntryControlsOverlayView : UIView
-
-@property (readonly, nonatomic) NSMutableArray *animationTypes;
-@property (readonly, nonatomic) NSMutableArray *effectTypes;
-
-- (void)reloadData;
-
 @end
 
 @interface _TtC27IGGalleryDestinationToolbar31IGGalleryDestinationToolbarView : UIView
 @property (nonatomic, copy, readwrite) NSArray *tools;
 @end
 
-// IGConsumerSubsStoryPeekDirectPlugin.IGConsumerSubsStoryPeekDirectManager — the
-// DM-inbox story peek entry. It calls presentPeek… (real) or presentPeekUpsell…
-// (subscribe dead-end) based on entitlement. IG 440 and earlier only; 441 folded
-// it into the unified manager below.
-@interface _TtC35IGConsumerSubsStoryPeekDirectPlugin36IGConsumerSubsStoryPeekDirectManager : NSObject
-- (void)presentPeekWithSourceView:(id)view reelPK:(id)pk presenting:(id)presenting onTapToOpenStory:(id)onTapToOpenStory onViewProfile:(id)onViewProfile;
-- (void)presentPeekUpsellWithSourceView:(id)view reelPK:(id)pk presenting:(id)presenting onSubscribeToInstagramPlus:(id)onSubscribe onViewProfile:(id)onViewProfile;
-@end
-
-// IGConsumerSubsStoryPeekPlugin.IGConsumerSubsStoryPeekManager — IG 441+ single peek manager.
-// `peekMode` is an integer on 441-446 and an object on 447+, so the hooks declare it per version.
+// Opens the preview of a story.
 @interface _TtC29IGConsumerSubsStoryPeekPlugin30IGConsumerSubsStoryPeekManager : NSObject
 @end
 
-// IGConsumerSubsStoryPeekManaging.IGConsumerSubsStoryPeekModeObjc — IG 447+ boxed peek mode;
-// the factories build the standard cases.
+// The kind of story preview to open.
 @interface _TtC31IGConsumerSubsStoryPeekManaging31IGConsumerSubsStoryPeekModeObjc : NSObject
 + (instancetype)peek;
-+ (instancetype)nux;
-+ (instancetype)upsell;
 @end
 
-// IGConsumerSubsStoryPeekManaging.IGConsumerSubsStoryPeekEligibilityDecision — IG 448+
-// result the post-header presenter hands its long-press arbiter.
+// Instagram's answer on whether a story can be previewed.
 @interface _TtC31IGConsumerSubsStoryPeekManaging42IGConsumerSubsStoryPeekEligibilityDecision : NSObject
 @property (nonatomic, readonly) BOOL isPeekEligible;
 @property (nonatomic, readonly) BOOL isUpsellEligible;
 - (instancetype)initWithIsPeekEligible:(BOOL)peekEligible isUpsellEligible:(BOOL)upsellEligible;
 @end
 
-// IGFeedItemHeaderControllerStoryPeek.IGConsumerSubsStoryPeekFeedPostHeaderPresenter — IG 448+.
+// The long press on a post's profile picture.
 @interface _TtC35IGFeedItemHeaderControllerStoryPeek46IGConsumerSubsStoryPeekFeedPostHeaderPresenter : NSObject
 - (id)evaluateEligibilityWithReelViewModel:(id)model userSession:(id)session;
 @end
@@ -825,7 +589,6 @@
 @interface IGLazyView : NSObject
 @property (nonatomic) _Bool isHidden;
 - (void)hide;
-- (UIView *)viewIfLoaded;
 @end
 
 @interface IGUFIButtonBarView : UIView
@@ -835,9 +598,6 @@
 @interface IGSundialViewerVerticalUFI : UIView
 // Native like control used as the source of the reel UFI's HDR/EDR tint.
 @property (readonly, nonatomic) UIButton *ufiLikeButton;
-- (void)_didTapLikeButton:(id)arg1;
-- (void)_didTapRepostButton:(id)arg1;
-// IG 436+ renamed handlers (no underscore prefix, no argument).
 - (void)didTapRepostButton;
 - (void)didTapLikeButton;
 @end
@@ -847,7 +607,6 @@
 @end
 
 @interface IGSundialFeedViewController : UIViewController
-- (void)refreshControlDidEndFinishLoadingAnimation:(id)arg1;
 - (void)finishPullToRefreshLoading;
 @end
 
@@ -860,9 +619,6 @@
 - (void)drawingControls:controls didSelectColor:color;
 @end
 
-@interface IGSundialViewerNavigationBarOld : UIView
-@end
-
 @interface IGFeedItemUFICell : UIView
 - (void)UFIButtonBarDidTapOnRepost:(id)arg1;
 @end
@@ -873,8 +629,7 @@
 - (id)diffIdentifier;
 @end
 
-// Share sheet row of external destinations (Swift, IGExternalShareOptions module).
-// `shareOptions` holds IGExternalShareOptionsType values as NSNumbers.
+// The row of apps in the share sheet. `shareOptions` holds their numbers.
 @interface _TtC22IGExternalShareOptions26IGExternalShareOptionsView : UIView
 @property (nonatomic, copy) NSArray *shareOptions;
 @end
@@ -883,8 +638,7 @@
 @end
 
 @interface IGCommentThreadViewController : UIViewController
-// Data source call that decides the order of the whole comment thread.
-// Declared so the hook on it type checks and %orig returns the right type.
+// The comments, in the order they are shown.
 - (NSArray *)objectsForListAdapter:(id)listAdapter;
 @end
 
@@ -893,14 +647,11 @@
 @end
 
 @interface IGDSMenuItem : NSObject
+@property (readonly, copy, nonatomic) NSString *title;
 @end
 
 @interface IGDirectThreadViewController : UIViewController
 - (void)markLastMessageAsSeen;
-- (void)inputView:(id)view didTapMoreButton:(id)button;
-- (void)inputView:(id)view didTapPlusButton:(id)button isExpanded:(_Bool)expanded layoutSpec:(id)layoutSpec;
-- (void)composerOverflowButtonMenuWillPrepareExpandWithPlusButton:(id)button;
-- (void)composerOverflowButtonMenuWillExpandWithPlusButton:(id)button;
 @end
 
 @interface IGTabBarButton : UIButton
@@ -913,29 +664,11 @@
 @interface IGDirectThreadThemePickerOption : NSObject
 @end
 
-@interface IGCreationActionBarButton : UIButton
-@end
-
 @interface IGCreationActionBarLabeledButton : NSObject
 @property (readonly, nonatomic) IGCreationActionBarButton *button;
 @end
 
 @interface IGCommentThreadConfiguration : NSObject
-@end
-
-@interface IGDirectRealtimeIrisDelta : NSObject
-@end
-
-@interface IGDirectRealtimeIrisDeltaPayload : NSObject
-@end
-
-@interface IGDirectRealtimeIrisThreadDeltaPayload : NSObject
-@end
-
-@interface IGDirectRealtimeIrisThreadDelta : NSObject
-@end
-
-@interface IGDirectMessageContentMutation : NSObject
 @end
 
 @interface IGStickerGalleryViewController : UIViewController
@@ -950,10 +683,6 @@
 @property (retain, nonatomic) NSArray *preferredMediaTypes;
 @end
 
-@interface IGStoryGalleryConfiguration : NSObject
-@property (readonly, copy, nonatomic) NSArray *preferredMediaTypes;
-@end
-
 @interface IGGalleryImageStickerView : UIView
 - (id)initWithImage:(id)image showStyleEducation:(_Bool)education isCroppingEnabled:(_Bool)enabled;
 @end
@@ -961,7 +690,6 @@
 @interface IGVideoClip : NSObject
 @property (nonatomic) CMTime endTime;
 @property (nonatomic) CMTimeRange compositionTimeRange;
-@property (nonatomic) CGRect cropRect;
 @property (nonatomic) CGSize renderSize;
 - (id)initWithAsset:(id)asset position:(long long)position sourceType:(long long)type;
 - (id)initWithAsset:(id)asset position:(long long)position sourceType:(long long)type shouldBeSquare:(_Bool)square;
@@ -979,8 +707,7 @@
 @property (readonly, nonatomic) id stickerController;
 - (void)didAddSticker:(id)sticker;
 - (void)setEditingControlsOverlayViewHidden:(_Bool)hidden animated:(_Bool)animated;
-/// Composition playback. Used to quiet the canvas while a Sparkle sheet covers it,
-/// since IG's overFullScreen tray presentation leaves the editor mounted and live.
+/// Pauses and resumes the story being edited, which keeps playing behind a sheet.
 - (void)pause;
 - (void)play;
 @end
@@ -988,21 +715,12 @@
 @interface IGStoryStickerTrayViewController : UIViewController
 @end
 
-/// Outer container for the story editor. Hosts IGStoryMediaCompositionEditingViewController
-/// as a child and is what actually presents the sticker tray / sticker gallery.
-@interface IGStoryPostCaptureEditingViewController : UIViewController
-@end
-
-/////////////////////////////////////////////////////////////////////////////
-
 static BOOL is_iPad() {
     if ([(NSString *)[UIDevice currentDevice].model hasPrefix:@"iPad"]) {
         return YES;
     }
     return NO;
 }
-
-/////////////////////////////////////////////////////////////////////////////
 
 static UIViewController *_Nullable _topMostController(UIViewController *_Nonnull cont) {
     UIViewController *topController = cont;
@@ -1026,110 +744,23 @@ static UIViewController *_Nonnull topMostController() {
     return topController;
 }
 
-@class FLEXAlert, FLEXAlertAction;
-
-typedef void (^FLEXAlertReveal)(void);
-typedef void (^FLEXAlertBuilder)(FLEXAlert *make);
-typedef FLEXAlert *_Nonnull (^FLEXAlertStringProperty)(NSString *_Nullable);
-typedef FLEXAlert *_Nonnull (^FLEXAlertStringArg)(NSString *_Nullable);
-typedef FLEXAlert *_Nonnull (^FLEXAlertTextField)(void (^configurationHandler)(UITextField *textField));
-typedef FLEXAlertAction *_Nonnull (^FLEXAlertAddAction)(NSString *title);
-typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionStringProperty)(NSString *_Nullable);
-typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionProperty)(void);
-typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionBOOLProperty)(BOOL);
-typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSArray<NSString *> *strings));
-
-@interface FLEXAlert : NSObject
-
-// Shows a simple alert with one button which says "Dismiss"
-+ (void)showAlert:(NSString *_Nullable)title message:(NSString *_Nullable)message from:(UIViewController *)viewController;
-
-// Shows a simple alert with no buttons and only a title, for half a second
-+ (void)showQuickAlert:(NSString *)title from:(UIViewController *)viewController;
-
-// Construct and display an alert
-+ (void)makeAlert:(FLEXAlertBuilder)block showFrom:(UIViewController *)viewController;
-// Construct and display an action sheet-style alert
-+ (void)makeSheet:(FLEXAlertBuilder)block
-    showFrom:(UIViewController *)viewController
-    source:(id)viewOrBarItem;
-
-// Construct an alert
-+ (UIAlertController *)makeAlert:(FLEXAlertBuilder)block;
-// Construct an action sheet-style alert
-+ (UIAlertController *)makeSheet:(FLEXAlertBuilder)block;
-
-// Set the alert's title.
-///
-// Call in succession to append strings to the title.
-@property (nonatomic, readonly) FLEXAlertStringProperty title;
-// Set the alert's message.
-///
-// Call in succession to append strings to the message.
-@property (nonatomic, readonly) FLEXAlertStringProperty message;
-// Add a button with a given title with the default style and no action.
-@property (nonatomic, readonly) FLEXAlertAddAction button;
-// Add a text field with the given (optional) placeholder text.
-@property (nonatomic, readonly) FLEXAlertStringArg textField;
-// Add and configure the given text field.
-///
-// Use this if you need to more than set the placeholder, such as
-// supply a delegate, make it secure entry, or change other attributes.
-@property (nonatomic, readonly) FLEXAlertTextField configuredTextField;
-
-@end
-
-@interface FLEXAlertAction : NSObject
-
-// Set the action's title.
-///
-// Call in succession to append strings to the title.
-@property (nonatomic, readonly) FLEXAlertActionStringProperty title;
-// Make the action destructive. It appears with red text.
-@property (nonatomic, readonly) FLEXAlertActionProperty destructiveStyle;
-// Make the action cancel-style. It appears with a bolder font.
-@property (nonatomic, readonly) FLEXAlertActionProperty cancelStyle;
-// Enable or disable the action. Enabled by default.
-@property (nonatomic, readonly) FLEXAlertActionBOOLProperty enabled;
-// Give the button an action. The action takes an array of text field strings.
-@property (nonatomic, readonly) FLEXAlertActionHandler handler;
-// Access the underlying UIAlertAction, should you need to change it while
-// the encompassing alert is being displayed. For example, you may want to
-// enable or disable a button based on the input of some text fields in the alert.
-// Do not call this more than once per instance.
-@property (nonatomic, readonly) UIAlertAction *action;
-
-@end
-@interface FLEXManager : NSObject
-+ (instancetype)sharedManager;
-- (void)showExplorer;
-- (void)hideExplorer;
-- (void)toggleExplorer;
-@end
-
 @interface IGAccountSwitcher : NSObject
 - (long long)switchToUser:(id)user destinationAppSurface:(id)surface destinationURL:(id)url entryPoint:(long long)point loggingData:(id)data;
 - (long long)switchToUserWithPK:(id)pk destinationAppSurface:(id)surface destinationURL:(id)url entryPoint:(long long)point loggingData:(id)data;
 @end
 
-// Instagram's own follow control, reached through a protocol rather than a
-// class: the concrete type moved to Swift and its name varies by build.
+// Instagram's follow button. Its class is written in Swift, so it is described by what it can
+// do.
 @protocol SPKIGFollowButtonConforming <NSObject>
 - (instancetype)initWithViewConfiguration:(id)configuration;
 - (void)setViewConfiguration:(id)configuration;
 @property (nonatomic) long long buttonState;
 @property (nonatomic, readonly) UILabel *titleLabel;
 @property (nonatomic) double minimumWidth;
-@property (nonatomic) double maximumWidth;
-- (void)setIsShimmering:(BOOL)shimmering;
 @end
 
-
-// Instagram classes the ported features read properties on. Forward declarations
-// alone leave those properties invisible to the compiler.
-// Instagram's UNUserNotificationCenterDelegate. Decides what happens to a
-// notification that arrives while the app is in the foreground; it recognizes only
-// its own, so anything else is presented as nothing at all.
+// Decides what happens to a notification received while the app is open. Instagram shows only
+// its own.
 @interface IGAppCoordinator : NSObject
 - (void)userNotificationCenter:(id)center willPresentNotification:(id)notification withCompletionHandler:(id)handler;
 @end
@@ -1140,96 +771,45 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 - (void)_announceForDeviceStateChangesIfNeededForAudioEnabled:(BOOL)enabled reason:(long long)reason;
 @end
 
-// Server-driven gating values for Direct. `activeNowGracePeriod` is how long IG
-// keeps drawing someone as active after their last activity, which is why the
-// green dot outlives the actual session. Absent before 411, where the grace
-// period is not exposed as a gate at all.
+// Settings that Instagram's servers choose for messages.
 @interface IGDirectGatingService : NSObject
 - (long long)activeNowGracePeriod;
-// Some builds synthesize this cached getter at runtime even though it is omitted
-// from their dumped declaration. The selector is probed before its hook group
-// is installed.
-- (NSNumber *)activeNowGracePeriodCacheValue;
 @end
 
-// One typing event. Carries the sender pk directly, so typing does not have to be
-// resolved through the thread it arrived on. Identical across 410.1.0 and 443.0.0.
+// One person typing in one chat.
 @interface IGDirectTypingStatus : NSObject
 @property (readonly, nonatomic) NSString *threadId;
 @property (readonly, nonatomic) NSString *userPk;
 @property (readonly, nonatomic) NSDate *sentDate;
 @property (readonly, nonatomic) BOOL isActive;
-@property (readonly, nonatomic) double lifetime;
 @end
 
-// Holds the live typing state for every thread. The dictionary is replaced
-// wholesale on each change, so its setter is the one funnel every incoming typing
-// update passes through. Value shape is not contractual, hence the defensive walk
-// in the hook.
+// Everyone who is typing, by chat. The whole dictionary is replaced at every change.
 @interface IGDirectTypingStatusService : NSObject
 @property (copy) NSDictionary *threadIdToTypingStatuses;
-- (id)updatedTypingStatusesForThreadId:(id)threadId;
 @end
 
-// Value object describing the follow control's appearance. Stays Objective-C on
-// every supported build; the category carrying the default factory was renamed
-// between versions but the selector itself did not change.
+// The look of the follow button.
 @interface IGFollowButtonViewConfiguration : NSObject
 + (instancetype)defaultButtonConfiguration;
 @end
 
-// Receives every realtime presence update for users IG tracks. The selector is
-// unchanged across 410.1.0 through 438.0.0; only the owning framework moved.
-//
-// Note this is only the realtime *push* path. IG also populates presence by
-// fetching (see the periodic scheduler and inbox fetch), and those updates never
-// reach this callback, so it is not a complete view of what IG knows.
+// Knows who is online. Its values answer "isActive".
 @interface IGPresenceManager : NSObject
-- (void)presenceRealtimeDataProvider:(id)provider
-    didReceiveUpdateForUserPk:(id)pk
-    isActive:(BOOL)isActive
-    lastActivityAtMs:(double)lastActivityAtMs
-    capabilities:(unsigned long long)capabilities
-    correlationId:(id)correlationId
-    isCloseFriend:(BOOL)isCloseFriend;
-// The store IG itself reads to draw activity dots, regardless of how the state
-// got there. Values are IGPresenceState, an opaque value object.
-- (id)presenceStatesByUserPk;
-- (id)presenceStateForUser:(id)user;
+- (NSDictionary *)presenceStatesByUserPk;
 @end
 
-// Presence poll timer owned by IGPresenceManager. IG picks the interval at
-// session setup; Sparkle updates the stored interval and restarts this timer
-// when the active account's accuracy settings change.
+// The timer of IGPresenceManager.
 @interface IGPresencePeriodicScheduler : NSObject
-- (id)initWithIntervalInSeconds:(unsigned long long)seconds block:(id)block;
-- (void)stop;
 - (void)start;
+- (void)stop;
 @end
 
-// Backing store for the reel list the story viewer pages through. The view
-// controller keeps its own copy for tap-forward navigation, while horizontal
-// swipes are driven by the list adapter reading this store.
+// The stories the viewer goes through when swiping from one person to the next.
 @interface IGStoryViewerDataStore : NSObject
 - (id)modelItems;
 - (void)replaceModelItems:(id)items;
 - (void)replaceModelItems:(id)items maxCount:(long long)count;
-@end
-
-// IG 410 uses one Objective-C bottom bar. Its initializer already exposes the
-// native switch that removes only the fake comment composer while preserving a
-// CTA when one is present.
-@interface IGSundialViewerBottomBar : UIView
-- (instancetype)initWithCTAButtonType:(NSInteger)type
-    fakeComposerEnabled:(BOOL)enabled
-    commentBarDisabled:(BOOL)disabled;
-@end
-
-
-// Remaining declarations the ported features depend on, taken whole from the
-// upstream header so no property is left behind a forward declaration.
-@protocol FBIntentHandler <NSObject>
-- (void)handleIntent:(id)intent;
 @end
 
 @interface IGExploreChipBarView : UIView
@@ -1241,19 +821,10 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 - (void)spk_updateExploreShimmerVisibility;
 @end
 
-@interface IGSaveHomeIntentTarget : NSObject
-- (instancetype)initWithEntryModule:(NSString *)entryModule;
-- (instancetype)initWithEntryModule:(NSString *)entryModule selectedTab:(nullable NSString *)selectedTab;
-@end
-
-// One reel inside the story viewer. Resurfaced highlights carry a reelPK of the
-// form "highlightRewind:<id>".
+// One person's stories in the viewer. The id of an old highlight starts with
+// "highlightRewind:".
 @interface IGStoryViewerViewModel : NSObject
 @property (nonatomic, readonly, copy) NSString *reelPK;
-@end
-
-@interface IGSundialFeedDataSource : NSObject
-- (NSArray *)objectsForListAdapter:(id)adapter;
 @end
 
 @protocol IGSundialFeedSource <NSObject>
@@ -1267,8 +838,7 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 @property (readonly, nonatomic) UINavigationController *savedCollectionsNavigationController;
 @end
 
-// Instagram's IGTabBarViewRepresentable: IGTabBar, IGNativeTabBar and the Liquid
-// Glass bar all conform, so the bar is driven whichever one is installed.
+// What every version of Instagram's tab bar can do.
 @protocol SPKTabBarViewRepresentable <NSObject>
 @property (readonly, nonatomic) NSArray *buttons;
 - (void)addTabButton:(id)button;
@@ -1276,21 +846,15 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 - (void)setSelectedTabBarItemIndex:(NSInteger)index;
 @end
 
-// The follow controller ships as an Objective-C class on older builds and as a Swift class on newer
-// ones. Both expose this, so Sparkle asks whichever is present through a shared shape.
+// What Instagram's follow controller can do.
 @protocol SPKFollowControlling <NSObject>
 @property (nonatomic, readonly) BOOL canShowRelationshipSheetWhenFollowing;
-// Set by the surfaces whose follow control turns into a Message button once the account is
-// followed. Only newer builds expose it to the Objective-C runtime.
+// YES where the follow button becomes a Message button once followed.
 @property (nonatomic, readonly) BOOL showMessageButtonWhenFollowing;
 @end
 
-// Instagram's design-system font entry points. Every label in the app resolves its
-// typeface through one of these rather than through UIKit directly, which makes them
-// the seam for replacing the app-wide font. Present on 410 through 442; the branded,
-// script, and monospaced-digit members of the category are deliberately omitted here
-// because replacing those would corrupt the logo, the story text tool, and any
-// column-aligned numerals.
+// Where Instagram gets its fonts. The logo, story text and fixed-width numbers use other
+// methods, left alone on purpose.
 @interface UIFont (Instagram)
 + (UIFont *)ig_systemFontOfSize:(CGFloat)size weight:(CGFloat)weight;
 + (UIFont *)ig_systemFontOfSize:(CGFloat)size;
@@ -1309,11 +873,9 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 @end
 
 @interface UIViewController (FBIntentNavigation)
-- (id<FBIntentHandler>)fb_intentHandler;
 @end
 
-// Swift controller behind the reels auto scroll toggle; the user's choice goes
-// through setUserEnabled:.
+// The auto scroll option of reels.
 @interface _TtC19IGSundialAutoScroll19IGSundialAutoScroll : NSObject
 - (void)setUserEnabled:(BOOL)enabled;
 @end
@@ -1322,8 +884,7 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 @property (nonatomic, retain) _TtC19IGSundialFeedFooter30IGSundialViewerBottomBarConfig *config;
 @end
 
-// Reels viewer footer. IG 443+ uses the Swift feed-footer implementation and
-// represents the fake comment composer with a dedicated config/content pair.
+// The bottom bar of a reel, with its comment field.
 @interface _TtC19IGSundialFeedFooter30IGSundialViewerBottomBarConfig : NSObject
 @end
 
@@ -1331,14 +892,6 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 @end
 
 @interface _TtC19IGSundialFeedFooter37IGSundialViewerBottomBarCommentConfig : _TtC19IGSundialFeedFooter30IGSundialViewerBottomBarConfig
-- (instancetype)initWithCTAButtonType:(NSInteger)type
-    fakeComposerEnabled:(BOOL)enabled
-    commentBarDisabled:(BOOL)disabled;
-@end
-
-@interface IGDate : NSObject
-@property (readonly, nonatomic) long long microseconds;
-@property (readonly, nonatomic) NSDate *date;
 @end
 
 // Repost carried by the reply sheet opened from a reel's repost bubble.
@@ -1348,8 +901,7 @@ typedef FLEXAlertAction *_Nonnull (^FLEXAlertActionHandler)(void (^handler)(NSAr
 @property (readonly, copy, nonatomic) IGDate *createdAtDate;
 @end
 
-// Layout of the loading placeholder grid; it sets the placeholder tile shape
-// independently of the real thumbnails.
+// The loading placeholder of a grid, which has its own tile shape.
 typedef struct {
     CGFloat columnSpacing;
     CGFloat rowSpacing;
@@ -1359,9 +911,7 @@ typedef struct {
     CGFloat cellCornerRadius;
 } SPKGridLayoutConfiguration;
 
-// The session's story seen state (-[IGUserSession storySeenStateStore]), read by
-// every story ring; the pog and media stores sit in its _pogSeenStateStore and
-// _mediaSeenStateStore ivars.
+// Which stories have been seen. Every story ring reads it.
 @interface IGStoryPogSeenStateStore : NSObject
 - (id)latestSeenMediaDateForReelPK:(id)reelPK;
 - (void)setLatestSeenMediaDate:(id)date forReelPK:(id)reelPK;
@@ -1378,8 +928,7 @@ typedef struct {
 - (void)removeSeenMediaIds:(id)mediaIds forReelPk:(id)reelPK;
 @end
 
-// IG 454+: reports a story item as seen, which queues the view receipt. Each story
-// section controller holds one under itemSeenReporter (_itemSeenReporter on 454).
+// Reports a story as seen.
 @interface IGStoryViewerItemSeenReporter : NSObject
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController;
 @end
@@ -1387,11 +936,11 @@ typedef struct {
 @interface IGDirectInboxViewController : UIViewController
 @end
 
-// Same inbox screen rebuilt in Swift; not a subclass of the above.
+// The inbox screen.
 @interface IGDirectInboxSwiftViewController : UIViewController
 @end
 
-// Swift class owning the inbox's Instants peek presentation.
+// Shows the Instants at the top of the inbox.
 @interface IGDirectInboxCameraMediaCoordinator : NSObject
 - (void)tryShowQuickSnapPeek;
 @end
@@ -1411,8 +960,7 @@ typedef struct {
 - (IGQuickSnapPresentationManager *)quickSnapPresentationManager;
 @end
 
-// Instagram's in-app browser: the session carries the request and its ads or
-// sign-in context, the controller presents it inside the navigation container.
+// Instagram's in-app browser: the session is the request, the controller shows it.
 @interface IGBrowserSession : NSObject
 @property (readonly) id webAuthenticationRequest;
 @property (retain, nonatomic) NSNumber *leadGenFormId;
@@ -1432,7 +980,7 @@ typedef struct {
 - (void)bindViewModel:(id)viewModel;
 @end
 
-// Swift class used by the expanded post and Reels caption sheets.
+// The caption sheet of a post or a reel.
 @interface IGCommentRichCaptionView : UIView
 - (void)configureWith:(id)viewModel;
 - (void)setCoreTextLinkHandler:(id)handler;
@@ -1455,8 +1003,8 @@ typedef struct {
 - (void)prepareForAnimationToExpansionPercentage:(double)percentage;
 @end
 
-// Instagram's location stack: IGThreadedLocationManager owns the CLLocationManager on a
-// private thread, and IGLocationManager above it caches the last fix the Friends Map uploads.
+// Instagram's location: the first class reads the phone, the second keeps the last position for
+// the Friends Map.
 @interface IGThreadedLocationManager : NSObject <CLLocationManagerDelegate>
 @property (readonly, copy, nonatomic) CLLocation *location;
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations;
@@ -1467,8 +1015,7 @@ typedef struct {
 - (void)locationManager:(id)manager didUpdateLocations:(NSArray<CLLocation *> *)locations;
 @end
 
-// Swift column of round chrome buttons (locate, settings) on the Friends Map, bound
-// through SPKResolveIGClass.
+// The round buttons of the Friends Map.
 @interface IGFriendsMapSecondaryButtonsStackView : UIView
 - (void)didTapLocateButton;
 @end

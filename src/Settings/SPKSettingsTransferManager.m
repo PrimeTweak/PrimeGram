@@ -19,12 +19,11 @@
 #import "TweakSettings.h"
 
 typedef NS_ENUM(NSInteger, SPKTransferAccountScope) {
-    SPKTransferAccountScopeAllAccounts = 0,    // global + every account's overrides
-    SPKTransferAccountScopeCurrentAccount = 1, // global + the active account's overrides
+    SPKTransferAccountScopeAllAccounts = 0,    // every account
+    SPKTransferAccountScopeCurrentAccount = 1, // the current account
 };
 
 @interface SPKSettingsTransferManager () <UIDocumentPickerDelegate>
-@property (nonatomic, weak) UIViewController *presentingController;
 @property (nonatomic, strong) UIDocumentPickerViewController *activeDocumentPicker;
 @property (nonatomic, assign) BOOL pendingImportSettings;
 @property (nonatomic, assign) BOOL pendingImportGallery;
@@ -34,7 +33,7 @@ typedef NS_ENUM(NSInteger, SPKTransferAccountScope) {
 - (void)exportFromController:(UIViewController *)controller includeSettings:(BOOL)includeSettings includeGallery:(BOOL)includeGallery includeDeletedMessages:(BOOL)includeDeletedMessages includeProfileAnalyzer:(BOOL)includeProfileAnalyzer settingsScope:(SPKTransferAccountScope)settingsScope;
 @end
 
-// Serial queue for the heavy file/zip work so export/import never block the UI.
+// Backups are made and read here, off the main thread.
 static dispatch_queue_t SPKTransferWorkQueue(void) {
     static dispatch_queue_t queue;
     static dispatch_once_t onceToken;
@@ -94,10 +93,8 @@ static BOOL SPKIsSPKPreferenceKey(NSString *key) {
         exactKeys = [NSSet setWithArray:@[
             @"app_first_run"
         ]];
-        // Every Sparkle surface prefix. Keep this complete — a missing prefix means
-        // user-set keys of that group that aren't registered defaults / settings rows
-        // silently fall out of export (and per-account variants too). Sparkle-specific
-        // prefixes only; avoid generic ones (app_, dm_, enable_) that IG might also use.
+        // The start of every setting name of the tweak. A missing one would leave its settings
+        // out of the backup.
         prefixes = @[
             @"feed_",
             @"general_",
@@ -125,8 +122,8 @@ static BOOL SPKIsSPKPreferenceKey(NSString *key) {
     return NO;
 }
 
-// Per-account override keys are "u_<pk>_<baseKey>" (see SPKEffectivePreferenceKey in
-// Utils.m); pk is the numeric IG user PK. Parses one out, rejecting anything else.
+// An account's own setting is named "u_<account>_<setting>". Splits it, and refuses anything
+// else.
 static BOOL SPKParsePerAccountKey(NSString *key, NSString *_Nullable *_Nullable pkOut, NSString *_Nullable *_Nullable baseOut) {
     if (![key hasPrefix:@"u_"] || key.length < 4)
         return NO;
@@ -135,7 +132,7 @@ static BOOL SPKParsePerAccountKey(NSString *key, NSString *_Nullable *_Nullable 
     if (sep.location == NSNotFound || sep.location == 0)
         return NO;
     NSString *pk = [rest substringToIndex:sep.location];
-    // pk must be all digits so we never mistake an unrelated "u_*" key for ours.
+    // An account number only has digits.
     if ([pk rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location != NSNotFound)
         return NO;
     NSString *base = [rest substringFromIndex:sep.location + 1];
@@ -148,16 +145,13 @@ static BOOL SPKParsePerAccountKey(NSString *key, NSString *_Nullable *_Nullable 
     return YES;
 }
 
-// Transient / device-local state that must never travel between installs:
-// crash-recovery safe mode and the startup profiling flag. Exporting these
-// could, e.g., drop a fresh install straight into safe mode.
+// Never part of a backup: they belong to this phone, such as safe mode.
 static NSSet<NSString *> *SPKTransferExcludedKeys(void) {
     static NSSet<NSString *> *excluded;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         excluded = [NSSet setWithArray:@[
-            @"app_safe_startup",
-            @"app_startup_profiling"
+            @"app_safe_startup"
         ]];
     });
     return excluded;
@@ -166,11 +160,7 @@ static NSSet<NSString *> *SPKTransferExcludedKeys(void) {
 static NSSet<NSString *> *SPKExportedPreferenceKeys(void) {
     NSMutableSet<NSString *> *keys = [NSMutableSet set];
 
-    // Every key registered as an Sparkle default is, by construction, one of
-    // ours — include them all rather than prefix-filtering. The old prefix
-    // allowlist silently dropped whole feature groups whose keys don't start
-    // with a "surface" prefix (downloads_, instants_, trim_, app_first_run, ...),
-    // which is why those settings were lost across export/import.
+    // Every setting that has a default value belongs to the tweak.
     for (NSString *key in SPKCoreRegisteredDefaults()) {
         [keys addObject:key];
     }
@@ -191,8 +181,7 @@ static NSSet<NSString *> *SPKExportedPreferenceKeys(void) {
         @"gallery_view_mode",
         @"general_cache_auto_clear",
         @"general_cache_last_cleared_at",
-        // Runtime-only prefs whose keys use a non-surface prefix, so they are
-        // neither registered as defaults nor caught by the prefix scan below.
+        // Settings without a default value.
         @"dm_log_date_format"
     ]];
 
@@ -207,9 +196,7 @@ static NSSet<NSString *> *SPKExportedPreferenceKeys(void) {
     return keys;
 }
 
-// Every per-account override key ("u_<pk>_<base>") currently in defaults whose base is
-// one of ours, filtered to the requested scope. The base allowlist (SPKExportedPreferenceKeys
-// ∪ SPKIsSPKPreferenceKey) is why the SPKIsSPKPreferenceKey prefix list must stay complete.
+// The settings that accounts have changed for themselves, in the chosen scope.
 static NSSet<NSString *> *SPKPerAccountOverrideKeys(SPKTransferAccountScope scope, NSString *currentPK) {
     NSMutableSet<NSString *> *keys = [NSMutableSet set];
     NSSet<NSString *> *base = SPKExportedPreferenceKeys();
@@ -230,7 +217,7 @@ static NSSet<NSString *> *SPKPerAccountOverrideKeys(SPKTransferAccountScope scop
     return keys;
 }
 
-// Global/base keys + the in-scope per-account overrides.
+// The shared settings, then the accounts' own.
 static NSSet<NSString *> *SPKExportedPreferenceKeysForScope(SPKTransferAccountScope scope, NSString *currentPK) {
     NSMutableSet<NSString *> *keys = [NSMutableSet setWithSet:SPKExportedPreferenceKeys()];
     [keys unionSet:SPKPerAccountOverrideKeys(scope, currentPK)];
@@ -241,11 +228,8 @@ static NSDictionary *SPKPreferencesSnapshotForScope(SPKTransferAccountScope scop
     NSMutableDictionary *snapshot = [NSMutableDictionary dictionary];
 
     if (scope == SPKTransferAccountScopeCurrentAccount) {
-        // "This account" = FLATTEN: capture the active account's *effective* values
-        // (per-account override → global → default) for every per-account-capable key,
-        // stored under base keys. Device-global keys are excluded — they aren't this
-        // account's settings. On import these are re-homed into the importing account's
-        // namespace, so other accounts are never touched.
+        // "This account" keeps the values as this account sees them. The import gives them to
+        // the account in use there.
         for (NSString *key in SPKExportedPreferenceKeys()) {
             if (SPKPreferenceKeyIsGlobal(key))
                 continue;
@@ -256,7 +240,7 @@ static NSDictionary *SPKPreferencesSnapshotForScope(SPKTransferAccountScope scop
         return snapshot;
     }
 
-    // "All accounts" = verbatim: base/global keys + every account's overrides as stored.
+    // "All accounts" copies everything as it is stored.
     NSDictionary *allPrefs = [[NSUserDefaults standardUserDefaults] dictionaryRepresentation];
     for (NSString *key in SPKExportedPreferenceKeysForScope(scope, currentPK)) {
         id value = allPrefs[key];
@@ -551,9 +535,7 @@ static BOOL SPKIsSafeZipEntryName(NSString *name) {
     return YES;
 }
 
-// Inflates a raw DEFLATE blob (`src`, srcLen bytes) into `outputPath`, expecting
-// `expectedOut` bytes. Uses libcompression's zlib (raw) decoder. Returns NO on failure or a
-// length mismatch, and stops the moment the output passes the declared size (no zip bomb).
+// Unpacks one compressed file. Stops as soon as it gets larger than announced.
 static BOOL SPKInflateRawDeflateToFile(const uint8_t *src, size_t srcLen, size_t expectedOut, NSString *outputPath) {
     NSFileManager *fm = [NSFileManager defaultManager];
     [fm createFileAtPath:outputPath contents:nil attributes:nil];
@@ -610,9 +592,7 @@ static BOOL SPKInflateRawDeflateToFile(const uint8_t *src, size_t srcLen, size_t
     return ok;
 }
 
-// Extracts every entry of a zip into `expandedRoot`, with no assumptions about the contents: our
-// own exports (STORED, method 0) and zips re-compressed by Files, iCloud or desktop tools (DEFLATE,
-// method 8), ZIP64 included.
+// Unpacks every file of a zip, compressed or not, large ones included.
 static BOOL SPKExpandZipArchiveIntoDirectory(NSURL *archiveURL, NSString *expandedRoot, NSError **error) {
     NSData *zipData = [NSData dataWithContentsOfURL:archiveURL options:NSDataReadingMappedIfSafe error:error];
     if (zipData.length < 22)
@@ -661,10 +641,8 @@ static BOOL SPKExpandZipArchiveIntoDirectory(NSURL *archiveURL, NSString *expand
             return NO;
         }
 
-        // ZIP64: any 32-bit size/offset equal to 0xFFFFFFFF is a sentinel; the real 64-bit value
-        // lives in the 0x0001 extra block, present in fixed order (uncompressed, compressed, local
-        // offset) only for the fields that overflowed. Modern zip writers (incl. Regram exports)
-        // emit ZIP64 even for small entries, so this must be handled or every entry looks corrupt.
+        // Large zip files keep their real sizes in an extra block, in a fixed order. Many apps
+        // write it even for small files.
         if (compressedSize == 0xFFFFFFFFULL || uncompressedSize == 0xFFFFFFFFULL || localOffset == 0xFFFFFFFFULL) {
             NSUInteger ep = cursor + 46 + nameLen;
             NSUInteger extraEnd = ep + extraLen;
@@ -730,7 +708,7 @@ static BOOL SPKExpandZipArchiveIntoDirectory(NSURL *archiveURL, NSString *expand
         [fm createDirectoryAtPath:[destPath stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
 
         if (method == 8) {
-            // DEFLATE — inflate the compressed payload (mapped, no extra copy).
+            // Compressed: unpacks it.
             if (!SPKInflateRawDeflateToFile(bytes + dataOffset, compressedSize, uncompressedSize, destPath)) {
                 if (error) {
                     *error = [NSError errorWithDomain:@"SparkleSettingsTransfer"
@@ -743,7 +721,7 @@ static BOOL SPKExpandZipArchiveIntoDirectory(NSURL *archiveURL, NSString *expand
             continue;
         }
 
-        // Stored (method 0) — copy the raw bytes straight through.
+        // Not compressed: copies it.
         [fm createFileAtPath:destPath contents:nil attributes:nil];
         NSFileHandle *output = [NSFileHandle fileHandleForWritingAtPath:destPath];
         [archiveHandle seekToFileOffset:dataOffset];
@@ -764,12 +742,10 @@ static BOOL SPKExpandZipArchiveIntoDirectory(NSURL *archiveURL, NSString *expand
     }
 
     [archiveHandle closeFile];
-    SPKLog(@"Transfer", @"[unzip] extracted %u entr%@ -> %@", entryCount, entryCount == 1 ? @"y" : @"ies", expandedRoot);
     return YES;
 }
 
-// Expands a zip into a fresh temporary directory and returns it; a failed expansion leaves nothing
-// behind. `SPKExpandStoredZipSettingsTransferArchive` layers Sparkle-bundle resolution on top.
+// Unpacks into a new temporary folder, and removes it on failure.
 static NSString *SPKExpandZipArchiveRaw(NSURL *archiveURL, NSError **error) {
     NSString *tempRoot = SPKTemporaryTransferRoot(@"import");
     NSString *expandedRoot = [tempRoot stringByAppendingPathComponent:@"Expanded"];
@@ -779,9 +755,7 @@ static NSString *SPKExpandZipArchiveRaw(NSURL *archiveURL, NSError **error) {
     return nil;
 }
 
-// Expands a Sparkle export zip and resolves it to the bundle root (the directory that actually holds
-// Preferences/Gallery/manifest — the export may wrap them in a top-level folder). Returns nil when
-// the archive isn't a Sparkle settings bundle.
+// Finds the backup inside the zip, which can wrap it in a folder. nil when it is not one.
 static NSString *SPKExpandStoredZipSettingsTransferArchive(NSURL *archiveURL, NSError **error) {
     NSString *expandedRoot = SPKExpandZipArchiveRaw(archiveURL, error);
     if (expandedRoot.length == 0)
@@ -872,9 +846,7 @@ static NSDictionary *SPKTransferManifest(BOOL includeSettings, BOOL includeGalle
         @"includes_gallery" : @(includeGallery),
         @"includes_deleted_messages" : @(includeDeletedMessages),
         @"includes_profile_analyzer" : @(includeProfileAnalyzer),
-        // The account scope of the whole export (settings + gallery). "current" exports
-        // are re-homed onto the importing device's active account. `account_scope`
-        // replaces the legacy `settings_scope` (still read on import for old archives).
+        // Which accounts the backup covers.
         @"account_scope" : SPKTransferScopeString(scope),
         @"source_account_pk" : sourcePK ?: @"",
         @"included_keys" : (includeSettings && includedKeys) ? [includedKeys sortedArrayUsingSelector:@selector(compare:)] : @[]
@@ -882,7 +854,7 @@ static NSDictionary *SPKTransferManifest(BOOL includeSettings, BOOL includeGalle
     return manifest;
 }
 
-// Sanitize a username/PK so it is safe inside a file name.
+// Removes the characters a file name cannot hold.
 static NSString *SPKSanitizeFilenameComponent(NSString *component) {
     if (component.length == 0)
         return @"";
@@ -895,8 +867,7 @@ static NSString *SPKSanitizeFilenameComponent(NSString *component) {
     return out;
 }
 
-// Descriptive, sortable, collision-free export file name, e.g.
-// "Sparkle-Settings-AllAccounts-2026-06-26.zip" or "Sparkle-Settings-jane.doe-2026-06-26.zip".
+// For example "PrimeGram-Settings-AllAccounts-2026-06-26.zip".
 static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGallery, BOOL includeDeletedMessages, BOOL includeProfileAnalyzer, SPKTransferAccountScope scope, NSString *currentUsername, NSString *currentPK) {
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
     if (includeSettings)
@@ -910,9 +881,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     NSString *content = parts.count == 0 ? @"Backup" : (parts.count > 2 ? @"Backup" : [parts componentsJoinedByString:@"+"]);
 
     NSMutableString *name = [NSMutableString stringWithFormat:@"PrimeGram-%@", content];
-    // Tag the filename by the scope that was chosen: a "this account" export always
-    // carries the account's username; an all-accounts export is labelled only when it
-    // actually included per-account-scopable content (settings or gallery).
+    // The name says which account it is, or that it covers them all.
     if (scope == SPKTransferAccountScopeCurrentAccount) {
         NSString *who = currentUsername;
         if (who.length == 0)
@@ -942,8 +911,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
 }
 
 - (void)exportFromController:(UIViewController *)controller includeSettings:(BOOL)includeSettings includeGallery:(BOOL)includeGallery includeDeletedMessages:(BOOL)includeDeletedMessages includeProfileAnalyzer:(BOOL)includeProfileAnalyzer {
-    // When per-account settings is on, let the user choose whether to back up every
-    // account or just the active one — this scopes both preferences and the Gallery.
+    // Asks whether to save every account or only the current one.
     BOOL perAccountOn = [[NSUserDefaults standardUserDefaults] boolForKey:@"general_per_account_settings"];
     NSString *currentPK = [SPKAccountManager currentAccountPK];
     BOOL settingsScopable = includeSettings && SPKPerAccountOverrideKeys(SPKTransferAccountScopeAllAccounts, nil).count > 0;
@@ -983,11 +951,10 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
 - (void)exportFromController:(UIViewController *)controller includeSettings:(BOOL)includeSettings includeGallery:(BOOL)includeGallery includeDeletedMessages:(BOOL)includeDeletedMessages includeProfileAnalyzer:(BOOL)includeProfileAnalyzer settingsScope:(SPKTransferAccountScope)settingsScope {
     if (!includeSettings && !includeGallery && !includeDeletedMessages && !includeProfileAnalyzer)
         return;
-    self.presentingController = controller;
     self.isImportMode = NO;
 
     NSString *currentPK = [SPKAccountManager currentAccountPK];
-    // Only current-account exports record a source PK (so import can re-map it).
+    // Lets the import know whose data it is.
     NSString *sourcePK = (settingsScope == SPKTransferAccountScopeCurrentAccount) ? currentPK : nil;
 
     NSString *root = SPKTemporaryTransferRoot(@"export");
@@ -1026,9 +993,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
         setProgress(0.05f, nil);
 
         if (includeGallery) {
-            // One safe path for both scopes: a fresh store built via Core Data (current ⇒
-            // only this account's files, all ⇒ every file). Avoids copying the live, possibly
-            // WAL-dirty gallery.sqlite.
+            // The Gallery is copied into a new database, safer than copying the one in use.
             NSString *ownerScope = (settingsScope == SPKTransferAccountScopeCurrentAccount && currentPK.length > 0) ? currentPK : nil;
             NSError *galleryError = nil;
             BOOL ok = [[SPKGalleryCoreDataStack shared] exportGalleryFilesToBundleDirectory:galleryDestination
@@ -1119,7 +1084,6 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
 - (void)importFromController:(UIViewController *)controller includeSettings:(BOOL)includeSettings includeGallery:(BOOL)includeGallery includeDeletedMessages:(BOOL)includeDeletedMessages includeProfileAnalyzer:(BOOL)includeProfileAnalyzer {
     if (!includeSettings && !includeGallery && !includeDeletedMessages && !includeProfileAnalyzer)
         return;
-    self.presentingController = controller;
     self.pendingImportSettings = includeSettings;
     self.pendingImportGallery = includeGallery;
     self.pendingImportDeletedMessages = includeDeletedMessages;
@@ -1128,7 +1092,6 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeZIP ] asCopy:YES];
     picker.delegate = self;
     self.activeDocumentPicker = picker;
-    SPKLog(@"Transfer", @"Presenting import document picker settings=%@ gallery=%@ deletedMessages=%@ profileAnalyzer=%@", includeSettings ? @"yes" : @"no", includeGallery ? @"yes" : @"no", includeDeletedMessages ? @"yes" : @"no", includeProfileAnalyzer ? @"yes" : @"no");
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *presenter = SPKDocumentPickerPresenter(controller);
         if (!presenter || !presenter.view.window) {
@@ -1149,14 +1112,12 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     self.pendingImportGallery = NO;
     self.pendingImportDeletedMessages = NO;
     self.pendingImportProfileAnalyzer = NO;
-    self.presentingController = nil;
     self.activeDocumentPicker = nil;
     self.isImportMode = NO;
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *url = urls.firstObject;
-    self.presentingController = nil;
     self.activeDocumentPicker = nil;
     if (!url)
         return;
@@ -1168,8 +1129,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
 
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
-    // Progress pill so unzip + the heavy merges never block the UI. Stopping partway
-    // would leave settings half merged, so it offers no cancel.
+    // The import cannot be stopped halfway, so its banner has no cancel button.
     SPKNotificationPillView *pill = SPKNotifyProgress(kSPKNotificationSettingsImport, @"Importing...", nil);
     pill.cancellable = NO;
     void (^setProgress)(float, NSString *) = ^(float fraction, NSString *sub) {
@@ -1182,7 +1142,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
         dispatch_async(dispatch_get_main_queue(), ^{
             if (scoped)
                 [url stopAccessingSecurityScopedResource];
-            // The reason is often a long system message: a dialog shows it in full.
+            // The reason can be long: a dialog shows all of it.
             [pill dismiss];
             [SPKDialog presentFromController:topMostController()
                                        title:@"Import failed"
@@ -1236,9 +1196,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
         }
         setProgress(0.15f, nil);
 
-        // Backup scope (applies to both preferences and Gallery). A "current" backup is
-        // flattened onto this device's active account on import. Read the new `account_scope`
-        // field, falling back to the legacy `settings_scope` for older archives.
+        // Older backups use another name for the scope.
         NSDictionary *scopeManifest = [manifest isKindOfClass:[NSDictionary class]] ? manifest : nil;
         NSString *scopeString = scopeManifest[@"account_scope"] ?: scopeManifest[@"settings_scope"];
         BOOL currentScope = [scopeString isEqualToString:@"current"];
@@ -1249,9 +1207,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
             NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 
             if (currentScope) {
-                // FLATTEN: re-home the backup's (base-key, effective-value) settings into the
-                // importing account's namespace — or global if per-account mode is off — and
-                // touch nothing else, so other accounts are unaffected.
+                // Gives the settings to the current account only.
                 NSString *targetPK = SPKPerAccountModeActive() ? currentPK : nil;
                 if (targetPK.length > 0) {
                     for (NSString *key in SPKPerAccountOverrideKeys(SPKTransferAccountScopeCurrentAccount, targetPK)) {
@@ -1264,34 +1220,32 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                 }
                 [prefs enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
                     if (SPKPreferenceKeyIsGlobal(key) || !SPKPrefIsAvailable(key))
-                        return; // flatten archives carry only per-account-capable base keys
+                        return; // this kind of backup only has settings an account can own
                     NSString *applyKey = targetPK.length > 0 ? [NSString stringWithFormat:@"u_%@_%@", targetPK, key] : key;
                     [defaults setObject:value forKey:applyKey];
                 }];
             } else {
-                // ALL ACCOUNTS: verbatim restore — clear every scope key, apply as stored.
+                // Replaces everything with the content of the backup.
                 for (NSString *key in SPKExportedPreferenceKeysForScope(SPKTransferAccountScopeAllAccounts, nil)) {
                     [defaults removeObjectForKey:key];
                 }
                 [prefs enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
                     NSString *pk = nil, *baseKey = nil;
                     BOOL isPerAccount = SPKParsePerAccountKey(key, &pk, &baseKey);
-                    NSString *availabilityKey = isPerAccount ? baseKey : key; // availability keyed by base pref
+                    NSString *availabilityKey = isPerAccount ? baseKey : key; // checked under the setting's plain name
                     if (!SPKPrefIsAvailable(availabilityKey))
                         return;
                     [defaults setObject:value forKey:key];
                 }];
             }
-            // The app icon is a pref but also live UIApplication state — apply the imported
-            // selection on the main thread so it changes immediately.
+            // The app icon changes right away.
             dispatch_async(dispatch_get_main_queue(), ^{
                 [SPKAppIconCatalog applyStoredIconIfNeeded];
             });
         }
         setProgress(0.25f, nil);
 
-        // The non-gallery remainder (messages, profile analyzer, finalize). Runs on the
-        // work queue; only the final summary/restart touches the main thread.
+        // Messages, profile analysis, then the summary.
         void (^finishImport)(NSInteger) = ^(NSInteger galleryAddedCount) {
             NSInteger messagesAdded = 0;
             if (importDeletedMessages) {
@@ -1331,20 +1285,18 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                     [url stopAccessingSecurityScopedResource];
                 [pill dismiss];
                 SPKNotify(kSPKNotificationSettingsImport, @"Import complete", subtitle, @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
-                // Only preferences need a relaunch (read at launch / hook-install time). The
-                // gallery/messages/analyzer merges write live and post change notifications.
+                // Only settings need a restart.
                 if (importSettings)
                     [SPKUtils showRestartConfirmation];
             });
         };
 
-        // A "this account" import re-assigns gallery files to the active account.
+        // The files go to the current account.
         NSString *remapPK = currentScope ? currentPK : nil;
         NSString *remapUsername = currentScope ? currentUsername : nil;
 
         void (^mergeGalleryThenFinish)(SPKGalleryImportConflictStrategy) = ^(SPKGalleryImportConflictStrategy strategy) {
-            // Always hop to the work queue so file copies never run on the main thread,
-            // whether we arrive here directly or from the (main-thread) conflict alert.
+            // Copies files off the main thread.
             dispatch_async(SPKTransferWorkQueue(), ^{
                 NSInteger galleryAddedCount = 0;
                 if (importGallery) {
@@ -1367,9 +1319,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
             });
         };
 
-        // If a "this account" gallery import collides with items already owned by another
-        // account on this device, ask once how to resolve them all, then proceed. The
-        // conflict count reads Core Data, so run it on the main queue.
+        // When files already belong to another account, asks once what to do with all of them.
         __block NSInteger conflicts = 0;
         if (importGallery && remapPK.length > 0) {
             dispatch_sync(dispatch_get_main_queue(), ^{
@@ -1410,9 +1360,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
 }
 
 - (void)resetAllSettingsFromController:(UIViewController *)controller {
-    // Mirror Export's account-scope prompt: when per-account settings are on and the
-    // active account actually has per-account overrides, let the user reset every
-    // account or only the active one. Otherwise reset is global — go straight to confirm.
+    // Asks whether to reset every account or only the current one.
     NSString *currentPK = [SPKAccountManager currentAccountPK];
     BOOL offerScope = SPKPerAccountModeActive() && currentPK.length > 0 && SPKPerAccountOverrideKeys(SPKTransferAccountScopeAllAccounts, nil).count > 0;
 
@@ -1463,14 +1411,14 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                               handler:^{
                                                                                   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
                                                                                   if (currentScope) {
-                                                                                      // Clear only the active account's per-account overrides; global keys
-                                                                                      // and other accounts are untouched, so this account falls back to
-                                                                                      // the global/default values. The passcode is device-global, so leave it.
+                                                                                      // The current account goes back to the shared
+                                                                                      // values. The passcode is kept: it belongs to the
+                                                                                      // phone.
                                                                                       for (NSString *key in SPKPerAccountOverrideKeys(SPKTransferAccountScopeCurrentAccount, currentPK)) {
                                                                                           [defaults removeObjectForKey:key];
                                                                                       }
                                                                                   } else {
-                                                                                      // Clear global keys AND every account's per-account overrides.
+                                                                                      // Every setting of every account.
                                                                                       for (NSString *key in SPKExportedPreferenceKeysForScope(SPKTransferAccountScopeAllAccounts, nil)) {
                                                                                           [defaults removeObjectForKey:key];
                                                                                       }
@@ -1503,9 +1451,8 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                                 style:SPKDialogActionStyleDestructive
                                                                               handler:^{
                                                                                   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-                                                                                  // Remove both the base key and the active account's namespaced
-                                                                                  // override so the built-in default is restored for what the user
-                                                                                  // is looking at, while other accounts' overrides survive.
+                                                                                  // Clears the shared value and the current
+                                                                                  // account's. Other accounts keep theirs.
                                                                                   for (NSString *key in keys) {
                                                                                       [defaults removeObjectForKey:key];
                                                                                       NSString *effectiveKey = SPKEffectivePreferenceKey(key);

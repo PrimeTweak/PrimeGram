@@ -6,10 +6,10 @@
 #import "../../Shared/Messages/SPKDirectReflection.h"
 #import "../../Utils.h"
 
-// The accounts whose lists are hidden.
+// The accounts with hidden lists.
 static NSString *const kSPKFollowListsHiddenKey = @"profile_hidden_follow_lists";
 
-// Instagram drops a request nobody holds.
+// Kept until the answer arrives, or the request would be cancelled.
 static id sSPKFollowListsRequest = nil;
 
 BOOL SPKFollowListsAreHidden(void) {
@@ -44,7 +44,7 @@ void SPKFollowListsSetHidden(BOOL hidden, void (^failure)(void)) {
         sSPKFollowListsRequest = nil;
     };
     void (^failed)(id) = ^(id error) {
-        SPKWarnLog(@"Profile", @"Follower lists setting refused: %@", error);
+        SPKLog(@"Profile", @"Follower lists setting refused: %@", error);
         sSPKFollowListsRequest = nil;
         SPKFollowListsStore(account, !hidden);
         failure();

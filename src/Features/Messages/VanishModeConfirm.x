@@ -17,32 +17,19 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
                        enableHapticFeedback:(BOOL)arg4
                                 launcherSet:(id)arg5 {
     if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up initializer (launcherSet)");
         return nil;
     }
 
     return %orig;
 }
 
-- (id)initWithKeyboardVisibleSwipeThreshold:(double)arg1
-               keyboardHiddenSwipeThreshold:(double)arg2
-                           keyboardObserver:(id)arg3
-                       enableHapticFeedback:(BOOL)arg4 {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up initializer");
-        return nil;
-    }
-
-    return %orig;
-}
 %end
 
 %hook IGDirectThreadViewBottomSwipeFeatureController
-// From 453 the Swift controller builds the scroll manager through a Swift initializer that
-// skips the init hooks above; every swipe path no-ops while the manager is nil.
+// Instagram creates this object another way for some accounts. Without it, the swipe does
+// nothing.
 - (void)setupBottomSwipeableScrollManagerIfNecessary {
     if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up scroll manager setup");
         return;
     }
 
@@ -51,13 +38,10 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
 
 - (void)swipeableScrollManagerDidEndDraggingAboveSwipeThreshold:(id)arg1 {
     if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up threshold action");
         return;
     }
 
     if ([SPKUtils getBoolPref:@"msgs_confirm_vanish_mode"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm shh mode triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -67,84 +51,12 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
     } else {
         return %orig;
     }
-}
-%end
-
-%hook IGDirectThreadViewController
-- (void)swipeableScrollManagerDidEndDraggingAboveSwipeThreshold:(id)arg1 {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up threshold action");
-        return;
-    }
-
-    if ([SPKUtils getBoolPref:@"msgs_confirm_vanish_mode"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm shh mode triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-            }
-                       title:@"Change disappearing messages"
-                     message:@"Both sides see the change, and it applies to what is sent from now on."];
-    } else {
-        return %orig;
-    }
-}
-
-- (id)bottomSwipeHandler {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Blocking disappearing swipe-up handler");
-        return nil;
-    }
-
-    return %orig;
-}
-
-- (void)shhModeTransitionButtonDidTap:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"msgs_confirm_vanish_mode"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm shh mode triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-            }
-                       title:@"Change disappearing messages"
-                     message:@"Both sides see the change, and it applies to what is sent from now on."];
-    } else {
-        return %orig;
-    }
-}
-
-- (void)messageListViewControllerDidToggleShhMode:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"msgs_confirm_vanish_mode"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm shh mode triggered");
-
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-            }
-                       title:@"Change disappearing messages"
-                     message:@"Both sides see the change, and it applies to what is sent from now on."];
-    } else {
-        return %orig;
-    }
-}
-
-- (void)messageListViewControllerDidTakeScreenshot:(id)arg1 isRecording:(BOOL)arg2 productType:(NSInteger)arg3 {
-    if (SPKHideVanishScreenshotEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Suppressing vanish screenshot callback (thread controller)");
-        return;
-    }
-
-    %orig;
 }
 %end
 
 %hook IGDirectThreadViewMessageListFeatureController
 - (void)messageListViewControllerDidToggleShhMode:(id)arg1 {
     if ([SPKUtils getBoolPref:@"msgs_confirm_vanish_mode"]) {
-        SPKLog(@"General", @"[Sparkle] Confirm shh mode triggered");
-
         [SPKUtils
             showConfirmation:^(void) {
                 %orig;
@@ -158,27 +70,6 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
 
 - (void)messageListViewControllerDidTakeScreenshot:(id)arg1 isRecording:(BOOL)arg2 productType:(NSInteger)arg3 {
     if (SPKHideVanishScreenshotEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Suppressing vanish screenshot callback (thread controller)");
-        return;
-    }
-
-    %orig;
-}
-%end
-
-%hook IGDirectMessageListViewController
-- (void)screenshotObserverDidSeeScreenshotTaken:(id)arg1 {
-    if (SPKHideVanishScreenshotEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Suppressing vanish screenshot callback (screenshot taken)");
-        return;
-    }
-
-    %orig;
-}
-
-- (void)screenshotObserverDidSeeActiveScreenCapture:(id)arg1 event:(NSInteger)arg2 {
-    if (SPKHideVanishScreenshotEnabled()) {
-        SPKLog(@"General", @"[Sparkle] Suppressing vanish screenshot callback (active capture)");
         return;
     }
 
@@ -197,10 +88,8 @@ void SPKInstallShhConfirmHooksIfNeeded(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Swift class from 450, where only the mangled name is guaranteed.
-        Class scrollManager = objc_getClass("IGDirectBottomSwipeableScrollManager") ?: objc_getClass("_TtC46IGDirectThreadViewBottomSwipeFeatureController36IGDirectBottomSwipeableScrollManager");
-        // The feature controller followed it into Swift in 453.
-        Class bottomSwipeController = objc_getClass("IGDirectThreadViewBottomSwipeFeatureController") ?: objc_getClass("_TtC46IGDirectThreadViewBottomSwipeFeatureController46IGDirectThreadViewBottomSwipeFeatureController");
+        Class scrollManager = SPKResolveIGClass(@"IGDirectThreadViewBottomSwipeFeatureController.IGDirectBottomSwipeableScrollManager");
+        Class bottomSwipeController = SPKResolveIGClass(@"IGDirectThreadViewBottomSwipeFeatureController.IGDirectThreadViewBottomSwipeFeatureController");
         %init(SPKShhConfirmHooks, IGDirectBottomSwipeableScrollManager = scrollManager, IGDirectThreadViewBottomSwipeFeatureController = bottomSwipeController);
     });
 }

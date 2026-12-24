@@ -7,22 +7,20 @@
 - (BOOL)isEnabled;
 @end
 
-// Convention v1.2 metrics — see SPKToggleMenu.h.
-// Fixed, and matched to the action menu ceiling so the two cards are the same
-// width whichever one opens.
+// Same width as the action menu.
 static CGFloat const kSPKToggleMenuWidth = 240.0;
 // Options of a picture have longer titles than the items of a row.
 static CGFloat const kSPKToggleMenuElementWidth = 302.0;
-static CGFloat const kSPKToggleMenuItemHeight = 44.0;  // = SPKUI_RowHeight
+static CGFloat const kSPKToggleMenuItemHeight = 44.0;
 static CGFloat const kSPKToggleMenuTitleHeight = 32.0;
 static CGFloat const kSPKToggleMenuCornerRadius = 13.0;
 static CGFloat const kSPKToggleMenuIconSize = 22.0;
 static CGFloat const kSPKToggleMenuHPad = 14.0;
 static CGFloat const kSPKToggleMenuMargin = 20.0;
-static CGFloat const kSPKToggleMenuContentPadding = 6.0;   // v1.4: breathing room above/below items
-// The footer is a way out, not a choice: shorter than the rows above it.
+static CGFloat const kSPKToggleMenuContentPadding = 6.0;   // space above and below the items
+// Lower than the items: it only closes the menu.
 static CGFloat const kSPKToggleMenuFooterHeight = 38.0;
-static CGFloat const kSPKToggleMenuFooterGap = 0.0;   // the Done row is a choice row: same height, one hairline        // v1.4.1: sectioned gap before Done (lighter, slimmer)
+static CGFloat const kSPKToggleMenuFooterGap = 0.0;   // space above Done
 static CGFloat const kSPKToggleMenuAnchorGap = 6.0;
 
 #pragma mark - Item
@@ -60,7 +58,7 @@ NSArray<SPKToggleMenuItem *> *SPKToggleMenuVisibleItems(NSArray<SPKToggleMenuIte
 
 #pragma mark - Deferred restart
 
-// Raised by any item that needs a restart, lowered once the question is asked.
+// YES once an option that needs a restart has changed.
 static BOOL gSPKToggleMenuRestartNeeded = NO;
 
 static void SPKToggleMenuNoteRestartNeeded(void) {
@@ -74,19 +72,17 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     [SPKUtils showRestartConfirmation];
 }
 
-#pragma mark - Item control (manual frame layout — fully deterministic)
+#pragma mark - Control
 
 @interface SPKToggleMenuItemControl : UIControl
-/// Set by the presenter for single-choice menus: applying a value closes the
-/// menu through the overlay, which owns the animation and onDismiss.
+/// Closes the menu after a choice.
 @property (nonatomic, copy, nullable) void (^dismissHandler)(void);
 @property (nonatomic, strong) SPKToggleMenuItem *item;
 - (void)refreshAnimated:(BOOL)animated;
 @property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UIImageView *checkView;
-/// Set by the presenter. In a menu where some items carry an icon, the ones
-/// without still reserve the column so every title lines up.
+/// When some items have an icon, the others leave the same space.
 @property (nonatomic, assign) BOOL reservesIconColumn;
 @end
 
@@ -96,9 +92,8 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     if ((self = [super initWithFrame:CGRectZero])) {
         _item = item;
 
-        // SPKSettingsIcon() never returns nil: an unknown or empty name yields
-        // the placeholder glyph. The image is built only for a real name so the
-        // layout below can test for its absence.
+        // A name that matches no icon gives a placeholder, so the icon is only created for a
+        // real name.
         UIImage *iconImage = item.icon ?: (item.iconName.length > 0 ? SPKSettingsIcon(item.iconName) : nil);
         iconImage = [iconImage imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
         _iconView = [[UIImageView alloc] initWithImage:iconImage];
@@ -134,8 +129,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     [super layoutSubviews];
     CGFloat h = self.bounds.size.height;
     CGFloat w = self.bounds.size.width;
-    // An item that declares no icon reserves no column: the title starts at the
-    // margin instead of sitting beside an "unknown glyph" placeholder.
+    // Without an icon, the title starts at the margin.
     BOOL hasIcon = (self.iconView.image != nil);
     BOOL reserves = hasIcon || self.reservesIconColumn;
     self.iconView.hidden = !hasIcon;
@@ -181,8 +175,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     if (![self.item isEnabled])
         return;
 
-    // Single-choice: the host applies the value and the menu closes, the way a
-    // system picker behaves. Multi-choice keeps toggling in place.
+    // A choice is saved, then the menu closes. A switch leaves it open.
     if (self.item.pickValue.length > 0) {
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         if (self.item.pickHandler)
@@ -202,18 +195,13 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     }
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
 
-    // One item can decide whether its siblings stay enabled (the "last visible
-    // tab" guard), so refresh the whole menu, not just the row that was hit.
+    // One option can lock the others, so they all refresh.
     for (UIView *sibling in self.superview.subviews) {
         if ([sibling isKindOfClass:[SPKToggleMenuItemControl class]])
             [(SPKToggleMenuItemControl *)sibling refreshAnimated:(sibling == self)];
     }
 
-    // Asked for once, when the menu closes.
-    //
-    // Prompting on every tap turned a run of four toggles into four dialogs,
-    // each interrupting the next choice. The menu is one decision; the restart
-    // it needs is one question at the end of it.
+    // The restart is asked once, when the menu closes.
     if (self.item.requiresRestart)
         SPKToggleMenuNoteRestartNeeded();
 }
@@ -313,8 +301,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     overlay.onDismiss = onDismiss;
     [overlay addTarget:overlay action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
 
-    // Container: system-material blur, menu-style rounding and shadow.
-    // Everything below is plain frame math — no Auto Layout in this tree.
+    // The rounded background and its shadow. Positions are set by hand.
     UIView *container = [UIView new];
     container.layer.cornerRadius = kSPKToggleMenuCornerRadius;
     container.layer.cornerCurve = kCACornerCurveContinuous;
@@ -324,8 +311,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     container.layer.shadowOffset = CGSizeMake(0, 10);
     overlay.menuContainer = container;
 
-    // Matches the material of the system's own menus: glass on iOS 26+,
-    // the classic system material before that.
+    // Glass since iOS 26, a blurred background before.
     UIVisualEffect *menuEffect;
     Class glassEffectClass = NSClassFromString(@"UIGlassEffect");
     if (glassEffectClass) {
@@ -333,8 +319,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     } else {
         menuEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
     }
-    // Interactive glass deforms under a finger. Set through KVC and guarded so
-    // it is a no-op on systems without the property.
+    // The glass reacts to the finger, where iOS supports it.
     if ([menuEffect respondsToSelector:NSSelectorFromString(@"setInteractive:")])
         [menuEffect setValue:@YES forKey:@"interactive"];
     UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:menuEffect];
@@ -344,8 +329,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     blurView.clipsToBounds = YES;
     [container addSubview:blurView];
 
-    // A menu where no item carries an icon has no icon column at all; titles
-    // start at the margin. One icon anywhere makes every row reserve it.
+    // One item with an icon makes them all leave space for it.
     BOOL menuHasAnyIcon = NO;
     for (SPKToggleMenuItem *candidate in items) {
         if (candidate.icon || candidate.iconName.length > 0) {
@@ -389,10 +373,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
     }
 
     if (showsDone) {
-        // v1.4 footer — sectioned gap, then an explicit way out. Same dismissal
-        // path as tapping outside (animation + onDismiss), with a light tick.
-        // A single hairline and clear air, not a filled slab: the footer reads as
-        // its own group without putting a grey bar through the menu.
+        // "Done", under a thin line.
         UIView *gapBand = [[UIView alloc] initWithFrame:CGRectMake(0, y, width, kSPKToggleMenuFooterGap)];
         gapBand.backgroundColor = UIColor.clearColor;
         UIView *gapTop = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, hairline)];
@@ -414,8 +395,7 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
         y += kSPKToggleMenuFooterHeight;
     }
 
-    // Placement: below the anchor when it fits, otherwise above — then clamp
-    // both axes into the safe area so the menu can never leave the screen.
+    // Below the row when it fits, above otherwise, and always inside the screen.
     CGRect anchorFrame = [anchorView convertRect:anchorView.bounds toView:overlay];
     UIEdgeInsets safe = window.safeAreaInsets;
     CGFloat minX = safe.left + kSPKToggleMenuMargin;
@@ -433,16 +413,14 @@ static void SPKToggleMenuAskForRestartIfNeeded(void) {
                               : CGRectGetMinY(anchorFrame) - kSPKToggleMenuAnchorGap - menuHeight;
     menuY = MAX(minY, MIN(menuY, maxY));
 
-    // The anchor point goes on BEFORE the frame: moving it on a laid-out layer
-    // shifts it by half its size. Set first, the frame lands right.
+    // Set before the position, since it moves the view.
     CGFloat originX = isElement ? MAX(0.0, MIN((CGRectGetMidX(anchorFrame) - x) / width, 1.0)) : 1.0;
     container.layer.anchorPoint = CGPointMake(originX, fitsBelow ? 0.0 : 1.0);
     container.frame = CGRectMake(x, menuY, width, menuHeight);
     [overlay addSubview:container];
     [window addSubview:overlay];
 
-    // A spring described by its physics rather than a duration: the panel grows
-    // out of the row and settles.
+    // Grows out of the row.
     container.alpha = 0.0;
     container.transform = CGAffineTransformMakeScale(0.82, 0.82);
     UISpringTimingParameters *openTiming =
@@ -471,12 +449,11 @@ SPKSetting *SPKToggleMenuRowSetting(NSString *title,
                                              subtitle:nil
                                                  icon:SPKSettingsIcon(iconName)
                                                action:^{
-                                                   // No-op — `action` is nonnull. The settings VC
-                                                   // routes spk_toggleMenuItems before ever calling it.
+                                                   // The settings page opens the menu itself.
                                                }];
     row.userInfo = @{@"spk_toggleMenuItems" : [items copy]};
 
-    // "Off" / "N on" — re-read on every reloadData, like the root counters.
+    // "Off" or "2 on".
     row.accessoryTextProvider = ^NSString * {
         NSUInteger on = 0;
         for (SPKToggleMenuItem *item in SPKToggleMenuVisibleItems(items)) {
@@ -486,9 +463,7 @@ SPKSetting *SPKToggleMenuRowSetting(NSString *title,
         return on == 0 ? @"Off" : [NSString stringWithFormat:@"%lu on", (unsigned long)on];
     };
 
-    // Search index: expose each item as a real switch row so it stays findable
-    // and togglable from search results. Never shown as a page. Items inherit
-    // the gate's searchKeywords so family terms ("mark seen", "confirm") match.
+    // Each option as a switch, for the search only.
     __weak SPKSetting *weakRow = row;
     row.searchSectionsProvider = ^NSArray * {
         NSArray<SPKToggleMenuItem *> *visible = SPKToggleMenuVisibleItems(items);

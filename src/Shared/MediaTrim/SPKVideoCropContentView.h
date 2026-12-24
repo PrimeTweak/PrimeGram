@@ -3,37 +3,24 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A view that renders a video under a quarter-turn rotation and optional
-/// horizontal mirror, scaled to fill its own bounds. Keeping the orientation on
-/// the layer (rather than re-encoding) is what lets rotate and flip stay free
-/// until the final render.
-///
-/// Two users: the crop editor hosts it inside `SPKCropCanvasView` as the
-/// croppable content, and the trim editor hosts it (clipped, offset) to preview
-/// what a confirmed crop will produce.
-///
-/// Note that an `AVPlayer` only drives one `AVPlayerLayer` at a time, so a host
-/// swapping between this view and its own player layer must hand the player over
-/// explicitly rather than leaving it attached to both.
+/// Shows a video turned and flipped, without converting it. Used by the crop page and by the
+/// editor. The video can only be in one place at a time.
 @interface SPKVideoCropContentView : UIView
 
 - (instancetype)initWithPlayer:(nullable AVPlayer *)player orientedSize:(CGSize)orientedSize;
 
-/// The video's size as the viewer sees it (after the track's display transform),
-/// before any rotation applied here.
+/// Its size, the right way up.
 @property (nonatomic, assign, readonly) CGSize orientedSize;
 
-/// Quarter turns clockwise (0-3). Odd values swap the picture's axes.
+/// Quarter turns to the right, from 0 to 3.
 @property (nonatomic, assign) NSInteger rotationQuarters;
 
-/// Horizontal mirror, applied in the rotated frame so a flip always reads as
-/// horizontal on screen.
+/// Flipped, after the turn.
 @property (nonatomic, assign) BOOL mirrored;
 
 @property (nonatomic, strong, readonly) AVPlayerLayer *playerLayer;
 
-/// The picture's size after `rotationQuarters` — the size this view should be
-/// given to show the whole frame undistorted.
+/// Its size after the turn.
 - (CGSize)rotatedSize;
 
 @end

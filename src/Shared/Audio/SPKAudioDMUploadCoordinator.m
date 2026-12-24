@@ -20,8 +20,7 @@
 @property (nonatomic, weak) UIViewController *presenter;
 @property (nonatomic, weak) UIView *sourceView;
 @property (nonatomic, strong) SPKNotificationPillView *progressView;
-// Set by the progress pill's cancel. The conversion is stopped, and every later
-// step checks this before going on, so nothing is sent.
+// YES once cancelled: nothing is sent.
 @property (nonatomic) BOOL cancelled;
 @property (nonatomic, strong) AVAssetExportSession *exportSession;
 - (void)sendConvertedURL:(NSURL *)url duration:(NSTimeInterval)duration waveform:(id)waveform;
@@ -35,16 +34,8 @@ static SEL SPKAudioDMSendSelector(void) {
     return NSSelectorFromString(@"sendAudioWithURL:waveform:duration:entryPoint:aiVoiceEffectApplied:aiVoiceEffectType:messageID:quotedPublishedMessage:");
 }
 
-static SEL SPKAudioDMSendLegacySelector(void) {
-    return NSSelectorFromString(@"sendAudioWithURL:waveform:duration:entryPoint:messageID:quotedPublishedMessage:");
-}
-
 static SEL SPKAudioDMVoiceSelector(void) {
     return NSSelectorFromString(@"voiceRecordViewController:didRecordAudioClipWithURL:waveform:duration:entryPoint:aiVoiceEffectApplied:aiVoiceEffectType:sendButtonTypeTapped:");
-}
-
-static SEL SPKAudioDMVoiceLegacySelector(void) {
-    return NSSelectorFromString(@"voiceRecordViewController:didRecordAudioClipWithURL:waveform:duration:entryPoint:sendButtonTypeTapped:");
 }
 
 static NSURL *SPKAudioDMTemporaryURL(NSString *extension) {
@@ -68,8 +59,7 @@ static id SPKAudioDMCreateWaveformWithSamples(NSArray<NSNumber *> *averageVolume
     return [waveform respondsToSelector:@selector(averageVolume)] ? waveform : nil;
 }
 
-// Instagram records waveform levels at roughly 10 Hz. The final file handed to the
-// sender is decoded so imported and trimmed clips show their real audio.
+// The levels drawn in the bubble, ten per second, read from the real sound.
 static void SPKAudioDMSampleWaveform(NSURL *audioURL, NSTimeInterval duration,
                                      void (^completion)(NSArray<NSNumber *> *samples)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -176,8 +166,7 @@ static void SPKAudioDMSampleWaveform(NSURL *audioURL, NSTimeInterval duration,
                 }
                 if (maximum > 0.0) {
                     for (NSInteger i = 0; i < bucketCount; i++) {
-                        // Normalize each clip while retaining its real dynamics;
-                        // light gamma keeps quieter details visible in the bubble.
+                        // Quiet parts stay visible.
                         double normalized = pow(samples[i].doubleValue / maximum, 0.65);
                         samples[i] = @(normalized);
                     }
@@ -246,7 +235,7 @@ static id SPKAudioDMVoiceControllerFromTarget(id target) {
     if (voiceController)
         return voiceController;
 
-    id composerTapHandler = SPKAudioDMCall(featureDelegate, @"composerTapHandler") ?: SPKAudioDMIvarValue(featureDelegate, "_composerTapHandler");
+    id composerTapHandler = SPKAudioDMCall(featureDelegate, @"composerTapHandler");
     return SPKAudioDMCall(composerTapHandler, @"voiceController") ?: SPKAudioDMIvarValue(composerTapHandler, "_voiceController");
 }
 
@@ -276,24 +265,21 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
 
 + (BOOL)senderTargetSupportsAudioUpload:(id)senderTarget {
     id voiceController = SPKAudioDMVoiceControllerFromTarget(senderTarget);
-    SEL voiceSelector = SPKAudioDMVoiceSelector();
-    SEL voiceLegacySelector = SPKAudioDMVoiceLegacySelector();
-    if (voiceController && ([voiceController respondsToSelector:voiceSelector] || [voiceController respondsToSelector:voiceLegacySelector]))
+    if ([voiceController respondsToSelector:SPKAudioDMVoiceSelector()])
         return YES;
 
     id sender = SPKAudioDMMessageSenderFromTarget(senderTarget) ?: senderTarget;
-    return sender && ([sender respondsToSelector:SPKAudioDMSendSelector()] || [sender respondsToSelector:SPKAudioDMSendLegacySelector()]);
+    return [sender respondsToSelector:SPKAudioDMSendSelector()];
 }
 
-// Opens one picker straight away, for a caller that has already asked which
-// source to use. Same setup as the dialog path, minus the question.
+// Opens one source directly, when it is already chosen.
 + (void)presentUploadPickerForSource:(SPKAudioDMUploadSource)source
                         senderTarget:(id)senderTarget
                            presenter:(UIViewController *)presenter
                           sourceView:(UIView *)sourceView {
     if (![self senderTargetSupportsAudioUpload:senderTarget] || !presenter) {
         SPKAudioDMNotify(@"Audio upload unavailable", @"This Instagram build does not expose the audio sender.", SPKNotificationToneError);
-        SPKWarnLog(@"AudioUpload", @"Missing direct audio sender on target: %@", senderTarget);
+        SPKLog(@"Messages", @"No audio sender on %@", [senderTarget class]);
         return;
     }
 
@@ -321,7 +307,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
                                 sourceView:(UIView *)sourceView {
     if (![self senderTargetSupportsAudioUpload:senderTarget] || !presenter) {
         SPKAudioDMNotify(@"Audio upload unavailable", @"This Instagram build does not expose the direct audio sender.", NO);
-        SPKWarnLog(@"AudioUpload", @"Missing direct audio sender on target: %@", senderTarget);
+        SPKLog(@"Messages", @"No audio sender on %@", [senderTarget class]);
         return;
     }
 
@@ -568,9 +554,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
 
 #pragma mark - Trim before send
 
-// After the file is converted to a voice-note-compatible m4a, optionally let the
-// user trim it first (pref-gated so it can be turned off). "Send" uses the file
-// as-is; "Trim & Send" opens the audio trim editor and sends the rendered cut.
+// Offers to trim the sound before it is sent, when the option is on.
 - (void)offerTrimThenSendURL:(NSURL *)url duration:(NSTimeInterval)duration {
     if (![SPKUtils getBoolPref:@"msgs_audio_upload_trim"]) {
         [self updateUploadProgress:0.85f title:@"Sending audio" subtitle:nil];
@@ -585,7 +569,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
         return;
     }
 
-    // Drop the progress pill while the choice / editor is up.
+    // Closes the message while the editor is open.
     [self finishUploadProgressWithCancel];
 
     __weak typeof(self) weakSelf = self;
@@ -629,7 +613,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
                                                    if (!strongSelf)
                                                        return;
                                                    if (!result) {
-                                                       // Cancelled the editor → abort the whole send.
+                                                       // Editor cancelled: nothing is sent.
                                                        if (sSPKAudioActiveDMUploadCoordinator == strongSelf)
                                                            sSPKAudioActiveDMUploadCoordinator = nil;
                                                        return;
@@ -680,7 +664,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
         if (!strongSelf || strongSelf.cancelled)
             return;
         if (samples.count == 0) {
-            SPKWarnLog(@"AudioUpload", @"Could not decode waveform samples for %@; using flat fallback", url.lastPathComponent);
+            SPKLog(@"Messages", @"Could not read the sound levels, using a flat waveform");
             samples = SPKAudioDMFallbackWaveformSamples(safeDuration);
         }
         id waveform = SPKAudioDMCreateWaveformWithSamples(samples, safeDuration);
@@ -712,18 +696,12 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
 
     id voiceController = SPKAudioDMVoiceControllerFromTarget(self.senderTarget);
     SEL voiceSelector = SPKAudioDMVoiceSelector();
-    SEL voiceLegacySelector = SPKAudioDMVoiceLegacySelector();
-    if (voiceController && ([voiceController respondsToSelector:voiceSelector] || [voiceController respondsToSelector:voiceLegacySelector])) {
+    if ([voiceController respondsToSelector:voiceSelector]) {
         SPKDMConfirmVoiceMessageIfNeeded(^{
             if (self.cancelled)
                 return;
-            if ([voiceController respondsToSelector:voiceSelector]) {
-                void (*sendVoice)(id, SEL, id, id, id, double, long long, id, id, long long) = (void (*)(id, SEL, id, id, id, double, long long, id, id, long long))objc_msgSend;
-                sendVoice(voiceController, voiceSelector, nil, url, waveform, safeDuration, 0, nil, nil, 0);
-            } else {
-                void (*sendVoiceLegacy)(id, SEL, id, id, id, double, long long, long long) = (void (*)(id, SEL, id, id, id, double, long long, long long))objc_msgSend;
-                sendVoiceLegacy(voiceController, voiceLegacySelector, nil, url, waveform, safeDuration, 0, 0);
-            }
+            void (*sendVoice)(id, SEL, id, id, id, double, long long, id, id, long long) = (void (*)(id, SEL, id, id, id, double, long long, id, id, long long))objc_msgSend;
+            sendVoice(voiceController, voiceSelector, nil, url, waveform, safeDuration, 0, nil, nil, 0);
             [self updateUploadProgress:1.0f title:@"Audio sent" subtitle:nil];
             [self finishUploadProgressWithSuccess];
             if (sSPKAudioActiveDMUploadCoordinator == self)
@@ -738,7 +716,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
     }
 
     id sender = SPKAudioDMMessageSenderFromTarget(self.senderTarget) ?: self.senderTarget;
-    if (![sender respondsToSelector:SPKAudioDMSendSelector()] && ![sender respondsToSelector:SPKAudioDMSendLegacySelector()]) {
+    if (![sender respondsToSelector:SPKAudioDMSendSelector()]) {
         [self finishUploadProgressWithErrorTitle:@"Audio upload unavailable" subtitle:@"The direct audio sender disappeared before sending."];
         if (sSPKAudioActiveDMUploadCoordinator == self)
             sSPKAudioActiveDMUploadCoordinator = nil;
@@ -748,30 +726,8 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
     SPKDMConfirmVoiceMessageIfNeeded(^{
         if (self.cancelled)
             return;
-        if ([sender respondsToSelector:SPKAudioDMSendSelector()]) {
-            void (*sendAudio)(id, SEL, id, id, double, long long, id, id, id, id) = (void (*)(id, SEL, id, id, double, long long, id, id, id, id))objc_msgSend;
-            sendAudio(sender,
-                      SPKAudioDMSendSelector(),
-                      url,
-                      waveform,
-                      safeDuration,
-                      0,
-                      nil,
-                      nil,
-                      nil,
-                      nil);
-        } else {
-            SEL legacySelector = SPKAudioDMSendLegacySelector();
-            void (*sendAudioLegacy)(id, SEL, id, id, double, long long, id, id) = (void (*)(id, SEL, id, id, double, long long, id, id))objc_msgSend;
-            sendAudioLegacy(sender,
-                            legacySelector,
-                            url,
-                            waveform,
-                            safeDuration,
-                            0,
-                            nil,
-                            nil);
-        }
+        void (*sendAudio)(id, SEL, id, id, double, long long, id, id, id, id) = (void (*)(id, SEL, id, id, double, long long, id, id, id, id))objc_msgSend;
+        sendAudio(sender, SPKAudioDMSendSelector(), url, waveform, safeDuration, 0, nil, nil, nil, nil);
         [self updateUploadProgress:1.0f title:@"Audio sent" subtitle:nil];
         [self finishUploadProgressWithSuccess];
         if (sSPKAudioActiveDMUploadCoordinator == self)

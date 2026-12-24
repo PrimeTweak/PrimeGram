@@ -1,4 +1,4 @@
-// Rewrites Instagram's copied share links into a cleaner canonical form.
+// Removes the tracking part of copied Instagram links.
 
 #import "../../Utils.h"
 #import <objc/runtime.h>
@@ -8,12 +8,7 @@ static BOOL SPKShouldSanitizeCopiedShareLinks(void) {
     return [SPKUtils getBoolPref:@"general_strip_share_link_tracking"];
 }
 
-// Returns a sanitized replacement ONLY when `string` is a plain Instagram
-// share URL that actually changes. Any other text (arbitrary copied text,
-// non-IG URLs, empty) returns nil so the original write passes through
-// untouched. `sanitizedInstagramShareURL:` already returns nil for anything
-// whose scheme isn't http/https or whose host isn't a canonical IG host, so
-// this is the whole specificity gate.
+// The clean link, or nil when the text is not an Instagram link or is already clean.
 static NSString *SPKSanitizedShareStringOrNil(NSString *string) {
     if (![string isKindOfClass:[NSString class]] || string.length == 0)
         return nil;
@@ -35,11 +30,8 @@ static NSURL *SPKSanitizedShareURLOrNil(NSURL *url) {
     return nil;
 }
 
-// The external share sheet ("Copy link") is the one surface where we can't see
-// the value being written: IG 436+ routes every share button through Swift's
-// `shareTo:` with an opaque enum and copies to the pasteboard internally. Here
-// (and only here) we fall back to polling the clipboard, gated so it only
-// rewrites when the clipboard actually changed AND now holds an IG URL.
+// "Copy link" in the share sheet writes to the clipboard out of reach, so the clipboard is
+// checked for a moment afterwards.
 static void SPKPollClipboardAndSanitize(NSInteger countBefore, int polls, double interval) {
     __block BOOL done = NO;
     for (int i = 0; i < polls; i++) {
@@ -70,17 +62,8 @@ static void replaced_shareTo(id self, SEL _cmd, long long shareType) {
     SPKPollClipboardAndSanitize(countBefore, 30, 0.05);
 }
 
-// Direct-write copy surfaces (the profile "..." menu's "Copy Profile URL" row,
-// long-press "Copy Link", etc.) write a plain string or URL straight to the
-// pasteboard. We hook ONLY those typed setters and rewrite the argument in
-// place before it lands. We deliberately do NOT hook the low-level item/object
-// funnel (`_setItemsAndSave:options:...`, `setItems:`, `setObjects:`,
-// `setValue:forPasteboardType:`, ...): that funnel is what WebKit routes its
-// rich item-provider writes through when you copy text in the in-app browser,
-// and intercepting it there crashed inside WebKit's data-owner context. Copy
-// surfaces we care about never use it, so scoping to `setString:`/`setURL:`
-// (and their array forms) makes the rewrite both crash-proof and specific:
-// nothing but a plain IG URL write is ever touched.
+// Other copy buttons write a text or a link, which is cleaned on the way. Other kinds of
+// content are left alone: touching them closes the app when copying from a web page.
 static void (*orig_setString)(id, SEL, NSString *);
 static void replaced_setString(id self, SEL _cmd, NSString *string) {
     if (SPKShouldSanitizeCopiedShareLinks()) {
@@ -139,16 +122,13 @@ extern "C" void SPKInstallSharedLinkCleanupHooksIfEnabled(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class shareCls = SPKResolveIGClass(@"IGExternalShareOptions.IGExternalShareOptionsViewController", @"IGExternalShareOptionsViewController");
+        Class shareCls = SPKResolveIGClass(@"IGExternalShareOptions.IGExternalShareOptionsViewController");
         SEL shareSelector = NSSelectorFromString(@"shareTo:");
         if (shareCls && class_getInstanceMethod(shareCls, shareSelector)) {
             MSHookMessageEx(shareCls, shareSelector, (IMP)replaced_shareTo, (IMP *)&orig_shareTo);
         }
 
-        // `generalPasteboard` returns an instance of this private concrete
-        // subclass, which overrides the typed setters; hooking only the public
-        // `UIPasteboard` base class is a no-op against it. Fall back to the base
-        // class on older iOS where the concrete class doesn't exist.
+        // The class iOS really uses for the clipboard.
         Class pasteboardCls = NSClassFromString(@"_UIConcretePasteboard");
         if (!pasteboardCls)
             pasteboardCls = [UIPasteboard class];

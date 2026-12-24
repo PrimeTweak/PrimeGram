@@ -4,16 +4,16 @@
 #include <UIKit/UIKit.h>
 
 @interface SPKGalleryUserPickerViewController () <UISearchResultsUpdating, UISearchBarDelegate>
-// All usernames, sorted alphabetically.
+// Every username, in alphabetical order.
 @property (nonatomic, copy) NSArray<NSString *> *allUsernames;
-// Current selection (stored verbatim; membership tested case-insensitively).
+// The chosen ones.
 @property (nonatomic, strong) NSMutableSet<NSString *> *selected;
 
-// A–Z sectioning (used when not searching).
+// The groups by letter.
 @property (nonatomic, copy) NSArray<NSString *> *sectionTitles;
 @property (nonatomic, copy) NSDictionary<NSString *, NSArray<NSString *> *> *sectionedUsers;
 
-// Search state.
+// The search.
 @property (nonatomic, strong) UISearchController *searchController;
 @property (nonatomic, copy) NSString *searchQuery;
 @property (nonatomic, copy) NSArray<NSString *> *filteredUsernames;
@@ -29,10 +29,6 @@
         [self rebuildSections];
     }
     return self;
-}
-
-- (NSSet<NSString *> *)selectedUsernames {
-    return [self.selected copy];
 }
 
 #pragma mark - Lifecycle
@@ -93,7 +89,7 @@
         }
         [bucket addObject:username];
     }
-    // "#" (non-letter) sorts after the alphabet.
+    // "#" comes last.
     [titles sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
         if ([a isEqualToString:@"#"])
             return NSOrderedDescending;
@@ -166,8 +162,7 @@
 - (void)updateChrome {
     NSUInteger count = self.selected.count;
     self.title = count > 0 ? [NSString stringWithFormat:@"%lu selected", (unsigned long)count] : @"Select users";
-    // Clear stays on the left (checkmark is on the right) but greys out when there
-    // is nothing to clear.
+    // Gray when nothing is chosen.
     self.clearItem.enabled = count > 0;
 }
 
@@ -214,8 +209,7 @@
     return cell;
 }
 
-// Trailing two-tone circle that fills in when selected, matching the gallery's
-// selection iconography.
+// The circle on the right, filled when chosen.
 - (void)applySelectionAccessoryToCell:(UITableViewCell *)cell selected:(BOOL)selected {
     UIImageView *iconView = [cell.accessoryView isKindOfClass:[UIImageView class]]
                                 ? (UIImageView *)cell.accessoryView
@@ -226,7 +220,7 @@
         cell.accessoryView = iconView;
     }
     iconView.image = [SPKAssetUtils instagramIconNamed:(selected ? @"circle_check_filled" : @"circle") pointSize:24.0];
-    // Same tint whether empty or filled — the shape conveys selection, not color.
+    // The same color, chosen or not.
     iconView.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
 }
 

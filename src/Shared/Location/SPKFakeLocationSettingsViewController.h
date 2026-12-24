@@ -3,18 +3,16 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Fake location page: the on switch, the active place, the Friends Map button,
-/// and the saved places (tap to use, swipe to rename or delete).
+/// The page of the fake location: switch, place, map button and saved places.
 @interface SPKFakeLocationSettingsViewController : SPKSettingsViewController
 @end
 
-/// Sections of the page, for settings search from the Messages topic.
+/// Used by the search of the settings.
 FOUNDATION_EXPORT NSArray *SPKFakeLocationSettingsSections(void);
-/// "Off", or the active place's name, for the row that opens the page.
+/// "Off", or the name of the place.
 FOUNDATION_EXPORT NSString *SPKFakeLocationSettingsSummary(void);
 
-/// Name prompt shared by the page and the Friends Map menu: asks for a name,
-/// prefilled with `place.name`, then adds the place to the saved list.
+/// Asks for a name, then saves the place.
 FOUNDATION_EXPORT void SPKFakeLocationPromptToSavePlace(UIViewController *_Nullable presenter, SPKFakeLocationPlace *place);
 
 NS_ASSUME_NONNULL_END

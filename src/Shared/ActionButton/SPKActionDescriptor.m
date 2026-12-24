@@ -152,68 +152,6 @@
     return nil;
 }
 
-+ (NSArray<SPKActionDescriptor *> *)availableSectionIconDescriptors {
-    return @[
-        [SPKActionDescriptor descriptorWithIdentifier:@"action"
-                                                title:@"Actions"
-                                             iconName:@"action"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"copy"
-                                                title:@"Copy"
-                                             iconName:@"copy"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"key"
-                                                title:@"Key"
-                                             iconName:@"key"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"caption"
-                                                title:@"Caption"
-                                             iconName:@"caption"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"download"
-                                                title:@"Download"
-                                             iconName:@"download"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"share"
-                                                title:@"Share"
-                                             iconName:@"share"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"link"
-                                                title:@"Link"
-                                             iconName:@"link"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"media"
-                                                title:@"Gallery"
-                                             iconName:@"sparkle_gallery"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"expand"
-                                                title:@"Expand"
-                                             iconName:@"expand"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"photo_gallery"
-                                                title:@"Thumbnail"
-                                             iconName:@"photo_gallery"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"repost"
-                                                title:@"Repost"
-                                             iconName:@"repost"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"mention"
-                                                title:@"Mentions"
-                                             iconName:@"mention"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"feed"
-                                                title:@"Feed"
-                                             iconName:@"feed"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"reels"
-                                                title:@"Reels"
-                                             iconName:@"reels"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"story"
-                                                title:@"Stories"
-                                             iconName:@"story"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"messages"
-                                                title:@"Messages"
-                                             iconName:@"messages"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"profile"
-                                                title:@"Profile"
-                                             iconName:@"user_circle"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"settings"
-                                                title:@"Settings"
-                                             iconName:@"settings"],
-        [SPKActionDescriptor descriptorWithIdentifier:@"more"
-                                                title:@"More"
-                                             iconName:@"more"]
-    ];
-}
-
 @end
 
 NSString *SPKActionDescriptorDisplayTitle(NSString *identifier, NSString *topicTitle) {

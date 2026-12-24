@@ -31,7 +31,7 @@ static const void *kSPKSwipeUpAccountsKey = &kSPKSwipeUpAccountsKey;
     return [SPKUtils getBoolPref:@"interface_swipe_up_accounts"];
 }
 
-// Taps, holds and Instagram's sideways swipe keep working.
+// Taps, long presses and Instagram's own sideways swipe keep working.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
     return YES;
 }
@@ -45,7 +45,7 @@ static void SPKAddSwipeUpAccounts(IGTabBarController *controller) {
     UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:[SPKSwipeUpAccountsTarget shared] action:@selector(swiped:)];
     swipe.direction = UISwipeGestureRecognizerDirectionUp;
     swipe.delegate = [SPKSwipeUpAccountsTarget shared];
-    // The controller owns the bar, which owns the gesture.
+    // Each object keeps the next one alive.
     objc_setAssociatedObject(swipe, kSPKSwipeUpAccountsKey, controller, OBJC_ASSOCIATION_ASSIGN);
     objc_setAssociatedObject(tabBar, kSPKSwipeUpAccountsKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [tabBar addGestureRecognizer:swipe];

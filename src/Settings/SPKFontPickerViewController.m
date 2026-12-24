@@ -15,34 +15,23 @@ static NSString *const kSPKFontSpecimenUppercase = @"ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 static NSString *const kSPKFontSpecimenLowercase = @"abcdefghijklmnopqrstuvwxyz";
 static NSString *const kSPKFontSpecimenFigures = @"0123456789 &@#%$ ?!.,:;'\"-()";
 
-// Matches an inset-grouped table's own side margins, so the card lines up with the
-// section below it, and the text inside the card with the card's edges.
+// Lines the card up with the list below.
 static CGFloat const kSPKFontSpecimenInset = 20.0;
 
-// A specimen card for the font currently selected. It is the whole point of the
-// screen: the rows say which fonts exist, this says what the app is about to look
-// like -- at a size worth judging, and face by face, so a family that ships only
-// italics or has no real bold is obvious before it is applied.
+// The sample of the chosen font, large enough to judge it, with each of its styles.
 @interface SPKFontSpecimenView : UIView
 @property (nonatomic, strong) UIView *card;
 @property (nonatomic, strong) UILabel *nameLabel;
 @property (nonatomic, strong) UILabel *sampleLabel;
-/// Uppercase, lowercase, and figures/punctuation. A sentence exercises maybe a
-/// third of a font: these lines are where a missing glyph shows up, as a character
-/// visibly set in the fallback face.
+/// Letters, digits and punctuation: a missing character shows here in another font.
 @property (nonatomic, strong) UIStackView *glyphsStack;
-/// One row per pair of faces, rebuilt on every configure: how many faces a family
-/// ships is a property of the family, not something the card can size for up front.
+/// Two styles per row, rebuilt for each font.
 @property (nonatomic, strong) UIStackView *facesStack;
 @property (nonatomic, strong) UILabel *hintLabel;
-/// Holds the sample at a constant height. Samples differ in length, so without it
-/// the card grows and shrinks under the finger as they are cycled. The height is
-/// whatever the longest of them needs in the current font, not a fixed line count:
-/// a font wide enough (or a translation long enough) to push one sample onto a
-/// third line would otherwise have it truncated with an ellipsis.
+/// Keeps the card at the height of the longest sample, so it does not move when the sample
+/// changes.
 @property (nonatomic, strong) NSLayoutConstraint *sampleHeightConstraint;
-/// Every sample the card can cycle through, kept so the height can be measured
-/// against all of them rather than only the one on screen.
+/// All the samples, to measure the longest one.
 @property (nonatomic, copy) NSArray<NSString *> *sampleTexts;
 - (void)updateSampleHeightForWidth:(CGFloat)width;
 @end
@@ -72,8 +61,7 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
 
     _sampleLabel = [[UILabel alloc] init];
     _sampleLabel.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
-    // Line count is governed by the measured height constraint below, which is
-    // sized to hold the longest sample outright.
+    // The height below decides how many lines fit.
     _sampleLabel.numberOfLines = 0;
     _sampleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_card addSubview:_sampleLabel];
@@ -87,8 +75,7 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
         label.text = line;
         label.textColor = [SPKUtils SPKColor_InstagramPrimaryText];
         label.numberOfLines = 1;
-        // Alphabets are wider than the card at any readable size, and wrapping them
-        // would hide where the line ends; shrinking keeps each set on one line.
+        // The text shrinks to stay on one line.
         label.adjustsFontSizeToFitWidth = YES;
         label.minimumScaleFactor = 0.45;
         [_glyphsStack addArrangedSubview:label];
@@ -136,8 +123,7 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
         [_hintLabel.leadingAnchor constraintEqualToAnchor:_nameLabel.leadingAnchor],
         [_hintLabel.trailingAnchor constraintEqualToAnchor:_nameLabel.trailingAnchor],
         [_hintLabel.topAnchor constraintEqualToAnchor:_facesStack.bottomAnchor constant:14.0],
-        // Closes the chain: without this the card has no resolvable height and the
-        // header measures to nothing.
+        // Gives the card its height.
         [_hintLabel.bottomAnchor constraintEqualToAnchor:_card.bottomAnchor constant:-14.0],
     ]];
     return self;
@@ -152,15 +138,13 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
     return label;
 }
 
-// Called again whenever the card's width resolves or changes: the header is sized
-// by frame rather than by Auto Layout, so the width the samples have to fit in is
-// only known from the outside.
+// Measures again when the width changes.
 - (void)updateSampleHeightForWidth:(CGFloat)width {
     UIFont *font = self.sampleLabel.font;
     if (!font)
         return;
     CGFloat twoLines = ceil(font.lineHeight * 2.0);
-    CGFloat available = width - (kSPKFontSpecimenInset * 4.0); // card inset + text inset, both sides
+    CGFloat available = width - (kSPKFontSpecimenInset * 4.0); // margins of the card and of the text, on both sides
     CGFloat tallest = twoLines;
     if (available > 0.0) {
         for (NSString *text in self.sampleTexts) {
@@ -203,8 +187,7 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
         [row removeFromSuperview];
     }
 
-    // Two per row: style names run long ("SemiBold Italic"), and each is set in its
-    // own face, so a third column would shrink them past the point of judging them.
+    // Two per row, since style names can be long.
     UIStackView *row = nil;
     for (NSUInteger index = 0; index < faceTitles.count; index++) {
         if (index % 2 == 0) {
@@ -220,8 +203,7 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
         label.font = index < faceFonts.count ? faceFonts[index] : nil;
         [row addArrangedSubview:label];
     }
-    // Keeps the last row's columns aligned with the rows above it when the count
-    // is odd, instead of letting a lone face stretch across the card.
+    // An empty place keeps the last row aligned.
     if (faceTitles.count % 2 == 1 && row)
         [row addArrangedSubview:[[UIView alloc] init]];
 
@@ -238,9 +220,7 @@ static CGFloat const kSPKFontSpecimenInset = 20.0;
 
 #pragma mark - Picker
 
-// Cycled by tapping the card. The pangrams cover the alphabet in real words, and
-// the Instagram line is the one that answers the question actually being asked:
-// what the app's own chrome will look like in this font.
+// A tap shows the next one: sentences with every letter, and words used by Instagram.
 static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
     static NSArray<NSString *> *samples = nil;
     static dispatch_once_t onceToken;
@@ -259,22 +239,20 @@ static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
 @property (nonatomic, strong) SPKFontSpecimenView *specimenView;
 @property (nonatomic, copy) NSArray<NSString *> *families;
 @property (nonatomic, copy) NSArray<SPKFontFile *> *files;
-/// Files bucketed by the family they provide, in row order. Each entry is
-/// @{@"key", @"title", @"files"}.
+/// The font files of each family: { key, title, files }.
 @property (nonatomic, copy) NSArray<NSDictionary *> *fileGroups;
 @property (nonatomic, strong) NSMutableSet<NSString *> *expandedGroups;
 @property (nonatomic, assign) BOOL seededExpansion;
 @property (nonatomic, assign) BOOL expandsGroupsForSearch;
 @property (nonatomic, assign) NSUInteger sampleIndex;
-// Held for the lifetime of the presentation: UIDocumentPickerViewController keeps
-// its delegate weakly, so nothing else retains us as the delegate while it is up.
+// Kept while the file picker is open, or nothing would receive the files.
 @property (nonatomic, strong, nullable) UIDocumentPickerViewController *activePicker;
 @end
 
 @implementation SPKFontPickerViewController
 
 - (instancetype)init {
-    return [super initWithTitle:@"App font" sections:@[] reduceMargin:NO];
+    return [super initWithTitle:@"App font" sections:@[]];
 }
 
 - (void)viewDidLoad {
@@ -287,8 +265,7 @@ static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
     [self reloadFonts];
 }
 
-// The base resets the trailing bar items on load *and* on every appearance, so the
-// import button has to be re-added after it rather than installed once.
+// The base page clears its buttons each time it appears, so Import is added again.
 - (void)setupNavigationItems {
     [super setupNavigationItems];
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[
@@ -297,8 +274,7 @@ static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
     ]);
 }
 
-// The settings row retains this controller, so a second visit shows the same
-// object; fonts may have changed underneath it (a settings import, say).
+// The fonts can have changed since the last visit.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self reloadFonts];
@@ -311,9 +287,7 @@ static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
 
 #pragma mark - Fonts for the rows
 
-// The real system face, not what the app-font hooks would return. Building it from
-// a descriptor sidesteps `+systemFontOfSize:`, which this feature replaces, so the
-// Default row keeps previewing the default.
+// The real iOS font, which the font option replaces everywhere else.
 - (UIFont *)systemFontOfSize:(CGFloat)size weight:(UIFontWeight)weight {
     UIFontDescriptor *descriptor = [UIFontDescriptor preferredFontDescriptorWithTextStyle:UIFontTextStyleBody];
     descriptor = [descriptor fontDescriptorByAddingAttributes:@{
@@ -349,8 +323,7 @@ static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
 
     [self.specimenView updateSampleHeightForWidth:width];
 
-    // A table header view is sized by its frame, not by Auto Layout, so the height
-    // has to be resolved here and the view re-assigned for the table to pick it up.
+    // A table header needs a fixed height, so it is measured here.
     CGFloat height = [self.specimenView systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
                                       withHorizontalFittingPriority:UILayoutPriorityRequired
                                             verticalFittingPriority:UILayoutPriorityFittingSizeLevel]
@@ -366,13 +339,12 @@ static NSArray<NSString *> *SPKFontSpecimenSamples(void) {
     }
 }
 
-// Enough to characterize a family without turning the header into the whole screen.
+// Enough styles to judge a font.
 static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
 
 - (void)cycleSampleText {
     self.sampleIndex = (self.sampleIndex + 1) % SPKFontSpecimenSamples().count;
-    // Cross-dissolve rather than a hard swap: the card is the only thing that
-    // changes, and a silent text replacement reads as a glitch.
+    // A short fade, since only the card changes.
     [UIView transitionWithView:self.specimenView
                       duration:0.18
                        options:UIViewAnimationOptionTransitionCrossDissolve
@@ -390,9 +362,8 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     NSString *overflow = nil;
 
     if (family.length > 0) {
-        // The real faces, not three fixed weight requests: a family that ships only
-        // an italic and a bold italic would otherwise preview as three identical
-        // lines labelled Regular, Medium, and Bold.
+        // The styles the font really has. One without a bold would otherwise show the same line
+        // twice.
         NSArray<SPKFontFace *> *faces = [SPKFontManager facesInFamily:family];
         for (SPKFontFace *face in faces) {
             if (titles.count >= kSPKFontSpecimenFaceLimit)
@@ -408,8 +379,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
             overflow = [NSString stringWithFormat:@"and %lu more %@", (unsigned long)remaining,
                                                   remaining == 1 ? @"face" : @"faces"];
     } else {
-        // The system font is a single variable face, so there is nothing to list;
-        // these are the weights Instagram and Sparkle actually ask it for.
+        // The weights that Instagram and the tweak use.
         NSArray<NSString *> *systemTitles = @[
             @"Regular", @"Medium",
             @"Bold", @"Italic"
@@ -450,11 +420,8 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     [self refreshSpecimen];
 }
 
-// A family is normally split across one file per weight, so an unfolded list is
-// mostly repetition of the same name. Grouping by the family the file provides
-// keeps the section as short as the font list above it until something needs
-// looking at. Files Core Text cannot parse have no family to group under and get
-// their own bucket rather than being hidden.
+// One group per family, since a font often has one file per style. Unreadable files have their
+// own group.
 - (void)rebuildFileGroups {
     NSMutableArray<NSString *> *order = [NSMutableArray array];
     NSMutableDictionary<NSString *, NSMutableArray<SPKFontFile *> *> *buckets = [NSMutableDictionary dictionary];
@@ -482,15 +449,13 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
 
     if (!self.expandedGroups)
         self.expandedGroups = [NSMutableSet set];
-    // A single group collapsed shows nothing but its own name, which the font list
-    // above already says. Seeded once, so a later collapse is respected.
+    // A single group starts open. It stays closed once closed.
     if (!self.seededExpansion && groups.count > 0) {
         self.seededExpansion = YES;
         if (groups.count == 1)
             [self.expandedGroups addObject:groups.firstObject[@"key"]];
     }
-    // Deleting the last file of a family leaves its key behind otherwise, and the
-    // group would come back expanded if the family were imported again.
+    // Forgets the open state of a deleted family.
     NSMutableSet<NSString *> *liveKeys = [NSMutableSet setWithArray:order];
     [self.expandedGroups intersectSet:liveKeys];
 }
@@ -513,12 +478,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
                                                       action:^{
                                                           [weakSelf selectFamily:nil];
                                                       }];
-    // No chevron: these rows pick a value, they don't lead anywhere. The checkmark
-    // is the only accessory a selection list should carry.
-    //
-    // An empty family pins this row to the real system face. Left alone it would
-    // inherit the page's font like any other label, so with a custom font applied
-    // the row offering to turn it off would be set in the font it turns off.
+    // A checkmark, no arrow: these rows are choices. The Default row always uses the iOS font.
     defaultRow.userInfo = @{
         @"checkmarked" : @(selected.length == 0),
         @"hidesDisclosure" : @(YES),
@@ -533,8 +493,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
                                                    action:^{
                                                        [weakSelf selectFamily:family];
                                                    }];
-        // Each row is set in its own typeface below, so the name itself is the
-        // sample. A sentence per row was noise; the card above carries the real one.
+        // Each name is written in its own font.
         row.userInfo = @{
             @"checkmarked" : @([family isEqualToString:selected]),
             @"hidesDisclosure" : @(YES),
@@ -561,8 +520,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
                                                             action:^{
                                                                 [weakSelf toggleGroupWithKey:key];
                                                             }];
-            // The chevron is drawn as the accessory below so it can point down while
-            // the group is open; the built-in disclosure indicator cannot rotate.
+            // The arrow is drawn by hand, so it can point down when the group is open.
             groupRow.userInfo = @{@"group" : key, @"expanded" : @(expanded), @"hidesDisclosure" : @(YES)};
             [fileRows addObject:groupRow];
 
@@ -586,9 +544,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     [self replaceSections:sections];
 }
 
-// Search filters the rows this page has built, so a file inside a collapsed family
-// is not a row yet and could never be found. Every group is unfolded for the
-// duration of a query and folded back when it is cleared.
+// A search opens every group, or the files of a closed one would not be found.
 - (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
     BOOL searching = searchController.searchBar.text.length > 0;
     if (searching != self.expandsGroupsForSearch) {
@@ -615,8 +571,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
         return;
 
     [SPKFontManager setSelectedFamilyName:family];
-    // The restart action acts on this immediately, so the write has to be on disk
-    // before the alert goes up rather than at the next autosave.
+    // Saved right away, since the restart may follow.
     [NSUserDefaults.standardUserDefaults synchronize];
 
     [self rebuildSections];
@@ -630,8 +585,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     UITableViewCell *cell = [super tableView:tableView cellForRowAtIndexPath:indexPath];
     SPKSetting *row = self.sections[indexPath.section][@"rows"][indexPath.row];
 
-    // The base class styles rows through a UIListContentConfiguration, so the row's
-    // typeface has to be set there -- writing to cell.textLabel would be discarded.
+    // The base page styles its rows this way, so the font is set there too.
     NSString *family = row.userInfo[@"family"];
     if (family && [cell.contentConfiguration isKindOfClass:[UIListContentConfiguration class]]) {
         UIListContentConfiguration *content = [(UIListContentConfiguration *)cell.contentConfiguration copy];
@@ -643,8 +597,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
         }
     }
 
-    // Nested under the family that owns them, so the group reads as a heading rather
-    // than as one more row in a flat list.
+    // Files are set back under their family.
     if ([row.userInfo[@"indented"] boolValue] && [cell.contentConfiguration isKindOfClass:[UIListContentConfiguration class]]) {
         UIListContentConfiguration *content = [(UIListContentConfiguration *)cell.contentConfiguration copy];
         NSDirectionalEdgeInsets margins = content.directionalLayoutMargins;
@@ -656,8 +609,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     if (row.userInfo[@"group"]) {
         UIImageView *chevronView = [[UIImageView alloc] initWithImage:[self groupChevronImage]];
         chevronView.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
-        // Points right when closed and down when open, the way a disclosure triangle
-        // does. Nothing animates it: the rows around it are rebuilt on the same tap.
+        // Right when closed, down when open.
         if ([row.userInfo[@"expanded"] boolValue])
             chevronView.transform = CGAffineTransformMakeRotation(M_PI_2);
         cell.accessoryView = chevronView;
@@ -671,8 +623,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
             cell.accessoryType = UITableViewCellAccessoryNone;
         }
     } else {
-        // Cells are reused across all three kinds of row here, so an accessory has to
-        // be cleared explicitly or a file row inherits the last one's chevron.
+        // A reused row could keep the previous arrow.
         cell.accessoryView = nil;
     }
     return cell;
@@ -705,14 +656,12 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     return [self fileAtIndexPath:indexPath] != nil;
 }
 
-// The base returns None for every row, which suppresses swipe-to-delete outright --
-// canEditRowAtIndexPath: alone is not enough to bring it back.
+// The base page allows no swipe; this one does.
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
     return [self fileAtIndexPath:indexPath] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
 }
 
-// The system's own delete button would be a red bar reading "Delete"; every other
-// Sparkle list deletes through a trash glyph on Instagram's destructive red.
+// The tweak's own delete button, a trash icon.
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView
     trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
     SPKFontFile *file = [self fileAtIndexPath:indexPath];
@@ -756,8 +705,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     }
 
     [self reloadFonts];
-    // Deleting the last file of the family in use drops the selection back to the
-    // default, which only takes full effect on relaunch.
+    // Deleting the font in use brings back the default one, fully applied after a restart.
     if (wasSelected.length > 0 && [SPKFontManager selectedFamilyName].length == 0) {
         [NSUserDefaults.standardUserDefaults synchronize];
         [SPKUtils showRestartConfirmation];
@@ -774,8 +722,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
         if (type)
             [types addObject:type];
     }
-    // Oddly-typed files can arrive as plain data; the import validates by parsing,
-    // so a permissive picker is safer than one that hides real fonts.
+    // Fonts can arrive with an unknown type, so any file can be picked. The import checks it.
     if (types.count == 0)
         [types addObject:UTTypeData];
 

@@ -3,43 +3,33 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// A framing edit for a video: an optional quarter-turn rotation, an optional
-/// horizontal mirror, and a crop rectangle.
-///
-/// Coordinate space: the source's *oriented* frame — what the viewer sees, i.e.
-/// after the track's `preferredTransform` (or, for FFmpeg, after its automatic
-/// display-matrix rotation). `rotationQuarters` and `mirrored` are applied first,
-/// and `normalizedRect` is expressed in that rotated/mirrored space, so a crop is
-/// always "the rectangle the user drew over the picture they were looking at".
+/// What is done to the picture of a video: turned, flipped, then cropped. The rectangle is the
+/// one drawn on the screen.
 @interface SPKTrimCrop : NSObject <NSCopying>
 
-/// Crop rectangle, normalized 0..1 in the rotated/mirrored oriented frame.
+/// The rectangle, from 0 to 1.
 @property (nonatomic, assign) CGRect normalizedRect;
 
-/// Quarter turns clockwise (0-3) applied before the crop.
+/// Quarter turns to the right, from 0 to 3.
 @property (nonatomic, assign) NSInteger rotationQuarters;
 
-/// Horizontal mirror applied after the rotation, before the crop.
+/// Flipped after the turn.
 @property (nonatomic, assign) BOOL mirrored;
 
-/// YES when this describes the untouched full frame, so callers can drop it and
-/// keep the plain (cheaper, byte-identical) render path.
+/// YES when nothing changes, so the video is not converted.
 @property (nonatomic, readonly) BOOL isIdentity;
 
 + (instancetype)cropWithNormalizedRect:(CGRect)normalizedRect
                       rotationQuarters:(NSInteger)rotationQuarters
                               mirrored:(BOOL)mirrored;
 
-/// The frame size after the rotation but before the crop, for a source whose
-/// oriented render size is `orientedSize` (odd quarter turns swap the axes).
+/// The size after the turn.
 - (CGSize)rotatedSizeForOrientedSize:(CGSize)orientedSize;
 
-/// The crop rectangle in pixels within the rotated frame. Origin and size are
-/// snapped to even numbers — H.264 encoders reject odd dimensions.
+/// The rectangle in pixels. Always even numbers, which videos need.
 - (CGRect)pixelRectForOrientedSize:(CGSize)orientedSize;
 
-/// The FFmpeg `-vf` fragment ("transpose=1,hflip,crop=w:h:x:y") for a source with
-/// this oriented size, or nil when there is nothing to do.
+/// The same for FFmpeg, or nil when nothing changes.
 - (nullable NSString *)ffmpegFilterForOrientedSize:(CGSize)orientedSize;
 
 @end

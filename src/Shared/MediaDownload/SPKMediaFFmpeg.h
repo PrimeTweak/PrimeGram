@@ -30,14 +30,8 @@ typedef void (^SPKMediaFFmpegCancelBlockPublisher)(dispatch_block_t cancelBlock)
                  completion:(SPKMediaFFmpegCompletionBlock)completion
                   cancelOut:(nullable SPKMediaFFmpegCancelBlockPublisher)cancelOut;
 
-/// `cropFilter` is an optional leading -vf fragment (see `SPKTrimCrop`); pass the
-/// resulting picture size as `croppedSize` (or CGSizeZero) so max-resolution
-/// scaling measures the cropped frame rather than the original.
-/// Frame-accurate re-encode trim. Encodes `[startSeconds, startSeconds +
-/// durationSeconds)` of the source with libx264 (preset from
-/// `downloads_encoding_speed`), then relocates the moov atom (+faststart).
-/// Audio is re-encoded to AAC, falling back to stream-copy then dropped if the
-/// bundled FFmpeg can't decode the source track.
+/// Cuts a video to the image, and crops it with `cropFilter`. `croppedSize` is its new size, or
+/// zero.
 + (void)trimVideoFileURL:(NSURL *)videoFileURL
             startSeconds:(NSTimeInterval)startSeconds
          durationSeconds:(NSTimeInterval)durationSeconds
@@ -48,10 +42,7 @@ typedef void (^SPKMediaFFmpegCancelBlockPublisher)(dispatch_block_t cancelBlock)
               completion:(SPKMediaFFmpegCompletionBlock)completion
                cancelOut:(nullable SPKMediaFFmpegCancelBlockPublisher)cancelOut;
 
-/// Single-pass trim + merge of a separate DASH video and audio source (local
-/// paths or remote http(s) URLs). With remote inputs the `-ss` input seek makes
-/// FFmpeg fetch only the selected window via HTTP range requests, so cost scales
-/// with the clip length, not the full video. Honors the encoding settings.
+/// Cuts a video whose sound is separate, and joins both. Only the chosen part is downloaded.
 + (void)trimMergeVideoURL:(NSURL *)videoURL
                  audioURL:(NSURL *)audioURL
              startSeconds:(NSTimeInterval)startSeconds
@@ -64,9 +55,7 @@ typedef void (^SPKMediaFFmpegCancelBlockPublisher)(dispatch_block_t cancelBlock)
                completion:(SPKMediaFFmpegCompletionBlock)completion
                 cancelOut:(nullable SPKMediaFFmpegCancelBlockPublisher)cancelOut;
 
-/// Decodes the frame at `seconds` of a local video into a lossless PNG. For
-/// codecs AVFoundation can't decode on every device (IG's high-resolution DASH
-/// representations are AV1). Completion is delivered on FFmpegKit's thread.
+/// Saves one image of a video, even in a format the phone cannot read.
 + (void)extractFrameFromVideoFileURL:(NSURL *)videoFileURL
                            atSeconds:(NSTimeInterval)seconds
                    preferredBasename:(NSString *)preferredBasename

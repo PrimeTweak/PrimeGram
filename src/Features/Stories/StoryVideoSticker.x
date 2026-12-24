@@ -48,8 +48,7 @@ static IGStoryMediaCompositionEditingViewController *SPKFindStoryEditingViewCont
         if ([vc isKindOfClass:%c(IGStoryMediaCompositionEditingViewController)]) {
             return (IGStoryMediaCompositionEditingViewController *)vc;
         }
-        // -presentedViewController also answers for ancestors, so enqueueing it
-        // from every node would queue the same modal subtree once per node.
+        // Looked for once: every screen gives the same answer.
         UIViewController *presented = vc.presentedViewController;
         if (presented.presentingViewController == vc) {
             [queue addObject:presented];
@@ -62,8 +61,7 @@ static IGStoryMediaCompositionEditingViewController *SPKFindStoryEditingViewCont
     return nil;
 }
 
-/// Creates a 24px icon-only navigation button wrapped inside SPKChromeCanvas so it
-/// automatically redacts from screenshots and screen recordings when "Hide UI on Capture" is ON.
+/// An icon button of the bar, hidden from screenshots with the rest of the tweak.
 static UIView *SPKMakeGalleryIconButtonCanvas(NSInteger tag, id target, SEL action) {
     SPKChromeCanvas *canvas = [SPKChromeCanvas new];
     canvas.tag = tag;
@@ -102,29 +100,13 @@ static UIView *SPKMakeGalleryIconButtonCanvas(NSInteger tag, id target, SEL acti
     return canvas;
 }
 
-/// Traverses root subviews to find the header container holding IGGalleryTitleView
-static UIView *SPKFindStickerGalleryNavContainer(UIView *root) {
-    if (!root) return nil;
-    for (UIView *sub in root.subviews) {
-        for (UIView *child in sub.subviews) {
-            NSString *cls = NSStringFromClass([child class]);
-            if ([cls containsString:@"GalleryTitleView"]) {
-                return sub;
-            }
-        }
-        UIView *found = SPKFindStickerGalleryNavContainer(sub);
-        if (found) return found;
-    }
-    return nil;
-}
-
 @interface UIView (SparkleVideoStickerCompat)
 - (id)initWithModel:(id)model launcherSetProvider:(id)provider;
 @end
 
 static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompositionEditingViewController *editingVC) {
     if (!file || !file.filePath) {
-        SPKWarnLog(kSPKCategory, @"Gallery file or path is nil");
+        SPKLog(@"Stories", @"The Gallery file has no path");
         return;
     }
 
@@ -132,7 +114,7 @@ static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompo
         editingVC = SPKFindStoryEditingViewController(nil);
     }
     if (!editingVC) {
-        SPKWarnLog(kSPKCategory, @"Could not find IGStoryMediaCompositionEditingViewController");
+        SPKLog(@"Stories", @"No story editor on screen");
         return;
     }
 
@@ -200,16 +182,16 @@ static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompo
     }
 
     if (!stickerView) {
-        SPKWarnLog(kSPKCategory, @"Failed to create sticker (type=%ld)", (long)file.mediaType);
+        SPKLog(@"Stories", @"Could not create the sticker (type %ld)", (long)file.mediaType);
         return;
     }
 
-    // Method 1: direct didAddSticker:
+    // 1. Tells the editor directly
     if ([editingVC respondsToSelector:@selector(didAddSticker:)]) {
         [editingVC didAddSticker:stickerView];
     }
 
-    // Method 2: via stickerController delegates
+    // 2. Through its sticker manager
     if ([editingVC respondsToSelector:@selector(stickerController)]) {
         id stickerCtrl = [editingVC stickerController];
         if (stickerCtrl) {
@@ -244,7 +226,7 @@ static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompo
         }
     }
 
-    // Method 3: direct video sticker selector
+    // 3. For a video only
     if (file.mediaType == SPKGalleryMediaTypeVideo) {
         SEL selVideo = @selector(stickerViewController:didSelectGalleryVideoSticker:);
         if ([editingVC respondsToSelector:selVideo]) {
@@ -261,15 +243,13 @@ static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompo
         }
     }
 
-    SPKLog(kSPKCategory, @"Inserted %@ sticker successfully", file.mediaType == SPKGalleryMediaTypeVideo ? @"video" : @"image");
-
-    // Ensure editing controls (toolbars, Next button) reappear immediately
+    // The buttons of the editor come back right away
     if ([editingVC respondsToSelector:@selector(setEditingControlsOverlayViewHidden:animated:)]) {
         [editingVC setEditingControlsOverlayViewHidden:NO animated:YES];
     }
 }
 
-/// Shared completion handler for both gallery-button entry points.
+/// What both Gallery buttons do.
 static void SPKHandleGalleryPickerSelection(NSArray<SPKGalleryFile *> *selectedFiles, UIViewController *presenter) {
     SPKGalleryFile *file = selectedFiles.firstObject;
     if (!file) return;
@@ -293,14 +273,7 @@ static void SPKPresentGalleryPickerFromHost(UIViewController *host) {
     }];
 }
 
-/// Quiets the story canvas for as long as the picker is up.
-///
-/// IG presents the sticker tray *overFullScreen*, which keeps the story editor
-/// mounted in the window behind it -- so the editor keeps playing its composition
-/// underneath whatever we put on top. We cannot downgrade that presentation to
-/// fullScreen without also killing the tray's own translucency (the tray and the
-/// sticker gallery share one navigation controller), so pause the composition
-/// instead and resume it once the picker is gone.
+/// Pauses the story while the picker is open: it would keep playing behind it.
 static void SPKQuietStoryCanvasWhilePickerIsUp(UIViewController *presenter) {
     IGStoryMediaCompositionEditingViewController *editingVC = SPKFindStoryEditingViewController(presenter);
     if (![editingVC respondsToSelector:@selector(pause)]) {
@@ -308,7 +281,6 @@ static void SPKQuietStoryCanvasWhilePickerIsUp(UIViewController *presenter) {
     }
 
     [editingVC pause];
-    SPKLog(kSPKCategory, @"Paused story canvas for gallery picker");
 
     __block id token =
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKGalleryPickerDidDismissNotification
@@ -317,7 +289,6 @@ static void SPKQuietStoryCanvasWhilePickerIsUp(UIViewController *presenter) {
                                                       usingBlock:^(__unused NSNotification *note) {
                                                           if ([editingVC respondsToSelector:@selector(play)]) {
                                                               [editingVC play];
-                                                              SPKLog(kSPKCategory, @"Resumed story canvas");
                                                           }
                                                           [[NSNotificationCenter defaultCenter] removeObserver:token];
                                                       }];
@@ -406,6 +377,5 @@ static void SPKPresentGalleryPicker(UIViewController *presenter) {
 void SPKInstallStoryVideoStickerHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        SPKLog(kSPKCategory, @"Initialized");
     });
 }

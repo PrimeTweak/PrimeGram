@@ -2,13 +2,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Posted after a held video-send continuation is accepted. Injected camera
-/// sources use it to disarm the selected clip and return to the live feed.
+/// Sent when the video was accepted, so the camera shows its live image again.
 FOUNDATION_EXPORT NSNotificationName const SPKInstantsVideoSendConfirmedNotification;
 
-/// Feeds the on-screen QuickSnap shutter's long-press lifecycle into video
-/// confirmation. The receiver validates that the button belongs to the modern
-/// QuickSnap camera before arming the writer-completion gate.
+/// Tells that the shutter is held, to ask the question at the end of the video.
 FOUNDATION_EXPORT void SPKInstantsVideoConfirmationHandleLongPress(UIView *captureButton,
                                                                    UIGestureRecognizer *gesture);
 

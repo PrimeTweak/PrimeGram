@@ -17,9 +17,7 @@ NSNotificationName const SPKDirectHiddenChatsDidChangeNotification = @"SPKDirect
 
 static NSString *const kSPKHiddenChatsListKey = @"msgs_hidden_chats_list";
 
-// Cached list plus a membership set for the inbox filter, which runs once per
-// thread on every list diff. Rebuilt whenever the effective (account-namespaced)
-// key changes, so switching accounts cannot leak one account's list into another.
+// The list, in memory. Read again when the account changes.
 static NSArray<NSDictionary *> *SPKHiddenChatsCache;
 static NSSet<NSString *> *SPKHiddenChatIdsCache;
 static NSString *SPKHiddenChatsCachedKey;
@@ -75,9 +73,8 @@ static NSArray<NSDictionary *> *SPKHiddenChatListFromRawValue(id rawStored) {
         NSString *groupPhotoUrl = SPKHiddenChatsString(dict[@"groupPhotoUrl"]);
         if (groupPhotoUrl.length)
             entry[@"groupPhotoUrl"] = groupPhotoUrl;
-        // Set only when Sparkle is the one that muted the thread, so unhiding never
-        // unmutes a chat the user had muted themselves before hiding it. Messages and
-        // calls are separate server states and are tracked separately.
+        // Remembers what was muted here, so a chat muted before stays muted. Messages and calls
+        // are apart.
         for (NSString *flagKey in @[ @"spk_muted", @"spk_muted_calls" ]) {
             if ([dict[flagKey] respondsToSelector:@selector(boolValue)] && [dict[flagKey] boolValue])
                 entry[flagKey] = @(YES);
@@ -124,8 +121,7 @@ BOOL SPKDirectHiddenChatListContainsThreadId(NSString *threadId) {
     NSString *normalized = SPKHiddenChatsString(threadId);
     if (normalized.length == 0)
         return NO;
-    // Always go through the list (cheap once cached) so membership matches the
-    // current account rather than whichever one was last read.
+    // The list of the current account.
     (void)SPKDirectHiddenChatList();
     return [SPKHiddenChatIdsCache containsObject:normalized];
 }
@@ -149,16 +145,13 @@ BOOL SPKDirectHiddenChatListContainsContext(SPKDirectThreadContext *context) {
         return NO;
     if (SPKDirectHiddenChatListContainsThreadId(context.threadId))
         return YES;
-    // Accepting a request or re-creating a group gives the same people a new thread
-    // id, so the participant set keeps the chat hidden across that change.
+    // The number of a chat can change, not its people.
     return SPKDirectHiddenChatListContainsParticipants(SPKHiddenChatsUserPKs(context.users), context.isGroup);
 }
 
 #pragma mark - Native mute
 
-// A push reaches iOS from the server, so silencing a hidden chat happens on the
-// account: muted messages and muted calls, the two mute sheet states that stop the
-// device waking up. "Hide message previews" still delivers the push and is left alone.
+// Notifications come from Instagram's servers, so the chat is muted there: messages and calls.
 
 static NSString *const kSPKHiddenChatsMutedFlagKey = @"spk_muted";
 static NSString *const kSPKHiddenChatsCallsMutedFlagKey = @"spk_muted_calls";
@@ -167,8 +160,7 @@ static BOOL SPKHiddenChatsNativeMuteEnabled(void) {
     return SPKDirectHiddenChatsEnabled() && [SPKUtils getBoolPref:@"msgs_hidden_chats_mute_notifications"];
 }
 
-// Records which of the two mutes Sparkle is the one holding. Unhiding restores only
-// what it muted, so a chat the user had already muted stays muted afterwards.
+// Remembers which of the two was muted here.
 static void SPKHiddenChatsSetMutedFlag(NSString *threadId, NSString *flagKey, BOOL muted) {
     NSMutableArray<NSDictionary *> *threads = [SPKDirectHiddenChatList() mutableCopy];
     for (NSUInteger index = 0; index < threads.count; index++) {
@@ -201,37 +193,26 @@ static void SPKHiddenChatsUnmuteThreadId(NSString *threadId, BOOL messages, BOOL
         [SPKInstagramAPI setThreadMuted:NO
                                threadId:threadId
                              completion:^(NSDictionary *response, NSError *error) {
-                                 SPKLog(@"Messages", @"[Sparkle HiddenChats] Unmute messages threadId=%@ ok=%d", threadId,
-                                        SPKHiddenChatsRequestSucceeded(response, error));
                              }];
     if (calls)
         [SPKInstagramAPI setThreadCallsMuted:NO
                                     threadId:threadId
                                   completion:^(NSDictionary *response, NSError *error) {
-                                      SPKLog(@"Messages", @"[Sparkle HiddenChats] Unmute calls threadId=%@ ok=%d", threadId,
-                                             SPKHiddenChatsRequestSucceeded(response, error));
                                   }];
 }
 
-// The call mute endpoint answers OK whether or not anything moved, so the write is read
-// back before the flag is recorded. A failure is only logged: messages are what goes off.
+// The answer is always "OK", so it is checked.
 static void SPKHiddenChatsMuteCallsThreadId(NSString *threadId) {
     [SPKInstagramAPI
         setThreadCallsMuted:YES
                    threadId:threadId
                  completion:^(NSDictionary *response, NSError *callError) {
                      if (!SPKHiddenChatsRequestSucceeded(response, callError)) {
-                         SPKLog(@"Messages", @"[Sparkle HiddenChats] Call mute rejected threadId=%@ error=%@",
-                                threadId, callError.localizedDescription ?: @"(server)");
                          return;
                      }
                      [SPKInstagramAPI fetchThreadMuteStateForThreadId:threadId
                                                            completion:^(NSNumber *recheckedMessages, NSNumber *recheckedCalls, NSError *recheckError) {
-                                                               (void)recheckedMessages;
-                                                               (void)recheckError;
                                                                BOOL applied = recheckedCalls != nil && recheckedCalls.boolValue;
-                                                               SPKLog(@"Messages", @"[Sparkle HiddenChats] Call mute threadId=%@ calls=%@ applied=%d",
-                                                                      threadId, recheckedCalls ?: @"(unknown)", applied);
                                                                if (applied)
                                                                    SPKHiddenChatsSetMutedFlag(threadId, kSPKHiddenChatsCallsMutedFlagKey, YES);
                                                            }];
@@ -244,23 +225,14 @@ static void SPKHiddenChatsMuteThreadId(NSString *threadId) {
     [SPKInstagramAPI
         fetchThreadMuteStateForThreadId:threadId
                              completion:^(NSNumber *messagesMuted, NSNumber *callsMuted, NSError *error) {
-                                 SPKLog(@"Messages", @"[Sparkle HiddenChats] Mute state threadId=%@ messages=%@ calls=%@ error=%@",
-                                        threadId, messagesMuted ?: @"(unknown)", callsMuted ?: @"(unknown)",
-                                        error.localizedDescription ?: @"(none)");
-
-                                 // Already muted by the user: leave it, and leave the flag
-                                 // unset so unhiding does not turn their own mute off.
+                                 // Already muted before: left as it is.
                                  if (!(messagesMuted != nil && messagesMuted.boolValue)) {
                                      [SPKInstagramAPI
                                          setThreadMuted:YES
                                                threadId:threadId
                                              completion:^(NSDictionary *response, NSError *muteError) {
                                                  if (!SPKHiddenChatsRequestSucceeded(response, muteError)) {
-                                                     SPKLog(@"Messages", @"[Sparkle HiddenChats] Mute failed threadId=%@ error=%@",
-                                                            threadId, muteError.localizedDescription ?: @"(server)");
-                                                     // Worth saying out loud: the chat is out of
-                                                     // the inbox but its pushes still arrive,
-                                                     // which looks like the hide itself failed.
+                                                     // Says that notifications will still come.
                                                      SPKNotify(kSPKNotificationDirectHiddenChat,
                                                                @"Could not mute this chat",
                                                                @"It is hidden, but its notifications still arrive",
@@ -274,23 +246,19 @@ static void SPKHiddenChatsMuteThreadId(NSString *threadId) {
 
                                  if (callsMuted != nil && callsMuted.boolValue)
                                      return;
-                                 // A call rings and vibrates on its own, so muting messages
-                                 // alone would leave the loudest way in wide open.
+                                 // A call rings too.
                                  SPKHiddenChatsMuteCallsThreadId(threadId);
                              }];
 }
 
 BOOL SPKDirectHiddenChatsSuppressesNotification(NSString *threadId, NSString *userPK) {
-    // Same switch as the account mute: hiding a chat is a statement about not hearing
-    // from it, and Sparkle announcing that the person is typing would walk straight
-    // through a mute the user set for exactly that reason.
+    // With the mute, "typing" messages stay silent too.
     if (!SPKHiddenChatsNativeMuteEnabled() || SPKDirectHiddenChatsRevealed())
         return NO;
     if (SPKDirectHiddenChatListContainsThreadId(threadId))
         return YES;
     NSString *pk = SPKHiddenChatsString(userPK);
-    // Matched as a whole participant set, so a member of a hidden group whose own
-    // 1:1 is visible keeps their notifications.
+    // A person of a hidden group keeps their own notifications.
     return pk.length > 0 && SPKDirectHiddenChatListContainsParticipants(@[ pk ], NO);
 }
 
@@ -313,8 +281,7 @@ void SPKDirectHiddenChatsSyncNativeMute(BOOL mute) {
     }
 }
 
-// Entry-shaped hide, shared by the inbox menu and the list's own add button so both
-// land in the same store and pick up the same mute.
+// Hides a chat, from the menu or from the list.
 static void SPKHiddenChatsHideThreadEntry(NSDictionary *entry) {
     NSString *threadId = SPKHiddenChatsString(entry[@"threadId"]);
     if (threadId.length == 0)
@@ -338,17 +305,11 @@ static void SPKHiddenChatsHideThreadEntry(NSDictionary *entry) {
     }
     SPKHiddenChatSetList(threads);
     SPKHiddenChatsMuteThreadId(threadId);
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Hid thread threadId=%@ name=%@ isGroup=%d count=%lu",
-           threadId,
-           merged[@"threadName"] ?: @"",
-           [merged[@"isGroup"] boolValue],
-           (unsigned long)threads.count);
 }
 
 void SPKDirectHideThreadWithContext(SPKDirectThreadContext *context) {
     NSDictionary *entry = SPKDirectThreadEntryFromContext(context);
     if (SPKHiddenChatsString(entry[@"threadId"]).length == 0) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Ignored hide: missing threadId context=%@", context);
         return;
     }
     SPKHiddenChatsHideThreadEntry(entry);
@@ -359,7 +320,6 @@ void SPKDirectUnhideThreadId(NSString *threadId) {
     if (normalized.length == 0)
         return;
     NSMutableArray<NSDictionary *> *threads = [SPKDirectHiddenChatList() mutableCopy];
-    NSUInteger before = threads.count;
     BOOL restoresMessageMute = NO;
     BOOL restoresCallMute = NO;
     for (NSDictionary *entry in threads) {
@@ -369,16 +329,11 @@ void SPKDirectUnhideThreadId(NSString *threadId) {
         restoresCallMute = [entry[kSPKHiddenChatsCallsMutedFlagKey] boolValue];
     }
     [threads filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *entry, NSDictionary *bindings) {
-                 (void)bindings;
                  return ![entry[@"threadId"] isEqualToString:normalized];
              }]];
     SPKHiddenChatSetList(threads);
     if (restoresMessageMute || restoresCallMute)
         SPKHiddenChatsUnmuteThreadId(normalized, restoresMessageMute, restoresCallMute);
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Unhid thread threadId=%@ before=%lu after=%lu",
-           normalized,
-           (unsigned long)before,
-           (unsigned long)threads.count);
 }
 
 #pragma mark - Reveal state
@@ -401,19 +356,10 @@ void SPKDirectSetHiddenChatsRevealed(BOOL revealed) {
         return;
     SPKHiddenChatsRevealed = revealed;
     if (!revealed) {
-        // Every way a reveal ends comes through here, so this is the one place that
-        // has to re-arm the lock; leaving it unlocked would make the next reveal
-        // free for as long as the app stayed alive.
+        // Hidden again: the lock too.
         [[SPKDirectHiddenChatsLockManager sharedManager] lockContent];
     }
-    SPKLog(@"Messages", @"[Sparkle HiddenChats] Reveal state changed revealed=%d count=%lu",
-           revealed,
-           (unsigned long)SPKDirectHiddenChatCount());
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKDirectHiddenChatsDidChangeNotification object:nil];
-}
-
-void SPKDirectToggleHiddenChatsRevealed(void) {
-    SPKDirectSetHiddenChatsRevealed(!SPKHiddenChatsRevealed);
 }
 
 void SPKDirectHiddenChatsNoteLeftInbox(void) {
@@ -422,7 +368,7 @@ void SPKDirectHiddenChatsNoteLeftInbox(void) {
 }
 
 void SPKDirectHiddenChatsNoteBackgrounded(void) {
-    // Backgrounding ends a reveal in both timed modes; only "never" survives it.
+    // Leaving the app hides them, unless the choice is "never".
     if (SPKDirectHiddenChatsRevealResetMode() != SPKDirectHiddenChatsRevealResetNever)
         SPKDirectSetHiddenChatsRevealed(NO);
 }
@@ -453,16 +399,12 @@ static void SPKHiddenChatsNotifyToggle(SPKDirectThreadContext *context, BOOL hid
               SPKNotificationToneInfo);
 }
 
-void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context, UIViewController *presenter) {
-    (void)presenter;
+void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context) {
     if (context.threadId.length == 0) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Toggle skipped: no thread context");
         return;
     }
 
-    // Both directions confirm. Either one silently rearranges the inbox from a
-    // context menu the user may have opened by accident, and unhiding puts a chat
-    // back in a list other people can see over the user's shoulder.
+    // Asks both ways, since it can be a mistake.
     BOOL hidden = SPKDirectHiddenChatListContainsContext(context);
     NSString *name = SPKDirectHandleNameForThreadContext(context) ?: @"Unknown chat";
     NSString *threadId = context.threadId;
@@ -495,17 +437,14 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context, UIViewCon
         self.title = @"Hidden chats";
         self.infoText = @"Hidden chats stay out of your inbox. Long-press the inbox title to show them for a while, add one with +, or swipe a row to unhide it.";
         self.showsAddButton = YES;
-        // The list is the other way into the hidden chats, so it answers to the same
-        // lock the reveal does. Locked state is decided at init and the rows are
-        // withheld until it clears, rather than drawn and then covered.
+        // The list has the same lock. Nothing shows before.
         _spk_locked = [[SPKDirectHiddenChatsLockManager sharedManager] requiresAuthentication];
         [self spk_applyEmptyState];
     }
     return self;
 }
 
-/// Leaving the list re-arms the lock, as a reveal ending does. Only when the list really
-/// goes away, so a profile pushed from a row does not lock the rows on the way back.
+/// Locks again when the list closes for good.
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     if (!self.isMovingFromParentViewController && !self.isBeingDismissed)
@@ -522,9 +461,7 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context, UIViewCon
                                          : @"Long-press a chat in your inbox and choose Hide chat.";
 }
 
-/// The locked state is decided at init, which can be well before the screen is shown.
-/// An unlock granted in between (the settings row authenticates before pushing) has to
-/// be picked up here, or the list would sit on its locked empty state.
+/// The lock can have been opened just before.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if (!self.spk_locked || [[SPKDirectHiddenChatsLockManager sharedManager] requiresAuthentication])
@@ -545,8 +482,7 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context, UIViewCon
         if (!strongSelf)
             return;
         if (!granted) {
-            // Cancelled or failed: leave rather than sit on an empty page that looks
-            // like the list itself is empty.
+            // Cancelled: leaves the page.
             if (strongSelf.navigationController.viewControllers.firstObject != strongSelf)
                 [strongSelf.navigationController popViewControllerAnimated:YES];
             else
@@ -587,8 +523,7 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context, UIViewCon
             item.subtitle = SPKDirectParticipantSubtitleForThreadEntry(entry);
             NSString *threadId = [entry[@"threadId"] isKindOfClass:[NSString class]] ? entry[@"threadId"] : nil;
             NSString *groupPhotoUrl = [entry[@"groupPhotoUrl"] isKindOfClass:[NSString class]] ? entry[@"groupPhotoUrl"] : nil;
-            // Same synthetic key the other DM thread lists use, so a group photo
-            // fetched by one of them is reused here.
+            // The same picture as in the other lists.
             if (threadId.length)
                 item.pk = [@"grp_" stringByAppendingString:threadId];
             item.avatarURLString = groupPhotoUrl;
@@ -690,12 +625,10 @@ void SPKDirectHiddenChatsAuthenticate(UIViewController *presenter, void (^comple
     }
     UIViewController *host = presenter ?: topMostController();
     if (!host) {
-        SPKLog(@"Messages", @"[Sparkle HiddenChats] Unlock skipped: no view controller to present from");
         completion(NO);
         return;
     }
-    // Biometrics first, keypad only on a real failure. Cancelling leaves the list
-    // hidden rather than falling through.
+    // Face ID first, then the code.
     [SPKGalleryLockViewController presentUnlockForManager:manager
                                        fromViewController:host
                                                completion:^(BOOL success) {

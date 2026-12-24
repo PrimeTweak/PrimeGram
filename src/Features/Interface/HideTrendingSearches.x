@@ -1,6 +1,5 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 #import <objc/runtime.h>
 
 static Class gSPKModernExploreChipBarClass = Nil;
@@ -11,7 +10,7 @@ static BOOL SPKIsLegacyExploreSearchPillBar(IGDSSegmentedPillBarView *bar) {
 }
 
 static UIView *SPKTrendingSearchesBarForExploreController(IGExploreViewController *controller) {
-    for (NSString *ivarName in @[ @"_chipBar", @"_nidoPillBar" ]) {
+    for (NSString *ivarName in @[ @"_chipBar" ]) {
         Ivar ivar = class_getInstanceVariable([controller class], ivarName.UTF8String);
         if (!ivar)
             continue;
@@ -26,8 +25,7 @@ static void SPKHideTrendingSearchesBar(UIView *bar) {
     if (!bar)
         return;
 
-    // Not removed nor hidden: the sizeThatFits: hooks collapse its slot, and alpha keeps a stale
-    // frame from flashing during layout.
+    // Its height becomes zero; it is also made transparent, so it never flashes.
     bar.alpha = 0.0;
     bar.userInteractionEnabled = NO;
 }
@@ -62,7 +60,6 @@ static void SPKFindLiveExploreControllers(UIViewController *controller) {
 
 - (void)didMoveToWindow {
     %orig;
-    SPK_PERF_SCOPE(@"HideTrendingSearches.didMoveToWindow");
     if (SPKIsLegacyExploreSearchPillBar(self))
         SPKHideTrendingSearchesBar(self);
 }
@@ -137,7 +134,7 @@ static void SPKFindLiveExploreControllers(UIViewController *controller) {
 %end
 
 void SPKInstallHideTrendingSearchesHooksIfEnabled(void) {
-    // Restart-gated: when off, no Explore class is hooked and the chip bar stays stock.
+    // Read at launch.
     if (![SPKUtils getBoolPref:@"interface_hide_trending_searches"])
         return;
 
@@ -146,14 +143,12 @@ void SPKInstallHideTrendingSearchesHooksIfEnabled(void) {
         %init(SPKHideTrendingSearchesLegacyHooks);
         %init(SPKHideTrendingSearchesExploreControllerHooks);
 
-        gSPKModernExploreChipBarClass = SPKResolveIGClass(@"IGExploreChipBar.IGExploreChipBarView", nil);
+        gSPKModernExploreChipBarClass = SPKResolveIGClass(@"IGExploreChipBar.IGExploreChipBarView");
         if (gSPKModernExploreChipBarClass) {
             %init(SPKHideTrendingSearchesModernHooks,
                   IGExploreChipBarView = gSPKModernExploreChipBarClass);
         }
 
-        SPKLog(@"General", @"[Sparkle HideTrendingSearches] hooks installed modernChipBar=%@",
-               gSPKModernExploreChipBarClass ? NSStringFromClass(gSPKModernExploreChipBarClass) : @"missing");
         dispatch_async(dispatch_get_main_queue(), ^{
             for (UIWindow *window in UIApplication.sharedApplication.windows)
                 SPKFindLiveExploreControllers(window.rootViewController);

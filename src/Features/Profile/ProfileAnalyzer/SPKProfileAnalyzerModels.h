@@ -2,29 +2,29 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Cached user record (one per follower / following / visit entry).
+// One account: follower, following or visit.
 @interface SPKProfileAnalyzerUser : NSObject <NSCopying>
 
 @property (nonatomic, copy) NSString *pk;
 @property (nonatomic, copy) NSString *username;
 @property (nonatomic, copy, nullable) NSString *fullName;
 @property (nonatomic, copy, nullable) NSString *profilePicURL;
-// Stable IG-internal pic id; only changes when the user uploads a new photo.
+// Changes only when the person uploads another picture.
 @property (nonatomic, copy, nullable) NSString *profilePicID;
 @property (nonatomic, assign) BOOL isPrivate;
 @property (nonatomic, assign) BOOL isVerified;
 
-// Builds a user from an IG private-API `users` array entry.
+// From an answer of Instagram's servers.
 + (nullable instancetype)userFromAPIDict:(NSDictionary *)dict;
-// Builds a user from a persisted JSON dict (see -toJSONDict).
+// From a saved file.
 + (nullable instancetype)userFromJSONDict:(NSDictionary *)dict;
-// Builds a user from a live IGUser object via _fieldCache probing.
+// From an account open in Instagram.
 + (nullable instancetype)userFromIGUserObject:(id)igUser;
 - (NSDictionary *)toJSONDict;
 
 @end
 
-// One visited-profile entry — first/last seen + cumulative count.
+// A visited profile: first visit, last visit, how many.
 @interface SPKProfileAnalyzerVisit : NSObject
 
 @property (nonatomic, strong) SPKProfileAnalyzerUser *user;
@@ -37,7 +37,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-// Point-in-time capture of an account's graph + self info; persisted as JSON.
+// The followers and following at a given time.
 @interface SPKProfileAnalyzerSnapshot : NSObject
 
 @property (nonatomic, strong) NSDate *scanDate;
@@ -56,7 +56,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-// Per-user change between snapshots (username / fullName / pic).
+// What changed for one account: username, name or picture.
 @interface SPKProfileAnalyzerProfileChange : NSObject
 @property (nonatomic, strong) SPKProfileAnalyzerUser *previous;
 @property (nonatomic, strong) SPKProfileAnalyzerUser *current;
@@ -65,7 +65,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL profilePicChanged;
 @end
 
-// Derived category arrays from (current, previous) snapshots.
+// The lists found by comparing two scans.
 @interface SPKProfileAnalyzerReport : NSObject
 
 @property (nonatomic, strong, nullable) SPKProfileAnalyzerSnapshot *current;
@@ -74,7 +74,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *mutualFollowers;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *notFollowingYouBack;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *youDontFollowBack;
-// "recent" / "lost" — `new*` is reserved by ARC's Cocoa new-family rule.
+// Names cannot start with "new" here.
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *recentFollowers;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *lostFollowers;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerUser *> *youStartedFollowing;
@@ -88,8 +88,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Change log
 
-// The five change categories that accumulate across runs. Ordering matches the
-// dashboard's "Changes" section rows.
+// The five kinds of changes, in the order of the page.
 typedef NS_ENUM(NSInteger, SPKPAChangeType) {
     SPKPAChangeTypeNewFollower = 0,
     SPKPAChangeTypeLostFollower,
@@ -98,28 +97,25 @@ typedef NS_ENUM(NSInteger, SPKPAChangeType) {
     SPKPAChangeTypeProfileUpdate,
 };
 
-// One dated, durable change detected between two consecutive snapshots. Unlike
-// the rotating current/previous snapshots, change events are appended to a log
-// that is never clobbered, so the full history survives re-runs. Each event
-// carries a `seen` flag so the UI can badge what's new since the user last
-// opened the category.
+// One dated change. The list of changes is never erased by a new scan. `seen` is NO until its
+// category is opened.
 @interface SPKProfileAnalyzerChangeEvent : NSObject
 
 @property (nonatomic, assign) SPKPAChangeType type;
-@property (nonatomic, strong) SPKProfileAnalyzerUser *user;                   // subject (state at detection)
-@property (nonatomic, strong, nullable) SPKProfileAnalyzerUser *previousUser; // ProfileUpdate: prior state
-@property (nonatomic, strong) NSDate *date;                                   // scan date it was detected
+@property (nonatomic, strong) SPKProfileAnalyzerUser *user;                   // the account
+@property (nonatomic, strong, nullable) SPKProfileAnalyzerUser *previousUser; // what it was before
+@property (nonatomic, strong) NSDate *date;                                   // the date of the scan
 @property (nonatomic, assign) BOOL seen;
 
-// Stable identity (type + subject pk + date) used to de-dup on import/merge.
+// Identifies the change, so it is saved once.
 @property (nonatomic, readonly) NSString *eventID;
-// ProfileUpdate only: rebuilds a change object for the detail row's diff summary.
+// For a changed profile: before and after.
 @property (nonatomic, readonly, nullable) SPKProfileAnalyzerProfileChange *asProfileChange;
 
 + (nullable instancetype)eventFromJSONDict:(NSDictionary *)dict;
 - (NSDictionary *)toJSONDict;
 
-// Mints the (unseen) events implied by a run's delta report, dated `date`.
+// The changes found by a scan.
 + (NSArray<SPKProfileAnalyzerChangeEvent *> *)eventsFromReport:(SPKProfileAnalyzerReport *)report
                                                           date:(NSDate *)date;
 

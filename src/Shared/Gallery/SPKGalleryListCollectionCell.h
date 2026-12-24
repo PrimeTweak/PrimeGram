@@ -4,7 +4,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// List-style row for use inside a collection view (do not use UITableViewCell here).
+/// A row of the list.
 @interface SPKGalleryListCollectionCell : UICollectionViewCell
 
 - (void)configureWithGalleryFile:(SPKGalleryFile *)file
@@ -13,11 +13,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)setSelectionMode:(BOOL)selectionMode selected:(BOOL)selected animated:(BOOL)animated;
 
-/// Appends the file's folder name to the technical line when searching across all
-/// folders, so a result's location is visible. Pass `nil` to show the plain line.
+/// Shows the folder, for a search in every folder. nil hides it.
 - (void)setFolderContextName:(nullable NSString *)folderName;
 
-/// Same actions as long-press context menu on the row. Pass `nil` to clear (e.g. in `prepareForReuse`).
+/// The menu of the row. nil removes it.
 - (void)setMoreActionsMenu:(nullable UIMenu *)menu;
 
 @end

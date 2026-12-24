@@ -70,8 +70,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
     enabled.switchChangeHandler = ^(BOOL isOn) {
         if ([SPKFakeLocation setEnabled:isOn])
             return;
-        // No place set yet: the picker opens and the switch falls back to off until
-        // a place is chosen.
+        // Without a place, the map opens and the switch waits.
         UIViewController *presenter = SPKSettingsTopPresenter();
         SPKSettingsReloadPresenter(presenter);
         [SPKFakeLocationPickerViewController presentFromViewController:presenter
@@ -138,7 +137,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
                                                    SPKTopicSection(@"", @[ enabled, location, mapButton ], nil),
                                                    SPKTopicSection(@"Saved places", savedActions, nil),
                                                    nil];
-    // The places follow in a block of their own, below the actions that add to it.
+    // The saved places have their own group.
     if (placeRows.count)
         [sections addObject:SPKTopicSection(@"", placeRows, nil)];
     return sections;
@@ -149,7 +148,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
 }
 
 - (instancetype)init {
-    return [super initWithTitle:@"Fake location" sections:SPKFakeLocationSettingsSections() reduceMargin:NO];
+    return [super initWithTitle:@"Fake location" sections:SPKFakeLocationSettingsSections()];
 }
 
 - (void)dealloc {
@@ -159,8 +158,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    // Changes also arrive from the friends map menu and from the picker, which
-    // outlive the row that started them, so the page follows the store instead.
+    // The place can also change from the map.
     __weak typeof(self) weakSelf = self;
     _changeObserver = [[NSNotificationCenter defaultCenter] addObserverForName:SPKFakeLocationDidChangeNotification
                                                                         object:nil
@@ -178,8 +176,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
 - (void)spk_reloadIfVisible {
     if (!self.viewIfLoaded.window)
         return;
-    // A reload rebuilds the switch cells without animation; let a toggle that
-    // triggered this change finish sliding first.
+    // Lets the switch finish its movement.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self replaceSections:SPKFakeLocationSettingsSections()];
     });
@@ -197,8 +194,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
     return [identifier isKindOfClass:[NSString class]] ? identifier : nil;
 }
 
-// The base page reports no editing style for any row, which also withholds swipe
-// actions; saved places are the one kind of row here that can be swiped.
+// Allows the swipe on saved places.
 - (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
     return [self spk_placeIdentifierAtIndexPath:indexPath] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
 }

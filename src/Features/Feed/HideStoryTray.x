@@ -1,6 +1,6 @@
 #import "../../Utils.h"
 
-// Read while Instagram builds the Home feed, which then has no row of stories at all.
+// Read while the feed is built, which then has no row of stories.
 %group SPKHideStoryTrayHooks
 
 %hook IGMainFeedViewModel

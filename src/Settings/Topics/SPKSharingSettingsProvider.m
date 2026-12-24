@@ -4,7 +4,7 @@
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 
-// What happens when you copy, share or open a link, on any screen.
+// What happens when something is copied, shared or opened from a link, on any screen.
 @implementation SPKSharingSettingsProvider
 
 + (SPKSetting *)rootSetting {

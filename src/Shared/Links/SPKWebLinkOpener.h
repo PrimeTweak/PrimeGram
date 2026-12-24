@@ -2,36 +2,31 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Values stored by the link opening mode preferences.
+// The choices of the settings.
 FOUNDATION_EXPORT NSString *const SPKWebLinkOpenModeInstagram;
 FOUNDATION_EXPORT NSString *const SPKWebLinkOpenModeInApp;
 FOUNDATION_EXPORT NSString *const SPKWebLinkOpenModeSafari;
 FOUNDATION_EXPORT NSString *const SPKWebLinkOpenModeAsk;
 
-/// Raw stored link-opening mode (`default`, `in_app`, `safari`, `ask`).
+/// The saved choice.
 FOUNDATION_EXPORT NSString *SPKLinkOpeningModeSetting(void);
 
-/// Effective mode for links Instagram would open in its own browser: `default`
-/// keeps Instagram's browser (stock behavior).
+/// For links Instagram opens itself. "default" keeps its own browser.
 FOUNDATION_EXPORT NSString *SPKBrowserLinkOpeningMode(void);
 
-/// Effective mode for tappable post-text links: `default` opens an in-app
-/// Safari view, since post links have no Instagram browser to keep.
+/// For links in a text. "default" opens Safari inside the app.
 FOUNDATION_EXPORT NSString *SPKTappableLinkOpeningMode(void);
 
 FOUNDATION_EXPORT BOOL SPKWebLinkIsWebURL(NSURL *_Nullable url);
 
-/// Unwraps Instagram and Facebook redirect links to their destination and drops
-/// click-tracking query items. Returns `url` unchanged when there is nothing to remove.
+/// Gives the real address behind a tracking link, without what follows the person.
 FOUNDATION_EXPORT NSURL *SPKWebLinkCleanedURL(NSURL *url);
 
-/// YES for Instagram, Facebook and other Meta hosts, whose pages rely on the
-/// signed-in session that only Instagram's own browser carries.
+/// YES for Instagram and Facebook, which need the account of the app.
 FOUNDATION_EXPORT BOOL SPKWebLinkIsMetaOwnedURL(NSURL *url);
 
-/// Opens a web link according to `mode`: `in_app` presents Safari in the app from
-/// `presenter`, `safari` hands it to the system, `ask` offers both. With
-/// `instagramHandler`, `ask` also offers Instagram's browser and `instagram` runs it.
+/// Opens a link as chosen: inside the app, in Safari, or asks. `instagramHandler` adds
+/// Instagram's own browser to the question.
 FOUNDATION_EXPORT void SPKOpenWebLink(NSURL *url,
                                       NSString *_Nullable mode,
                                       UIViewController *_Nullable presenter,

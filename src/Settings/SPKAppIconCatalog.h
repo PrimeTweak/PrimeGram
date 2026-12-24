@@ -22,26 +22,21 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable SPKAppIconItem *)appIconWithIdentifier:(nullable NSString *)identifier;
 + (nullable UIImage *)imageForAppIcon:(SPKAppIconItem *)item;
 
-/// Persist the user's chosen icon so the picker stays accurate even when
-/// UIApplication.alternateIconName reads nil on re-signed/injected builds.
+/// Remembers the chosen icon, because iOS does not always report it on a sideloaded app.
 + (void)setStoredSelectedIdentifier:(nullable NSString *)identifier;
 
-/// Applies the persisted icon selection to the live app icon when it differs
-/// from what's currently active. Used after a settings import, where the pref
-/// is restored but UIApplication still shows the old icon (otherwise the user
-/// would have to re-pick the icon to actually apply it).
+/// Applies the saved icon when the app shows another one, after a settings import for example.
 + (void)applyStoredIconIfNeeded;
 
-/// The icon the user picked in Sparkle, or nil when they never picked one.
-/// An empty string means they picked the default icon.
+/// The icon picked in PrimeGram, nil when none ever was. An empty text is the default icon.
 + (nullable NSString *)storedSelectedIdentifier;
 
-/// Changes the live app icon on Sparkle's behalf. Every Sparkle-initiated icon
-/// write goes through here so the reset guard lets it pass.
+/// Changes the app icon. Every change made by the tweak goes through here, so the reset guard
+/// lets it pass.
 + (void)setSystemAlternateIconName:(nullable NSString *)name
                         completion:(nullable void (^)(NSError *_Nullable error))completion;
 
-/// YES while a write from `setSystemAlternateIconName:completion:` is on the stack.
+/// YES while the tweak itself is changing the icon.
 + (BOOL)isPerformingOwnedIconWrite;
 
 @end

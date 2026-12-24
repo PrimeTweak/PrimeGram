@@ -4,23 +4,19 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Keeps Instagram alive while Sparkle downloads run after the user leaves: a
-/// background task first, then a silent looping audio session that mixes with
-/// others and stops as soon as the queue drains or the app comes back.
+/// Keeps the downloads running when the app is left: first with the time iOS gives, then by
+/// playing silence, which other sounds do not notice. Stops at the end or on return.
 @interface SPKDownloadBackgroundKeeper : NSObject
 
 @property (class, nonatomic, readonly) SPKDownloadBackgroundKeeper *shared;
 
-/// Called by the scheduler whenever the set of in-flight items changes.
+/// Called when a download starts or ends.
 - (void)setHasActiveWork:(BOOL)hasActiveWork;
 
-/// Called by the scheduler as each item reaches a terminal state. Only tallied
-/// while the keepalive is armed, so the finish notification reports the work the
-/// user was away for and nothing else.
+/// Counts the downloads that end while the app is away, for the notification.
 - (void)noteItemFinishedWithSuccess:(BOOL)success destination:(SPKDownloadDestination)destination;
 
-/// Requested from the settings toggle, never implicitly: posting silently skips
-/// itself when Instagram has no notification authorization.
+/// Asks for permission to send notifications, from the setting only.
 + (void)requestNotificationAuthorization;
 
 @end

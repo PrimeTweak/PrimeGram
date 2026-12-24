@@ -1,4 +1,4 @@
-// Reusable IG private API helper. Uses active session auth header.
+// Talks to Instagram's private servers as the signed-in account.
 
 #import "SPKInstagramAPI.h"
 #import <UIKit/UIKit.h>
@@ -14,7 +14,7 @@ static NSString *spkUserAgent(void) {
     static NSString *ua = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        NSString *version = [NSBundle mainBundle].infoDictionary[@"CFBundleShortVersionString"] ?: @"426.0.0";
+        NSString *version = [NSBundle mainBundle].infoDictionary[@"CFBundleShortVersionString"];
         char machine[64] = {0};
         size_t size = sizeof(machine);
         sysctlbyname("hw.machine", machine, &size, NULL, 0);
@@ -133,9 +133,9 @@ static NSMutableURLRequest *spkBuildRequest(NSString *method, NSURL *url, NSDict
 static void spkPerformRequest(NSMutableURLRequest *request, SPKAPICompletion completion) {
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
                                                                  completionHandler:^(NSData *data, NSURLResponse *response, NSError *transportError) {
-                                                                     // An HTTP failure is not a transport error, and a rejected or retired
-                                                                     // endpoint often answers with no JSON at all. Without this, callers
-                                                                     // read "no error, no body" as success.
+                                                                     // A refused request is not a network error and can
+                                                                     // come back with no text at all, so it is reported
+                                                                     // as an error.
                                                                      NSError *error = transportError;
                                                                      NSInteger statusCode = [response isKindOfClass:[NSHTTPURLResponse class]]
                                                                                                 ? ((NSHTTPURLResponse *)response).statusCode
@@ -264,20 +264,12 @@ static void spkPerformRequest(NSMutableURLRequest *request, SPKAPICompletion com
             completion(nil, nil);
         return;
     }
-    // Empty (not nil) body: these endpoints reject a bodyless POST.
+    // These requests are refused without a body, even an empty one.
     NSString *path = [NSString stringWithFormat:@"direct_v2/threads/%@/%@/", threadId, action];
     [self sendRequestWithMethod:@"POST"
                            path:path
                            body:parameters ?: @{}
                      completion:^(NSDictionary *response, NSError *error) {
-                         // Account state the UI cannot read back, so the answer is logged
-                         // verbatim, flattened since os_log keeps only the first line.
-                         NSString *body = response ? [[[response description]
-                                                         stringByReplacingOccurrencesOfString:@"\n" withString:@" "]
-                                                         stringByReplacingOccurrencesOfString:@"  " withString:@""]
-                                                   : @"(no body)";
-                         SPKLog(@"Messages", @"[Sparkle DirectAPI] %@ -> %@ error=%@", path, body,
-                                error.localizedDescription ?: @"(none)");
                          if (completion)
                              completion(response, error);
                      }];
@@ -301,16 +293,9 @@ static void spkPerformRequest(NSMutableURLRequest *request, SPKAPICompletion com
                     completion:completion];
 }
 
-static NSNumber *spkThreadFlag(NSDictionary *thread, NSArray<NSString *> *keys, NSString **matchedKey) {
-    for (NSString *key in keys) {
-        id value = thread[key];
-        if (![value respondsToSelector:@selector(boolValue)])
-            continue;
-        if (matchedKey)
-            *matchedKey = key;
-        return @([value boolValue]);
-    }
-    return nil;
+static NSNumber *spkThreadFlag(NSDictionary *thread, NSString *key) {
+    id value = thread[key];
+    return [value respondsToSelector:@selector(boolValue)] ? @([value boolValue]) : nil;
 }
 
 + (void)fetchThreadMuteStateForThreadId:(NSString *)threadId
@@ -321,19 +306,14 @@ static NSNumber *spkThreadFlag(NSDictionary *thread, NSArray<NSString *> *keys, 
         completion(nil, nil, nil);
         return;
     }
-    // A zero limit asks for the thread's metadata without its message page.
+    // A limit of 0 asks for the chat's details without its messages.
     [self sendRequestWithMethod:@"GET"
                            path:[NSString stringWithFormat:@"direct_v2/threads/%@/?limit=0", threadId]
                            body:nil
                      completion:^(NSDictionary *response, NSError *error) {
                          NSDictionary *thread = [response[@"thread"] isKindOfClass:[NSDictionary class]] ? response[@"thread"] : nil;
-                         // The calls flag has gone by more than one name across
-                         // versions, and is absent entirely on threads that cannot
-                         // take calls.
-                         NSString *callsKey = nil;
-                         NSNumber *callsMuted = spkThreadFlag(thread, @[ @"vc_muted", @"video_call_muted", @"is_video_call_muted" ], &callsKey);
-                         SPKLog(@"Messages", @"[Sparkle DirectAPI] thread %@ callsMuteKey=%@", threadId, callsKey ?: @"(none)");
-                         completion(spkThreadFlag(thread, @[ @"muted" ], NULL), callsMuted, error);
+                         // The calls value is missing for chats that cannot take calls.
+                         completion(spkThreadFlag(thread, @"muted"), spkThreadFlag(thread, @"vc_muted"), error);
                      }];
 }
 
@@ -379,7 +359,7 @@ static NSString *spkNormalizePK(NSString *pk) {
         pendingCompletions[normPK] = callbacks;
     }
     
-    // WKHTTPCookieStore must be accessed on the main thread
+    // Cookies must be read on the main thread.
     dispatch_async(dispatch_get_main_queue(), ^{
         WKHTTPCookieStore *cookieStore = [WKWebsiteDataStore defaultDataStore].httpCookieStore;
         [cookieStore getAllCookies:^(NSArray<NSHTTPCookie *> *webkitCookies) {
@@ -389,13 +369,13 @@ static NSString *spkNormalizePK(NSString *pk) {
             NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
             request.HTTPMethod = @"GET";
 
-            // Mimic the web client headers
+            // The same headers as the website.
             [request setValue:@"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" forHTTPHeaderField:@"User-Agent"];
             [request setValue:@"936619743392459" forHTTPHeaderField:@"X-IG-App-ID"];
             [request setValue:@"XMLHttpRequest" forHTTPHeaderField:@"X-Requested-With"];
             [request setValue:@"https://www.instagram.com/" forHTTPHeaderField:@"Referer"];
 
-            // Merge cookies from both shared HTTP cookie storage and WebKit cookie store
+            // Uses the cookies of both the app and its web pages.
             NSMutableDictionary<NSString *, NSString *> *cookieDict = [NSMutableDictionary dictionary];
             for (NSHTTPCookie *cookie in [[NSHTTPCookieStorage sharedHTTPCookieStorage] cookiesForURL:url]) {
                 if ([cookie.domain containsString:@"instagram.com"]) {
@@ -408,7 +388,7 @@ static NSString *spkNormalizePK(NSString *pk) {
                 }
             }
 
-            // Extract sessionid and ds_user_id from the mobile Authorization bearer token
+            // The session and account numbers are inside the app's authorization token.
             NSString *authHeader = spkAuthHeader();
             if ([authHeader hasPrefix:@"Bearer IGT:"]) {
                 NSRange range = [authHeader rangeOfString:@":" options:NSBackwardsSearch];
@@ -435,7 +415,7 @@ static NSString *spkNormalizePK(NSString *pk) {
                 }
             }
 
-            // Fallback in case we found it as a merged cookie named "authorization"
+            // The token can also be stored as a cookie.
             if (cookieDict[@"authorization"] && !cookieDict[@"sessionid"]) {
                 NSString *authCookieVal = cookieDict[@"authorization"];
                 if ([authCookieVal hasPrefix:@"Bearer IGT:"]) {
@@ -462,7 +442,7 @@ static NSString *spkNormalizePK(NSString *pk) {
             NSString *csrfToken = cookieDict[@"csrftoken"];
             for (NSString *name in cookieDict) {
                 if ([name isEqualToString:@"authorization"]) {
-                    continue; // Skip mobile-only authorization cookie
+                    continue; // Only used by the app.
                 }
                 [cookieHeaders addObject:[NSString stringWithFormat:@"%@=%@", name, cookieDict[name]]];
             }
@@ -474,52 +454,17 @@ static NSString *spkNormalizePK(NSString *pk) {
                 [request setValue:csrfToken forHTTPHeaderField:@"X-CSRFToken"];
             }
 
-#ifdef SPK_DEV
-            // Names only: cookie values and the request headers carry the session token.
-            SPKLog(@"Downloads", @"[4K Debug] Merged cookies (%lu): %@", (unsigned long)cookieDict.count,
-                   [[cookieDict.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]);
-#else
-            SPKLog(@"Downloads", @"[4K] Merged cookies count: %lu", (unsigned long)cookieDict.count);
-#endif
-
             NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithRequest:request
                                                                          completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-                                                                             NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
-                                                                             NSInteger statusCode = httpResponse.statusCode;
-                                                                             SPKLog(@"Downloads", @"[4K] fetchWebMediaInfoForPK request finished. Status: %ld", (long)statusCode);
-#ifdef SPK_DEV
-                                                                             if (error) {
-                                                                                 SPKLog(@"Downloads", @"[4K Debug] Request error: %@", error);
-                                                                             }
-                                                                             if (httpResponse) {
-                                                                                 SPKLog(@"Downloads", @"[4K Debug] Response headers: %@", httpResponse.allHeaderFields);
-                                                                             }
-#endif
-
                                                                              NSDictionary *parsedResponse = nil;
                                                                              if (data.length > 0) {
                                                                                  @try {
                                                                                      id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
                                                                                      if ([parsed isKindOfClass:[NSDictionary class]]) {
                                                                                          parsedResponse = (NSDictionary *)parsed;
-                                                                                     } else {
-#ifdef SPK_DEV
-                                                                                         NSString *rawString = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-                                                                                         SPKLog(@"Downloads", @"[4K Debug] Response data is not a dictionary. Raw data snippet: %@", 
-                                                                                                (rawString.length > 1000 ? [rawString substringToIndex:1000] : rawString));
-#endif
                                                                                      }
                                                                                  } @catch (__unused NSException *exception) {
-#ifdef SPK_DEV
-                                                                                     NSString *rawString = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-                                                                                     SPKLog(@"Downloads", @"[4K Debug] JSON parsing exception. Raw data snippet: %@", 
-                                                                                            (rawString.length > 1000 ? [rawString substringToIndex:1000] : rawString));
-#endif
                                                                                  }
-                                                                             } else {
-#ifdef SPK_DEV
-                                                                                 SPKLog(@"Downloads", @"[4K Debug] Response data is empty");
-#endif
                                                                              }
                                                                              
                                                                              NSArray<SPKAPICompletion> *callbacksToInvoke = nil;
@@ -547,50 +492,6 @@ static NSString *spkNormalizePK(NSString *pk) {
             completion(nil, [NSError errorWithDomain:@"SPKInstagramAPI" code:400 userInfo:@{NSLocalizedDescriptionKey: @"Invalid username"}]);
         }
         return;
-    }
-
-    id session = [SPKUtils activeUserSession];
-    if (session) {
-        id userStore = [session respondsToSelector:@selector(userStore)] ? [session valueForKey:@"userStore"] : nil;
-        if (!userStore && [session respondsToSelector:@selector(userMap)]) {
-            userStore = [session valueForKey:@"userMap"];
-        }
-        if (userStore) {
-            id cachedUser = nil;
-            @try {
-                if ([userStore respondsToSelector:@selector(userWithUsername:)]) {
-                    cachedUser = [userStore performSelector:@selector(userWithUsername:) withObject:cleanUsername];
-                } else if ([userStore respondsToSelector:@selector(storedUserWithUsername:)]) {
-                    cachedUser = [userStore performSelector:@selector(storedUserWithUsername:) withObject:cleanUsername];
-                }
-            } @catch (__unused id e) {}
-
-            if (cachedUser) {
-                NSString *pk = [SPKUtils pkFromIGUser:cachedUser];
-                if (pk.length > 0) {
-                    NSString *un = [SPKUtils sanitizedInstagramUsername:[cachedUser valueForKey:@"username"]] ?: cleanUsername;
-                    NSString *fullName = nil;
-                    @try {
-                        fullName = [cachedUser valueForKey:@"fullName"] ?: [cachedUser valueForKey:@"full_name"];
-                    } @catch (__unused id e) {}
-                    NSString *pic = nil;
-                    @try {
-                        pic = [cachedUser valueForKey:@"profilePicURL"] ?: [cachedUser valueForKey:@"profile_pic_url"];
-                        if ([pic isKindOfClass:[NSURL class]]) pic = [(NSURL *)pic absoluteString];
-                    } @catch (__unused id e) {}
-
-                    if (completion) {
-                        completion(@{
-                            @"pk": pk,
-                            @"username": un,
-                            @"full_name": fullName ?: @"",
-                            @"profile_pic_url": pic ?: @""
-                        }, nil);
-                    }
-                    return;
-                }
-            }
-        }
     }
 
     NSString *encodedUsername = [cleanUsername stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];

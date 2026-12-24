@@ -1,6 +1,5 @@
-// Fake location, applied at Instagram's own location managers (the threaded one and
-// the cache above it) so every Instagram reader sees it, while MapKit and the
-// picker keep the real position.
+// Gives Instagram the chosen place instead of the real one. The page that picks a place still
+// sees the real position.
 
 #import "../../AssetUtils.h"
 #import "../../Shared/Location/SPKFakeLocation.h"
@@ -28,9 +27,7 @@ static NSArray<CLLocation *> *SPKFakeLocationSubstitutedFixes(NSArray<CLLocation
 
 %group SPKFakeLocationStackHooks
 
-// IG's threaded manager also reads its CLLocationManager's `location` directly to
-// seed its cache. Only managers IG owns are touched; every other client in the
-// process (MapKit included) sees the real value.
+// Only for Instagram's own location objects.
 %hook CLLocationManager
 - (CLLocation *)location {
     CLLocation *fake = [SPKFakeLocation spoofedLocation];
@@ -68,9 +65,7 @@ static NSArray<CLLocation *> *SPKFakeLocationSubstitutedFixes(NSArray<CLLocation
 extern "C" void SPKInstallFakeLocationHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        // Installed unconditionally: the switch is per account and read on every
-        // fix, so an account switch never needs a restart. With the fake location
-        // off the hooks cost one lock and fall through.
+        // Always installed, since the switch depends on the account and is read each time.
         [SPKFakeLocation reloadCache];
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
                                                           object:nil
@@ -79,7 +74,6 @@ extern "C" void SPKInstallFakeLocationHooksIfNeeded(void) {
                                                           [SPKFakeLocation reloadCache];
                                                       }];
         %init(SPKFakeLocationStackHooks);
-        SPKLog(@"FakeLocation", @"[Sparkle] Location stack hooks installed (active=%@)", [SPKFakeLocation isActive] ? @"YES" : @"NO");
     });
 }
 
@@ -163,8 +157,7 @@ static NSArray<UIMenuElement *> *SPKFakeLocationMapMenuElements(UIView *source) 
         item.state = (active && matches) ? UIMenuElementStateOn : UIMenuElementStateOff;
         [savedItems addObject:item];
     }
-    // Saved places collapse into a submenu so a long list never pushes the main
-    // actions off the menu. Saving the active place lives there too, below the list.
+    // Saved places have their own menu, so the main actions stay visible.
     NSMutableArray<UIMenuElement *> *savedChildren = [NSMutableArray array];
     if (savedItems.count)
         [savedChildren addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:savedItems]];
@@ -196,9 +189,7 @@ static NSArray<UIMenuElement *> *SPKFakeLocationMapMenuElements(UIView *source) 
     return sections;
 }
 
-// Built once per button: the deferred element is re-evaluated each time the menu
-// opens, so the menu never has to be rebuilt from layout (which would reset it
-// mid-morph on iOS 26).
+// Built each time it opens; replacing it from the layout would break its animation.
 static UIMenu *SPKFakeLocationMapMenu(UIView *source) {
     __weak UIView *weakSource = source;
     UIDeferredMenuElement *deferred = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
@@ -207,8 +198,7 @@ static UIMenu *SPKFakeLocationMapMenu(UIView *source) {
     return [UIMenu menuWithTitle:@"" children:@[ deferred ]];
 }
 
-// Matches IG's own friends map buttons: a solid circle, a tinted soft shadow and a
-// template glyph, with IG's light and dark values.
+// Same colors as Instagram's map buttons.
 static UIColor *SPKFakeLocationDynamicColor(CGFloat lightR, CGFloat lightG, CGFloat lightB, CGFloat darkR, CGFloat darkG, CGFloat darkB) {
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
         if (traits.userInterfaceStyle == UIUserInterfaceStyleDark)
@@ -227,9 +217,8 @@ static UIColor *SPKFakeLocationMapButtonGlyphColor(void) {
 
 static const void *kSPKFakeLocationHolderButtonKey = &kSPKFakeLocationHolderButtonKey;
 
-// Fill, corners and shadow live on the button's own layer, which the menu animation
-// lifts, so the shadow follows it. The capture-hidden canvas wraps the button, so
-// Hide UI on Capture removes the shadow too.
+// The shadow belongs to the button, so it follows the menu's animation and disappears from
+// screenshots with it.
 static UIButton *SPKFakeLocationMakeMapButton(CGFloat diameter) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
     button.frame = CGRectMake(0.0, 0.0, diameter, diameter);
@@ -253,9 +242,7 @@ static UIButton *SPKFakeLocationMakeMapButton(CGFloat diameter) {
 
 static SPKChromeCanvas *SPKFakeLocationMakeMapHolder(CGFloat diameter) {
     SPKChromeCanvas *holder = [[SPKChromeCanvas alloc] initWithFrame:CGRectMake(0.0, 0.0, diameter, diameter)];
-    // Placed by frame inside a manually laid out view. Left with constraint-based
-    // layout, the stack's layout pass resets it to the origin, on top of IG's
-    // topmost button.
+    // Placed by hand, or it would end up over Instagram's first button.
     holder.translatesAutoresizingMaskIntoConstraints = YES;
     holder.tag = kSPKFakeLocationMapButtonTag;
     UIButton *button = SPKFakeLocationMakeMapButton(diameter);
@@ -291,9 +278,7 @@ static UIView *SPKFakeLocationExistingMapHolder(UIView *stack) {
     return nil;
 }
 
-// Stacks the button below the stack's last item, at the size of IG's buttons and
-// with the gap IG leaves between them. Geometry comes from the stack's direct
-// children, whose frames are final once the stack has laid out.
+// Under Instagram's last button, with the same size and spacing.
 static void SPKFakeLocationLayoutMapButton(UIView *stack) {
     [SPKFakeLocationMapStacks() addObject:stack];
     UIView *holder = SPKFakeLocationExistingMapHolder(stack);
@@ -315,8 +300,7 @@ static void SPKFakeLocationLayoutMapButton(UIView *stack) {
         return;
     }
 
-    // Below IG's last item: the stack spans the height of the map, so the space
-    // under its buttons is free, while the space above them is the status bar.
+    // There is free space under the buttons, and the status bar above them.
     UIView *bottomItem = items.firstObject;
     for (UIView *item in items) {
         if (CGRectGetMaxY(item.frame) > CGRectGetMaxY(bottomItem.frame))
@@ -332,7 +316,7 @@ static void SPKFakeLocationLayoutMapButton(UIView *stack) {
     if (nearestAbove != -CGFLOAT_MAX)
         spacing = MAX(4.0, CGRectGetMinY(bottomItem.frame) - nearestAbove);
 
-    // IG's items are its own buttons, so the button takes their size.
+    // The same size as Instagram's buttons.
     CGFloat diameter = MIN(CGRectGetWidth(bottomItem.frame), CGRectGetHeight(bottomItem.frame));
     if (diameter < 1.0)
         diameter = kSPKFakeLocationMapButtonFallbackSize;
@@ -343,8 +327,7 @@ static void SPKFakeLocationLayoutMapButton(UIView *stack) {
     }
     SPKFakeLocationConfigureGlyph(SPKFakeLocationHolderButton(holder));
 
-    // The canvas's own content view starts out empty and is resized when it
-    // attaches, so the button is sized explicitly rather than by autoresizing.
+    // Given a size by hand, since its container starts empty.
     UIButton *button = SPKFakeLocationHolderButton(holder);
     CGRect buttonFrame = CGRectMake(0.0, 0.0, diameter, diameter);
     if (!CGRectEqualToRect(button.frame, buttonFrame)) {
@@ -356,9 +339,7 @@ static void SPKFakeLocationLayoutMapButton(UIView *stack) {
     CGRect expected = CGRectMake(CGRectGetMidX(bottomItem.frame) - diameter / 2.0,
                                  CGRectGetMaxY(bottomItem.frame) + spacing,
                                  diameter, diameter);
-    // Frame guard: an unchanged frame means nothing to do. Re-assigning it on every
-    // pass is what makes injected menu buttons blink out during the iOS 26 morph.
-    // The live frame is compared, so anything else moving the button is corrected.
+    // Moved only when needed, or it would flash while its menu opens.
     if (!holder.hidden && CGRectEqualToRect(holder.frame, expected))
         return;
     holder.hidden = NO;
@@ -373,8 +354,7 @@ static void SPKFakeLocationLayoutMapButton(UIView *stack) {
     SPKFakeLocationLayoutMapButton(self);
 }
 
-// The button can fall outside the stack's bounds when IG sizes the stack to its
-// own buttons; the stack then has to claim those touches or they reach the map.
+// The button can be outside of its container, which must still receive its touches.
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
     if (%orig)
         return YES;
@@ -388,9 +368,8 @@ static void SPKFakeLocationLayoutMapButton(UIView *stack) {
 extern "C" void SPKInstallFriendsMapFakeLocationButtonHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class stackClass = SPKResolveIGClass(@"IGFriendsMapSecondaryButtonsStackController.IGFriendsMapSecondaryButtonsStackView", nil);
+        Class stackClass = SPKResolveIGClass(@"IGFriendsMapSecondaryButtonsStackController.IGFriendsMapSecondaryButtonsStackView");
         if (!stackClass) {
-            SPKLog(@"FakeLocation", @"[Sparkle] Friends Map button stack not found; map button unavailable");
             return;
         }
         [[NSNotificationCenter defaultCenter] addObserverForName:SPKFakeLocationDidChangeNotification

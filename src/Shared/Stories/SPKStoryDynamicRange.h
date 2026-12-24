@@ -2,13 +2,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Applies the same EDR receiving-layer path used by the Reels UFI to a custom
-/// Story button. The tint is promoted only when the active Story renderer or
-/// video format reports HDR/EDR; SDR Stories retain their normal tint.
+/// Makes a button brighter over an HDR story, like Instagram's.
 FOUNDATION_EXPORT void SPKStoryApplyDynamicRangeToButton(UIButton *button);
 
-/// Returns `color` lifted to the EDR headroom of the button's current tint, or
-/// unchanged when the button is SDR.
+/// Same for a color.
 FOUNDATION_EXPORT UIColor *SPKStoryDynamicRangeAccentTint(UIButton *button, UIColor *color);
 
 NS_ASSUME_NONNULL_END

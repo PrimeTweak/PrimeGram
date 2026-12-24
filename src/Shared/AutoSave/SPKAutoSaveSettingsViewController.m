@@ -12,7 +12,7 @@
 
 @implementation SPKAutoSaveSettingsViewController
 
-// Where, in what quality, and whether the history keeps them: one section for every surface.
+// Where, in what quality, and whether the history keeps them.
 + (NSDictionary *)savingSection {
     BOOL toPhotos = SPKAutoSaveDestination() == SPKDownloadDestinationPhotos;
     SPKSetting *destination = [SPKSetting menuCellWithTitle:@"Save to"
@@ -89,19 +89,18 @@
 }
 
 - (instancetype)init {
-    return [super initWithTitle:@"Auto-save" sections:[[self class] contentSections] reduceMargin:NO];
+    return [super initWithTitle:@"Auto-save" sections:[[self class] contentSections]];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // Refresh the per-surface summary accessory after editing a surface page.
+    // Updates the summaries on return.
     [self replaceSections:[[self class] contentSections]];
 }
 
 - (void)menuChanged:(UICommand *)command {
     [super menuChanged:command];
-    // The Save to row's icon reflects the destination and is set when the sections are
-    // built, so the page is rebuilt.
+    // The icon of the row depends on the choice.
     if ([command.propertyList[@"defaultsKey"] isEqualToString:kSPKAutoSaveDestinationKey])
         [self replaceSections:[[self class] contentSections]];
 }

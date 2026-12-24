@@ -1,11 +1,10 @@
 #import "SPKAdsSettingsProvider.h"
 
-#import "../../Features/General/HideMuse.h"
 #import "../../Utils.h"
 #import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 
-// Whatever says ads, suggested, Meta AI or Muse lives here, whichever screen shows it.
+// Ads, suggestions, Meta AI and Muse, on every screen.
 @implementation SPKAdsSettingsProvider
 
 + (SPKSetting *)rootSetting {
@@ -102,26 +101,16 @@
                           @"Everywhere else removes generic Meta AI buttons, placeholders and branded entry points.";
     hideMetaAI.searchKeywords = @"ai assistant llama global ai chrome direct";
 
-    // Muse is regional and absent from older builds: each item, and the row, hide
-    // where Instagram does not have it.
-    SPKToggleMenuItem *museShareSheet = [SPKToggleMenuItem itemWithTitle:@"Share sheet"
-                                                                iconName:@"share"
-                                                             defaultsKey:@"general_hide_muse_share_sheet"];
-    museShareSheet.hiddenProvider = ^BOOL {
-        return !SPKHideMuseShareSheetIsAvailable();
-    };
-    SPKToggleMenuItem *museProfileButton = [SPKToggleMenuItem itemWithTitle:@"Profile button"
-                                                                   iconName:@"user_circle"
-                                                                defaultsKey:@"general_hide_muse_profile_button"];
-    museProfileButton.hiddenProvider = ^BOOL {
-        return !SPKHideMuseProfileButtonIsAvailable();
-    };
-    SPKSetting *hideMuse = SPKToggleMenuRowSetting(@"Hide Muse", @"muse", @[ museShareSheet, museProfileButton ]);
+    SPKSetting *hideMuse = SPKToggleMenuRowSetting(@"Hide Muse", @"muse", @[
+        [SPKToggleMenuItem itemWithTitle:@"Share sheet"
+                                iconName:@"share"
+                             defaultsKey:@"general_hide_muse_share_sheet"],
+        [SPKToggleMenuItem itemWithTitle:@"Profile button"
+                                iconName:@"user_circle"
+                             defaultsKey:@"general_hide_muse_profile_button"],
+    ]);
     hideMuse.helpText = @"Share sheet removes the Muse destination, so the options after it move back into view. Profile button removes the Muse button next to your profile's menu.";
     hideMuse.searchKeywords = @"muse hatch ai app share sheet profile button";
-    hideMuse.hiddenProvider = ^BOOL {
-        return !SPKHideMuseShareSheetIsAvailable() && !SPKHideMuseProfileButtonIsAvailable();
-    };
 
     return SPKTopicNavigationSetting(@"Ads & suggestions", @"ads", 24.0, @[
         SPKTopicSection(@"", @[ hideAds, hideSuggestedAccounts, hideSuggestedContent, hideMetaAI, hideMuse ], nil),

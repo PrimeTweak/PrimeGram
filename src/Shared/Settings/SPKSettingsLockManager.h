@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Independent Settings passcode lock backed by its own keychain record.
+/// The lock of the settings, with its own code.
 @interface SPKSettingsLockManager : SPKGalleryManager
 
 + (instancetype)sharedManager;

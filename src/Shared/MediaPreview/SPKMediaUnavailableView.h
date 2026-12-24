@@ -2,9 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Centered icon, title and explanation shown in place of media that cannot be
-/// loaded and will not load on retry (e.g. a Gallery item whose file is gone).
-/// Sized by its own content; the host pins its center.
+/// Says that a file cannot be shown, with an icon and a reason.
 @interface SPKMediaUnavailableView : UIView
 
 - (void)setTitle:(NSString *)title message:(nullable NSString *)message;

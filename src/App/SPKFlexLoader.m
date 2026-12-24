@@ -7,13 +7,11 @@
 
 FOUNDATION_EXPORT void SPKInstallFlexLoadedCompatibilityHooksIfNeeded(void);
 
-static void *sSPKFlexHandle = NULL;
 static id (*sSPKFlexGetManager)(void) = NULL;
 static SEL (*sSPKFlexRevealSEL)(void) = NULL;
 static Class (*sSPKFlexWindowClassGetter)(void) = NULL;
 static id sSPKFlexManager = nil;
 static SEL sSPKFlexShowSelector = NULL;
-static NSString *sSPKFlexLoadedPath = nil;
 static NSString *sSPKFlexLoadError = nil;
 static NSTimeInterval sSPKFlexLastShowAttempt = 0.0;
 static NSString *sSPKFlexLastShowTrigger = nil;
@@ -101,7 +99,7 @@ static NSArray<NSString *> *SPKFlexCandidatePaths(void) {
 
     SPKAppendLiveContainerApplicationFlexPaths(paths);
 
-    // Jailbreak package locations.
+    // Where a jailbreak installs FLEX.
     SPKAppendFlexPath(paths, @"/var/jb/Library/MobileSubstrate/DynamicLibraries/libFLEX.dylib");
     SPKAppendFlexPath(paths, @"/Library/MobileSubstrate/DynamicLibraries/libFLEX.dylib");
 
@@ -134,7 +132,6 @@ BOOL SPKFlexLoadIfNeeded(void) {
     NSString *path = SPKFlexBundledPath();
     if (path.length == 0) {
         sSPKFlexLoadError = @"libFLEX.dylib was not bundled";
-        SPKLog(@"FLEX", @"FLEX unavailable: %@", sSPKFlexLoadError);
         return NO;
     }
 
@@ -142,29 +139,25 @@ BOOL SPKFlexLoadIfNeeded(void) {
     if (!handle) {
         const char *error = dlerror();
         sSPKFlexLoadError = error ? @(error) : @"dlopen failed";
-        SPKLog(@"FLEX", @"FLEX dlopen failed at %@: %@", path, sSPKFlexLoadError);
+        SPKLog(@"FLEX", @"Could not load %@: %@", path, sSPKFlexLoadError);
         return NO;
     }
 
-    sSPKFlexHandle = handle;
     sSPKFlexGetManager = (id (*)(void))dlsym(handle, "FLXGetManager");
     sSPKFlexRevealSEL = (SEL (*)(void))dlsym(handle, "FLXRevealSEL");
     sSPKFlexWindowClassGetter = (Class (*)(void))dlsym(handle, "FLXWindowClass");
 
     if (!sSPKFlexGetManager || !sSPKFlexRevealSEL) {
         sSPKFlexLoadError = @"libFLEX.dylib did not export required symbols";
-        SPKLog(@"FLEX", @"FLEX symbol resolution failed at %@", path);
         return NO;
     }
 
     sSPKFlexManager = sSPKFlexGetManager();
     sSPKFlexShowSelector = sSPKFlexRevealSEL();
-    sSPKFlexLoadedPath = path;
     sSPKFlexLoadError = nil;
 
     SPKInstallFlexLoadedCompatibilityHooksIfNeeded();
 
-    SPKLog(@"FLEX", @"FLEX loaded lazily from %@", sSPKFlexLoadedPath);
     return SPKFlexIsLoaded();
 }
 
@@ -189,14 +182,13 @@ static BOOL SPKFlexShouldSuppressDuplicateShow(NSString *trigger) {
     return duplicateLaunchFocus;
 }
 
-static void SPKFlexShowMissingPill(NSString *trigger) {
+static void SPKFlexShowMissingPill(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         NSString *subtitle = @"Rebuild with --with-flex";
         if (sSPKFlexLoadError.length > 0 && ![sSPKFlexLoadError isEqualToString:@"libFLEX.dylib was not bundled"]) {
             subtitle = sSPKFlexLoadError;
         }
 
-        SPKLog(@"FLEX", @"FLEX show requested by %@ but unavailable: %@", trigger, subtitle);
         SPKNotify(kSPKNotificationFlexUnavailable, @"FLEX unavailable", subtitle, @"info_filled", SPKNotificationToneInfo);
     });
 }
@@ -204,7 +196,6 @@ static void SPKFlexShowMissingPill(NSString *trigger) {
 void SPKFlexShowExplorer(NSString *trigger) {
     NSString *showTrigger = trigger ?: @"unknown";
     if (SPKFlexShouldSuppressDuplicateShow(showTrigger)) {
-        SPKLog(@"FLEX", @"Skipping duplicate FLEX show for trigger %@", showTrigger);
         return;
     }
 
@@ -219,7 +210,7 @@ void SPKFlexShowExplorer(NSString *trigger) {
 
     dispatch_async(SPKFlexLoaderQueue(), ^{
         if (!SPKFlexLoadIfNeeded()) {
-            SPKFlexShowMissingPill(showTrigger);
+            SPKFlexShowMissingPill();
             return;
         }
 

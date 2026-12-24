@@ -7,11 +7,7 @@
 
 @implementation SPKNotificationSettingsProvider
 
-// One switch per section.
-//
-// The screen used to build sixty-five switches from this table, then build them
-// a second time for haptics on a twin screen. A section covers every banner of
-// its kind, and the haptic master in Appearance covers all of them at once.
+// One switch per group of notifications.
 + (NSArray<SPKSetting *> *)spk_sectionRows {
     NSDictionary<NSString *, NSString *> *icons = @{
         @"Action Buttons" : @"action",
@@ -25,7 +21,7 @@
         @"Gallery" : @"sparkle_gallery",
         @"Settings & Tools" : @"settings",
     };
-    // The preference key comes from the table's title, so only the label changes.
+    // Only the label changes: the setting is named after the original title.
     NSDictionary<NSString *, NSString *> *displayTitles = @{
         @"Action Buttons" : @"Action buttons",
         @"Auto-Save" : @"Auto-save",
@@ -36,10 +32,6 @@
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (NSDictionary *section in SPKNotificationPreferenceSections()) {
         NSString *title = section[@"title"] ?: @"";
-        // Nothing in settings turns presence tracking on, so its banners never appear.
-        if (title.length == 0 || [title isEqualToString:@"Presence"])
-            continue;
-
         NSString *sentenceCased = title.length > 1
             ? [[[title substringToIndex:1] uppercaseString]
                   stringByAppendingString:[[title substringFromIndex:1] lowercaseString]]
@@ -97,8 +89,7 @@
     style.helpText = @"PrimeGram pill is PrimeGram's own banner; Instagram uses the toast Instagram shows for its own confirmations. Both appear over every screen.";
     style.searchKeywords = @"toast pill banner instagram style";
 
-    // Glow and Tint by result are one preference: the pill shows the result's
-    // color as a glow, the Instagram toast as a tint.
+    // One setting for both looks: a glow on the tweak's banner, a tint on Instagram's.
     SPKSetting *glow = [SPKSetting switchCellWithTitle:@"Glow effect"
                                               subtitle:@""
                                                   icon:SPKSettingsIcon(@"aura")
@@ -160,7 +151,7 @@
                                        label:@" seconds"
                                singularLabel:@" second"],
             progress,
-            // Banner haptics only. Disable haptics, in Interface, silences every haptic.
+            // Banners only. Disable haptics, in Interface, turns every vibration off.
             [SPKSetting switchCellWithTitle:@"Haptics with banners"
                                    subtitle:@""
                                        icon:SPKSettingsIcon(@"haptics")

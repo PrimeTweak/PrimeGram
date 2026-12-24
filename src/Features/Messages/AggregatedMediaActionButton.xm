@@ -6,16 +6,9 @@
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Features/Instants/InstantsResolver.h"
 #import "../../Utils.h"
-#import "../../App/SPKPerfMeter.h"
 
-// The aggregated media viewer (IGDirectAggregatedMediaViewerViewController) is the
-// full-screen viewer opened when tapping a permanent photo/video in a DM thread
-// (camera-roll media, chat-menu media, etc). IG only surfaces its own Save button in
-// the title bar when the media is savable, which excludes camera-roll media. This
-// feature forces the native Save slot on (via the title-view-model `canSave` flag),
-// then drops Sparkle's action button into that exact slot — hiding IG's Save — so
-// every photo/video gets the full download / gallery / share menu, in the native
-// top-bar position.
+// Adds the action button to a photo or a video opened from a chat, in place of Instagram's Save
+// button.
 
 static NSInteger const kSPKAggregatedActionButtonTag = 921345;
 static const void *kSPKAggActionButtonMediaKey = &kSPKAggActionButtonMediaKey;
@@ -23,8 +16,7 @@ static const void *kSPKAggActionButtonMediaKey = &kSPKAggActionButtonMediaKey;
 static NSString *const kSPKAggregatedTitleViewClass =
     @"_TtC44IGDirectAggregatedMediaViewerComponentsSwift52IGDirectAggregatedMediaViewerViewControllerTitleView";
 
-// Stand-in interface for the Swift title view class, which is hooked by its mangled
-// runtime name (bound to this symbol in %init below).
+// Stands for the title bar, whose real name is given at launch.
 @interface SPKAggregatedTitleView : UIView
 @end
 
@@ -32,10 +24,7 @@ static BOOL SPKAggregatedActionButtonEnabled(void) {
     return [SPKUtils getBoolPref:@"msgs_action_btn"] && [SPKUtils getBoolPref:@"msgs_action_btn_chat_media"];
 }
 
-// Snap variant that also points the DASH pipeline at the underlying IGVideo, so the
-// download quality picker (SPKMediaQualityManager → SPKDashParser dashManifestForMedia:)
-// can offer the video's quality ladder. The base snap only carries a single progressive
-// URL; the IGVideo carries the DASH MPD manifest with every tier.
+// Also gives access to every quality of a video.
 @interface SPKAggregatedResolvedSnap : SPKInstantsResolvedSnap
 @property (nonatomic, strong) id spkDashVideo;
 - (id)sparkleDashMedia;
@@ -51,13 +40,8 @@ static const void *kSPKAggConfigObserverAssocKey = &kSPKAggConfigObserverAssocKe
 
 #pragma mark - Media resolution
 
-// Build a lightweight resolved snap the action button pipeline understands via the
-// sparkle*URL hint path (see SPKEntryFromMediaObject). The current media lives in
-// `_mediaDisplayedInUI` (IGDirectAggregatedMedia); its `content`
-// (IGDirectAggregatedMediaContent) holds the underlying IGPhoto / IGVideo by ivar.
-// In-chat photo/video messages are single-asset (one photo OR one video, no
-// carousel) — reshared posts carry a full IGMedia, which the standard pipeline
-// resolves directly (including carousels).
+// Describes the photo or the video on screen for the action button. A shared post is given as
+// it is.
 static id SPKAggregatedResolvedMediaFromController(UIViewController *controller) {
     if (!controller)
         return nil;
@@ -72,7 +56,6 @@ static id SPKAggregatedResolvedMediaFromController(UIViewController *controller)
     if (!content)
         content = [SPKUtils getIvarForObj:media name:"_content"];
     if (!content) {
-        SPKLog(@"AggregatedMedia", @"resolve: no content on media class=%@", SPKClassName(media));
         return nil;
     }
 
@@ -95,8 +78,7 @@ static id SPKAggregatedResolvedMediaFromController(UIViewController *controller)
             snap.sourceMediaPK = mediaPK;
             snap.importPostedDate = [timestamp isKindOfClass:[NSDate class]] ? timestamp : nil;
             snap.backingMedia = media;
-            snap.spkDashVideo = video; // exposes the DASH manifest to the quality picker
-            snap.resolverPath = @"aggregatedMediaViewer.video";
+            snap.spkDashVideo = video; // every quality of the video
             return snap;
         }
     }
@@ -111,16 +93,13 @@ static id SPKAggregatedResolvedMediaFromController(UIViewController *controller)
             snap.sourceMediaPK = mediaPK;
             snap.importPostedDate = [timestamp isKindOfClass:[NSDate class]] ? timestamp : nil;
             snap.backingMedia = media;
-            snap.resolverPath = @"aggregatedMediaViewer.photo";
             return snap;
         }
     }
 
-    // Reshared posts carry a full IGMedia the standard pipeline can resolve directly.
     if (reshareMedia)
         return reshareMedia;
 
-    SPKLog(@"AggregatedMedia", @"resolve: nothing downloadable (mediaId=%@)", mediaPK ?: @"(nil)");
     return nil;
 }
 
@@ -144,9 +123,7 @@ static SPKActionButtonContext *SPKAggregatedActionContext(UIViewController *cont
 
 #pragma mark - Placement
 
-// The native Save slot is only ~24pt, which is a small, easy-to-miss tap target next
-// to the author name. Expand the button's hit area to the standard 44pt, centered on
-// the native slot so the glyph stays visually in place.
+// Instagram's button is small, so the touch area is larger around the same center.
 static CGFloat const kSPKAggregatedButtonHitSize = 44.0;
 
 static CGRect SPKAggregatedButtonFrame(UIView *nativeSave) {
@@ -156,9 +133,8 @@ static CGRect SPKAggregatedButtonFrame(UIView *nativeSave) {
     return CGRectMake(CGRectGetMidX(base) - w / 2.0, CGRectGetMidY(base) - h / 2.0, w, h);
 }
 
-// Frame match used only for deciding whether to reposition. Deliberately ignores
-// hidden/alpha: during the iOS 26 menu morph UIKit hides the real button and animates
-// a snapshot, and we must not treat that transient state as "needs replacing".
+// Compares places only. While its menu opens, iOS hides the button for a moment, which is
+// normal.
 static BOOL SPKAggregatedFrameMatches(UIButton *button, CGRect frame) {
     if (![button isKindOfClass:[UIButton class]] || !button.superview)
         return NO;
@@ -168,8 +144,7 @@ static BOOL SPKAggregatedFrameMatches(UIButton *button, CGRect frame) {
            ABS(CGRectGetHeight(button.frame) - CGRectGetHeight(frame)) < 0.5;
 }
 
-// Title-bar styling: no shadow (the bar isn't over-media chrome), glyph tint follows
-// the device light/dark appearance via the dynamic label color.
+// No shadow, and an icon that follows the light or dark mode.
 static void SPKStyleAggregatedButton(UIButton *button) {
     if (![button isKindOfClass:[SPKChromeButton class]])
         return;
@@ -183,11 +158,8 @@ static void SPKStyleAggregatedButton(UIButton *button) {
     chrome.iconView.layer.masksToBounds = NO;
 }
 
-// Changing the default tap action posts SPKActionButtonConfigurationDidChangeNotification;
-// the shared pipeline observer reacts by reconfiguring the button, which resets the glyph
-// tint to the fixed source color (white). Re-assert our dark-mode tint afterward. The
-// double main-queue hop guarantees we run after the pipeline's own async reconfigure
-// regardless of notification-observer ordering.
+// A change of settings paints the icon white again, so its color is set once more, after that
+// change.
 static void SPKAggregatedRegisterRestyleObserver(UIButton *button) {
     if (objc_getAssociatedObject(button, kSPKAggConfigObserverAssocKey))
         return;
@@ -207,9 +179,7 @@ static void SPKAggregatedRegisterRestyleObserver(UIButton *button) {
     objc_setAssociatedObject(button, kSPKAggConfigObserverAssocKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-// Drops the Sparkle action button into the title view, occupying the native Save
-// button's frame, and hides the native one. Called from the title view's
-// -layoutSubviews so it tracks the native slot.
+// Puts the button in the place of Save, at every layout of the title bar.
 static void SPKInstallAggregatedActionButton(UIView *titleView) {
     if (![titleView isKindOfClass:[UIView class]])
         return;
@@ -227,22 +197,15 @@ static void SPKInstallAggregatedActionButton(UIView *titleView) {
         return;
     }
 
-    // Defer until the first media is displayed. Configuring the menu with no media
-    // builds it from media-independent actions only (that's the "only Deleted Messages
-    // Log shows up" bug: the button is created during the viewer's early layout passes,
-    // before `_mediaDisplayedInUI` is set).
+    // Waits for the first photo or video, or the menu would miss its main actions.
     id currentMedia = [SPKUtils getIvarForObj:controller name:"_mediaDisplayedInUI"];
     if (!currentMedia && existing == nil)
         return;
 
     id lastMedia = existing ? objc_getAssociatedObject(existing, kSPKAggActionButtonMediaKey) : nil;
 
-    // CRITICAL (iOS 26 menu morph): if our menu button is fully placed AND the media is
-    // unchanged, return immediately and touch NOTHING. During the menu open/close
-    // animation UIKit temporarily hides the real button and animates a snapshot; any
-    // frame/hidden/alpha write here fights that animation and makes the button vanish.
-    // Never gate on button.hidden/alpha — those belong to the animation, not us. The
-    // media pointer never changes mid-morph, so reconfiguring on media change is safe.
+    // Already in place for this photo: nothing is touched. Any change while the menu opens or
+    // closes would break its animation.
     if (existing && existing.menu != nil && existing.superview == titleView &&
         SPKAggregatedFrameMatches(existing, SPKAggregatedButtonFrame(nativeSave)) && lastMedia == currentMedia) {
         return;
@@ -255,10 +218,7 @@ static void SPKInstallAggregatedActionButton(UIView *titleView) {
         SPKAggregatedRegisterRestyleObserver(button);
     }
 
-    // Rebuild the menu whenever the displayed media changes (including the first time
-    // real media arrives after an empty early build). Style AFTER configuring:
-    // SPKConfigureActionButton resets the glyph tint to the fixed source color, so our
-    // dark-mode-aware tint has to win by going last.
+    // A new menu for each photo or video. The color comes last, since the menu resets it.
     if (lastMedia != currentMedia) {
         SPKConfigureActionButton(button, SPKAggregatedActionContext(controller));
         SPKStyleAggregatedButton(button);
@@ -270,11 +230,7 @@ static void SPKInstallAggregatedActionButton(UIView *titleView) {
     [titleView bringSubviewToFront:button];
 }
 
-// Force the media savable so IG lays out the native Save slot even for camera-roll
-// media (which it would otherwise mark canSave = NO). The title-view model derives
-// `canSave` from this flag; the ivar persists across per-item model rebuilds, so
-// setting it once before -viewDidLoad is enough. We then hide the native button and
-// occupy its frame with Sparkle's button.
+// Makes Instagram show its Save button, whose place is then used.
 static void SPKAggregatedForceSavable(UIViewController *controller) {
     if (!controller)
         return;
@@ -300,8 +256,7 @@ static void SPKAggregatedForceSavable(UIViewController *controller) {
     %orig;
 }
 
-// Swiping between items settles on decelerate; nudge the title view to relayout so
-// the button reconfigures/repositions for the newly displayed media.
+// After a swipe, the title bar is laid out again for the new photo.
 - (void)scrollViewDidEndDecelerating:(id)scrollView {
     %orig;
     if (!SPKAggregatedActionButtonEnabled())
@@ -316,7 +271,6 @@ static void SPKAggregatedForceSavable(UIViewController *controller) {
 %hook SPKAggregatedTitleView
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"AggregatedMediaActionButton.layoutSubviews");
     if (SPKAggregatedActionButtonEnabled()) {
         SPKInstallAggregatedActionButton((UIView *)self);
     } else {

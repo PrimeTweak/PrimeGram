@@ -22,8 +22,7 @@ static NSString *const kSPKStoryAutoSaveFilterModeKey = @"stories_auto_save_filt
 
 #pragma mark - Filter
 
-// Stories key their list by user pk. The list keys predate the shared filter layer and
-// are unchanged, so existing users' lists carry over untouched.
+// The list uses the number of each account.
 SPKAutoSaveFilterConfig *SPKStoryAutoSaveFilterConfig(void) {
     static SPKAutoSaveFilterConfig *config = nil;
     static dispatch_once_t onceToken;
@@ -77,9 +76,7 @@ void SPKStoryToggleAutoSaveForPK(NSString *pk, NSString *username, NSString *ful
 
 #pragma mark - Auto-saver
 
-// Media IDs already handled this viewer session -- both saved items and items
-// rejected by the allow-list, so a rejected item costs one list lookup rather
-// than one per `-layoutSubviews` pass.
+// What was already checked, saved or not.
 static NSMutableSet<NSString *> *SPKStoryAutoSaveSessionKeys(void) {
     static NSMutableSet<NSString *> *keys = nil;
     static dispatch_once_t onceToken;
@@ -99,7 +96,7 @@ void SPKStoryAutoSaveConsiderOverlay(UIView *overlayView) {
     if (![SPKUtils getBoolPref:kSPKStoryAutoSaveEnabledKey])
         return;
 
-    // Memoized per displayed item on the overlay, so this is cheap on repeat passes.
+    // Remembered, so it is quick the next time.
     SPKStoryContext *context = SPKStoryContextFromOverlay(overlayView);
     if (!context.media)
         return;
@@ -118,8 +115,7 @@ void SPKStoryAutoSaveConsiderOverlay(UIView *overlayView) {
         return;
     }
 
-    // Claim the item before any async work so later passes over the same item
-    // can't queue a second download for it.
+    // Noted first, so it is saved once.
     [sessionKeys addObject:mediaID];
 
     NSString *username = SPKStoryUsernameForContext(context);
@@ -127,27 +123,22 @@ void SPKStoryAutoSaveConsiderOverlay(UIView *overlayView) {
     SPKGallerySaveMetadata *metadata = nil;
     if (!SPKResolveGalleryDownloadForMedia(context.media, SPKActionButtonSourceStories, username,
                                            NULL, &videoURL, &metadata)) {
-        SPKLog(@"Stories", @"[Sparkle AutoSave] No downloadable media for story mediaID=%@ user=@%@", mediaID, username);
         return;
     }
     BOOL isVideo = (videoURL != nil);
 
-    // Durable guard: the session set only covers this viewer session.
+    // For the previous sessions.
     SPKGalleryMediaType mediaType = isVideo ? SPKGalleryMediaTypeVideo : SPKGalleryMediaTypeImage;
     SPKDownloadDestination destination = SPKAutoSaveDestination();
     if ([SPKDownloadDuplicatePolicy destinationContainsMediaForMetadata:metadata
                                                               mediaType:mediaType
                                                             destination:destination]) {
-        SPKLog(@"Stories", @"[Sparkle AutoSave] Already in %@, skipping mediaID=%@ user=@%@",
-               SPKDownloadDestinationDisplayName(destination), mediaID, username);
         return;
     }
 
-    SPKLog(@"Stories", @"[Sparkle AutoSave] Saving story mediaID=%@ user=@%@ video=%d", mediaID, username, isVideo);
     if (!SPKAutoSaveSubmitMedia(context.media, SPKActionButtonSourceStories, username, kSPKNotificationStoryAutoSave)) {
-        // Nothing was queued, so let the item be retried next time it's displayed.
+        // Not saved, so it can be tried again.
         [sessionKeys removeObject:mediaID];
-        SPKLog(@"Stories", @"[Sparkle AutoSave] Failed to submit mediaID=%@ user=@%@", mediaID, username);
     }
 }
 
@@ -174,9 +165,7 @@ BOOL SPKStoryAutoSaveAppliesToCurrentUser(SPKStoryContext *context) {
     return SPKStoryAutoSaveAppliesToUser(pk);
 }
 
-// The menu action reads as "does auto-save currently apply to this user?", which in
-// All Users mode means removing them from the exclusion list and in Selected Users
-// mode means adding them to the inclusion list. Both are the same toggle underneath.
+// With everyone saved, the list leaves people out; otherwise it names them.
 NSString *SPKStoryAutoSaveCurrentUserActionTitle(SPKStoryContext *context) {
     NSString *pk = nil;
     if (!SPKStoryAutoSaveResolveCurrentUser(context, NULL, &pk))
@@ -206,14 +195,12 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
 
     BOOL appliedBefore = SPKStoryAutoSaveAppliesToUser(pk);
     NSString *fullName = SPKStoryFullNameForContext(context);
-    // A nil avatar here is fine: -buildItems re-resolves it by PK on each load.
+    // The picture is found later.
     NSString *profilePicUrl = spkDirectUserResolverProfilePicURLStringForPK(pk);
 
     SPKStoryToggleAutoSaveForPK(pk, username, fullName, profilePicUrl);
 
-    // Users who just started auto-saving shouldn't have to wait for the next item:
-    // drop this item's "already considered" memo and re-check the story on screen.
-    // Only this key is dropped, so other users' memos survive the toggle.
+    // The story on screen is checked again.
     if (!appliedBefore) {
         NSString *mediaID = SPKStoryMediaIdentifierForContext(context);
         if (mediaID.length > 0)

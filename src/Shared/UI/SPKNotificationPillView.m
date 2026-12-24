@@ -6,9 +6,8 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <CoreText/CoreText.h>
-#import <os/log.h>
 
-FOUNDATION_EXPORT void SPKLogMessage(NSString *category, os_log_type_t type, NSString *format, ...) NS_FORMAT_FUNCTION(3, 4);
+FOUNDATION_EXPORT void SPKLog(NSString *category, NSString *format, ...) NS_FORMAT_FUNCTION(2, 3);
 
 @interface SPKUtils : NSObject
 + (UIColor *)SPKColor_InstagramBlue;
@@ -18,9 +17,7 @@ FOUNDATION_EXPORT void SPKLogMessage(NSString *category, os_log_type_t type, NSS
 + (NSString *)getStringPref:(NSString *)key;
 @end
 
-// iOS 26 Liquid Glass for the notification pill. UIGlassEffect is an iOS-26-SDK
-// class, so it's resolved at runtime (the build targets the 16.2 SDK). Falls
-// back to the material blur when unavailable or the toggle is off.
+// Glass since iOS 26 when the option is on, a blur otherwise.
 static BOOL SPKNotificationPillGlassActive(void) {
     if (@available(iOS 26.0, *)) {
         if (!NSClassFromString(@"UIGlassEffect"))
@@ -33,8 +30,6 @@ static BOOL SPKNotificationPillGlassActive(void) {
 static UIVisualEffect *SPKNotificationPillBackgroundEffect(void) {
     if (SPKNotificationPillGlassActive()) {
         Class glassClass = NSClassFromString(@"UIGlassEffect");
-        // UIGlassEffect is instantiated with -init (it does NOT implement the
-        // +effect convenience constructor that UIBlurEffect offers).
         if (glassClass && [glassClass instancesRespondToSelector:@selector(init)]) {
             UIVisualEffect *glass = [[glassClass alloc] init];
             if ([glass isKindOfClass:[UIVisualEffect class]])
@@ -74,8 +69,6 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 
 @interface SPKNotificationPillView () <UIGestureRecognizerDelegate>
 @property (nonatomic, strong) UIVisualEffectView *blurView;
-@property (nonatomic, strong) UIView *chromeOverlayView;
-@property (nonatomic, strong) CAGradientLayer *chromeGradientLayer;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
 @property (nonatomic, strong) UIStackView *textStack;
@@ -103,14 +96,13 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 @property (nonatomic, assign) BOOL isErrorState;
 @property (nonatomic, readwrite) BOOL isDismissing;
 
-// --- Dynamic style properties ---
 @property (nonatomic, strong) CAShapeLayer *progressRingTrackLayer;
 @property (nonatomic, strong) CAShapeLayer *progressRingLayer;
 @property (nonatomic, strong) UIPanGestureRecognizer *panGesture;
 @property (nonatomic, assign) CGPoint panOriginCenter;
 @property (nonatomic, assign) BOOL indeterminate;
 
-// --- Instagram style: IG's own toast view drawn in place of the pill chrome ---
+// Instagram's own view, used in its style.
 @property (nonatomic, assign) BOOL instagramSkin;
 @property (nonatomic, strong) UIView *instagramToastView;
 @property (nonatomic, strong) UIView *instagramProgressRing;
@@ -130,10 +122,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 - (void)applyCurrentVisualStyleAnimated:(BOOL)animated;
 - (void)spk_applyProgressModeInfoIcon;
 - (void)spk_setPillHeight:(CGFloat)height;
-- (CGFloat)spk_subtitleRowLayoutHeight;
-- (CGFloat)spk_progressBarHeightMatchingSubtitle;
 - (float)sanitizedProgressValue:(float)progress;
-// Dynamic style helpers
 - (void)spk_updateRingPath;
 - (UIColor *)spk_glowColorForTone:(SPKPillVisualTone)tone;
 - (UIColor *)spk_toneColor:(SPKPillVisualTone)tone;
@@ -216,29 +205,8 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
         [_blurView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
     ]];
 
-    // Liquid Glass provides automatic content legibility (text/icons adapt to the
-    // background luminosity behind the glass) ONLY for content placed inside the
-    // effect view's contentView. On glass we therefore host the foreground there;
-    // on material (iOS <= 18) we keep the existing parenting on self unchanged.
+    // Inside the glass, so the text follows it, light or dark.
     UIView *contentHost = SPKNotificationPillGlassActive() ? _blurView.contentView : self;
-
-    _chromeOverlayView = [[UIView alloc] init];
-    _chromeOverlayView.userInteractionEnabled = NO;
-    _chromeOverlayView.translatesAutoresizingMaskIntoConstraints = NO;
-    [contentHost addSubview:_chromeOverlayView];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_chromeOverlayView.topAnchor constraintEqualToAnchor:contentHost.topAnchor],
-        [_chromeOverlayView.bottomAnchor constraintEqualToAnchor:contentHost.bottomAnchor],
-        [_chromeOverlayView.leadingAnchor constraintEqualToAnchor:contentHost.leadingAnchor],
-        [_chromeOverlayView.trailingAnchor constraintEqualToAnchor:contentHost.trailingAnchor],
-    ]];
-
-    _chromeGradientLayer = [CAGradientLayer layer];
-    _chromeGradientLayer.startPoint = CGPointMake(0.0, 0.0);
-    _chromeGradientLayer.endPoint = CGPointMake(1.0, 1.0);
-    _chromeGradientLayer.opacity = 0.9;
-    [_chromeOverlayView.layer addSublayer:_chromeGradientLayer];
 
     _iconBadgeView = [[UIView alloc] init];
     _iconBadgeView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -362,7 +330,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     self.tone = SPKPillVisualToneInfo;
     [self applyTone:self.tone animated:NO];
 
-    // --- Dynamic style: progress ring on icon badge ---
+    // The circle that shows the progress.
     _progressRingTrackLayer = [CAShapeLayer layer];
     _progressRingTrackLayer.fillColor = [UIColor clearColor].CGColor;
     _progressRingTrackLayer.strokeColor = [[UIColor whiteColor] colorWithAlphaComponent:0.15].CGColor;
@@ -380,7 +348,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     _progressRingLayer.hidden = YES;
     [_iconBadgeView.layer addSublayer:_progressRingLayer];
 
-    // --- Dynamic style: pan gesture for swipe-to-dismiss ---
+    // A swipe closes it.
     _panGesture = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
     _panGesture.enabled = NO;
     [self addGestureRecognizer:_panGesture];
@@ -392,7 +360,6 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.chromeGradientLayer.frame = self.chromeOverlayView.bounds;
     self.iconBadgeGradientLayer.frame = self.iconBadgeView.bounds;
     if (!self.progressView.hidden) {
         CGFloat h = CGRectGetHeight(self.progressView.bounds);
@@ -400,7 +367,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
             self.progressView.layer.cornerRadius = h * 0.5;
         }
     }
-    // Update ring path when icon badge bounds change
+    // The circle follows the icon.
     [self spk_updateRingPath];
     [self spk_layoutInstagramToastOwnTint];
     [self spk_layoutInstagramProgressRing];
@@ -409,20 +376,9 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     CGFloat effectiveCorner = CGRectGetHeight(self.bounds) / 2.0;
     self.layer.cornerRadius = effectiveCorner;
     self.blurView.layer.cornerRadius = effectiveCorner;
-    self.chromeOverlayView.layer.cornerRadius = effectiveCorner;
     self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds
                                                        cornerRadius:effectiveCorner]
                                 .CGPath;
-}
-
-- (NSArray<UIColor *> *)chromeColorsForTone:(SPKPillVisualTone)tone {
-    (void)tone;
-    return @[
-        [UIColor colorWithWhite:0.0
-                          alpha:0.0],
-        [UIColor colorWithWhite:0.0
-                          alpha:0.0]
-    ];
 }
 
 - (NSArray<UIColor *> *)badgeColorsForTone:(SPKPillVisualTone)tone {
@@ -494,8 +450,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     }
 }
 
-- (UIColor *)iconTintForTone:(SPKPillVisualTone)tone {
-    (void)tone;
+- (UIColor *)iconTint {
     if (SPKNotificationPillGlassActive())
         return [UIColor labelColor];
     return [UIColor colorWithWhite:1.0 alpha:0.95];
@@ -520,9 +475,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 }
 
 - (void)applyCurrentVisualStyleAnimated:(BOOL)animated {
-    // Instagram's toast view draws its own background and shadow, and the pill's own
-    // chrome is hidden under it, so there is nothing to restyle. The pill's code calls
-    // this on every progress tick, inside an animation.
+    // Instagram draws it all: nothing to change.
     if (self.instagramSkin) {
         self.layer.borderWidth = 0.0;
         self.layer.shadowOpacity = 0.0;
@@ -531,16 +484,13 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     }
     void (^applyColors)(void) = ^{
         BOOL glassActive = SPKNotificationPillGlassActive();
-        // Keep the effect in sync with the toggle, and drop the hand-rolled
-        // border that fakes depth on flat material — Liquid Glass renders its
-        // own edge/specular, so the manual border fights it.
+        // The glass draws its own edge.
         self.blurView.effect = SPKNotificationPillBackgroundEffect();
         self.layer.borderWidth = glassActive ? 0.0 : 0.65;
 
         self.layer.borderColor = [self pillBorderColorForCurrentStyle].CGColor;
         self.iconBadgeView.layer.borderColor = [self iconBadgeBorderColorForCurrentStyle].CGColor;
         self.closeButton.layer.borderColor = [self closeButtonBorderColorForCurrentStyle].CGColor;
-        self.chromeGradientLayer.colors = [self gradientColorsFrom:[self chromeColorsForTone:self.tone]];
         self.iconBadgeGradientLayer.colors = [self gradientColorsFrom:[self badgeColorsForTone:self.tone]];
         [self updateProgressViewColorsForTone:self.tone];
         self.titleLabel.textColor = [self titleColorForCurrentStyle];
@@ -555,11 +505,6 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
         self.blurView.layer.cornerRadius = effectiveCorner;
         self.blurView.layer.cornerCurve = kCACornerCurveContinuous;
         self.blurView.clipsToBounds = YES;
-        self.chromeOverlayView.layer.cornerRadius = effectiveCorner;
-        self.chromeOverlayView.layer.cornerCurve = kCACornerCurveContinuous;
-        self.chromeOverlayView.clipsToBounds = YES;
-
-        self.chromeGradientLayer.opacity = 0.0;
         BOOL glowEnabled = [SPKUtils getBoolPref:@"notifs_pill_glow"];
         UIColor *glowColor = [self spk_glowColorForTone:self.tone];
         self.layer.shadowColor = glowColor.CGColor;
@@ -597,19 +542,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     [self applyCurrentVisualStyleAnimated:animated];
 }
 
-- (CGFloat)spk_subtitleRowLayoutHeight {
-    UIFont *font = self.subtitleLabel.font ?: [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    return ceil(font.lineHeight);
-}
-
-- (CGFloat)spk_progressBarHeightMatchingSubtitle {
-    CGFloat line = [self spk_subtitleRowLayoutHeight];
-    CGFloat third = line / 3.0;
-    return MAX(2.0, ceil(third));
-}
-
-// The pill's own height for its state. Instagram's toast keeps the height Instagram
-// measures (-spk_syncInstagramSkin); resetting it here made it bounce on every tick.
+// Instagram's style has its own height.
 - (void)spk_setPillHeight:(CGFloat)height {
     if (self.instagramSkin)
         return;
@@ -618,7 +551,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 
 - (void)spk_applyProgressModeInfoIcon {
     self.iconView.image = SPKNotificationIconNamed(@"info_filled", self.instagramSkin);
-    self.iconView.tintColor = [self iconTintForTone:SPKPillVisualToneInfo];
+    self.iconView.tintColor = [self iconTint];
 }
 
 - (void)setProgressVisible:(BOOL)visible {
@@ -723,7 +656,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     self.subtitleLabel.hidden = (subtitle.length == 0);
     [self updateToastWidthForTitle:self.titleLabel.text subtitle:subtitle];
 
-    // A toast has no button; the one from a previous progress state is hidden below.
+    // No button here.
     [self spk_setPillHeight:[self spk_dynamicHeightForButton:NO]];
     [self setProgressVisible:NO];
     [self setCloseButtonVisible:NO];
@@ -733,7 +666,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
                                 ? (icon ?: [self defaultIconForTone:visualTone])
                                 : [self defaultIconForTone:visualTone];
     self.iconView.image = resolvedIcon;
-    self.iconView.tintColor = [self iconTintForTone:visualTone];
+    self.iconView.tintColor = [self iconTint];
     [self applyTone:visualTone animated:YES];
 
     [UIView animateWithDuration:0.24
@@ -847,10 +780,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
     [self setProgress:progress bytesWritten:self.currentBytesWritten totalBytesExpected:self.currentBytesExpected animated:animated];
 }
 
-// Work with no measurable progress (a single API request) has nothing to report as a
-// percentage, so the ring spins as a short arc and the subtitle row is dropped
-// entirely rather than sitting at a misleading "0%". Any real progress update takes
-// the pill straight back to the determinate presentation.
+// Turns when there is no percentage to show.
 - (void)setProgressIndeterminate:(BOOL)indeterminate {
     if (self.mode != SPKNotificationPillModeProgress) {
         [self configureForProgressMode];
@@ -998,10 +928,6 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
                      completion:nil];
 }
 
-- (void)showSuccess {
-    [self showSuccessWithTitle:@"Download complete" subtitle:nil icon:nil];
-}
-
 - (void)showSuccessWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(UIImage *)icon {
     [self spk_stopIndeterminateSpin];
     if (self.mode != SPKNotificationPillModeProgress) {
@@ -1026,7 +952,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
                        options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowAnimatedContent
                     animations:^{
                         self.iconView.image = checkImage;
-                        self.iconView.tintColor = [self iconTintForTone:SPKPillVisualToneSuccess];
+                        self.iconView.tintColor = [self iconTint];
                         self.titleLabel.text = title.length ? title : @"Download complete";
                         self.subtitleLabel.text = subtitle;
                         self.subtitleLabel.hidden = (subtitle.length == 0);
@@ -1075,7 +1001,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
                        options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowAnimatedContent
                     animations:^{
                         self.iconView.image = errorImage;
-                        self.iconView.tintColor = [self iconTintForTone:SPKPillVisualToneError];
+                        self.iconView.tintColor = [self iconTint];
                         self.titleLabel.text = title.length ? title : @"Download failed";
                         self.subtitleLabel.text = resolvedSubtitle;
                         self.subtitleLabel.hidden = (resolvedSubtitle.length == 0);
@@ -1114,7 +1040,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
                        options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowAnimatedContent
                     animations:^{
                         self.iconView.image = infoImage;
-                        self.iconView.tintColor = [self iconTintForTone:SPKPillVisualToneInfo];
+                        self.iconView.tintColor = [self iconTint];
                         self.titleLabel.text = title.length ? title : @"Info";
                         self.subtitleLabel.text = subtitle;
                         self.subtitleLabel.hidden = (subtitle.length == 0);
@@ -1218,8 +1144,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
         return;
     }
 
-    // The Instagram style has no separate dismiss button, so a failed pill with nothing
-    // to retry or open is dismissed by tapping it.
+    // Without a button, a tap closes it.
     if (self.instagramSkin && self.isErrorState) {
         [self dismissWithCompletion:nil];
         return;
@@ -1235,8 +1160,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
         return;
     }
 
-    // Body tap while still running: invoke the progress-tap hook without
-    // dismissing (used to jump to the originating screen mid-operation).
+    // A tap during the work opens its page.
     if (!self.isCompleted && self.onTapWhenProgress) {
         self.onTapWhenProgress();
     }
@@ -1279,13 +1203,10 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
 
 #pragma mark - Instagram Style
 
-// Model cases of IGActionableConfirmationToastViewModel follow its ivar groups: text 0,
-// photo 1, ..., localImage 5, ..., alert 8 (the last one confirmed live on 447). The
-// local image case is the one that takes a plain UIImage icon.
+// Instagram's number for a message with an icon.
 static unsigned long long const kSPKInstagramToastLocalImageSubtype = 5;
 static CGFloat const kSPKInstagramToastMaxWidth = 420.0;
-// Instagram presents its toast 8pt in from each screen edge (measured against a
-// native toast), against the pill's 12pt.
+// The margins of Instagram's own messages.
 static CGFloat const kSPKInstagramToastSideMargin = 8.0;
 static CGFloat const kSPKInstagramProgressRingWidth = 2.5;
 
@@ -1296,8 +1217,7 @@ static id SPKInstagramToastIvar(id object, const char *name) {
     return ivar ? object_getIvar(object, ivar) : nil;
 }
 
-// The toast lives in Sparkle's own window, which doesn't follow Instagram's in-app
-// appearance override, so it copies it from Instagram's window.
+// Dark or light, like Instagram.
 static UIUserInterfaceStyle SPKInstagramAppInterfaceStyle(UIWindow *excluding) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class])
@@ -1310,9 +1230,7 @@ static UIUserInterfaceStyle SPKInstagramAppInterfaceStyle(UIWindow *excluding) {
     return UIUserInterfaceStyleUnspecified;
 }
 
-// The local image toast pads 12pt at the sides and 15pt vertically, while Instagram's
-// own confirmations pad 16pt all round (measured on 448). A private subclass re-pads
-// the content after Instagram lays it out.
+// The same margins as Instagram's messages.
 static CGFloat const kSPKInstagramToastPadding = 16.0;
 static CGFloat const kSPKInstagramToastLocalImageVerticalPadding = 15.0;
 
@@ -1328,7 +1246,7 @@ static NSArray<UIView *> *SPKInstagramToastContentViews(UIView *toastView) {
     return views;
 }
 
-// Where a text line has to end: before the right-hand button, or at the padding.
+// Where the text stops: at the button or at the margin.
 static CGFloat SPKInstagramToastTextLimit(UIView *toastView) {
     CGFloat textLimit = CGRectGetWidth(toastView.bounds) - kSPKInstagramToastPadding;
     for (NSString *name in @[ @"_rightButton", @"_rightStyledTextButton" ]) {
@@ -1350,7 +1268,7 @@ static void SPKInstagramToastLayoutSubviews(UIView *self, SEL _cmd) {
     if (views.count == 0 || ![views containsObject:icon])
         return;
 
-    // Frames in the toast's own space: the content sits inside its effect view.
+    // In the view of the message.
     CGFloat dx = kSPKInstagramToastPadding - [icon.superview convertPoint:icon.frame.origin toView:self].x;
     CGFloat minY = CGFLOAT_MAX, maxY = -CGFLOAT_MAX;
     for (UIView *view in views) {
@@ -1360,8 +1278,7 @@ static void SPKInstagramToastLayoutSubviews(UIView *self, SEL _cmd) {
     }
     CGFloat dy = (CGRectGetHeight(self.bounds) - (maxY - minY)) / 2.0 - minY;
 
-    // Text views are sized to their text, so they move whole. Only a line that would
-    // now run into the right-hand button gives up the overlap.
+    // Only a text that is too long becomes shorter.
     CGFloat textLimit = SPKInstagramToastTextLimit(self);
     for (UIView *view in views) {
         CGRect frame = view.frame;
@@ -1406,8 +1323,7 @@ static Class SPKInstagramToastViewClass(void) {
 
 - (UIView *)spk_makeInstagramToastView {
     UIView *toastView = [[SPKInstagramToastViewClass() alloc] initWithFrame:CGRectZero];
-    // Touches stay with the pill (tap, swipe to dismiss, press feedback); the right
-    // button is hit-tested in -handleTap.
+    // The tweak receives the touches.
     toastView.userInteractionEnabled = NO;
     toastView.translatesAutoresizingMaskIntoConstraints = NO;
     return toastView;
@@ -1424,8 +1340,7 @@ static Class SPKInstagramToastViewClass(void) {
     self.instagramToastView = toastView;
 }
 
-// Instagram's toast keeps the previous subtitle when a model without one is
-// configured, so dropping the subtitle (a finished download) takes a fresh view.
+// A new view, since the old one would keep its second line.
 - (void)spk_replaceInstagramToastView {
     UIView *fresh = [self spk_makeInstagramToastView];
     if (!fresh)
@@ -1450,11 +1365,8 @@ static Class SPKInstagramToastViewClass(void) {
         return;
     self.instagramSkin = YES;
 
-    // The pill keeps its own views as the state the rest of this class reads and
-    // writes; they are only hidden. The close button is faded rather than hidden
-    // because -setCloseButtonVisible: toggles its hidden flag.
+    // Hidden, not removed: the rest of the code still uses them.
     self.blurView.hidden = YES;
-    self.chromeOverlayView.hidden = YES;
     self.iconBadgeView.hidden = YES;
     self.textStack.hidden = YES;
     self.closeButton.alpha = 0.0;
@@ -1463,8 +1375,7 @@ static Class SPKInstagramToastViewClass(void) {
 
     [self spk_attachInstagramToastView:toastView];
 
-    // Progress is a ring in the icon slot: the toast has no room for a bar, and the
-    // info glyph says nothing while a download runs.
+    // A circle in place of the icon.
     UIView *ring = [[UIView alloc] init];
     ring.userInteractionEnabled = NO;
     ring.hidden = YES;
@@ -1482,12 +1393,10 @@ static Class SPKInstagramToastViewClass(void) {
     self.instagramProgressRingFill = ringFill;
 }
 
-// A template glyph redrawn at exactly the width the model reserves: the image view
-// doesn't scale it up, so a smaller glyph would sit small in the middle of the slot.
-// It's coloured afterwards to match the title (see -spk_colorInstagramIconLikeTitle).
+// Drawn at its exact size, or it would be too small.
 - (UIImage *)spk_instagramIconForCurrentState {
     CGFloat side = kSPKNotificationInstagramIconSize;
-    // A blank glyph keeps the slot while the progress ring stands in for it.
+    // An empty icon keeps the place of the circle.
     if ([self spk_instagramProgressRunning]) {
         static UIImage *blank;
         static dispatch_once_t onceToken;
@@ -1513,8 +1422,7 @@ static Class SPKInstagramToastViewClass(void) {
     return [sized imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
-// The tone lives in the toast's tint, so the icon wears the title's colour, read from
-// what Instagram actually rendered rather than guessed.
+// The color of the title.
 - (void)spk_colorInstagramIconLikeTitle {
     id iconView = SPKInstagramToastIvar(self.instagramToastView, "_localThumbnailImageView");
     if ([iconView isKindOfClass:UIImageView.class])
@@ -1550,7 +1458,7 @@ static UIUserInterfaceStyle SPKInstagramToastStyleForAppStyle(UIUserInterfaceSty
     return appStyle == UIUserInterfaceStyleDark ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
 }
 
-// A toast matching the app has light text in dark mode and dark text in light mode.
+// Light text in dark mode, dark text in light mode.
 - (BOOL)spk_instagramToastContrastsWrongWayForAppStyle:(UIUserInterfaceStyle)appStyle {
     id titleView = SPKInstagramToastIvar(self.instagramToastView, "_titleView");
     if (![titleView isKindOfClass:UIView.class])
@@ -1575,24 +1483,21 @@ static UIUserInterfaceStyle SPKInstagramToastStyleForAppStyle(UIUserInterfaceSty
     if (appStyle == UIUserInterfaceStyleUnspecified)
         appStyle = UIScreen.mainScreen.traitCollection.userInterfaceStyle;
     UIUserInterfaceStyle style = SPKInstagramToastStyleForAppStyle(appStyle);
-    // Only on a real change: a trait update makes Instagram's toast restyle itself.
+    // Only when it changes.
     if (self.overrideUserInterfaceStyle != style)
         self.overrideUserInterfaceStyle = style;
 
     BOOL running = [self spk_instagramProgressRunning];
     NSString *title = self.titleLabel.text ?: @"";
     NSString *subtitle = self.subtitleLabel.hidden ? nil : self.subtitleLabel.text;
-    // A ticking percent / bytes line would re-lay out and resize the toast on every
-    // update, and Instagram's digits aren't fixed width. Instagram lays out a stand-in
-    // with the same shape once, and the live numbers are drawn over it.
+    // The numbers change often, so they are written over a fixed text. Nothing moves.
     NSString *liveSubtitle = nil;
     if (running && SPKInstagramTextHasDigits(subtitle) && SPKInstagramToastIvar(self.instagramToastView, "_subtitleView")) {
         liveSubtitle = subtitle;
         subtitle = SPKInstagramStableLayoutText(subtitle);
     }
     self.instagramLiveSubtitleText = liveSubtitle;
-    // Stands in for the pill's close button, shown while running unless the work
-    // cannot be cancelled.
+    // "Cancel", when the work can be stopped.
     NSString *buttonText = running && self.cancellable ? @"Cancel" : nil;
 
 
@@ -1607,9 +1512,7 @@ static UIUserInterfaceStyle SPKInstagramToastStyleForAppStyle(UIUserInterfaceSty
         if (self.instagramShowsSubtitle && subtitle.length == 0)
             [self spk_replaceInstagramToastView];
         [self spk_configureInstagramToastWithTitle:title subtitle:subtitle buttonText:buttonText signature:signature];
-        // Some builds draw the toast in the opposite appearance to the app's. The first
-        // toast checks which way its rendered text contrasts and settles the appearance
-        // once for every later toast, so it can't flip back and forth.
+        // Some messages have the wrong mode, so the first one is checked.
         if (!sSPKInstagramToastAppearanceSettled) {
             sSPKInstagramToastAppearanceSettled = YES;
             if ([self spk_instagramToastContrastsWrongWayForAppStyle:appStyle]) {
@@ -1629,7 +1532,7 @@ static UIUserInterfaceStyle SPKInstagramToastStyleForAppStyle(UIUserInterfaceSty
     [self spk_layoutInstagramLiveSubtitle];
     [self spk_layoutInstagramProgressRing];
 
-    // Re-applied on every sync: the pill's own code resets these to its fixed heights.
+    // Set again each time.
     CGFloat width = self.instagramContentSize.width;
     CGFloat height = self.instagramContentSize.height;
     if (fabs(self.widthConstraint.constant - width) < 0.5 && fabs(self.heightConstraint.constant - height) < 0.5)
@@ -1654,8 +1557,7 @@ static BOOL SPKInstagramTextHasDigits(NSString *text) {
 }
 
 
-// Every digit becomes the widest one, so the text Instagram measures keeps the live
-// text's shape and only changes when a number gains a digit, never on a tick.
+// The widest number, so the size stays the same.
 static NSString *SPKInstagramStableLayoutText(NSString *text) {
     static NSRegularExpression *digits;
     static dispatch_once_t onceToken;
@@ -1665,8 +1567,7 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
     return [digits stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, text.length) withTemplate:@"0"];
 }
 
-// Draws the live progress line exactly where Instagram placed its stand-in, in the
-// same font and colour but with fixed-width digits, and hides the stand-in.
+// Writes the numbers in place of the fixed text.
 - (void)spk_layoutInstagramLiveSubtitle {
     UIView *toastView = self.instagramToastView;
     id candidate = SPKInstagramToastIvar(toastView, "_subtitleView");
@@ -1690,8 +1591,7 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
     }
     if (label.superview != toastView)
         [toastView addSubview:label];
-    // Ticks only change the text: the font, colour and frame are taken from the stand-in
-    // when Instagram has just laid it out.
+    // Only the text changes.
     if (!label.hidden && label.superview == toastView && !self.instagramLiveSubtitleNeedsStyle &&
         CGSizeEqualToSize(toastView.bounds.size, self.instagramLiveSubtitleStyledSize)) {
         if (![label.text isEqualToString:text])
@@ -1701,7 +1601,7 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
     self.instagramLiveSubtitleNeedsStyle = NO;
     self.instagramLiveSubtitleStyledSize = toastView.bounds.size;
 
-    // The stand-in's frame is only current once Instagram has laid out its toast.
+    // Known after the layout.
     [toastView layoutIfNeeded];
 
     UIFont *font = nil;
@@ -1728,8 +1628,7 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
     label.hidden = NO;
     subtitleView.alpha = 0.0;
 
-    // The live line takes the stand-in's position and height but all the room up to the
-    // button, so its wider fixed-width digits only truncate when space really runs out.
+    // Up to the button.
     CGRect frame = [subtitleView convertRect:subtitleView.bounds toView:toastView];
     frame.size.width = MAX(CGRectGetWidth(frame), SPKInstagramToastTextLimit(toastView) - CGRectGetMinX(frame));
     label.frame = frame;
@@ -1745,7 +1644,6 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
     self.instagramConfiguredSignature = signature;
     self.instagramShowsSubtitle = subtitle.length > 0;
     self.instagramLiveSubtitleNeedsStyle = YES;
-    SPKLogMessage(@"Notify", OS_LOG_TYPE_DEBUG, @"Instagram toast configured: %@", [signature stringByReplacingOccurrencesOfString:@"\n" withString:@" | "]);
 
     id model = [NSClassFromString(@"IGActionableConfirmationToastViewModel") new];
     @try {
@@ -1762,7 +1660,7 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
             [model setValue:button forKey:@"localImage_rightButtonContent"];
         }
     } @catch (NSException *exception) {
-        SPKLogMessage(@"Notify", OS_LOG_TYPE_DEFAULT, @"Instagram toast model rejected a field: %@", exception.reason);
+        SPKLog(@"Notifications", @"Could not fill the Instagram banner: %@", exception.reason);
     }
 
     UIView *toastView = self.instagramToastView;
@@ -1770,8 +1668,7 @@ static NSString *SPKInstagramStableLayoutText(NSString *text) {
         [(IGActionableConfirmationToastView *)toastView configureWithViewModel:model];
         [self spk_colorInstagramIconLikeTitle];
     };
-    // Only the title cross-dissolves: a transition snapshots its view, and the glass
-    // background can't be snapshotted, so dissolving the whole toast blinks it.
+    // Only the title fades: the glass cannot.
     id titleView = SPKInstagramToastIvar(toastView, "_titleView");
     if (headlineChanged && self.superview && [titleView isKindOfClass:UIView.class]) {
         [UIView transitionWithView:titleView
@@ -1802,7 +1699,7 @@ static UIVisualEffectView *SPKInstagramToastBackgroundEffectView(UIView *toastVi
     return nil;
 }
 
-// The toast's rounding, from the toast or from the full-size view that draws its background.
+// The round corners.
 static CGFloat SPKInstagramToastCornerRadius(UIView *toastView) {
     if (toastView.layer.cornerRadius >= 1.0)
         return toastView.layer.cornerRadius;
@@ -1815,8 +1712,7 @@ static CGFloat SPKInstagramToastCornerRadius(UIView *toastView) {
     return MIN(size.height / 2.0, 16.0);
 }
 
-// Puts a tint hosted on the toast itself under its content but above any full-size view
-// the toast draws its background with.
+// The color goes under the text.
 static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     UIView *backdrop = nil;
     CGSize size = toastView.bounds.size;
@@ -1834,9 +1730,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
         [toastView insertSubview:tintView atIndex:0];
 }
 
-// With Glow on, tints the toast background in the tone colour of the pill's badge:
-// Liquid Glass takes it on the effect, the older material as a layer under the content.
-// Reapplied after every configure, which may rebuild the background.
+// With the option on, colors the background: blue, green or red.
 - (void)spk_applyInstagramToneTint {
     UIView *toastView = self.instagramToastView;
     if (!toastView)
@@ -1861,21 +1755,19 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
             current = [background.effect valueForKey:@"tintColor"];
         } @catch (__unused NSException *exception) {
         }
-        // Reassigning glass re-materialises it, which shows as a flash, so an
-        // unchanged tint is left alone.
+        // Nothing to change, or it would flash.
         if ([current isEqual:tint])
             return;
-        // An untinted effect is Instagram's own, put back by a configure: the new base.
+        // The glass as Instagram made it.
         if (!current || !self.instagramUntintedEffect)
             self.instagramUntintedEffect = background.effect;
-        // An effect is applied by value, so the tint only takes when a tinted copy is
-        // assigned back.
+        // A copy, since the glass must be set again.
         UIVisualEffect *tinted = [self.instagramUntintedEffect copy];
         @try {
             [tinted setValue:tint forKey:@"tintColor"];
             background.effect = tinted;
         } @catch (NSException *exception) {
-            SPKLogMessage(@"Notify", OS_LOG_TYPE_DEFAULT, @"Glass effect rejected a tint: %@", exception.reason);
+            SPKLog(@"Notifications", @"Could not tint the glass: %@", exception.reason);
         }
         return;
     }
@@ -1889,8 +1781,6 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     }
     UIView *host = background ? background.contentView : toastView;
     if (tintView.superview != host) {
-        if (!background)
-            SPKLogMessage(@"Notify", OS_LOG_TYPE_DEFAULT, @"Instagram toast has no live material, tinting the toast itself");
         [tintView removeFromSuperview];
         tintView.frame = host.bounds;
         if (background)
@@ -1902,8 +1792,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
         tintView.layer.cornerRadius = 0.0;
         tintView.layer.masksToBounds = NO;
     } else {
-        // The toast keeps its own corners unclipped for its shadow, so the tint
-        // rounds itself to match.
+        // The same corners.
         tintView.frame = host.bounds;
         tintView.layer.cornerRadius = SPKInstagramToastCornerRadius(toastView);
         tintView.layer.cornerCurve = toastView.layer.cornerCurve;
@@ -1912,8 +1801,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     tintView.backgroundColor = tint;
 }
 
-// The effect view drawing the toast's background, or nil when the toast draws it itself
-// (410). Liquid Glass always counts, even before the toast's first layout sizes it.
+// The background, or nil when the message draws it itself.
 - (UIVisualEffectView *)spk_instagramToastLiveMaterial {
     UIView *toastView = self.instagramToastView;
     UIVisualEffectView *background = SPKInstagramToastBackgroundEffectView(toastView);
@@ -1930,8 +1818,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     return background;
 }
 
-// A tint hosted on the toast follows its size and rounding, settled in Instagram's own
-// layout; a tint placed for the wrong material before the toast had a size moves here.
+// The color follows the size.
 - (void)spk_layoutInstagramToastOwnTint {
     UIView *toastView = self.instagramToastView;
     UIView *tintView = self.instagramTintView;
@@ -1986,7 +1873,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
                                                     startAngle:-M_PI_2
                                                       endAngle:-M_PI_2 + 2.0 * M_PI
                                                      clockwise:YES];
-    // Same colour rule as the icon it replaces: the title's.
+    // The color of the title.
     UIColor *color = [self spk_instagramTitleColor];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -1999,7 +1886,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     [CATransaction commit];
 
     if (self.indeterminate) {
-        // A short arc spinning, like the pill's ring.
+        // A part of a circle that turns.
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         self.instagramProgressRingFill.strokeEnd = 0.28;
@@ -2026,7 +1913,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
 }
 
 - (BOOL)spk_instagramRightButtonContainsTap {
-    // 448 renders text buttons through the styled button; 410 through the plain one.
+    // The button can be either one.
     for (NSString *name in @[ @"_rightButton", @"_rightStyledTextButton" ]) {
         id candidate = SPKInstagramToastIvar(self.instagramToastView, name.UTF8String);
         if (![candidate isKindOfClass:UIView.class])
@@ -2053,7 +1940,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     CGPoint center = CGPointMake(CGRectGetMidX(ringRect), CGRectGetMidY(ringRect));
     CGFloat radius = MIN(CGRectGetWidth(ringRect), CGRectGetHeight(ringRect)) / 2.0;
 
-    // Start at 12 o'clock (-π/2), draw clockwise
+    // From the top, to the right
     UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:center
                                                         radius:radius
                                                     startAngle:-M_PI_2
@@ -2069,9 +1956,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     return [self spk_toneColor:tone];
 }
 
-// Instagram's own colours for each tone, resolved for what the notification sits on:
-// the pill's material is always dark, while Liquid Glass and the Instagram style follow
-// the appearance. Resolved here because the layers these feed take CGColors.
+// Instagram's colors, light or dark depending on what is behind.
 - (UIColor *)spk_toneColor:(SPKPillVisualTone)tone {
     UIColor *color;
     switch (tone) {
@@ -2092,14 +1977,13 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     return [color resolvedColorWithTraitCollection:traits];
 }
 
-// The pill's height for its current text. A subtitle too long for one line at the widest
-// pill wraps onto a second line and the pill grows by it; past two lines it truncates.
+// One line, or two for a long text.
 - (CGFloat)spk_dynamicHeightForButton:(BOOL)hasButton {
     if (self.subtitleLabel.hidden) {
         self.subtitleLabel.numberOfLines = 1;
         return kDynamicPillHeight;
     }
-    // The Instagram style is laid out by Instagram's own toast view.
+    // Instagram decides.
     if (self.instagramSkin) {
         self.subtitleLabel.numberOfLines = 1;
         return kDynamicTallHeight;
@@ -2123,7 +2007,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
 }
 
 - (void)spk_updateDynamicWidthForTitle:(NSString *)title subtitle:(NSString *)subtitle hasButton:(BOOL)hasButton {
-    // The Instagram style takes its size from Instagram's toast view instead.
+    // Instagram decides.
     if (!self.widthConstraint || self.instagramSkin)
         return;
 
@@ -2150,10 +2034,10 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
 
     CGFloat textWidth = MAX(titleWidth, subtitleWidth);
 
-    // icon padding + icon + gap + text + trailing padding
+    // the icon and the text
     CGFloat fixedWidth = kHorizontalPad + kIconBadgeSize + 10.0 + kHorizontalPad;
     if (hasButton) {
-        fixedWidth += 24.0 + 13.0 + 10.0; // button width + trailing + gap
+        fixedWidth += 24.0 + 13.0 + 10.0; // the button
     }
 
     CGFloat targetWidth = ceil(textWidth) + fixedWidth;
@@ -2168,7 +2052,6 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
 
     self.widthConstraint.constant = newWidth;
 
-    // Spring-animate the bounds change
     [UIView animateWithDuration:0.4
                           delay:0
          usingSpringWithDamping:0.72
@@ -2192,19 +2075,19 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
     case UIGestureRecognizerStateChanged: {
         CGFloat yDelta = translation.y;
         if (isBottom) {
-            // Bottom position: dismiss is down (positive values), rubberband up (negative values)
+            // At the bottom, it closes downwards
             if (yDelta < 0) {
                 yDelta = yDelta * 0.25;
             }
         } else {
-            // Top position: dismiss is up (negative values), rubberband down (positive values)
+            // At the top, it closes upwards
             if (yDelta > 0) {
                 yDelta = yDelta * 0.25;
             }
         }
         self.center = CGPointMake(self.panOriginCenter.x, self.panOriginCenter.y + yDelta);
 
-        // Fade out as it moves towards the dismissal direction
+        // Fades as it moves
         CGFloat progress = 0.0;
         if (isBottom) {
             progress = MIN(1.0, MAX(0.0, yDelta / 60.0));
@@ -2230,7 +2113,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
         if (shouldDismiss) {
             [self dismiss];
         } else {
-            // Snap back with spring
+            // Goes back in place
             [UIView animateWithDuration:0.4
                                   delay:0
                  usingSpringWithDamping:0.7

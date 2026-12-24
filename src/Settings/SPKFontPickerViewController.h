@@ -6,9 +6,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Settings > Interface > App Font. A specimen card for the selected font over a
-/// list of the default face plus every imported family, each row set in its own
-/// typeface. Owns importing and deleting the font files.
+/// Settings > Interface > App font: a sample of the chosen font, then the default font and the
+/// imported ones. Fonts are imported and deleted here.
 @interface SPKFontPickerViewController : SPKSettingsViewController
 @end
 

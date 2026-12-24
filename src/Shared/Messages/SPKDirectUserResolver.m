@@ -2,8 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-// Weak so account-switch / logout drops it; the hook re-stamps on every
-// cache delta.
+// Forgotten when the account changes.
 static __weak id spkCachedApplicator = nil;
 
 void spkDirectUserResolverSetActiveApplicator(id applicator) {
@@ -66,8 +65,7 @@ NSString *spkDirectUserResolverProfilePicURLStringFromUser(id user) {
 
 #pragma mark - PK lookup
 
-// applicator._userMap._objectMap._objects (NSMapTable). IG mutates the map
-// on its own queue so the lookup hops onto _queue when present.
+// Read in turn with Instagram.
 id spkDirectUserResolverUserForPK(NSString *pk) {
     if (pk.length == 0)
         return nil;

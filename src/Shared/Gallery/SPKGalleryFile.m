@@ -33,16 +33,8 @@ static dispatch_queue_t SPKGalleryThumbnailStateQueue(void) {
     return queue;
 }
 
-// Reads and decodes off the main thread. UIImage(contentsOfFile:) only maps the
-// file and defers the JPEG decode to the CA commit, so a grid that loads
-// thumbnails inside cellForItemAtIndexPath pays a decode per cell on the main
-// thread while scrolling. Loads run here instead.
-// Serial on purpose. A fast scroll enqueues a load for every cell that passes,
-// and each block does blocking file I/O -- on a concurrent queue GCD reacts to
-// the blocked threads by spawning more, up to dozens, which saturates every core
-// and starves the main thread that the scroll is running on. Decoding a 300px
-// thumbnail is ~1ms, so one queue drains a backlog fast enough and costs the
-// scroll nothing.
+// Previews are loaded here, away from the screen, so the list scrolls smoothly. One at a time:
+// many at once would slow the phone down.
 static dispatch_queue_t SPKGalleryThumbnailLoadQueue(void) {
     static dispatch_queue_t queue;
     static dispatch_once_t onceToken;
@@ -65,8 +57,7 @@ static dispatch_queue_t SPKGalleryThumbnailRenderQueue(void) {
     return queue;
 }
 
-// Forces the decode now, so what lands in the cache is a ready-to-draw bitmap
-// and the main thread only has to blit it.
+// Ready to draw, so the screen only has to show it.
 static UIImage *SPKGalleryDecodedImage(UIImage *image) {
     CGImageRef cgImage = image.CGImage;
     if (!cgImage) {
@@ -133,10 +124,8 @@ static NSString *SPKGalleryNormalizedExtension(NSString *_Nullable origExt, SPKG
         videoExts = [NSSet setWithArray:@[ @"mp4", @"mov", @"m4v", @"webm" ]];
         audioExts = [NSSet setWithArray:@[ @"m4a", @"aac", @"mp3", @"wav", @"caf", @"aiff", @"flac", @"opus", @"ogg" ]];
     });
-    // Only keep the original extension when it belongs to the SAME category as the
-    // requested media type. Otherwise we'd e.g. keep a ".mp4" extension for audio
-    // (audio extracted from a video container), which makes the file look like a
-    // video to every downstream extension-based check and breaks duplicate detection.
+    // The extension stays only when it fits the type: a sound named like a video would be taken
+    // for one.
     if (e.length > 0 && e.length <= 5) {
         if (mediaType == SPKGalleryMediaTypeAudio && [audioExts containsObject:e])
             return e;
@@ -177,7 +166,7 @@ static NSString *SPKGallerySourceSlug(SPKGallerySource source) {
     }
 }
 
-/// Path component for a canonical web post/reel link (`/p/` or `/reel/`). Stories are intentionally excluded — they use `/stories/<user>/<pk>/` instead, built separately. Returns nil for sources that have no shareable post link.
+/// "p" or "reel" in the link of a post, or nil. A story has another kind of link.
 static NSString *SPKGalleryPostPathComponentForSource(SPKGallerySource source) {
     switch (source) {
     case SPKGallerySourceReels:
@@ -199,7 +188,7 @@ static long long SPKEpochMillisecondsForDate(NSDate *date) {
     return (long long)llround(interval * 1000.0);
 }
 
-/// Safe single path segment: ASCII-ish, no path separators.
+/// Without the signs that a link or a folder does not allow.
 static NSString *SPKSanitizedGalleryUsername(NSString *raw) {
     if (!raw.length) {
         return @"";
@@ -283,7 +272,7 @@ static NSDate *_Nullable SPKParseCompactDigitDateFromString(NSString *s) {
     return [fmt8 dateFromString:s];
 }
 
-/// Parses unix epoch seconds/milliseconds, with sanity bounds to avoid confusing user ids for timestamps.
+/// Reads a date written as a number, in seconds or milliseconds.
 static NSDate *_Nullable SPKParseEpochDateFromString(NSString *s) {
     if (!SPKDigitsOnlyString(s)) {
         return nil;
@@ -296,17 +285,14 @@ static NSDate *_Nullable SPKParseEpochDateFromString(NSString *s) {
         return nil;
     }
     NSTimeInterval seconds = (s.length >= 13) ? ((NSTimeInterval)raw / 1000.0) : (NSTimeInterval)raw;
-    // Keep plausible Instagram-era timestamps and avoid treating pk values as epochs.
-    if (seconds < 946684800.0 || seconds > 4102444800.0) { // 2000-01-01 ... 2100-01-01
+    // A number outside these dates is an account, not a date.
+    if (seconds < 946684800.0 || seconds > 4102444800.0) { // from 2000 to 2100
         return nil;
     }
     return [NSDate dateWithTimeIntervalSince1970:seconds];
 }
 
-/// Recognizes slug segments matching `SPKGallerySourceSlug` output (feed, story, reel, ...).
-/// Also recognizes Regram's own basename slugs (tv, dm-story, dm-note, post-audio, highlight-cover)
-/// so imported Regram media strips the slug token instead of folding it into the username — see
-/// SPKRegramImporter for the full source-value → slug table.
+/// Recognizes the source in the name of a file, for files of the tweak and of Regram.
 static BOOL SPKSourceFromBasenameSlug(NSString *low, SPKGallerySource *out) {
     if ([low isEqualToString:@"feed"]) {
         *out = SPKGallerySourceFeed;
@@ -394,7 +380,7 @@ void SPKGalleryApplyImportHeuristicsFromFilename(NSString *fileName, SPKGalleryS
         if (!m.importPostedDate) {
             m.importPostedDate = trailDate;
         }
-        // Backward-compatible fallback: if no epoch/save-time token exists, use trailing date.
+        // Otherwise, the date at the end.
         if (!m.importCapturedDate) {
             m.importCapturedDate = trailDate;
         }
@@ -416,16 +402,12 @@ void SPKGalleryApplyImportHeuristicsFromFilename(NSString *fileName, SPKGalleryS
         return;
     }
 
-    // Only auto-fill a username when the filename matches Sparkle's own export layout
-    // (epoch_user_slug_date — see SPKFileNameForMedia). For arbitrary Files, leave the username
-    // blank rather than guessing a handle from an unrelated file name.
+    // The username is read only in a name written by the tweak.
     if (!(hasLeadEpoch && hasTrailDate)) {
         return;
     }
 
-    // The remaining parts are the username region. A leading digits-only token is the user pk;
-    // rejoin everything after it with "_" so usernames containing underscores survive (this is
-    // the inverse of SPKSanitizedGalleryUsername).
+    // What remains is the username, which can hold "_". A number before it is the account.
     NSUInteger usernameStart = 0;
     if (parts.count >= 2 && SPKDigitsOnlyString(parts[0])) {
         if (!m.sourceUserPK.length) {
@@ -519,21 +501,6 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 @dynamic ownerUsername;
 
 #pragma mark - Save to Gallery
-
-+ (SPKGalleryFile *)saveFileToGallery:(NSURL *)fileURL
-                               source:(SPKGallerySource)source
-                            mediaType:(SPKGalleryMediaType)mediaType
-                                error:(NSError **)error {
-    return [self saveFileToGallery:fileURL source:source mediaType:mediaType folderPath:nil metadata:nil error:error];
-}
-
-+ (SPKGalleryFile *)saveFileToGallery:(NSURL *)fileURL
-                               source:(SPKGallerySource)source
-                            mediaType:(SPKGalleryMediaType)mediaType
-                           folderPath:(NSString *)folderPath
-                                error:(NSError **)error {
-    return [self saveFileToGallery:fileURL source:source mediaType:mediaType folderPath:folderPath metadata:nil error:error];
-}
 
 + (void)applyMetadata:(nullable SPKGallerySaveMetadata *)metadata toFile:(SPKGalleryFile *)file fallbackSource:(SPKGallerySource)fallbackSource {
     if (metadata) {
@@ -699,7 +666,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 
     NSError *copyError;
     if (![fm copyItemAtPath:fileURL.path toPath:destPath error:&copyError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to copy file: %@", copyError);
+        SPKLog(@"Gallery", @"Failed to copy file: %@", copyError);
         if (error)
             *error = copyError;
         return nil;
@@ -721,8 +688,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     file.folderPath = folderPath;
 
     [self applyMetadata:metadata toFile:file fallbackSource:source];
-    // Tag with the saving account so the per-account gallery filter can scope it.
-    // Editable afterwards via the file's edit-details sheet.
+    // The account that saves it. It can be changed later.
     NSString *ownerPK = [SPKAccountManager currentAccountPK];
     if (ownerPK.length > 0) {
         file.ownerAccountPK = ownerPK;
@@ -732,7 +698,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 
     NSError *saveError;
     if (![ctx save:&saveError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to save entity: %@", saveError);
+        SPKLog(@"Gallery", @"Failed to save entity: %@", saveError);
         [fm removeItemAtPath:destPath error:nil];
         if (error)
             *error = saveError;
@@ -764,7 +730,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 
     NSError *saveError;
     if (![ctx save:&saveError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to delete entity: %@", saveError);
+        SPKLog(@"Gallery", @"Failed to delete entity: %@", saveError);
         if (error)
             *error = saveError;
         return NO;
@@ -798,8 +764,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     NSString *newName = [stem stringByAppendingPathExtension:newExt];
     NSString *newPath = [dir stringByAppendingPathComponent:newName];
 
-    // Land on a path distinct from the existing media file so the copy can be
-    // verified before the original is removed (a failed copy never destroys it).
+    // Another name, so the original stays until the copy is checked.
     if ([newPath isEqualToString:oldMediaPath] || [fm fileExistsAtPath:newPath]) {
         for (int n = 1; n < 1000; n++) {
             NSString *candidate = [NSString stringWithFormat:@"%@-%d.%@", stem, n, newExt];
@@ -814,7 +779,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 
     NSError *copyError = nil;
     if (![fm copyItemAtPath:newURL.path toPath:newPath error:&copyError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to copy replacement file: %@", copyError);
+        SPKLog(@"Gallery", @"Failed to copy replacement file: %@", copyError);
         if (error)
             *error = copyError;
         return NO;
@@ -829,21 +794,20 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 
     NSDictionary *attrs = [fm attributesOfItemAtPath:newPath error:nil];
     self.fileSize = [attrs[NSFileSize] longLongValue];
-    // Reset so probeMediaAtPath (which only fills when <= 0) repopulates them.
+    // Empty, so they are read again.
     self.pixelWidth = 0;
     self.pixelHeight = 0;
     self.durationSeconds = 0;
     [[self class] probeMediaAtPath:newPath mediaType:mediaType file:self];
 
-    // Thumbnail path is keyed by identifier (unchanged), so drop the stale
-    // on-disk thumbnail and its cache entry before regenerating.
+    // The old preview is deleted.
     [fm removeItemAtPath:thumbPath error:nil];
     [SPKGalleryThumbnailCache() removeObjectForKey:thumbPath];
 
     NSManagedObjectContext *ctx = self.managedObjectContext ?: [SPKGalleryCoreDataStack shared].viewContext;
     NSError *saveError = nil;
     if (![ctx save:&saveError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to save replaced entity: %@", saveError);
+        SPKLog(@"Gallery", @"Failed to save replaced entity: %@", saveError);
         if (error)
             *error = saveError;
         return NO;
@@ -863,11 +827,10 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     metadata.sourceMediaCode = self.sourceMediaCode;
     metadata.sourceMediaURLString = self.sourceMediaURLString;
     metadata.customName = self.customName;
-    // Keep the derived copy's date/filename aligned with the original.
+    // The copy keeps the date and the name.
     metadata.importCapturedDate = self.dateAdded;
     metadata.importPostedDate = self.dateAdded;
-    // Dimensions/duration deliberately left unset — the trimmed file differs and
-    // is probed fresh.
+    // The size and duration are read from the new file.
     return metadata;
 }
 
@@ -876,7 +839,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     NSManagedObjectContext *ctx = self.managedObjectContext ?: [SPKGalleryCoreDataStack shared].viewContext;
     NSError *saveError = nil;
     if (![ctx save:&saveError]) {
-        SPKLog(@"General", @"[Sparkle Gallery] Failed to stamp fresh date: %@", saveError);
+        SPKLog(@"Gallery", @"Failed to stamp fresh date: %@", saveError);
     }
 }
 
@@ -909,17 +872,13 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     if (self.customName.length > 0)
         return self.customName;
 
-    // relativePath: "<epochMs>_<rest>" — rest may be "user_slug_date.ext" or legacy "originalFilename".
+    // "<date>_<rest>"
     NSString *rel = self.relativePath ?: @"";
     NSRange sep = [rel rangeOfString:@"_"];
     if (sep.location != NSNotFound && sep.location + 1 < rel.length) {
         return [rel substringFromIndex:sep.location + 1];
     }
     return rel;
-}
-
-- (NSString *)sourceLabel {
-    return [SPKGalleryFile labelForSource:(SPKGallerySource)self.source];
 }
 
 - (NSString *)shortSourceLabel {
@@ -988,7 +947,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         fmt = [[NSDateFormatter alloc] init];
-        // Date order + time follow the device's regional / 12/24-hour settings.
+        // As the phone writes dates.
         fmt.dateFormat = [NSString stringWithFormat:@"%@ 'at' %@",
                           [SPKUtils spk_localizedDateComponentIncludingYear:NO],
                           [SPKUtils spk_localizedTimeComponent]];
@@ -1016,7 +975,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 - (NSString *)fullInstagramMediaID {
     NSString *rawMediaPK = self.sourceMediaPK ?: @"";
 
-    // Already a composite "<mediaPK>_<userPK>" (e.g. captured from media.id)? Use as-is.
+    // Already complete.
     NSArray<NSString *> *parts = [rawMediaPK componentsSeparatedByString:@"_"];
     if (parts.count == 2) {
         NSString *m = parts[0];
@@ -1042,8 +1001,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     return [NSString stringWithFormat:@"%@_%@", mediaPK, userPK];
 }
 
-/// An audio-page save keeps the audio asset id as its media pk; its page lives at
-/// /reels/audio/<id>/. Older saves may hold no id, so only a numeric one counts.
+/// The page of a sound uses its number.
 - (nullable NSURL *)spk_audioPageURL {
     if ((SPKGallerySource)self.source != SPKGallerySourceAudioPage || !SPKDigitsOnlyString(self.sourceMediaPK))
         return nil;
@@ -1060,20 +1018,18 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
         return nil;
     }
 
-    // Stories are not posts: build https://www.instagram.com/stories/<username>/<pk>/ — never /p/, /reel/ or instagram://media (which all resolve to the feed viewer).
+    // A story has its own kind of link.
     if (self.source == SPKGallerySourceStories) {
         if (self.sourceMediaURLString.length > 0) {
             NSURL *stored = [NSURL URLWithString:self.sourceMediaURLString];
             NSString *scheme = stored.scheme.lowercaseString ?: @"";
             NSString *path = stored.path.lowercaseString ?: @"";
             BOOL validScheme = stored && ([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"] || [scheme isEqualToString:@"instagram"]);
-            // Reject stale post/reel links wrongly stored on story entries by older builds.
+            // The link of a post does not belong to a story.
             BOOL stalePostURL = [path containsString:@"/p/"] || [path containsString:@"/reel/"] || [path containsString:@"/reels/"];
             if (validScheme && !stalePostURL) {
-                SPKLog(@"General", @"[Sparkle Gallery] Open original using stored story URL url=%@", stored.absoluteString);
                 return stored;
             }
-            SPKLog(@"General", @"[Sparkle Gallery] Ignoring stored story URL (stale/invalid) url=%@", self.sourceMediaURLString);
         }
 
         NSString *identifier = [self.sourceMediaPK componentsSeparatedByString:@"_"].firstObject ?: self.sourceMediaPK;
@@ -1082,28 +1038,19 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
             NSString *encodedIdentifier = [identifier stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
             if (encodedUsername.length > 0 && encodedIdentifier.length > 0) {
                 NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://www.instagram.com/stories/%@/%@/", encodedUsername, encodedIdentifier]];
-                SPKLog(@"General", @"[Sparkle Gallery] Open original built story URL username=%@ id=%@ url=%@", self.sourceUsername, identifier, url.absoluteString);
                 return url;
             }
         }
-        SPKLog(@"General", @"[Sparkle Gallery] Open original story missing username/pk username=%@ mediaPK=%@", self.sourceUsername, self.sourceMediaPK);
         return nil;
     }
 
-    // Posts/reels: prefer the authenticated instagram://media?id= route. It hands the
-    // media id straight to Instagram's in-app router, which opens the post on its own
-    // single-post page. The https://instagram.com/<p|reel>/<code>/ permalink instead
-    // travels through continueUserActivity:, which resolves the post into the *main
-    // feed* and leaves it sitting on top of the timeline rather than on a page of its
-    // own. So the web permalink is the fallback, used only when the composite
-    // <mediaPK>_<userPK> id cannot be assembled (a bare media pk on its own resolves
-    // to the home feed).
+    // The full number opens the post on its own page. The web link shows it over the feed, so
+    // it comes second.
     NSString *fullMediaID = [self fullInstagramMediaID];
     if (fullMediaID.length > 0) {
         NSString *encodedID = [fullMediaID stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
         if (encodedID.length > 0) {
             NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"instagram://media?id=%@", encodedID]];
-            SPKLog(@"General", @"[Sparkle Gallery] Open original using media deep link source=%d id=%@ url=%@", self.source, fullMediaID, url.absoluteString);
             return url;
         }
     }
@@ -1111,11 +1058,9 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     NSString *pathComponent = SPKGalleryPostPathComponentForSource((SPKGallerySource)self.source);
     if (self.sourceMediaCode.length > 0) {
         if (pathComponent.length == 0) {
-            SPKLog(@"General", @"[Sparkle Gallery] Open original has code but no safe path source=%d code=%@", self.source, self.sourceMediaCode);
             return nil;
         }
         NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://www.instagram.com/%@/%@/", pathComponent, self.sourceMediaCode]];
-        SPKLog(@"General", @"[Sparkle Gallery] Open original generated from code source=%d code=%@ url=%@", self.source, self.sourceMediaCode, url.absoluteString);
         return url;
     }
 
@@ -1123,26 +1068,21 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
         NSString *code = [SPKUtils instagramShortcodeForMediaPK:self.sourceMediaPK];
         if (code.length > 0) {
             NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://www.instagram.com/%@/%@/", pathComponent, code]];
-            SPKLog(@"General", @"[Sparkle Gallery] Open original generated from media pk source=%d mediaPK=%@ code=%@ url=%@", self.source, self.sourceMediaPK, code, url.absoluteString);
             return url;
         }
-        SPKLog(@"General", @"[Sparkle Gallery] Open original could not derive shortcode from media pk source=%d mediaPK=%@", self.source, self.sourceMediaPK);
     }
 
-    // Stored permalink (typically a /p/ or /reel/ web link captured at save time).
+    // The link saved with the file.
     if (self.sourceMediaURLString.length > 0) {
         NSURL *url = [NSURL URLWithString:self.sourceMediaURLString];
         NSString *scheme = url.scheme.lowercaseString ?: @"";
         if (url && ([scheme isEqualToString:@"http"] ||
                     [scheme isEqualToString:@"https"] ||
                     [scheme isEqualToString:@"instagram"])) {
-            SPKLog(@"General", @"[Sparkle Gallery] Open original using stored URL source=%d url=%@", self.source, url.absoluteString);
             return url;
         }
-        SPKLog(@"General", @"[Sparkle Gallery] Ignoring invalid stored original URL source=%d raw=%@", self.source, self.sourceMediaURLString);
     }
 
-    SPKLog(@"General", @"[Sparkle Gallery] Open original unavailable source=%d relativePath=%@", self.source, self.relativePath);
     return nil;
 }
 
@@ -1270,13 +1210,10 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
 
 #pragma mark - Thumbnails
 
-// Synchronous render core shared by the saved-file thumbnailer and the URL variant. Call off the
-// main thread. Images are decoded + downscaled; videos yield a frame at the half-second mark.
+// Creates a preview. A video gives an image taken after half a second.
 + (nullable UIImage *)renderThumbnailForURL:(NSURL *)url mediaType:(SPKGalleryMediaType)mediaType maxSize:(CGSize)maxSize {
     if (mediaType == SPKGalleryMediaTypeImage) {
-        // Decode via ImageIO with downsampling: this handles formats -imageWithContentsOfFile: chokes
-        // on (WebP, some HEIC/animated frames) and applies the EXIF orientation, so Regram exports and
-        // odd Files imports render a thumbnail instead of falling back to the grey placeholder glyph.
+        // Reads more formats, and turns the photo the right way.
         CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
         if (source) {
             CGFloat scale = MAX(UIScreen.mainScreen.scale, 1.0);
@@ -1298,7 +1235,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
                 return img;
             }
         }
-        // Last resort for anything ImageIO couldn't thumbnail (e.g. a raw pixel buffer format).
+        // For any other format.
         UIImage *full = [UIImage imageWithContentsOfFile:url.path];
         return full ? [self resizeImage:full toSize:maxSize] : nil;
     }
@@ -1310,8 +1247,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
         gen.requestedTimeToleranceBefore = kCMTimePositiveInfinity;
         gen.requestedTimeToleranceAfter = kCMTimePositiveInfinity;
 
-        // Prefer a frame ~0.5s in, but fall back to the very first frame for clips shorter than that
-        // (a single grabbed frame is why some short reels/audio-cover videos showed no thumbnail).
+        // The very first image for a shorter video.
         CMTime times[] = { CMTimeMakeWithSeconds(0.5, 600), kCMTimeZero };
         for (int i = 0; i < 2; i++) {
             CGImageRef cgImage = [gen copyCGImageAtTime:times[i] actualTime:NULL error:NULL];
@@ -1395,10 +1331,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
         return;
     }
 
-    // Also serial, and for a stronger reason than the load queue: generating a
-    // video thumbnail spins up an AVAssetImageGenerator. Scrolling past a run of
-    // videos that have no thumbnail yet would otherwise start one per file at
-    // once and flatten the CPU.
+    // One at a time too: reading a video takes a lot of power.
     dispatch_async(SPKGalleryThumbnailRenderQueue(), ^{
         UIImage *thumb = [self renderThumbnailForURL:[NSURL fileURLWithPath:filePath]
                                            mediaType:(SPKGalleryMediaType)mediaType
@@ -1429,9 +1362,7 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     });
 }
 
-// Draws the three rounded EQ bars (short / tall / short) centered in `size`,
-// filled with `barColor`. Shared by the gallery grid's gray-card placeholder and
-// the trim editor's audio pane (white bars on black).
+// The three bars, centered.
 static void SPKGalleryDrawAudioBars(CGSize size, UIColor *barColor) {
     [barColor setFill];
 
@@ -1442,15 +1373,15 @@ static void SPKGalleryDrawAudioBars(CGSize size, UIColor *barColor) {
     CGFloat const cx = size.width / 2.0;
     CGFloat const cy = size.height / 2.0;
 
-    // Left bar
+    // Left
     CGRect leftRect = CGRectMake(cx - w / 2.0 - s - w, cy - h_side / 2.0, w, h_side);
     [[UIBezierPath bezierPathWithRoundedRect:leftRect cornerRadius:w / 2.0] fill];
 
-    // Middle bar
+    // Middle
     CGRect middleRect = CGRectMake(cx - w / 2.0, cy - h_middle / 2.0, w, h_middle);
     [[UIBezierPath bezierPathWithRoundedRect:middleRect cornerRadius:w / 2.0] fill];
 
-    // Right bar
+    // Right
     CGRect rightRect = CGRectMake(cx + w / 2.0 + s, cy - h_side / 2.0, w, h_side);
     [[UIBezierPath bezierPathWithRoundedRect:rightRect cornerRadius:w / 2.0] fill];
 }
@@ -1485,7 +1416,7 @@ static UIImage *SPKGalleryAudioPlaceholderImage(void) {
 
 + (UIImage *)audioGlyphImageWithBarColor:(UIColor *)barColor {
     CGSize size = CGSizeMake(kThumbnailSize, kThumbnailSize);
-    UIGraphicsBeginImageContextWithOptions(size, NO, 0.0); // transparent background
+    UIGraphicsBeginImageContextWithOptions(size, NO, 0.0); // no background
     SPKGalleryDrawAudioBars(size, barColor ?: [UIColor whiteColor]);
     UIImage *glyph = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
@@ -1494,27 +1425,6 @@ static UIImage *SPKGalleryAudioPlaceholderImage(void) {
 
 + (UIImage *)audioPlaceholderThumbnail {
     return SPKGalleryAudioPlaceholderImage();
-}
-
-+ (UIImage *)loadThumbnailForFile:(SPKGalleryFile *)file {
-    if (file.mediaType == SPKGalleryMediaTypeAudio) {
-        return SPKGalleryAudioPlaceholderImage();
-    }
-
-    NSString *thumbPath = [file thumbnailPath];
-    UIImage *cached = [SPKGalleryThumbnailCache() objectForKey:thumbPath];
-    if (cached) {
-        return cached;
-    }
-    if ([file thumbnailExists]) {
-        UIImage *image = [UIImage imageWithContentsOfFile:thumbPath];
-        if (image) {
-            image = SPKGalleryDecodedImage(image);
-            SPKGalleryCacheThumbnail(image, thumbPath);
-        }
-        return image;
-    }
-    return nil;
 }
 
 + (UIImage *)cachedThumbnailForFile:(SPKGalleryFile *)file {
@@ -1536,8 +1446,7 @@ static UIImage *SPKGalleryAudioPlaceholderImage(void) {
         return;
     }
 
-    // Snapshot the path on the caller's (main) thread: the background block must
-    // never touch the managed object, whose context is main-queue confined.
+    // Read now: the file object belongs to the main thread.
     NSString *thumbPath = [file thumbnailPath];
     dispatch_async(SPKGalleryThumbnailLoadQueue(), ^{
         UIImage *cached = [SPKGalleryThumbnailCache() objectForKey:thumbPath];
@@ -1556,8 +1465,7 @@ static UIImage *SPKGalleryAudioPlaceholderImage(void) {
             return;
         }
 
-        // Nothing on disk yet. Generation reads the managed object, so hop back
-        // to the main queue to kick it off.
+        // Not created yet.
         dispatch_async(dispatch_get_main_queue(), ^{
             [self generateThumbnailForFile:file
                                 completion:^(BOOL success) {
@@ -1568,8 +1476,7 @@ static UIImage *SPKGalleryAudioPlaceholderImage(void) {
 }
 
 + (UIImage *)resizeImage:(UIImage *)image toSize:(CGSize)targetSize {
-    // Guard against a zero/degenerate target (e.g. a not-yet-laid-out view passing a 0 width),
-    // which would make UIGraphicsBeginImageContext assert on a {0,0} bitmap.
+    // An empty size would close the app.
     if (!image || image.size.width < 1.0 || image.size.height < 1.0 ||
         targetSize.width < 1.0 || targetSize.height < 1.0) {
         return image;

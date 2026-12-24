@@ -12,15 +12,12 @@
 static CGFloat const kMaxZoom = 5.0;
 static CGFloat const kMinZoom = 1.0;
 static CGFloat const kZoomEpsilon = 0.02;
-// Matches the corner VisionKit's own Live Text button occupies, so replacing it
-// doesn't move the control the user already reaches for.
+// In the same corner as the button of iOS.
 static CGFloat const kLiveTextButtonSize = 40.0;
 static CGFloat const kLiveTextButtonInset = 12.0;
 static CGFloat const kLiveTextButtonSpacing = 10.0;
 
-// Real Liquid Glass, with its touch response and bounce, comes only from the system's
-// glass button configurations (iOS 26 SDK, resolved at runtime); a UIGlassEffect view
-// behind a plain button renders flat. Older systems fall back to a solid capsule.
+// The glass of iOS 26 comes from the button itself. A plain color before.
 BOOL SPKLiveTextIsSupported(void) {
     Class bridgeClass = NSClassFromString(@"SPKLiveTextBridge");
     if (!bridgeClass || ![bridgeClass respondsToSelector:@selector(supported)])
@@ -50,8 +47,7 @@ static UIButtonConfiguration *SPKLiveTextButtonConfiguration(BOOL prominent) {
     return config;
 }
 
-// Below iOS 26 the capsules paint their fill onto the layer, which the configuration's
-// highlight never touches, so the fallback path supplies its own press feedback.
+// Before iOS 26, the press is shown here.
 static const char kSPKLiveTextBaseFillKey = 0;
 
 static UIColor *SPKLiveTextPressedFill(UIColor *fill) {
@@ -79,8 +75,7 @@ static void SPKLiveTextSetFallbackFill(UIButton *button, UIColor *fill) {
         UIColor *base = objc_getAssociatedObject(updated, &kSPKLiveTextBaseFillKey);
         BOOL pressed = updated.highlighted;
         updated.backgroundColor = (pressed && base) ? SPKLiveTextPressedFill(base) : base;
-        // Down is quick and linear, release springs back, the way iOS 18's own
-        // filled controls read under a finger.
+        // Fast on the press, softer on the release.
         [UIView animateWithDuration:pressed ? 0.12 : 0.3
                               delay:0.0
              usingSpringWithDamping:pressed ? 1.0 : 0.55
@@ -95,8 +90,7 @@ static void SPKLiveTextSetFallbackFill(UIButton *button, UIColor *fill) {
     };
 }
 
-// `frame` is undefined while a transform is applied, and the press feedback above
-// scales the button, so the two controls are positioned through bounds/center.
+// Placed by its center, since a pressed button is smaller.
 static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     button.bounds = CGRectMake(0.0, 0.0, CGRectGetWidth(frame), CGRectGetHeight(frame));
     button.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
@@ -157,9 +151,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 - (void)applyMediaContentInsets:(UIEdgeInsets)insets {
     self.desiredContentInsets = insets;
     self.hasDesiredContentInsets = YES;
-    // Insets only affect the min-zoom fit/centering. While zoomed the image
-    // uses the full screen, so there's nothing to update (and nothing jumps);
-    // the new insets take effect naturally when the user returns to min zoom.
+    // A zoomed photo uses the whole screen.
     if (self.isZoomed)
         return;
     [self updateImageViewFrame];
@@ -193,13 +185,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
                             boundsSize.height / imageSize.height);
     CGFloat ratioAvail = MIN(availW / imageSize.width, availH / imageSize.height);
 
-    // Only inset images the bars would actually cover. A width-constrained fit
-    // (square/landscape photos) already sits clear of the top/bottom bars, so
-    // the between-bars region doesn't shrink it any further (ratioAvail ==
-    // ratioFull). Insetting those would just shift/resize them and make them
-    // jump when the chrome toggles, so leave them full-bleed and centered.
-    // Height-constrained fits (tall ~9:16 photos) would run under the bars, so
-    // those do get inset.
+    // Only for a photo that would go under the bars, or it would jump.
     if (ratioAvail >= ratioFull - 0.0001)
         return UIEdgeInsetsZero;
     return insets;
@@ -219,11 +205,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     _scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     [self.view addSubview:_scrollView];
 
-    // The scroll view always spans the full screen so a zoomed image can pan
-    // edge-to-edge with no black bars. The between-bars inset (pushed by the
-    // host via applyMediaContentInsets:) is applied only to the min-zoom fit and
-    // centering of the image, so toggling the chrome while zoomed changes
-    // nothing visible.
+    // The whole screen, so a zoomed photo has no black bands.
     [NSLayoutConstraint activateConstraints:@[
         [_scrollView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -241,9 +223,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     [_scrollView addSubview:_imageView];
 }
 
-// Stands in for VisionKit's Live Text button, in the same bottom-trailing corner with
-// Instagram's glyph and blue. It lives in the view, not the scroll view, so zooming
-// and panning never carry it off screen.
+// The button that selects the text of the photo. It stays in place while the photo moves.
 - (UIButton *)ensureLiveTextButton {
     if (_liveTextButton)
         return _liveTextButton;
@@ -262,8 +242,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     return button;
 }
 
-// Stands in for VisionKit's "Copy All" action, which goes with its suppressed
-// interface: a capsule beside the text button, shown only while text is highlighted.
+// "Copy all", shown while text is selected.
 - (UIButton *)ensureLiveTextCopyButton {
     if (_liveTextCopyButton)
         return _liveTextCopyButton;
@@ -286,8 +265,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
             return attributes;
         };
     if (!SPKLiveTextGlassAvailable()) {
-        // Glass brings its own padding, background and content contrast; the plain
-        // fallback has to spell all three out.
+        // The glass has its own look; a plain button needs one.
         config.contentInsets = NSDirectionalEdgeInsetsMake(0.0, 14.0, 0.0, 16.0);
         config.baseForegroundColor = [UIColor whiteColor];
         button.tintColor = [UIColor whiteColor];
@@ -323,10 +301,9 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     UIButton *button = [self ensureLiveTextCopyButton];
     if (!button.hidden)
         return;
-    // Show first, then lay out: the frame pass skips hidden buttons, so doing it
-    // the other way round left the capsule parked at the origin.
+    // Shown first, or it would not be placed.
     button.hidden = NO;
-    // A press that was interrupted by the hide leaves the capsule scaled down.
+    // It could still be small from a press.
     button.transform = CGAffineTransformIdentity;
     [self updateLiveTextButtonFrame];
     button.alpha = 0.0;
@@ -355,8 +332,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 
     BOOL selected = self.liveTextHighlighted;
     UIButtonConfiguration *config = SPKLiveTextButtonConfiguration(selected);
-    // Apple's Live Text glyph: the catalog has nothing equivalent, and this is the
-    // shape people already read as "select the text in this photo".
+    // The icon iOS uses for this.
     config.image = [SPKAssetUtils resolvedImageNamed:@"text.viewfinder"
                                            pointSize:17.0
                                               weight:UIImageSymbolWeightSemibold
@@ -364,9 +340,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
                                        renderingMode:UIImageRenderingModeAlwaysTemplate];
 
     if (SPKLiveTextGlassAvailable()) {
-        // Glass picks its own foreground; selection reads as a chromatic filled capsule.
-        // The tint is set before the configuration and baked into it, otherwise the
-        // material resolves against the old tint and flashes the system accent.
+        // Its color is set before its look, or it would flash.
         UIColor *tint = selected ? [SPKUtils SPKColor_InstagramBlue] : nil;
         button.tintColor = tint;
         config.baseBackgroundColor = tint;
@@ -388,13 +362,9 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     if (!button || button.hidden)
         return;
 
-    // Anchor to the displayed image where it is actually on screen: the image rect
-    // alone runs off screen once zoomed, and the safe area alone would float the
-    // button beside a letterboxed photo instead of over it.
+    // On the visible part of the photo.
     UIEdgeInsets insets = self.view.safeAreaInsets;
-    // The safe area's bottom grows and shrinks with the toolbar, which dragged the
-    // button up and down on every chrome toggle. The host's frozen measurement is
-    // taken once with the chrome visible, so the button holds its place.
+    // Always at the same height, bars or not.
     if (self.hasChromeBottomLimit)
         insets.bottom = self.chromeBottomLimit;
     CGRect safeArea = UIEdgeInsetsInsetRect(self.view.bounds, insets);
@@ -407,8 +377,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     CGFloat y = CGRectGetMaxY(area) - kLiveTextButtonInset - kLiveTextButtonSize;
     SPKLiveTextPositionButton(button, CGRectMake(x, y, kLiveTextButtonSize, kLiveTextButtonSize));
     if (_liveTextCopyButton && !_liveTextCopyButton.hidden) {
-        // Pinned to the opposite edge of the same line, so the two controls sit at
-        // the far ends of the image rather than bunched in one corner.
+        // On the other side.
         CGFloat width = MAX(kLiveTextButtonSize, _liveTextCopyButtonWidth);
         CGFloat maxWidth = MAX(kLiveTextButtonSize,
                                x - kLiveTextButtonSpacing - CGRectGetMinX(area) -
@@ -610,7 +579,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
         return;
     self.liveTextBridge = bridge;
 
-    // VisionKit's "Copy All" chip has no styling API; only the inherited tint reaches it.
+    // Only the color of this button can be changed.
     _imageView.tintColor = [SPKUtils SPKColor_InstagramBlue];
 
     __weak typeof(self) weakSelf = self;
@@ -656,23 +625,12 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     BOOL isGIF = format == SPKImageFormatGIF;
     CGSize size = _imageView.image.size;
 
-    // IG <=435 took a trailing `flAnimatedFrameCacheOOMFixEnabled:` BOOL; IG 436+
-    // dropped it. Prefer the 4-arg variant, fall back to the 3-arg one.
-    SEL decode4 = NSSelectorFromString(isGIF
-                                           ? @"animatedImageWithGIFData:size:targetQueueForFrameCache:flAnimatedFrameCacheOOMFixEnabled:"
-                                           : @"animatedImageWithWebPData:size:targetQueueForFrameCache:flAnimatedFrameCacheOOMFixEnabled:");
-    SEL decode3 = NSSelectorFromString(isGIF
-                                           ? @"animatedImageWithGIFData:size:targetQueueForFrameCache:"
-                                           : @"animatedImageWithWebPData:size:targetQueueForFrameCache:");
-
-    id animatedImage = nil;
-    if ([factory respondsToSelector:decode4]) {
-        animatedImage = ((id (*)(id, SEL, NSData *, CGSize, id, BOOL))objc_msgSend)(
-            factory, decode4, data, size, nil, YES);
-    } else if ([factory respondsToSelector:decode3]) {
-        animatedImage = ((id (*)(id, SEL, NSData *, CGSize, id))objc_msgSend)(
-            factory, decode3, data, size, nil);
-    }
+    SEL decode = NSSelectorFromString(isGIF
+                                          ? @"animatedImageWithGIFData:size:targetQueueForFrameCache:"
+                                          : @"animatedImageWithWebPData:size:targetQueueForFrameCache:");
+    if (![factory respondsToSelector:decode])
+        return;
+    id animatedImage = ((id (*)(id, SEL, NSData *, CGSize, id))objc_msgSend)(factory, decode, data, size, nil);
     if (!animatedImage)
         return;
     ((void (*)(id, SEL, id))objc_msgSend)(_imageView, setAnimatedImage, animatedImage);
@@ -681,8 +639,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
         ((void (*)(id, SEL))objc_msgSend)(_imageView, play);
 }
 
-// A missing local file will not come back on retry, so this replaces the error
-// view and its Retry button with an explanation.
+// The file is gone, so there is no "Retry".
 - (void)showUnavailableWithMessage:(NSString *)message {
     if (!_unavailableView) {
         _unavailableView = [[SPKMediaUnavailableView alloc] initWithFrame:CGRectZero];
@@ -713,9 +670,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 
 #pragma mark - Frame Management
 
-/// Centers the image inside the scroll view using frame origin (stable with
-/// `UIScrollView` zoom). At minimum zoom the image is centered within the
-/// between-bars region; when zoomed it centers/pans across the full screen.
+/// Centers the photo: between the bars at first, on the whole screen when zoomed.
 - (void)spk_recenterZoomedImage {
     CGSize boundsSize = _scrollView.bounds.size;
     CGSize contentSize = _scrollView.contentSize;
@@ -748,8 +703,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
     BOOL atMinimumZoom = (_scrollView.zoomScale <= kMinZoom + kZoomEpsilon);
 
     if (atMinimumZoom) {
-        // Fit into the between-bars region so the un-zoomed image never sits
-        // under the top/bottom chrome.
+        // Between the bars at first.
         UIEdgeInsets insets = [self effectiveMinZoomInsets];
         CGFloat availW = MAX(1.0, boundsSize.width - insets.left - insets.right);
         CGFloat availH = MAX(1.0, boundsSize.height - insets.top - insets.bottom);
@@ -782,16 +736,14 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 }
 
 - (void)scrollViewDidEndZooming:(UIScrollView *)scrollView withView:(UIView *)view atScale:(CGFloat)scale {
-    // Back at minimum zoom: re-fit into the current between-bars region (the
-    // insets may have changed via a chrome toggle while the image was zoomed).
+    // No zoom any more: between the bars again.
     if (!self.isZoomed) {
         [self updateImageViewFrame];
     }
     [self notifyZoomStateIfChanged];
 }
 
-/// Notifies the delegate when the zoomed/unzoomed state flips so the host can
-/// adapt its chrome (material backing behind the bars when zoomed in).
+/// Tells the viewer when the zoom starts or ends.
 - (void)notifyZoomStateIfChanged {
     BOOL zoomed = self.isZoomed;
     if (zoomed == _lastReportedZoomState)
@@ -848,11 +800,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
         ((void (*)(id, SEL, id))objc_msgSend)(_imageView, setAnimatedImage, nil);
     }
     _imageView.image = nil;
-    // The item outlives this page, so clearing only the image view left the
-    // full-size image alive on the item -- browsing a long run of photos kept
-    // every one of them in memory. Drop it whenever it can be reloaded from disk
-    // (an item made straight from a UIImage has no file to reload from, so it
-    // keeps its copy); the shared image cache still serves the way back.
+    // Frees the memory of the large image, when it can be read again.
     if (self.mediaItem.fileURL || self.mediaItem.resolvedFileURL) {
         self.mediaItem.image = nil;
     }

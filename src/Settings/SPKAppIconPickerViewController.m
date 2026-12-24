@@ -33,7 +33,7 @@
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    // The icon can change underneath us (or fail silently); resync from the system.
+    // The icon can have changed outside this page.
     self.selectedIdentifier = [SPKAppIconCatalog currentAppIconIdentifier];
     [self refreshSelectionHighlight];
 }
@@ -72,8 +72,7 @@
     if (!appIcon)
         return;
 
-    // The stored choice can be ahead of the system: Instagram reset the icon
-    // before the guard existed. Re-picking it then applies it again.
+    // Instagram may have reset the icon: picking the saved one again applies it.
     NSString *liveAlternate = UIApplication.sharedApplication.alternateIconName;
     BOOL liveMatches = appIcon.isPrimary ? liveAlternate.length == 0 : [identifier isEqualToString:liveAlternate];
     if ([identifier isEqualToString:self.selectedIdentifier] && liveMatches) {
@@ -82,21 +81,8 @@
     }
 
     BOOL supportsAlternate = UIApplication.sharedApplication.supportsAlternateIcons;
-    SPKLog(@"AppIcon", @"[Sparkle] select id='%@' name='%@' primary=%d supportsAlternate=%d currentAlt='%@'",
-           identifier, appIcon.displayName, appIcon.isPrimary, supportsAlternate,
-           UIApplication.sharedApplication.alternateIconName ?: @"(nil)");
-
-    // Verify the alternate's PNG files actually resolve inside this (re-signed)
-    // bundle. A missing loose icon file is the classic cause of the POSIX 35
-    // ("resource temporarily unavailable") failure from setAlternateIconName.
-    for (NSString *file in appIcon.iconFiles) {
-        NSString *resolved = [NSBundle.mainBundle pathForResource:file ofType:@"png"]
-                                 ?: [NSBundle.mainBundle pathForResource:file ofType:nil];
-        SPKLog(@"AppIcon", @"[Sparkle]  iconFile '%@' -> %@", file, resolved ?: @"MISSING");
-    }
 
     if (!supportsAlternate) {
-        SPKLog(@"AppIcon", @"[Sparkle] abort: supportsAlternateIcons == NO");
         [SPKDialog presentFromController:self
                                                       title:@"App icons unavailable"
                                                     message:@"This device or app build does not allow alternate app icons."
@@ -132,24 +118,16 @@
                         }];
 }
 
-// `setAlternateIconName:` frequently fails on sideloaded/iOS 26 installs with
-// NSPOSIXErrorDomain code 35 (EAGAIN) because iconservicesagent transiently
-// rejects the request — typically after a re-sideload churns the app's
-// LaunchServices registration. The first (failed) call often wakes the daemon,
-// so we back off and retry on the main thread; `completion` runs once, on main,
-// with the final result.
+// iOS often refuses the first change on a sideloaded app, so it is tried again after a short
+// wait. `completion` runs once, with the final result.
 - (void)spk_setAlternateIconName:(NSString *)name
                          attempt:(NSInteger)attempt
                      maxAttempts:(NSInteger)maxAttempts
                       completion:(void (^)(NSError *error))completion {
-    SPKLog(@"AppIcon", @"[Sparkle] calling setAlternateIconName:'%@' (attempt %ld/%ld)",
-           name ?: @"(nil=primary)", (long)attempt, (long)maxAttempts);
     __weak typeof(self) weakSelf = self;
     [SPKAppIconCatalog setSystemAlternateIconName:name
                                        completion:^(NSError *error) {
                                             BOOL isEAGAIN = error && [error.domain isEqualToString:NSPOSIXErrorDomain] && error.code == EAGAIN;
-                                            SPKLog(@"AppIcon", @"[Sparkle] completion attempt %ld/%ld: domain='%@' code=%ld eagain=%d",
-                                                   (long)attempt, (long)maxAttempts, error.domain ?: @"(none)", (long)error.code, isEAGAIN);
 
                                             if (isEAGAIN && attempt < maxAttempts) {
                                                 NSTimeInterval delay = 0.4 * (NSTimeInterval)attempt; // 0.4s, 0.8s, 1.2s

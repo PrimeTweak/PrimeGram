@@ -23,32 +23,7 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
 %group SPKNoSuggestedUsersHooks
 
-// "Welcome to instagram" suggested users in feed
-%hook IGSuggestedUnitViewModel
-- (id)initWithAYMFModel:(id)arg1 headerViewModel:(id)arg2 {
-    if (SPKHideFeedSuggestedUsers()) {
-        SPKLog(@"General", @"[Sparkle] Hiding suggested users: main feed welcome section");
-
-        return nil;
-    }
-
-    return %orig;
-}
-%end
-
-%hook IGSuggestionsUnitViewModel
-- (id)initWithAYMFModel:(id)arg1 headerViewModel:(id)arg2 {
-    if (SPKHideFeedSuggestedUsers()) {
-        SPKLog(@"General", @"[Sparkle] Hiding suggested users: main feed welcome section");
-
-        return nil;
-    }
-
-    return %orig;
-}
-%end
-
-// Suggested users in profile header
+// In the header of a profile
 %hook IGProfileHeaderView
 - (id)objectsForListAdapter:(id)arg1 {
     NSArray *originalObjs = %orig();
@@ -59,13 +34,10 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
         if (SPKHideProfileSuggestedUsers()) {
             if ([obj isKindOfClass:%c(IGProfileChainingModel)]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: profile header");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -75,7 +47,44 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 }
 %end
 
-// Notifications/activity feed
+// The rows of buttons without the one that shows suggested accounts, number 3.
+static id SPKProfileActionsWithoutSuggestions(id actions) {
+    if (![actions isKindOfClass:[NSOrderedSet class]] || ![actions containsObject:@3])
+        return actions;
+    NSMutableOrderedSet *kept = [actions mutableCopy];
+    [kept removeObject:@3];
+    return [kept copy];
+}
+
+// The buttons of a profile
+%hook IGProfileActionBarViewModel
+- (id)initWithIdentifier:(id)identifier
+                       rows:(id)rows
+        allActionsToDisplay:(id)allActions
+            overflowActions:(id)overflowActions
+       actionToBadgeInfoMap:(id)badges
+         allBusinessActions:(id)businessActions
+    overflowBusinessActions:(id)overflowBusinessActions
+        contactSheetActions:(id)contactActions
+                       user:(id)user
+      sponsoredInfoProvider:(id)sponsored
+     profileBackgroundColor:(id)color
+         isYourToolsEnabled:(BOOL)toolsEnabled {
+    if (SPKHideProfileSuggestedUsers() && [rows isKindOfClass:[NSArray class]]) {
+        NSMutableArray *newRows = [NSMutableArray arrayWithCapacity:[rows count]];
+        for (id row in rows)
+            [newRows addObject:SPKProfileActionsWithoutSuggestions(row)];
+        rows = [newRows copy];
+        allActions = SPKProfileActionsWithoutSuggestions(allActions);
+        overflowActions = SPKProfileActionsWithoutSuggestions(overflowActions);
+    }
+
+    return %orig(identifier, rows, allActions, overflowActions, badges, businessActions, overflowBusinessActions,
+                 contactActions, user, sponsored, color, toolsEnabled);
+}
+%end
+
+// On the notifications page
 %hook IGActivityFeedViewController
 - (id)objectsForListAdapter:(id)arg1 {
     NSArray *originalObjs = %orig();
@@ -86,11 +95,8 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
         // Section header
         if ([obj isKindOfClass:%c(IGLabelItemViewModel)]) {
-            // Suggested for you
-            if ([[obj valueForKey:@"tag"] intValue] == 2) { // 2 == Suggested Users
+            if ([[obj valueForKey:@"tag"] intValue] == 2) { // 2: suggested accounts
                 if (SPKHideActivitySuggestedUsers()) {
-                    SPKLog(@"General", @"[Sparkle] Hiding suggested users (header: activity feed)");
-
                     shouldHide = YES;
                 }
             }
@@ -99,8 +105,6 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
         // Suggested user
         else if ([obj isKindOfClass:%c(IGDiscoverPeopleItemConfiguration)]) {
             if (SPKHideActivitySuggestedUsers()) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: (user: activity feed)");
-
                 shouldHide = YES;
             }
         }
@@ -108,13 +112,10 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
         // "See all" button
         else if ([obj isKindOfClass:%c(IGSeeAllItemConfiguration)]) {
             if (SPKHideActivitySuggestedUsers()) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: (see all: activity feed)");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -124,7 +125,7 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 }
 %end
 
-// Profile "following" and "followers" tabs
+// In the lists of followers and following
 %hook IGFollowListViewController
 - (id)objectsForListAdapter:(id)arg1 {
     NSArray *originalObjs = %orig(arg1);
@@ -137,15 +138,12 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
             // Suggested user
             if ([obj isKindOfClass:%c(IGDiscoverPeopleItemConfiguration)]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: follow list suggested user");
-
                 shouldHide = YES;
             }
 
             // Section header
             else if ([obj isKindOfClass:%c(IGLabelItemViewModel)]) {
 
-                // "Suggested for you" search results header
                 if ([[obj valueForKey:@"labelTitle"] isEqualToString:@"Suggested for you"]) {
                     shouldHide = YES;
                 }
@@ -154,13 +152,10 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
             // See all suggested users
             else if ([obj isKindOfClass:%c(IGSeeAllItemConfiguration)] && ((IGSeeAllItemConfiguration *)obj).destination == 4) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: follow list suggested user");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -180,13 +175,10 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
         if (SPKHideFollowListSuggestedUsers()) {
             if ([obj isKindOfClass:%c(IGFindUsersViewController)]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: find users segmented tab");
-
                 shouldHide = YES;
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
@@ -207,8 +199,7 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 }
 %end
 
-// Follow request/discover section (accessed through notifications page)
-// Demangled name: IGFriendingCenter.IGFriendingCenterViewController
+// On the follow requests page.
 %hook _TtC17IGFriendingCenter31IGFriendingCenterViewController
 - (id)objectsForListAdapter:(id)arg1 {
     NSArray *originalObjs = %orig(arg1);
@@ -221,63 +212,24 @@ static inline BOOL SPKHideSubscriptionSuggestedUsers(void) {
 
             // Suggested user
             if ([obj isKindOfClass:%c(IGDiscoverPeopleItemConfiguration)]) {
-                SPKLog(@"General", @"[Sparkle] Hiding suggested users: follow list suggested user");
-
                 shouldHide = YES;
             }
 
             // Section header
             else if ([obj isKindOfClass:%c(IGLabelItemViewModel)]) {
 
-                // "Suggested for you" search results header
                 if ([[obj valueForKey:@"labelTitle"] isEqualToString:@"Suggested for you"]) {
                     shouldHide = YES;
                 }
             }
         }
 
-        // Populate new objs array
         if (!shouldHide) {
             [filteredObjs addObject:obj];
         }
     }
 
     return [filteredObjs copy];
-}
-%end
-
-%hook IGProfileActionBarViewModel
-- (id)initWithIdentifier:(id)arg1
-                       rows:(id)arg2
-        allActionsToDisplay:(id)arg3
-            overflowActions:(id)arg4
-       actionToBadgeInfoMap:(id)arg5
-         allBusinessActions:(id)arg6
-    overflowBusinessActions:(id)arg7
-        contactSheetActions:(id)arg8
-                       user:(id)arg9
-      sponsoredInfoProvider:(id)arg10
-     profileBackgroundColor:(id)arg11 {
-    NSArray *rows = arg2;
-    NSOrderedSet *allActions = [arg3 copy];
-    NSOrderedSet *overflowActions = [arg4 copy];
-
-    if (SPKHideProfileSuggestedUsers()) {
-        NSPredicate *predicate = [NSPredicate predicateWithFormat:@"NOT (SELF IN %@)", @[ @(3) ]];
-
-        // Actions sets
-        allActions = [allActions filteredOrderedSetUsingPredicate:predicate];
-        overflowActions = [overflowActions filteredOrderedSetUsingPredicate:predicate];
-
-        // Rows of actions sets
-        NSMutableArray *filteredRows = [NSMutableArray new];
-        for (NSOrderedSet *set in rows) {
-            [filteredRows addObject:[set filteredOrderedSetUsingPredicate:predicate]];
-        }
-        rows = [filteredRows copy];
-    }
-
-    return %orig(arg1, rows, allActions, overflowActions, arg5, arg6, arg7, arg8, arg9, arg10, arg11);
 }
 %end
 
@@ -295,7 +247,6 @@ void SPKInstallNoSuggestedUsersHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKNoSuggestedUsersHooks,
-                       IGSuggestionsUnitViewModel = SPKResolveIGClass(@"IGSuggestionsUnit.IGSuggestionsUnitViewModel", @"IGSuggestionsUnitViewModel"),
-                       IGProfileHeaderView = SPKResolveIGClass(@"IGProfileHeader.IGProfileHeaderView", @"IGProfileHeaderView"));
+                       IGProfileHeaderView = SPKResolveIGClass(@"IGProfileHeader.IGProfileHeaderView"));
     });
 }

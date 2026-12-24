@@ -20,10 +20,7 @@
 
 #pragma mark - Hero
 
-/// The animated Sparkle brand hero shared by every paged sheet. It scales and
-/// rotates its logo as pages change (`pageProgress`, 0…n-1). It deliberately does
-/// NOT react to a page's vertical scroll — the hero sits at a fixed layout slot, so
-/// shrinking it wouldn't reclaim space and only reads as a glitch.
+/// The logo, which moves from one page to the next.
 @interface SPKPagedSheetHeroView : UIView
 @property (nonatomic, strong) UIView *glowView;
 @property (nonatomic, strong) SPKBrandLogoView *logoView;
@@ -57,7 +54,7 @@
         }
 
         if (bgImage) {
-            // Flip/mirror the image horizontally to match the IG icon gradient layout
+            // The same direction as the icon
             UIImage *flippedImage = [UIImage imageWithCGImage:bgImage.CGImage scale:bgImage.scale orientation:UIImageOrientationUpMirrored];
             backgroundImageView.image = flippedImage;
         }
@@ -85,7 +82,7 @@
         self.layer.shadowOpacity = 0.9;
         self.layer.shadowRadius = 20.0;
     } else {
-        // Soft, elegant shadow for light mode
+        // A soft shadow in light mode
         self.layer.shadowColor = [UIColor colorWithRed:0.29 green:0.12 blue:0.62 alpha:0.25].CGColor;
         self.layer.shadowOpacity = 0.55;
         self.layer.shadowRadius = 14.0;
@@ -95,7 +92,7 @@
 - (void)setPageProgress:(CGFloat)progress {
     [self.logoView setScrollProgress:progress];
 
-    // Page scale: dips to 0.82 at each boundary and eases back up.
+    // A little smaller between two pages.
     CGFloat scale;
     if (progress <= 1.0) {
         scale = 1.0 - progress * 0.18;
@@ -128,7 +125,7 @@
     if (self) {
         _pages = [self buildPages] ?: @[];
         self.modalPresentationStyle = UIModalPresentationPageSheet;
-        // A deliberate intro shouldn't be swipe-dismissable unless the subclass opts in.
+        // Closed by its buttons only, unless it is allowed.
         self.modalInPresentation = ![self allowsInteractiveDismiss];
     }
     return self;
@@ -215,15 +212,14 @@
         [self.primaryButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-24.0],
         [self.primaryButton.heightAnchor constraintEqualToConstant:50.0],
 
-        // Skip sits directly beneath the primary CTA.
+        // "Skip", under the main button.
         [self.skipButton.topAnchor constraintEqualToAnchor:self.primaryButton.bottomAnchor constant:8.0],
         [self.skipButton.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [self.skipButton.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-10.0],
         [self.skipButton.heightAnchor constraintEqualToConstant:32.0],
     ]];
 
-    // hidesForSinglePage only hides the dots; the control still reserves its height,
-    // so a single-page sheet collapses it instead of leaving an empty strip.
+    // No dots for a single page.
     if (self.pages.count <= 1) {
         [self.pageControl.heightAnchor constraintEqualToConstant:0.0].active = YES;
     }
@@ -258,10 +254,7 @@
 }
 
 - (UIScrollView *)viewForPage:(SPKPagedSheetPage *)page {
-    // Each page scrolls vertically: on small screens (e.g. iPhone SE/8) the hero +
-    // title + a long list can exceed the fixed paging region, so the content must
-    // scroll rather than be compressed or clipped. On tall screens it simply sits
-    // at the top with room to spare and never needs to scroll.
+    // A page scrolls on a small phone.
     UIScrollView *container = [[UIScrollView alloc] init];
     container.showsVerticalScrollIndicator = NO;
     container.alwaysBounceVertical = NO;
@@ -282,8 +275,7 @@
     [titleLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
     [stack addArrangedSubview:titleLabel];
 
-    // Only add the body label when there's copy — an empty label would otherwise
-    // eat its spacing and leave a dead gap between the title and the list.
+    // Only with a text, or it would leave a gap.
     UIView *lastHeaderView = titleLabel;
     if (page.body.length > 0) {
         UILabel *bodyLabel = [[UILabel alloc] init];
@@ -312,12 +304,11 @@
     UILayoutGuide *content = container.contentLayoutGuide;
     UILayoutGuide *frame = container.frameLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        // Pin the stack to the scroll content so content height drives scrolling.
         [stack.topAnchor constraintEqualToAnchor:content.topAnchor constant:12.0],
         [stack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-16.0],
         [stack.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:32.0],
         [stack.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-32.0],
-        // Lock the content width to the frame so it only ever scrolls vertically.
+        // Up and down only.
         [stack.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-64.0],
     ]];
 
@@ -333,22 +324,14 @@
     row.alignment = UIStackViewAlignmentCenter;
     row.spacing = 12.0;
 
-    // A row with no glyph is a "closer" teaser (e.g. "…and so much more!") rather
-    // than a concrete item: keep its text aligned under the other rows via an empty
-    // icon-width spacer, and give it an accented italic treatment.
+    // Without an icon, a closing line in italics.
     BOOL isTeaser = (iconName.length == 0);
     static const CGFloat kIconSize = 24.0;
 
     UIImage *glyph = nil;
     if (iconName.length > 0) {
-        // Load the pristine catalog image at native size (pointSize 0 = no rasterising
-        // downscale), the same path menuIconNamed: relies on. Forcing a smaller point
-        // size routes vector-backed (.svg) glyphs through a renderer downscale that
-        // iOS 16 refuses to draw, leaving them blank.
-        glyph = [SPKAssetUtils instagramIconNamed:iconName
-                                        pointSize:0
-                                           source:SPKAssetCatalogSourceAutomatic
-                                    renderingMode:UIImageRenderingModeAlwaysTemplate];
+        // At its real size, or it would be empty on iOS 16.
+        glyph = [SPKAssetUtils instagramIconNamed:iconName];
     }
 
     if (glyph) {
@@ -386,7 +369,7 @@
 #pragma mark - Paging
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
-    // Only the horizontal pager drives the hero; per-page vertical scrolls are ignored.
+    // Only from one page to another.
     if (scrollView != self.pager)
         return;
 
@@ -413,8 +396,7 @@
     self.skipButton.hidden = isLast;
 }
 
-// Scrolls the current page down by about one screen when part of it is still
-// below the fold, so the CTA walks through every row before it moves on.
+// Shows the rest of the page before the next one.
 - (BOOL)scrollCurrentPageDownIfNeeded {
     if (self.currentPage < 0 || self.currentPage >= (NSInteger)self.pageScrollViews.count)
         return NO;
@@ -425,7 +407,7 @@
     CGFloat offset = page.contentOffset.y;
     if (visible <= 0.0 || maxOffset - offset <= 1.0)
         return NO;
-    // Keep a strip of the previous view on screen so the reader keeps their place.
+    // Keeps a part of what was visible.
     CGFloat step = MAX(visible - 64.0, visible * 0.6);
     [page setContentOffset:CGPointMake(page.contentOffset.x, MIN(offset + step, maxOffset)) animated:YES];
     return YES;
@@ -459,7 +441,7 @@
 #pragma mark - Interactive dismiss
 
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
-    // A swipe-down counts as finishing so state is stamped just like tapping the CTA.
+    // Closing it counts as the end.
     if (self.didFinish)
         return;
     self.didFinish = YES;

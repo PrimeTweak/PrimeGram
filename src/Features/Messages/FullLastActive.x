@@ -1,40 +1,21 @@
-// Full Last Active — rewrites the chat header presence subtitle
-// ("Active 2h ago") into an absolute timestamp ("Active at 1:15 AM").
-//
-// Instagram already delivers the recipient's exact last-active date to the
-// client (the header title view's backing view model carries `lastActiveTime`);
-// it just renders it as a relative string. We pull that date out and re-render
-// the subtitle. No extra tracking — only the label Instagram already shows is
-// reformatted.
-//
-// Controlled by a single tri-state pref `msgs_last_active_format`:
-//   "off"      — feature disabled (hooks not installed)
-//   "smart"    — time alone for today, adds the date for older days
-//   "datetime" — always shows the date and time
-//
-// Reciprocity note: this only surfaces presence that Instagram is already
-// sending. When your own activity status is off, the server withholds others'
-// presence entirely, so there is nothing to reformat — that tie is enforced
-// server-side and cannot be undone from the client.
+// Shows the exact time in the header of a chat, "Active at 1:15 AM" instead of "Active 2h ago".
+// Instagram already has that time. Nothing shows when the activity status is off.
 
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
-#import "../../App/SPKPerfMeter.h"
 
-// Instagram's presence "Active now" window. Inside it we leave IG's own string
-// alone so the live indicator keeps reading "Active now".
+// For five minutes, Instagram says "Active now", which is kept.
 static const NSTimeInterval kSPKActiveNowWindow = 300.0;
 
-// The feature is on whenever the format pref is anything other than "off".
+// On unless the format is "off".
 static BOOL SPKLastActiveEnabled(void) {
     NSString *style = [SPKUtils getStringPref:@"msgs_last_active_format"] ?: @"off";
     return ![style isEqualToString:@"off"];
 }
 
-// "Active " prefix + the formatted timestamp. Cached formatters keyed by the
-// shape we need.
+// One formatter per format.
 static NSDateFormatter *SPKLastActiveFormatter(NSString *format) {
     static NSMutableDictionary<NSString *, NSDateFormatter *> *cache = nil;
     static dispatch_once_t once;
@@ -52,8 +33,7 @@ static NSDateFormatter *SPKLastActiveFormatter(NSString *format) {
     }
 }
 
-// Builds "at 1:15 AM" / "Nov 3 at 1:15 AM" / "Nov 3, 2025 at 1:15 AM" from the
-// date, honoring the msgs_last_active_format preference.
+// The time alone, or with the date, depending on the setting.
 static NSString *SPKFormattedLastActive(NSDate *date) {
     NSCalendar *cal = [NSCalendar currentCalendar];
     NSDate *now = [NSDate date];
@@ -61,12 +41,12 @@ static NSString *SPKFormattedLastActive(NSDate *date) {
     BOOL sameYear = [cal component:NSCalendarUnitYear fromDate:date] ==
                     [cal component:NSCalendarUnitYear fromDate:now];
 
-    // Date order and time follow the device's regional + 12/24-hour settings.
+    // Follows the region and the clock of the phone.
     NSString *time = [SPKUtils spk_localizedTimeComponent];
     NSString *format;
     NSString *style = [SPKUtils getStringPref:@"msgs_last_active_format"] ?: @"smart";
     if ([style isEqualToString:@"smart"] && sameDay) {
-        // Active earlier today — time is enough to be unambiguous.
+        // Today: the time is enough.
         format = [@"'at' " stringByAppendingString:time];
     } else if (sameYear) {
         format = [NSString stringWithFormat:@"%@ 'at' %@",
@@ -82,17 +62,14 @@ static NSString *SPKFormattedLastActive(NSDate *date) {
     return [@"Active " stringByAppendingString:body];
 }
 
-// Digs the recipient's last-active date out of the title view. Primary path
-// mirrors IG's own wiring (delegate → state provider → thread view model);
-// fallbacks probe the title view's own models. All KVC, all guarded — a miss
-// just no-ops the feature on that build.
+// Finds the date where Instagram keeps it. The text stays the same when it is not found.
 static NSDate *SPKCoerceDate(id value) {
     if ([value isKindOfClass:[NSDate class]])
         return value;
     if ([value isKindOfClass:[NSNumber class]]) {
         double t = [value doubleValue];
         if (t > 1e12)
-            t /= 1000.0;  // milliseconds → seconds
+            t /= 1000.0;  // milliseconds
         if (t > 1e6)
             return [NSDate dateWithTimeIntervalSince1970:t];
     }
@@ -110,7 +87,7 @@ static NSDate *SPKValueForKeyPathSafely(id object, NSString *key) {
 }
 
 static NSDate *SPKLastActiveDateForTitleView(IGDirectLeftAlignedTitleView *titleView) {
-    // Path 1: delegate's state provider view model (IG's own source of truth).
+    // Where Instagram itself reads it
     if ([titleView respondsToSelector:@selector(delegate)]) {
         id delegate = [titleView delegate];
         if (delegate) {
@@ -128,7 +105,7 @@ static NSDate *SPKLastActiveDateForTitleView(IGDirectLeftAlignedTitleView *title
         }
     }
 
-    // Path 2/3: the title view's own models sometimes carry the date directly.
+    // In the title's own data
     NSDate *date = SPKValueForKeyPathSafely(titleView.titleViewModel, @"lastActiveTime");
     if (date)
         return date;
@@ -137,14 +114,11 @@ static NSDate *SPKLastActiveDateForTitleView(IGDirectLeftAlignedTitleView *title
     return date;
 }
 
-// Given the presence string IG produced and the recipient's last-active date,
-// builds the "Active at ..." replacement while preserving IG's styling. Returns
-// nil (leave IG's string) inside the "Active now" window, when there's nothing
-// to format, or when the result would be identical.
+// The new text, with Instagram's font and color. nil keeps Instagram's text.
 static NSAttributedString *SPKFormattedPresenceAttributedString(NSAttributedString *orig, NSDate *date) {
     if (!date)
         return nil;
-    // Within IG's presence window — let it keep rendering "Active now".
+    // Still "Active now".
     if ([[NSDate date] timeIntervalSinceDate:date] < kSPKActiveNowWindow)
         return nil;
 
@@ -152,7 +126,6 @@ static NSAttributedString *SPKFormattedPresenceAttributedString(NSAttributedStri
     if (!formatted.length)
         return nil;
 
-    // Preserve IG's styling (font/color) so it stays native.
     NSDictionary *attrs = orig.length > 0 ? [orig attributesAtIndex:0 effectiveRange:NULL] : nil;
     NSAttributedString *replacement = [[NSAttributedString alloc] initWithString:formatted attributes:attrs];
     if ([replacement isEqualToAttributedString:orig])
@@ -184,8 +157,7 @@ static void SPKRewriteLastActiveSubtitle(IGDirectLeftAlignedTitleView *titleView
 
         [subtitle setValue:replacement forKey:@"text"];
 
-        // IG reads the subtitle text once before our overwrite lands, so mirror
-        // it straight onto the label too.
+        // Instagram can have drawn its text already, so it is replaced on screen too.
         Ivar labelIvar = class_getInstanceVariable([titleView class], "_subtitleLabel");
         if (labelIvar) {
             UILabel *label = object_getIvar(titleView, labelIvar);
@@ -212,7 +184,6 @@ static void SPKRewriteLastActiveSubtitle(IGDirectLeftAlignedTitleView *titleView
 
 - (void)layoutSubviews {
     %orig;
-    SPK_PERF_SCOPE(@"FullLastActive.layoutSubviews");
     SPKRewriteLastActiveSubtitle(self);
 }
 

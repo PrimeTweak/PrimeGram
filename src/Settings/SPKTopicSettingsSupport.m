@@ -1,5 +1,4 @@
 #import "SPKTopicSettingsSupport.h"
-#import "../Features/Feed/HeaderActionButton.h"
 #import "../Shared/UI/SPKNotificationCenter.h"
 #import "SPKActionButtonDefaultActionPickerViewController.h"
 #import "SPKBulkActionMenuEditViewController.h"
@@ -79,10 +78,7 @@ UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolW
     if (!symbol)
         return nil;
 
-    // SF Symbols size by cap-height, so a wide/tall glyph (e.g.
-    // button.vertical.right.press) renders to a larger bounding box than the
-    // IG asset icons, which are a fixed square. Aspect-fit the symbol into the
-    // same square canvas so it lines up with the other settings rows.
+    // Apple's icons have various widths, so each is fitted in the same square as the others.
     CGFloat side = SPKSettingsCellIconPointSize;
     CGSize canvasSize = CGSizeMake(side, side);
     CGSize sourceSize = symbol.size;
@@ -101,7 +97,6 @@ UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolW
     format.opaque = NO;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvasSize format:format];
     UIImage *normalized = [renderer imageWithActions:^(UIGraphicsImageRendererContext *_Nonnull context) {
-        (void)context;
         [symbol drawInRect:CGRectIntegral(drawRect)];
     }];
     return [normalized imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
@@ -131,10 +126,7 @@ static UIImage *SPKSelectedMenuIconInMenu(UIMenu *menu) {
         if (defaultsKey.length == 0 || value.length == 0 || iconName.length == 0)
             continue;
 
-        // Read through the namespaced accessor so the selected-icon lookup
-        // matches how menuChanged: writes (per-account effective key). A raw
-        // standardUserDefaults read misses the value when per-account prefs are
-        // enabled, leaving the cell stuck on its fallback icon.
+        // Read like every other setting, so an account's own choice is found.
         NSString *saved = [SPKUtils getStringPref:defaultsKey];
         if ([saved isEqualToString:value]) {
             return SPKSettingsIcon(iconName);
@@ -172,8 +164,7 @@ SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey) {
 }
 
 SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *> *rows) {
-    // R5: the first row is the master switch; the rows after it only apply
-    // while the master is on, so they stay hidden otherwise.
+    // The other rows are hidden while the first switch is off.
     [rows enumerateObjectsUsingBlock:^(SPKSetting *row, NSUInteger idx, BOOL *stop) {
         if (idx == 0) {
             row.reloadsTableOnSwitchChange = YES;
@@ -187,14 +178,12 @@ SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *
         }
     }];
 
-    // AB3: two questions, two sections — where the button appears, and what its
-    // menu does. A single untitled section left the ⓘ floating over nothing.
+    // One section for the button, one for its menu.
     NSMutableArray<SPKSetting *> *buttonRows = [NSMutableArray array];
     NSMutableArray<SPKSetting *> *menuRows = [NSMutableArray array];
     for (SPKSetting *entry in rows) {
         if ([entry.title isEqualToString:@"Tap action"] ||
             [entry.title isEqualToString:@"Configure menu"]) {
-            // Rows are explained in the section's help sheet, one text per row.
             if ([entry.title isEqualToString:@"Tap action"])
                 entry.helpText = @"What a single tap on the action button does. Open menu opens the whole menu instead of running an action.";
             else
@@ -202,7 +191,7 @@ SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *
             [menuRows addObject:entry];
         }
         else if ([entry.title isEqualToString:@"Copy info default"])
-            [menuRows addObject:entry];   // sets what one of the menu's actions does
+            [menuRows addObject:entry];   // what one of the actions does
         else
             [buttonRows addObject:entry];
     }
@@ -210,8 +199,7 @@ SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *
     NSMutableArray *navSections = [NSMutableArray array];
     [navSections addObject:SPKTopicSection(@"Button", buttonRows, nil)];
     if (menuRows.count > 0)
-        // Not rendered: section footers only feed the search index. This one
-        // makes the section findable on "swipe", "reorder" and "submenu".
+        // Not shown: these words are for the search.
         [navSections addObject:SPKTopicSection(@"Menu", menuRows,
             @"Tap action is what a single tap does. Configure menu is everything the action button opens \u2014 swipe to remove or add an action, drag to reorder.")];
 
@@ -267,10 +255,8 @@ static UICommand *SPKMenuCommand(NSString *title, NSString *imageName, NSString 
                           propertyList:[propertyList copy]];
 }
 
-SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle, NSArray<NSString *> *supportedActions, NSArray<SPKActionMenuSection *> *defaultSections) {
+SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle) {
     SPKEditActionsListViewController *controller = [[SPKEditActionsListViewController alloc] initWithSource:source topicTitle:topicTitle];
-    (void)supportedActions;
-    (void)defaultSections;
     return [SPKSetting navigationCellWithTitle:@"Configure menu"
                                       subtitle:@""
                                           icon:SPKSettingsIcon(@"slider")
@@ -358,8 +344,7 @@ UIMenu *SPKLiquidGlassTabBarStateMenu(void) {
     ]];
 }
 
-// Only Off needs a restart: Instagram hides edge effects once while it sets screens
-// up. The other styles apply to open screens live.
+// Only "Off" needs a restart.
 UIMenu *SPKScrollEdgeStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
         SPKMenuCommand(@"Off", nil, nil, kSPKPrefInterfaceScrollEdgeStyle, @"off", YES),
@@ -475,10 +460,8 @@ UIMenu *SPKMediaPhotoQualityMenu(void) {
     ]];
 }
 
-// Auto-save mirrors the download quality menus minus "Always Ask": there's no user
-// present to answer a picker mid-story. "Default" (ignore DASH) is the auto-save
-// default -- it takes the ready-to-play file instead of running an FFmpeg merge for
-// every story you happen to watch.
+// The quality menu without "Always Ask", since nobody is there to answer. "Default" saves the
+// file as it is, without converting it.
 UIMenu *SPKAutoSaveDestinationMenu(void) {
     return [UIMenu menuWithChildren:@[
         SPKMenuCommand(@"PrimeGram Gallery", nil, nil, kSPKAutoSaveDestinationKey, @"gallery", NO),
@@ -508,17 +491,12 @@ UIMenu *SPKAutoSavePhotoQualityMenu(void) {
     ]];
 }
 
-// Every auto-save surface offers the same All/Selected choice over its own pref; only
-// the subject noun differs ("Users" for stories/instants, "Chats" for DMs).
+// Everyone, or only the people on a list. Chats use the word "Chats".
 UIMenu *SPKAutoSaveFilterModeMenu(NSString *filterModeKey, NSString *subjectPlural) {
     return [UIMenu menuWithChildren:@[
         SPKMenuCommand([NSString stringWithFormat:@"All %@", subjectPlural], nil, nil, filterModeKey, @"all", NO),
         SPKMenuCommand([NSString stringWithFormat:@"Selected %@", subjectPlural], nil, nil, filterModeKey, @"selected", NO)
     ]];
-}
-
-UIMenu *SPKStoryAutoSaveFilterModeMenu(void) {
-    return SPKAutoSaveFilterModeMenu(@"stories_auto_save_filter_mode", @"Users");
 }
 
 UIMenu *SPKGalleryShortcutTargetMenu(void) {

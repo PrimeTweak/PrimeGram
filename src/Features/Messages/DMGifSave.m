@@ -21,13 +21,13 @@ void SPKDMGifSaveNoteMenuViewModel(id viewModel) {
     id media = SPKDMGifSaveEnabled() ? SPKDirectValueForSelectorNamed(viewModel, @"mediaModel") : nil;
     Class mediaClass = NSClassFromString(@"IGDirectAnimatedMediaViewModel");
     sSPKDMGifSaveMedia = mediaClass && [media isKindOfClass:mediaClass] ? media : nil;
-    // The menu is built within this turn of the run loop: nothing later may reuse the message.
+    // The menu is built right away, so the message is forgotten just after.
     dispatch_async(dispatch_get_main_queue(), ^{
         sSPKDMGifSaveMedia = nil;
     });
 }
 
-// The GIF file itself where there is one: Photos animates it, and not a WebP.
+// The GIF file when there is one, since Photos does not animate a WebP.
 static NSURL *SPKDMGifSaveURL(id media) {
     id gif = SPKDirectValueForSelectorNamed(SPKDirectValueForSelectorNamed(media, @"imageModel"), @"gifConfig");
     NSString *gifURL = SPKDirectStringValue(SPKDirectValueForSelectorNamed(gif, @"url"));

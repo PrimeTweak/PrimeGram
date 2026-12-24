@@ -8,16 +8,13 @@
 
 static const void *kSPKDirectSparkleRowKey = &kSPKDirectSparkleRowKey;
 
-// The shape is worked out from the class rather than measured, so the first
-// submenu on each IG version is probed: the flag goes in before IG is handed one
-// and comes out once it has survived. A launch that finds it still set knows the
-// last attempt died, and submenus are dropped for that version.
+// Set before the first submenu, removed when it worked. Still there at launch, it means that
+// the app closed.
 static NSString *const kSPKPrismSubmenuProbeKey = @"spk_prism_submenu_probe_pending";
 static NSString *const kSPKPrismSubmenuBlockedKey = @"spk_prism_submenu_derived_blocked";
 
 static BOOL sSPKPrismSubmenuShapeKnown = NO;
 static uint64_t sSPKPrismSubmenuSubtype = 0;
-static Class sSPKPrismSubmenuItemClass = Nil;
 
 @implementation SPKDirectMenuAction
 
@@ -45,19 +42,7 @@ static id SPKDirectIvarObject(id object, const char *name) {
     return object_getIvar(object, ivar);
 }
 
-static BOOL SPKDirectReadSubtype(id element, uint64_t *outSubtype) {
-    Ivar subtypeIvar = element ? class_getInstanceVariable([element class], "_subtype") : NULL;
-    if (!subtypeIvar)
-        return NO;
-    if (outSubtype) {
-        *outSubtype = *(uint64_t *)((uint8_t *)(__bridge void *)element + ivar_getOffset(subtypeIvar));
-    }
-    return YES;
-}
-
-// Index of the case owning `group`, from the order of the payload ivar groups.
-// Gives 1 for the submenu case on both IG 410 and IG 441, matching what those
-// builds use. It can only be wrong if a case carrying no payload precedes `group`.
+// Instagram gives each kind of row a number, found from the order of its values.
 static BOOL SPKDirectSubtypeForIvarGroup(Class cls, NSString *group, uint64_t *outSubtype) {
     unsigned int count = 0;
     Ivar *ivars = class_copyIvarList(cls, &count);
@@ -87,9 +72,7 @@ static BOOL SPKDirectSubtypeForIvarGroup(Class cls, NSString *group, uint64_t *o
     return YES;
 }
 
-// Tags the probe with both the IG version and a Sparkle-side generation, so a
-// build that fixes how submenus are constructed is not held back by a block from
-// an earlier, broken attempt.
+// One test for each version of Instagram.
 static NSString *SPKDirectSubmenuProbeToken(void) {
     return [NSString stringWithFormat:@"%@#4", [SPKUtils IGVersionString] ?: @""];
 }
@@ -107,14 +90,12 @@ static BOOL SPKDirectSubmenuBlocked(void) {
         blocked = YES;
         [defaults setObject:token forKey:kSPKPrismSubmenuBlockedKey];
         [defaults removeObjectForKey:kSPKPrismSubmenuProbeKey];
-        SPKWarnLog(@"PrismMenu", @"Submenu did not survive IG %@, using flat rows", token);
+        SPKLog(@"Messages", @"Submenus closed Instagram %@ last time, using plain rows", token);
     });
     return blocked;
 }
 
-// IG rejects a wrongly shaped array either while building the menu or while
-// expanding it, and both are the user's next few seconds, so the probe is retired
-// on a delay rather than on a signal that only some builds emit.
+// After ten seconds, the test is a success.
 static void SPKDirectMarkSubmenuProbe(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if ([defaults stringForKey:kSPKPrismSubmenuProbeKey])
@@ -126,88 +107,17 @@ static void SPKDirectMarkSubmenuProbe(void) {
     });
 }
 
-static BOOL SPKDirectDeriveSubmenuShape(void) {
-    Class elementClass = NSClassFromString(@"IGDSPrismMenuElement");
-    uint64_t subtype = 0;
-    if (!elementClass || !class_getInstanceVariable(elementClass, "_subMenu_subMenuItems"))
-        return NO;
-    if (SPKDirectSubmenuBlocked())
-        return NO;
-    if (!SPKDirectSubtypeForIvarGroup(elementClass, @"subMenu", &subtype))
-        return NO;
-
-    // What a submenu nests changed with the menu API: the newer generation nests
-    // whole elements, the original one nests items, and IG rejects the array
-    // outright when this is wrong. The two are told apart by the case list itself,
-    // read from the shipped binaries: IG 410 has item/subMenu/header only, while the
-    // generation that switched to nesting elements also added the spacer, attributed
-    // text and horizontal cases.
-    BOOL nestsElements = class_getInstanceVariable(elementClass, "_verticalSpacer_height") != NULL;
-    Class childClass = nestsElements ? elementClass : NSClassFromString(@"IGDSPrismMenuItem");
-    if (!childClass)
-        return NO;
-
-    sSPKPrismSubmenuSubtype = subtype;
-    sSPKPrismSubmenuItemClass = childClass;
-    sSPKPrismSubmenuShapeKnown = YES;
-    SPKLog(@"PrismMenu", @"Derived submenu shape: subtype=%llu childClass=%@",
-           (unsigned long long)subtype, childClass);
-    return YES;
-}
-
 BOOL SPKDirectPrismSubmenuAvailable(void) {
-    if (!sSPKPrismSubmenuShapeKnown)
-        SPKDirectDeriveSubmenuShape();
-    return sSPKPrismSubmenuShapeKnown && sSPKPrismSubmenuItemClass != Nil;
+    if (sSPKPrismSubmenuShapeKnown)
+        return YES;
+    Class elementClass = NSClassFromString(@"IGDSPrismMenuElement");
+    if (!elementClass || !class_getInstanceVariable(elementClass, "_subMenu_subMenuItems") || SPKDirectSubmenuBlocked())
+        return NO;
+    sSPKPrismSubmenuShapeKnown = SPKDirectSubtypeForIvarGroup(elementClass, @"subMenu", &sSPKPrismSubmenuSubtype);
+    return sSPKPrismSubmenuShapeKnown;
 }
 
-// Builds a single row of the derived child type. IG nests whole elements rather
-// than bare items, so a child is normally another element of the template's class;
-// the item forms are kept for builds shaped differently.
-static id SPKDirectSubmenuChild(id templateElement, SPKDirectMenuAction *action) {
-    Class itemClass = sSPKPrismSubmenuItemClass;
-    if (!itemClass || !action)
-        return nil;
-
-    // Children are elements: reuse the plain-row builder, which copies the
-    // template's subtype and so produces an item-case element.
-    void (^handler)(void) = action.handler;
-
-    if ([itemClass isSubclassOfClass:[templateElement class]] ||
-        [[templateElement class] isSubclassOfClass:itemClass]) {
-        return SPKDirectPrismMenuElement(templateElement, action.title, action.image, handler);
-    }
-
-    Class prismItemClass = NSClassFromString(@"IGDSPrismMenuItem");
-    if (prismItemClass && [itemClass isSubclassOfClass:prismItemClass]) {
-        Class builderClass = NSClassFromString(@"IGDSPrismMenuItemBuilder");
-        if (!builderClass || ![builderClass instancesRespondToSelector:@selector(initWithTitle:)])
-            return nil;
-        id builder = ((id (*)(id, SEL, id))objc_msgSend)([builderClass alloc], @selector(initWithTitle:), action.title);
-        if (action.image && [builderClass instancesRespondToSelector:@selector(withImage:)])
-            builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, @selector(withImage:), action.image);
-        builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, @selector(withHandler:), handler);
-        return ((id (*)(id, SEL))objc_msgSend)(builder, @selector(build));
-    }
-
-    SEL initTitleImageHandler = @selector(initWithTitle:image:handler:);
-    if ([itemClass instancesRespondToSelector:initTitleImageHandler]) {
-        void (^itemHandler)(id) = ^(__unused id item) {
-            handler();
-        };
-        return ((id (*)(id, SEL, id, id, id))objc_msgSend)([itemClass alloc],
-                                                           initTitleImageHandler,
-                                                           action.title,
-                                                           action.image,
-                                                           itemHandler);
-    }
-    return nil;
-}
-
-// Index of a case in one of IG's tagged-union value objects, derived from the
-// order of its payload ivar groups. Only trustworthy for the first group, since a
-// case carrying no payload contributes no ivars and would shift later indices;
-// the submenu case is learned from a live element instead.
+// Checks the kind of the first value.
 static BOOL SPKDirectFirstCaseHasPrefix(Class cls, const char *prefix) {
     unsigned int count = 0;
     Ivar *ivars = class_copyIvarList(cls, &count);
@@ -225,11 +135,10 @@ static BOOL SPKDirectFirstCaseHasPrefix(Class cls, const char *prefix) {
     return matches;
 }
 
-// The disclosure chevron IG's own submenu rows carry.
+// The arrow at the end of the row.
 static id SPKDirectSubmenuAccessory(void) {
     Class accessoryClass = NSClassFromString(@"IGDSPrismMenuItemAccessory");
     if (!accessoryClass || !SPKDirectFirstCaseHasPrefix(accessoryClass, "_image_")) {
-        SPKWarnLog(@"PrismMenu", @"No image accessory case on %@", accessoryClass);
         return nil;
     }
 
@@ -257,16 +166,14 @@ id SPKDirectPrismSubmenuElement(id templateElement, NSString *title, UIImage *im
 
     NSMutableArray *items = [NSMutableArray arrayWithCapacity:actions.count];
     for (SPKDirectMenuAction *action in actions) {
-        id item = SPKDirectSubmenuChild(templateElement, action);
+        id item = SPKDirectPrismMenuElement(templateElement, action.title, action.image, action.handler);
         if (!item) {
-            SPKWarnLog(@"PrismMenu", @"Could not build submenu row '%@'", action.title);
             return nil;
         }
         [items addObject:item];
     }
 
-    // The parent row opens the submenu instead of running a handler; the item is
-    // only its title and icon.
+    // A title and an icon.
     id builder = ((id (*)(id, SEL, id))objc_msgSend)([builderClass alloc], @selector(initWithTitle:), title);
     if (image && [builderClass instancesRespondToSelector:@selector(withImage:)])
         builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, @selector(withImage:), image);
@@ -347,13 +254,10 @@ id SPKDirectPrismMenuElementWithSubtitle(id templateElement,
     id builder = ((id (*)(id, SEL, id))objc_msgSend)([builderClass alloc], initSelector, title);
     if (image)
         builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, imageSelector, image);
-    // Not every IG build exposes a subtitle; the row is still worth showing
-    // without one.
+    // The second line is optional.
     BOOL supportsSubtitle = [builderClass instancesRespondToSelector:subtitleSelector];
     if (subtitle.length > 0 && supportsSubtitle)
         builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, subtitleSelector, subtitle);
-    if (subtitle.length > 0 && !supportsSubtitle)
-        SPKLog(@"GifTitle", @"Builder has no withSubtitle:, dropping '%@'", subtitle);
     builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, handlerSelector, handler);
 
     id menuItem = ((id (*)(id, SEL))objc_msgSend)(builder, buildSelector);

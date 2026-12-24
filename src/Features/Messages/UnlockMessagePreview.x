@@ -3,12 +3,7 @@
 #import "../../Shared/Messages/SPKDirectInboxMenu.h"
 #import <objc/runtime.h>
 
-// "Message Preview" (peek a DM thread from the inbox without sending read receipts)
-// is an Instagram Plus feature. Overriding these classes allows unlocking it.
-//
-// These classes are Swift; their runtime names are the mangled _TtC form and do
-// not exist on IG 410 (iOS 15) where Instagram Plus is absent, so %hook binds
-// nothing there.
+// Opens Instagram's paid message preview, which shows a chat without marking it as seen.
 
 static inline BOOL SPKUnlockMessagePreviewEnabled(void) {
     return [SPKUtils getBoolPref:@"msgs_unlock_preview"];
@@ -22,8 +17,8 @@ static UIMenu *SPKMessagePreviewMenuByRemovingUpsell(UIMenu *menu) {
             [subtitledActions addObject:(UIAction *)element];
     }
 
-    // The subscription row has no stable identifier and localized copy, but it is
-    // the only action with a subtitle; it is removed only when that is unambiguous.
+    // The row that sells the subscription is the only one with a second line. It is removed
+    // when there is exactly one.
     if (subtitledActions.count != 1)
         return menu;
 
@@ -31,22 +26,16 @@ static UIMenu *SPKMessagePreviewMenuByRemovingUpsell(UIMenu *menu) {
     return [menu menuByReplacingChildren:filteredChildren];
 }
 
-// Without bypassSeenStateUpdate the preview marks the thread seen. IG 448 dropped the
-// setter; the one-byte Swift Bool ivar is still registered under its bare name.
+// Keeps the preview from marking the chat as seen.
 static void SPKMessagePreviewBypassSeenState(id preview) {
-    if ([preview respondsToSelector:@selector(setBypassSeenStateUpdate:)]) {
-        [preview setBypassSeenStateUpdate:YES];
-        return;
-    }
     Ivar ivar = class_getInstanceVariable(object_getClass(preview), "bypassSeenStateUpdate");
     if (!ivar) {
-        SPKLog(@"Messages", @"[Sparkle MessagePreview] bypassSeenStateUpdate not found; preview may mark the thread seen");
         return;
     }
     *((uint8_t *)(__bridge void *)preview + ivar_getOffset(ivar)) = 1;
 }
 
-/// The receipt-free preview controller, or nil to let Instagram build its own.
+/// The preview, or nil to let Instagram build its own.
 static id SPKMessagePreviewController(id threadId, id session) {
     if (!SPKUnlockMessagePreviewEnabled())
         return nil;
@@ -55,19 +44,12 @@ static id SPKMessagePreviewController(id threadId, id session) {
     if (!previewClass)
         return nil;
 
-    // IG 455 added a thread-theme flag to the only initializer; earlier builds
-    // define the three-argument one. Each build has exactly one of the two.
-    id preview = nil;
-    if ([previewClass instancesRespondToSelector:@selector(initWithUserSession:threadId:shouldApplyThreadTheme:onLoadCompletion:)]) {
-        preview = [[previewClass alloc] initWithUserSession:session
-                                                   threadId:threadId
-                                     shouldApplyThreadTheme:YES
-                                           onLoadCompletion:nil];
-    } else if ([previewClass instancesRespondToSelector:@selector(initWithUserSession:threadId:onLoadCompletion:)]) {
-        preview = [[previewClass alloc] initWithUserSession:session
-                                                   threadId:threadId
-                                            onLoadCompletion:nil];
-    }
+    if (![previewClass instancesRespondToSelector:@selector(initWithUserSession:threadId:shouldApplyThreadTheme:onLoadCompletion:)])
+        return nil;
+    id preview = [[previewClass alloc] initWithUserSession:session
+                                                  threadId:threadId
+                                    shouldApplyThreadTheme:YES
+                                          onLoadCompletion:nil];
     if (!preview)
         return nil;
 
@@ -83,29 +65,15 @@ static id SPKMessagePreviewController(id threadId, id session) {
 
 %hook _TtC29IGConsumerSubsDirectChatPeeks35IGDirectInboxChatPeekPreviewHandler
 
-- (id)previewViewControllerForThreadId:(id)threadId userSession:(id)session containerWidth:(double)width {
-    return SPKMessagePreviewController(threadId, session) ?: %orig;
-}
-
-// IG 452 added a trailing experience argument. Each build defines only one of the
-// two selectors, so the other hook binds nothing.
 - (id)previewViewControllerForThreadId:(id)threadId userSession:(id)session containerWidth:(double)width experience:(id)experience {
     return SPKMessagePreviewController(threadId, session) ?: %orig;
 }
 
 %end
 
-// Demangled: IGConsumerSubsDirectChatPeeks.IGConsumerSubsDirectChatPeekEligibility
+// Who can use the preview.
 %hook _TtC29IGConsumerSubsDirectChatPeeks39IGConsumerSubsDirectChatPeekEligibility
 
-+ (BOOL)isChatPeekFeatureEligibleWithLauncherSet:(id)set consumerSubsService:(id)service {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
-}
-
-// IG 453 replaced the launcher set and service arguments with session and experience.
 + (BOOL)isChatPeekFeatureEligibleWithSession:(id)session experience:(id)experience {
     if (SPKUnlockMessagePreviewEnabled()) {
         return YES;
@@ -113,15 +81,7 @@ static id SPKMessagePreviewController(id threadId, id session) {
     return %orig;
 }
 
-+ (BOOL)isUpsellEligibleWithLauncherSet:(id)set consumerSubsService:(id)service {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return NO;
-    }
-    return %orig;
-}
-
-// IG 442 replaced the launcher set and service arguments with a session argument;
-// older builds lack this selector, so the hook binds nothing there.
+// The offer to subscribe.
 + (BOOL)isUpsellEligibleWithSession:(id)session {
     if (SPKUnlockMessagePreviewEnabled()) {
         return NO;
@@ -138,7 +98,7 @@ static id SPKMessagePreviewController(id threadId, id session) {
 
 %end
 
-// Demangled: IGConsumerSubsDirectChatPeeks.IGConsumerSubsDirectChatPeekNuxHelper
+// The explanation shown the first time.
 %hook _TtC29IGConsumerSubsDirectChatPeeks37IGConsumerSubsDirectChatPeekNuxHelper
 
 + (BOOL)shouldShowNuxOnTapWithLauncherSet:(id)set userSession:(id)session {
@@ -150,17 +110,9 @@ static id SPKMessagePreviewController(id threadId, id session) {
 
 %end
 
-// Objective-C class managing direct inbox features
+// The inbox asks here too.
 %hook IGDirectInboxFeatureManager
 
-- (BOOL)_isChatPeekEligibleForThreadId:(id)threadId {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
-}
-
-// IG 453 added a trailing experience argument.
 - (BOOL)_isChatPeekEligibleForThreadId:(id)threadId experience:(id)experience {
     if (SPKUnlockMessagePreviewEnabled()) {
         return YES;
@@ -173,7 +125,7 @@ static id SPKMessagePreviewController(id threadId, id session) {
 %end
 
 void SPKInstallUnlockMessagePreviewHooksIfEnabled(void) {
-    // Check if the eligibility class exists in the current Instagram runtime
+    // Nothing to do without this feature.
     if (NSClassFromString(@"_TtC29IGConsumerSubsDirectChatPeeks39IGConsumerSubsDirectChatPeekEligibility") == nil) {
         return;
     }
@@ -182,8 +134,6 @@ void SPKInstallUnlockMessagePreviewHooksIfEnabled(void) {
     dispatch_once(&onceToken, ^{
         %init(SPKUnlockMessagePreviewHooks);
         SPKDirectInboxMenuRegisterTransformer(@"message_preview", 0, ^UIMenu *(SPKDirectThreadContext *context, id viewModel, UIMenu *menu) {
-            (void)context;
-            (void)viewModel;
             return SPKUnlockMessagePreviewEnabled() ? SPKMessagePreviewMenuByRemovingUpsell(menu) : menu;
         });
         SPKDirectInboxMenuInstallHooksIfNeeded();

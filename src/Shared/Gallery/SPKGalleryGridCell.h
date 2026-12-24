@@ -10,9 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
                    selectionMode:(BOOL)selectionMode
                         selected:(BOOL)selected;
 
-/// Extended configuration that can overlay the source-type icon (top-left) and
-/// the `@username` caption (bottom-left). `showsUsername` is typically gated on
-/// a roomy density (2–3 columns) by the caller.
+/// Shows the source at the top and the username at the bottom. The username needs large tiles.
 - (void)configureWithGalleryFile:(SPKGalleryFile *)file
                    selectionMode:(BOOL)selectionMode
                         selected:(BOOL)selected
