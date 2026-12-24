@@ -6,12 +6,7 @@
 #import "../../Settings/Topics/SPKDataSettingsProvider.h"
 #import "../../Utils.h"
 #import "../Account/SPKAccountManager.h"
-#import "../AutoSave/SPKAutoSave.h"
-#import "../AutoSave/SPKAutoSaveFilter.h"
 #import "../AutoSave/SPKAutoSaveSettingsViewController.h"
-#import "../Instants/SPKInstantsAutoSave.h"
-#import "../Messages/SPKDirectAutoSave.h"
-#import "../Stories/SPKStoryAutoSave.h"
 #import "../UI/SPKIGAlertPresenter.h"
 #import "SPKGalleryCoreDataStack.h"
 #import "SPKGalleryDeleteViewController.h"
@@ -21,52 +16,6 @@
 #import "SPKGalleryImportViewController.h"
 #import "SPKGalleryLockViewController.h"
 #import "SPKGalleryManager.h"
-
-@interface SPKGalleryHiddenSourcesViewController : SPKSettingsViewController
-@end
-
-@implementation SPKGalleryHiddenSourcesViewController
-
-- (instancetype)init {
-    return [super initWithTitle:@"Hidden sources" sections:@[]];
-}
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    [self rebuildSections];
-}
-
-- (void)rebuildSections {
-    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
-    NSArray<NSNumber *> *sources = @[
-        @(SPKGallerySourceFeed),
-        @(SPKGallerySourceStories),
-        @(SPKGallerySourceReels),
-        @(SPKGallerySourceProfile),
-        @(SPKGallerySourceDMs),
-        @(SPKGallerySourceThumbnail),
-        @(SPKGallerySourceInstants),
-        @(SPKGallerySourceAudioPage),
-        @(SPKGallerySourceComments),
-        @(SPKGallerySourceOther),
-    ];
-    for (NSNumber *sourceValue in sources) {
-        SPKGallerySource source = (SPKGallerySource)sourceValue.integerValue;
-        SPKSetting *row = [SPKSetting switchCellWithTitle:[SPKGalleryFile labelForSource:source]
-                                                     icon:SPKSettingsIcon([SPKGalleryFile symbolNameForSource:source])
-                                              defaultsKey:@""];
-        row.switchValueProvider = ^BOOL {
-            return SPKGallerySourceIsHidden(source);
-        };
-        row.switchChangeHandler = ^(BOOL hidden) {
-            SPKGallerySetSourceHidden(source, hidden);
-        };
-        [rows addObject:row];
-    }
-    [self replaceSections:@[ SPKTopicSection(@"Sources", rows, @"Hidden sources stay stored in Gallery and remain available to maintenance, export, and duplicate detection.") ]];
-}
-
-@end
 
 static NSString *const kFavoritesAtTopKey = @"gallery_show_favorites_top";
 
@@ -80,45 +29,6 @@ static NSString *const kFavoritesAtTopKey = @"gallery_show_favorites_top";
 
 @implementation SPKGalleryStorageStats
 @end
-
-// What is saved automatically, for this account.
-static NSString *SPKGalleryAutoSaveSummary(void) {
-    NSMutableArray<NSString *> *names = [NSMutableArray array];
-    if (SPKAutoSaveFilterEnabled(SPKStoryAutoSaveFilterConfig()))
-        [names addObject:@"Stories"];
-    if (SPKAutoSaveFilterEnabled(SPKDirectAutoSaveFilterConfig()))
-        [names addObject:@"Messages"];
-    if (SPKAutoSaveFilterEnabled(SPKInstantsAutoSaveFilterConfig()))
-        [names addObject:@"Instants"];
-    if (names.count == 0)
-        return @"Off";
-    // Only when the Gallery receives it.
-    if (SPKAutoSaveDestination() == SPKDownloadDestinationPhotos)
-        return @"To Photos";
-    return [names componentsJoinedByString:@", "];
-}
-
-static SPKSetting *SPKGalleryAutoSaveRow(void) {
-    // Opens the auto-save page.
-    SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Auto-save"
-                                                 subtitle:@""
-                                                     icon:SPKSettingsIcon(@"download")
-                                           viewController:[SPKAutoSaveSettingsViewController new]];
-    row.accessoryTextProvider = ^NSString * {
-        return SPKGalleryAutoSaveSummary();
-    };
-    row.helpText = @"Shows what saves to the Gallery on its own as you browse. Each one is set up in Downloads › Auto-save.";
-    return row;
-}
-
-static SPKSetting *SPKGalleryBackUpRow(void) {
-    SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Back up Gallery"
-                                                 subtitle:@""
-                                                     icon:SPKSettingsIcon(@"cloud")
-                                           viewController:SPKDataGalleryExportViewController()];
-    row.helpText = @"Exports the Gallery to a file you can keep or restore on another install. Settings and other data can be added before exporting.";
-    return row;
-}
 
 @interface SPKGallerySettingsViewController ()
 @property (nonatomic, strong) SPKGalleryStorageStats *stats;
@@ -209,116 +119,107 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
     [self replaceSections:[self buildSections]];
 }
 
-- (NSArray *)buildSections {
-    NSMutableArray *sections = [NSMutableArray array];
-
-    SPKSetting *favoritesRow = [SPKSetting switchCellWithTitle:@"Show favorites at top" icon:SPKSettingsIcon(@"heart") defaultsKey:kFavoritesAtTopKey];
-    favoritesRow.action = ^{
-        [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
+// A switch over a saved value that means the opposite. The Gallery follows right away.
+static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, NSString *disabledKey) {
+    SPKSetting *row = SPKSwitchSetting(title, iconName, @"");
+    row.switchValueProvider = ^BOOL {
+        return ![[NSUserDefaults standardUserDefaults] boolForKey:disabledKey];
     };
-    // The saved value is the opposite of the switch.
-    SPKSetting *pinFolderRow = [SPKSetting switchCellWithTitle:@"Pin folder bar" icon:SPKSettingsIcon(@"pin") defaultsKey:@""];
-    pinFolderRow.helpText = @"Keep the subfolder bar pinned to the top while scrolling.";
-    pinFolderRow.switchValueProvider = ^BOOL {
-        return ![[NSUserDefaults standardUserDefaults] boolForKey:kSPKGalleryFolderBarPinDisabledKey];
-    };
-    pinFolderRow.switchChangeHandler = ^(BOOL isOn) {
-        [[NSUserDefaults standardUserDefaults] setBool:!isOn forKey:kSPKGalleryFolderBarPinDisabledKey];
+    row.switchChangeHandler = ^(BOOL isOn) {
+        [[NSUserDefaults standardUserDefaults] setBool:!isOn forKey:disabledKey];
         [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryGridControlsChangedNotification object:nil];
     };
-    SPKSetting *flatBrowsingRow = [SPKSetting switchCellWithTitle:@"Show files from subfolders" icon:SPKSettingsIcon(@"folder") defaultsKey:kSPKGalleryFlatBrowsingKey];
-    flatBrowsingRow.helpText = @"Show files from every folder, not only the one you're in.";
-    flatBrowsingRow.action = ^{
-        [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryBrowsingScopeChangedNotification object:nil];
-    };
-    SPKSetting *openGalleryRow = [SPKSetting buttonCellWithTitle:@"Open Gallery"
-                                                        subtitle:nil
-                                                            icon:SPKSettingsIcon(@"sparkle_gallery")
-                                                          action:^{
-                                                              [SPKGalleryViewController presentGallery];
-                                                          }];
+    return row;
+}
+
+- (NSArray<SPKSetting *> *)openingRows {
+    SPKSetting *openGallery = [SPKSetting buttonCellWithTitle:@"Open Gallery"
+                                                     subtitle:nil
+                                                         icon:SPKSettingsIcon(@"sparkle_gallery")
+                                                       action:^{
+                                                           [SPKGalleryViewController presentGallery];
+                                                       }];
     // A closed padlock when locked.
-    openGalleryRow.iconProvider = ^UIImage * {
+    openGallery.iconProvider = ^UIImage * {
         return SPKSettingsIcon([SPKGalleryManager sharedManager].isLockEnabled ? @"lock" : @"sparkle_gallery");
     };
-    // These rows open the Gallery.
-    SPKSetting *shortcutRow = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Gallery shortcut"
-                                                                                       icon:SPKSettingsIcon(@"circle_off")
-                                                                                       menu:SPKGalleryShortcutTargetMenu()],
-                                                               SPKSettingsIcon(@"circle_off"));
-    shortcutRow.helpText = @"Hold this tab to open the Gallery. If Settings shortcut, in Tools, already uses it, the Gallery takes the next tab.";
-    shortcutRow.searchKeywords = @"quick gallery access long press tab";
-    [sections addObject:SPKTopicSection(@"", @[ openGalleryRow, shortcutRow, SPKGalleryAutoSaveRow() ], nil)];
-
-    SPKSetting *replaceOriginalRow = [SPKSetting switchCellWithTitle:@"Ask to replace original"
-                                                                icon:SPKSettingsIcon(@"left_right")
-                                                         defaultsKey:@"trim_gallery_prompt_replace"];
-    replaceOriginalRow.helpText = @"When you edit an item, ask whether to replace the original. Off always keeps it.";
-
-    SPKSetting *accountFilterRow = [SPKSetting switchCellWithTitle:@"Current account only" icon:SPKSettingsIcon(@"user_circle") defaultsKey:@"gallery_filter_current_account"];
-    accountFilterRow.helpText = @"Show only media saved while logged into the current account.";
-    accountFilterRow.searchKeywords = @"this account only";
-    __weak typeof(self) weakAccountSelf = self;
-    accountFilterRow.action = ^{
-        [[NSNotificationCenter defaultCenter] postNotificationName:SPKGalleryHiddenSourcesDidChangeNotification object:nil];
-        if ([SPKUtils getBoolPref:@"gallery_filter_current_account"]) {
-            [weakAccountSelf promptClaimUnassignedFiles];
-        }
-    };
-    SPKSetting *hiddenSourcesRow = [SPKSetting navigationCellWithTitle:@"Hidden sources"
-                                                              subtitle:@""
-                                                                  icon:SPKSettingsIcon(@"eye_off")
-                                                        viewController:[SPKGalleryHiddenSourcesViewController new]];
-    hiddenSourcesRow.helpText = @"Keep sources out of the grid without deleting anything.";
-
-    // The saved value is the opposite of the switch.
-    SPKSetting *pinchRow = [SPKSetting switchCellWithTitle:@"Pinch to resize grid" icon:SPKSettingsIcon(@"pinch") defaultsKey:@""];
-    pinchRow.helpText = @"Pinch the grid to change density (2, 3 or 5 columns).";
-    pinchRow.searchKeywords = @"pinch to zoom columns density";
-    pinchRow.switchValueProvider = ^BOOL {
-        return ![[NSUserDefaults standardUserDefaults] boolForKey:kSPKGalleryGridPinchDisabledKey];
-    };
-    pinchRow.switchChangeHandler = ^(BOOL isOn) {
-        [[NSUserDefaults standardUserDefaults] setBool:!isOn forKey:kSPKGalleryGridPinchDisabledKey];
-        [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryGridControlsChangedNotification object:nil];
-    };
-
-    SPKSetting *sourceUsernameRow = [SPKSetting switchCellWithTitle:@"Show source and username" icon:SPKSettingsIcon(@"username") defaultsKey:@""];
-    sourceUsernameRow.helpText = @"Overlay the source icon and username on each grid item; the username shows at lower densities.";
-    sourceUsernameRow.switchValueProvider = ^BOOL {
-        return ![[NSUserDefaults standardUserDefaults] boolForKey:kSPKGalleryGridShowSourceUsernameDisabledKey];
-    };
-    sourceUsernameRow.switchChangeHandler = ^(BOOL isOn) {
-        [[NSUserDefaults standardUserDefaults] setBool:!isOn forKey:kSPKGalleryGridShowSourceUsernameDisabledKey];
-        [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryGridControlsChangedNotification object:nil];
-    };
-
-
-
-    SPKSetting *mediaInfoRow = [SPKSetting switchCellWithTitle:@"Show media info"
-                                                          icon:SPKSettingsIcon(@"info")
-                                                   defaultsKey:@"gallery_preview_show_metadata"];
-
-    // What the Gallery shows and how it moves.
-    [sections addObject:SPKTopicSection(@"Browsing",
-                                        // What it shows first.
-                                        @[favoritesRow, flatBrowsingRow, sourceUsernameRow,
-                                          mediaInfoRow, pinFolderRow, pinchRow],
-                                        nil)];
-
-    NSMutableArray *lockRows = [NSMutableArray array];
-
     __weak typeof(self) weakSelf = self;
-    SPKSetting *lockSwitch = [SPKSetting switchCellWithTitle:@"Passcode lock" icon:SPKSettingsIcon(@"lock") defaultsKey:@""];
-    lockSwitch.searchKeywords = @"gallery passcode lock face id";
-    lockSwitch.switchValueProvider = ^BOOL {
-        return [SPKGalleryManager sharedManager].isLockEnabled;
+    openGallery.accessoryTextProvider = ^NSString * {
+        NSInteger count = weakSelf.stats.totalFiles;
+        return [NSString stringWithFormat:@"%ld file%@", (long)count, count == 1 ? @"" : @"s"];
     };
-    lockSwitch.switchChangeHandler = ^(BOOL isOn) {
-        [weakSelf handleLockToggleEnabled:isOn];
+
+    SPKSetting *shortcut = [SPKSetting menuCellWithTitle:@"Gallery shortcut" icon:SPKSettingsIcon(@"hand") menu:SPKGalleryShortcutTargetMenu()];
+    shortcut.helpText = @"Hold this tab to open the Gallery. If Settings shortcut, in Tools, already uses it, the Gallery takes the next tab.";
+    shortcut.searchKeywords = @"quick gallery access long press tab";
+    return @[ openGallery, shortcut, SPKAutoSaveRowSetting() ];
+}
+
+// What the Gallery shows and how it moves.
+- (NSArray<SPKSetting *> *)browsingRows {
+    SPKSetting *favorites = SPKSwitchSetting(@"Show favorites at top", @"heart", kFavoritesAtTopKey);
+    favorites.action = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
     };
-    lockSwitch.reloadsTableOnSwitchChange = YES;
-    [lockRows addObject:lockSwitch];
+
+    SPKSetting *flatBrowsing = SPKSwitchSetting(@"Show files from subfolders", @"folder", kSPKGalleryFlatBrowsingKey);
+    flatBrowsing.helpText = @"Show files from every folder, not only the one you're in.";
+    flatBrowsing.action = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryBrowsingScopeChangedNotification object:nil];
+    };
+
+    SPKSetting *pinFolders = SPKGalleryControlSwitch(@"Pin folder bar", @"pin", kSPKGalleryFolderBarPinDisabledKey);
+    pinFolders.helpText = @"Keep the subfolder bar pinned to the top while scrolling.";
+
+    SPKSetting *pinch = SPKGalleryControlSwitch(@"Pinch to resize grid", @"pinch", kSPKGalleryGridPinchDisabledKey);
+    pinch.searchKeywords = @"pinch to zoom columns density";
+    SPKSettingApplyState(pinch, @"2, 3 or 5 columns", @"The columns stay the same");
+
+    SPKSetting *onGrid = SPKGalleryControlSwitch(@"On the grid", @"username", kSPKGalleryGridShowSourceUsernameDisabledKey);
+    onGrid.helpText = @"The icon of the source and the username on each item of the grid; the username shows when the grid has fewer columns.";
+    onGrid.searchKeywords = @"show source and username";
+    SPKSetting *fullScreen = SPKSwitchSetting(@"In full screen", @"info", @"gallery_preview_show_metadata");
+    fullScreen.helpText = @"Who posted it and when, over an item opened full screen.";
+    fullScreen.searchKeywords = @"show media info author date";
+    SPKSetting *labels = SPKGroupSetting(@"Labels", @"tag", SPKGroupWordingThings, @[ onGrid, fullScreen ]);
+
+    return @[ favorites, flatBrowsing, pinFolders, pinch, labels ];
+}
+
+- (SPKSetting *)sourcesSetting {
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    for (NSNumber *value in @[
+             @(SPKGallerySourceFeed), @(SPKGallerySourceStories), @(SPKGallerySourceReels), @(SPKGallerySourceProfile), @(SPKGallerySourceDMs),
+             @(SPKGallerySourceThumbnail), @(SPKGallerySourceInstants), @(SPKGallerySourceAudioPage), @(SPKGallerySourceComments), @(SPKGallerySourceOther)
+         ]) {
+        SPKGallerySource source = (SPKGallerySource)value.integerValue;
+        SPKSetting *row = SPKSwitchSetting([SPKGalleryFile labelForSource:source], [SPKGalleryFile symbolNameForSource:source], @"");
+        row.invertsSwitchValue = YES;
+        row.switchValueProvider = ^BOOL {
+            return !SPKGallerySourceIsHidden(source);
+        };
+        row.switchChangeHandler = ^(BOOL shown) {
+            SPKGallerySetSourceHidden(source, !shown);
+        };
+        [rows addObject:row];
+    }
+    SPKSetting *sources = SPKGroupSetting(@"Sources", @"grid", SPKGroupWordingThings, rows);
+    sources.helpText = @"Keeps what comes from a place out of the grid. Nothing is deleted: the files still count for maintenance, export and duplicate detection.";
+    sources.searchKeywords = @"hidden sources hide";
+    return sources;
+}
+
+// Who can see it.
+- (NSArray<SPKSetting *> *)privacyRows {
+    __weak typeof(self) weakSelf = self;
+    SPKSetting *accountFilter = SPKSwitchSetting(@"Current account only", @"user_circle", @"gallery_filter_current_account");
+    accountFilter.helpText = @"Show only media saved while logged into the current account.";
+    accountFilter.searchKeywords = @"this account only";
+    accountFilter.action = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:SPKGalleryHiddenSourcesDidChangeNotification object:nil];
+        if ([SPKUtils getBoolPref:@"gallery_filter_current_account"])
+            [weakSelf promptClaimUnassignedFiles];
+    };
 
     SPKSetting *changePasscode = [SPKSetting buttonCellWithTitle:@"Change passcode"
                                                         subtitle:nil
@@ -329,66 +230,78 @@ static SPKSetting *SPKGalleryBackUpRow(void) {
                                                                                              completion:^(BOOL success){
                                                                                              }];
                                                           }];
-    changePasscode.hiddenProvider = ^BOOL {
-        return ![SPKGalleryManager sharedManager].isLockEnabled;
+    SPKSettingsApplyCondition(@[ changePasscode ], @"Turn on Passcode lock", ^BOOL {
+        return [SPKGalleryManager sharedManager].isLockEnabled;
+    });
+
+    SPKSetting *lockSwitch = SPKSwitchSetting(@"Passcode lock", @"lock", @"");
+    lockSwitch.searchKeywords = @"gallery passcode lock face id";
+    lockSwitch.switchValueProvider = ^BOOL {
+        return [SPKGalleryManager sharedManager].isLockEnabled;
     };
-    changePasscode.requirementText = @"Turn on Passcode lock";
-    [lockRows addObject:changePasscode];
+    lockSwitch.switchChangeHandler = ^(BOOL isOn) {
+        [weakSelf handleLockToggleEnabled:isOn];
+    };
+    SPKSettingApplyState(lockSwitch, @"Asks for a code to open", nil);
+    SPKSettingApplyPanel(lockSwitch, @[ changePasscode ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ changePasscode ], nil) ];
+    });
 
-    // Who can see it. The switches first.
-    NSMutableArray *privacyRows = [@[accountFilterRow] mutableCopy];
-    [privacyRows addObjectsFromArray:lockRows];
-    [privacyRows addObject:hiddenSourcesRow];
-    [sections addObject:SPKTopicSection(@"Privacy", privacyRows,
-                                        nil)];
+    return @[ accountFilter, lockSwitch, [self sourcesSetting] ];
+}
 
-    SPKSetting *importRow = [SPKSetting buttonCellWithTitle:@"Import media"
-                                                   subtitle:nil
-                                                       icon:SPKSettingsIcon(@"media")
-                                                     action:^{
-                                                         SPKGalleryImportViewController *vc = [[SPKGalleryImportViewController alloc] initWithDestinationFolderPath:weakSelf.importDestinationFolderPath];
-                                                         [[weakSelf spk_navigation] pushViewController:vc animated:YES];
-                                                     }];
-    importRow.helpText = @"Import from the Files app with editable metadata — including a Regram export or MediaVault.zip.";
+// What happens to the files. Deleting is last.
+- (NSArray<SPKSetting *> *)fileRows {
+    SPKSetting *replaceOriginal = SPKSwitchSetting(@"Ask to replace original", @"left_right", @"trim_gallery_prompt_replace");
+    replaceOriginal.helpText = @"When you edit an item, ask whether to replace the original. Off always keeps it.";
+    SPKSettingApplyState(replaceOriginal, @"When you edit a file", @"The original is always kept");
 
+    __weak typeof(self) weakSelf = self;
+    SPKSetting *import = [SPKSetting buttonCellWithTitle:@"Import media"
+                                                subtitle:nil
+                                                    icon:SPKSettingsIcon(@"photo_grid_add")
+                                                  action:^{
+                                                      SPKGalleryImportViewController *vc = [[SPKGalleryImportViewController alloc] initWithDestinationFolderPath:weakSelf.importDestinationFolderPath];
+                                                      [[weakSelf spk_navigation] pushViewController:vc animated:YES];
+                                                  }];
+    import.helpText = @"Import from the Files app with editable metadata, including a Regram export or MediaVault.zip.";
 
-    SPKSetting *deleteRow = [SPKSetting buttonCellWithTitle:@"Delete files"
-                                                   subtitle:nil
-                                                       icon:SPKSettingsIcon(@"trash")
-                                                     action:^{
-                                                         SPKGalleryDeleteViewController *vc = [[SPKGalleryDeleteViewController alloc] initWithMode:SPKGalleryDeletePageModeRoot];
-                                                         vc.onDidDelete = ^{
-                                                             [weakSelf reloadStats];
-                                                             [weakSelf rebuildSections];
-                                                             [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
-                                                         };
-                                                         [[weakSelf spk_navigation] pushViewController:vc animated:YES];
-                                                     }];
-    deleteRow.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-    deleteRow.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
+    SPKSetting *delete = [SPKSetting buttonCellWithTitle:@"Delete files"
+                                                subtitle:nil
+                                                    icon:SPKSettingsIcon(@"trash")
+                                                  action:^{
+                                                      SPKGalleryDeleteViewController *vc = [[SPKGalleryDeleteViewController alloc] initWithMode:SPKGalleryDeletePageModeRoot];
+                                                      vc.onDidDelete = ^{
+                                                          [weakSelf reloadStats];
+                                                          [weakSelf rebuildSections];
+                                                          [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
+                                                      };
+                                                      [[weakSelf spk_navigation] pushViewController:vc animated:YES];
+                                                  }];
+    delete.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+    delete.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
 
-    // What happens to the files. Deleting is last.
-    [sections addObject:SPKTopicSection(@"Files",
-                                        @[replaceOriginalRow, importRow, SPKGalleryBackUpRow(), deleteRow],
-                                        nil)];
+    return @[ replaceOriginal, import, SPKGalleryBackupSetting(), delete ];
+}
 
-    [sections addObject:SPKTopicSection(@"", @[
-                  // The space used, on one line at the end.
-                  [SPKSetting storageBarCellWithFractions:@[ @(self.stats.imageCount),
-                                                            @(self.stats.videoCount),
-                                                            @(self.stats.audioCount) ]
-                                                    value:[NSString stringWithFormat:@"%@ · %ld file%@",
-                                                           [self formattedSize:self.stats.totalSize],
-                                                           (long)self.stats.totalFiles,
-                                                           self.stats.totalFiles == 1 ? @"" : @"s"]
-                                                   legend:[NSString stringWithFormat:@"%ld image%@ · %ld video%@ · %ld audio",
-                                                           (long)self.stats.imageCount, self.stats.imageCount == 1 ? @"" : @"s",
-                                                           (long)self.stats.videoCount, self.stats.videoCount == 1 ? @"" : @"s",
-                                                           (long)self.stats.audioCount]]
-              ],
-                                        nil)];
+- (SPKSetting *)storageBar {
+    SPKGalleryStorageStats *stats = self.stats;
+    return [SPKSetting storageBarCellWithFractions:@[ @(stats.imageCount), @(stats.videoCount), @(stats.audioCount) ]
+                                             value:[self formattedSize:stats.totalSize]
+                                            legend:[NSString stringWithFormat:@"%ld photo%@ · %ld video%@ · %ld audio",
+                                                                              (long)stats.imageCount, stats.imageCount == 1 ? @"" : @"s",
+                                                                              (long)stats.videoCount, stats.videoCount == 1 ? @"" : @"s",
+                                                                              (long)stats.audioCount]];
+}
 
-    return sections;
+- (NSArray *)buildSections {
+    return @[
+        SPKTopicSection(@"", [self openingRows], nil),
+        SPKTopicSection(@"Browsing", [self browsingRows], nil),
+        SPKTopicSection(@"Privacy", [self privacyRows], nil),
+        SPKTopicSection(@"Files", [self fileRows], nil),
+        SPKTopicSection(@"", @[ [self storageBar] ], nil)
+    ];
 }
 
 - (void)promptClaimUnassignedFiles {

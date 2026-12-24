@@ -145,7 +145,7 @@ FOUNDATION_EXPORT void SPKInstallHideMutedIconHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallSwipeUpAccountsHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallInstagramBannerHooksIfEnabled(void);
 
-// YES when "Disable All Settings" is on: no feature is installed, but the settings stay
+// YES when PrimeGram is off in Tools: no feature is installed, but the settings stay
 // reachable.
 static BOOL SPKShouldSuppressFeatureHooks(void) {
     return [SPKUtils getBoolPref:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode();

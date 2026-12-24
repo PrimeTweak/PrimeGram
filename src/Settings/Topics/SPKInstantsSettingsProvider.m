@@ -6,7 +6,6 @@
 #import "../../Utils.h"
 #import "../SPKPreferenceAvailability.h"
 #import "../SPKSettingsViewController.h"
-#import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 #import "SPKInstantsPicture.h"
 
@@ -28,15 +27,8 @@ static NSArray *SPKInstantsSettingsSections(void);
 }
 @end
 
-static NSArray *SPKInstantsSettingsSections(void) {
-    SPKSetting *creation = SPKVisibleSwitchSetting(@"Instants creation", @"instants", @"instants_disable_creation", @"disable instants creation camera control");
-    creation.helpText = @"Off blocks capture in the Instants camera, and reveals + button.";
-    creation.reloadsTableOnSwitchChange = YES;
-    creation.action = ^{
-        [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
-    };
-
-    // Hidden only when the camera is off too, or it could no longer be reached.
+static SPKSetting *SPKInstantsCreationSetting(void) {
+    // Can only be hidden while the camera is off too, or the camera could no longer be reached.
     SPKSetting *plusButton = SPKVisibleSwitchSetting(@"+ button", @"plus", @"instants_hide_inbox_entry", @"hide instants button inbox plus");
     plusButton.helpText = @"Off removes the + from the inbox.";
     plusButton.hiddenProvider = ^BOOL {
@@ -44,6 +36,18 @@ static NSArray *SPKInstantsSettingsSections(void) {
     };
     plusButton.requirementText = @"Turn off Instants creation";
 
+    SPKSetting *creation = SPKVisibleSwitchSetting(@"Instants creation", @"instants", @"instants_disable_creation", @"disable instants creation camera control");
+    creation.helpText = @"Off, nothing can be taken in the Instants camera.";
+    creation.action = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
+    };
+    SPKSettingApplyState(creation, @"The camera works", @"The camera is blocked");
+    return SPKSettingApplyPanel(creation, @[ plusButton ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ plusButton ], nil) ];
+    });
+}
+
+static NSArray *SPKInstantsSettingsSections(void) {
     SPKInstantsPictureRows *shown = [SPKInstantsPictureRows new];
     shown.inInbox = SPKVisibleSwitchSetting(@"Instants in inbox", @"messages", @"instants_hide_in_inbox", @"hide instants in inbox stack card");
     shown.inInbox.helpText = @"Off keeps the Instants stack out of your inbox, like Instagram's own setting. Instants can't be opened then.";
@@ -52,9 +56,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKInstantsHideInInboxDidChangeNotification" object:nil];
     };
 
-    SPKSetting *skipCamera = [SPKSetting switchCellWithTitle:@"Skip camera after viewing"
-                                                        icon:SPKSettingsIcon(@"photo")
-                                                 defaultsKey:@"instants_skip_camera_after_viewing"];
+    SPKSetting *skipCamera = SPKSwitchSetting(@"Skip camera after viewing", @"camera", @"instants_skip_camera_after_viewing");
     skipCamera.helpText = @"Instagram opens its camera after you watch the last Instant you received. This skips it.";
     skipCamera.searchKeywords = @"skip camera after sending";
 
@@ -71,40 +73,28 @@ static NSArray *SPKInstantsSettingsSections(void) {
                                                            icon:SPKSettingsSystemIcon(@"button.vertical.right.press", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                     defaultsKey:@"instants_disable_camera_control"];
     cameraControl.invertsSwitchValue = YES;
-    cameraControl.helpText = @"Off stops the iPhone's Camera Control from opening the Instants camera.";
+    cameraControl.helpText = @"Off, pressing the iPhone's Camera Control takes nothing in the Instants camera. It is also off while Video Instant asks before sending.";
+    if (cameraControlAvailable)
+        SPKSettingApplyState(cameraControl, @"Takes the Instant", @"Takes nothing in this camera");
     cameraControl.searchKeywords = @"ignore disable camera control button hardware";
 
     shown.actionButton = SPKActionButtonPictureSetting(kSPKInstantsActionButtonEnabledKey);
-    SPKSetting *actionButton = SPKActionButtonRowSetting(kSPKInstantsActionButtonEnabledKey, @[
-        [SPKSetting switchCellWithTitle:@"Show action button"
-                                   icon:SPKSettingsIcon(@"action")
-                            defaultsKey:kSPKInstantsActionButtonEnabledKey],
-        SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceInstants),
-        SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceInstants, @"Instants"),
-    ]);
 
-    SPKToggleMenuItem *video = [SPKToggleMenuItem itemWithTitle:@"Video Instant"
-                                                       iconName:@"instants_burst"
-                                                    defaultsKey:@"instants_confirm_capture"];
+    SPKSetting *video = SPKSwitchSetting(@"Video Instant", @"video", @"instants_confirm_capture");
+    video.helpText = @"Asks before a recorded video Instant is sent; photo Instants are not covered. Camera Control takes nothing in the meantime.";
     // The camera follows right away.
-    video.changeHandler = ^(BOOL isOn) {
+    video.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
     };
-    SPKSetting *confirmations = SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
-        [SPKToggleMenuItem itemWithTitle:@"Reaction"
-                                iconName:@"reactions"
-                             defaultsKey:@"instants_confirm_reaction"],
-        video,
-    ]);
-    confirmations.helpText = @"Video Instant asks before a recorded video Instant is sent; photo Instants are not covered.";
+    SPKSetting *confirmations = SPKConfirmationsSetting(@[ SPKSwitchSetting(@"Reaction", @"reactions", @"instants_confirm_reaction"), video ]);
 
     return @[
         SPKTopicPictureSection(@[ shown.inInbox, shown.cameraButton ], @[],
                                ^SPKSettingsPictureView * {
                                    return [[SPKInstantsPicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Camera", @[ creation, plusButton, skipCamera, cameraControl ], nil),
-        SPKTopicSection(@"", @[ actionButton, confirmations ], nil),
+        SPKTopicSection(@"Camera", @[ SPKInstantsCreationSetting(), skipCamera, cameraControl ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceInstants, kSPKInstantsActionButtonEnabledKey, @"Instants", nil), confirmations ], nil),
     ];
 }
 

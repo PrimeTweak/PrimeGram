@@ -56,10 +56,6 @@ static NSString *SPKPresenceCountText(NSUInteger count) {
     return count == 1 ? @"1 person" : [NSString stringWithFormat:@"%lu people", (unsigned long)count];
 }
 
-NSString *SPKPresenceSettingsSummary(void) {
-    return SPKPresenceNotificationsEnabled() ? SPKPresenceCountText(SPKPresencePeopleCount()) : @"Off";
-}
-
 // Adds the person, or removes them. YES when they are now in the list.
 static BOOL SPKPresenceToggleUser(NSDictionary *user) {
     return SPKAutoSaveFilterToggleEntry(SPKPresenceFilterConfig(), @{

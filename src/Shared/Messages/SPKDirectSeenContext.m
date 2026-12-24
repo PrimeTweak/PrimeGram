@@ -894,8 +894,8 @@ static NSString *SPKDirectManualSeenListModeTitle(BOOL manualSeenEnabled) {
 
 static NSString *SPKDirectManualSeenListHelpText(BOOL manualSeenEnabled) {
     return manualSeenEnabled
-               ? @"When Manually mark chats seen is enabled, chats in this list use Instagram's normal seen behavior and do not need the eye button. Add group chats from the open chat or inbox long-press menu."
-               : @"When Manually mark chats seen is disabled, only chats in this list require the eye button or auto seen triggers to mark seen. Add group chats from the open chat or inbox long-press menu.";
+               ? @"While Read receipts is off, these chats still see that you read them, without the eye button. To add a group, hold it in the inbox."
+               : @"While Read receipts is on, only these chats wait for the eye button, or for what is set under Mark seen on. To add a group, hold it in the inbox.";
 }
 
 BOOL SPKDirectManualSeenAppliesToSource(id source) {

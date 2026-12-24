@@ -435,7 +435,7 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context) {
 - (instancetype)init {
     if ((self = [super init])) {
         self.title = @"Hidden chats";
-        self.infoText = @"Hidden chats stay out of your inbox. Long-press the inbox title to show them for a while, add one with +, or swipe a row to unhide it.";
+        self.infoText = @"Hidden chats stay out of your inbox. Hold the inbox title to show them for a while, add one with +, or swipe a row to unhide it.";
         self.showsAddButton = YES;
         // The list has the same lock. Nothing shows before.
         _spk_locked = [[SPKDirectHiddenChatsLockManager sharedManager] requiresAuthentication];
@@ -458,7 +458,7 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context) {
     self.emptyTitle = self.spk_locked ? @"Locked"
                                       : @"No hidden chats yet";
     self.emptySubtitle = self.spk_locked ? @"Authenticate to see your hidden chats."
-                                         : @"Long-press a chat in your inbox and choose Hide chat.";
+                                         : @"Hold a chat in your inbox and choose Hide chat.";
 }
 
 /// The lock can have been opened just before.

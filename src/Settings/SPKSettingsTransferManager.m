@@ -57,6 +57,7 @@ static NSArray<SPKSetting *> *SPKFlattenSettingsRowsFromSections(NSArray *sectio
             if (![row isKindOfClass:[SPKSetting class]])
                 continue;
             [rows addObject:row];
+            [rows addObjectsFromArray:SPKSettingsPanelRows(row)];
             if (row.navSections.count > 0) {
                 [rows addObjectsFromArray:SPKFlattenSettingsRowsFromSections(row.navSections)];
             }
@@ -168,8 +169,6 @@ static NSSet<NSString *> *SPKExportedPreferenceKeys(void) {
     for (SPKSetting *row in SPKFlattenSettingsRowsFromSections([SPKTweakSettings sections])) {
         if (row.defaultsKey.length > 0)
             [keys addObject:row.defaultsKey];
-        if (row.mutuallyExclusiveDefaultsKey.length > 0)
-            [keys addObject:row.mutuallyExclusiveDefaultsKey];
         if (row.baseMenu)
             SPKAddPreferenceKeysFromMenu(row.baseMenu, keys);
     }

@@ -15,7 +15,6 @@
 CGFloat const SPKSettingsCellIconPointSize = 24.0;
 NSString *const SPKTopicSectionPictureKey = @"spk_sectionPicture";
 NSString *const SPKTopicSectionSharedRowsKey = @"spk_sectionSharedRows";
-NSString *const SPKSettingMasterSwitchKey = @"spk_masterSwitch";
 
 UIViewController *SPKSettingsTopPresenter(void) {
     UIViewController *presenter = UIApplication.sharedApplication.keyWindow.rootViewController;
@@ -24,16 +23,8 @@ UIViewController *SPKSettingsTopPresenter(void) {
     return presenter;
 }
 
-void SPKSettingsReloadPresenter(UIViewController *presenter) {
-    SPKSettingsViewController *settingsVC = nil;
-    if ([presenter isKindOfClass:SPKSettingsViewController.class]) {
-        settingsVC = (SPKSettingsViewController *)presenter;
-    } else if ([presenter isKindOfClass:UINavigationController.class]) {
-        UIViewController *top = ((UINavigationController *)presenter).topViewController;
-        if ([top isKindOfClass:SPKSettingsViewController.class])
-            settingsVC = (SPKSettingsViewController *)top;
-    }
-    [settingsVC.tableView reloadData];
+void SPKSettingsRefreshOpenPages(void) {
+    [[NSNotificationCenter defaultCenter] postNotificationName:SPKSettingAccessoryTextDidChangeNotification object:nil];
 }
 
 NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *footer) {
@@ -56,6 +47,98 @@ NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSett
         SPKTopicSectionPictureKey : [makePicture copy],
         SPKTopicSectionSharedRowsKey : sharedRows
     };
+}
+
+SPKSetting *SPKSettingApplyState(SPKSetting *setting, NSString *on, NSString *off) {
+    __weak SPKSetting *weakSetting = setting;
+    setting.stateTextProvider = ^NSString * {
+        return SPKSettingsSwitchRowIsOn(weakSetting) ? on : off ?: on;
+    };
+    return setting;
+}
+
+SPKSetting *SPKSettingApplyPanel(SPKSetting *setting, NSArray<SPKSetting *> *rounds, BOOL more, NSArray * (^sections)(void)) {
+    setting.rounds = rounds;
+    setting.hasMoreRound = more;
+    setting.panelSectionsProvider = sections;
+    return setting;
+}
+
+void SPKSettingsApplyCondition(NSArray<SPKSetting *> *rows, NSString *requirement, BOOL (^applies)(void)) {
+    for (SPKSetting *row in rows) {
+        row.requirementText = requirement;
+        row.hiddenProvider = ^BOOL {
+            return !applies();
+        };
+    }
+}
+
+#pragma mark - Groups
+
+// The names when they are short, a number otherwise.
+static NSString *SPKGroupNames(NSArray<SPKSetting *> *choices, NSString *fallback) {
+    NSString *names = [[choices valueForKey:@"title"] componentsJoinedByString:@", "];
+    return names.length < 17 ? names : fallback;
+}
+
+static NSString *SPKGroupStateText(SPKSetting *group, SPKGroupWording wording) {
+    NSMutableArray<SPKSetting *> *on = [NSMutableArray array];
+    NSMutableArray<SPKSetting *> *off = [NSMutableArray array];
+    for (SPKSetting *choice in SPKSettingsVisibleRows(group.choices))
+        [SPKSettingsSwitchRowIsOn(choice) ? on : off addObject:choice];
+    BOOL all = off.count == 0, none = on.count == 0;
+    NSString *(^partOf)(NSArray *) = ^NSString *(NSArray *part) {
+        return SPKGroupNames(part, [NSString stringWithFormat:@"%lu of %lu", (unsigned long)part.count, (unsigned long)(on.count + off.count)]);
+    };
+    NSString *(^numberOf)(NSArray *, NSString *) = ^NSString *(NSArray *part, NSString *noun) {
+        return SPKGroupNames(part, [NSString stringWithFormat:@"%lu %@%@", (unsigned long)part.count, noun, part.count > 1 ? @"s" : @""]);
+    };
+
+    switch (wording) {
+    case SPKGroupWordingPlaces:
+        return all ? @"Shown everywhere" : none ? @"Hidden everywhere" : [@"Hidden in " stringByAppendingString:numberOf(off, @"place")];
+    case SPKGroupWordingThings:
+        return all ? @"All shown" : none ? @"All hidden" : [@"Hidden: " stringByAppendingString:partOf(off)];
+    case SPKGroupWordingBanners:
+        return all ? @"Shown for everything" : none ? @"All hidden" : [@"Hidden for " stringByAppendingString:numberOf(off, @"kind")];
+    case SPKGroupWordingConfirmations:
+        return all ? @"Always asks" : none ? @"Never asks" : [@"Asks for " stringByAppendingString:numberOf(on, @"action")];
+    case SPKGroupWordingTools:
+        return all ? @"All added" : none ? @"None added" : [@"Added: " stringByAppendingString:partOf(on)];
+    case SPKGroupWordingOpenings:
+        return all ? @"Opens with everything" : none ? @"Opens from here only" : [@"Opens with " stringByAppendingString:partOf(on)];
+    case SPKGroupWordingContents:
+        return all ? @"Everything" : none ? @"Nothing" : [@"Without " stringByAppendingString:partOf(off)];
+    }
+    return nil;
+}
+
+SPKSetting *SPKGroupSetting(NSString *title, NSString *iconName, SPKGroupWording wording, NSArray<SPKSetting *> *choices) {
+    NSDictionary<NSNumber *, NSString *> *choicesTitles = @{
+        @(SPKGroupWordingPlaces) : @"Shown in",
+        @(SPKGroupWordingThings) : @"Shown",
+        @(SPKGroupWordingBanners) : @"Shown for",
+        @(SPKGroupWordingConfirmations) : @"Ask before",
+        @(SPKGroupWordingTools) : @"Added",
+        @(SPKGroupWordingOpenings) : @"Opens with",
+        @(SPKGroupWordingContents) : @"Include"
+    };
+    SPKSetting *group = [SPKSetting groupCellWithTitle:title icon:SPKSettingsIcon(iconName) choicesTitle:choicesTitles[@(wording)] choices:choices];
+    __weak SPKSetting *weakGroup = group;
+    group.stateTextProvider = ^NSString * {
+        return weakGroup ? SPKGroupStateText(weakGroup, wording) : nil;
+    };
+    return group;
+}
+
+SPKSetting *SPKSwitchSetting(NSString *title, NSString *iconName, NSString *key) {
+    return [SPKSetting switchCellWithTitle:title icon:SPKSettingsIcon(iconName) defaultsKey:key];
+}
+
+SPKSetting *SPKConfirmationsSetting(NSArray<SPKSetting *> *choices) {
+    SPKSetting *group = SPKGroupSetting(@"Confirmations", @"circle_check", SPKGroupWordingConfirmations, choices);
+    group.searchKeywords = @"confirm ask before";
+    return group;
 }
 
 SPKSetting *SPKVisibleSwitchSetting(NSString *title, NSString *iconName, NSString *hidingKey, NSString *keywords) {
@@ -100,6 +183,10 @@ UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolW
         [symbol drawInRect:CGRectIntegral(drawRect)];
     }];
     return [normalized imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
+UIImage *SPKSettingsHapticsIcon(void) {
+    return SPKSettingsSystemIcon(@"iphone.radiowaves.left.and.right", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
 }
 
 SPKSetting *SPKSettingApplyIconTint(SPKSetting *setting, UIColor *tintColor) {
@@ -159,67 +246,16 @@ SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFlo
 
 SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey) {
     SPKSetting *row = [SPKSetting switchCellWithTitle:@"Action button" icon:SPKSettingsIcon(@"action") defaultsKey:enabledKey];
-    row.helpText = @"Tap runs the default action. Long-press opens the full action menu.";
+    row.helpText = @"Tap runs the default action. Hold opens the full action menu.";
     return row;
 }
 
-SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *> *rows) {
-    // The other rows are hidden while the first switch is off.
-    [rows enumerateObjectsUsingBlock:^(SPKSetting *row, NSUInteger idx, BOOL *stop) {
-        if (idx == 0) {
-            row.reloadsTableOnSwitchChange = YES;
-            return;
-        }
-        if (row.hiddenProvider == nil) {
-            row.hiddenProvider = ^BOOL {
-                return ![SPKUtils getBoolPref:enabledKey];
-            };
-            row.requirementText = @"Turn on Show action button";
-        }
-    }];
-
-    // One section for the button, one for its menu.
-    NSMutableArray<SPKSetting *> *buttonRows = [NSMutableArray array];
-    NSMutableArray<SPKSetting *> *menuRows = [NSMutableArray array];
-    for (SPKSetting *entry in rows) {
-        if ([entry.title isEqualToString:@"Tap action"] ||
-            [entry.title isEqualToString:@"Configure menu"]) {
-            if ([entry.title isEqualToString:@"Tap action"])
-                entry.helpText = @"What a single tap on the action button does. Open menu opens the whole menu instead of running an action.";
-            else
-                entry.helpText = @"Everything the action button opens. Swipe an action left to take it out of the menu, right to put it back, and hold to drag it \u2014 between the first level, a submenu, or a new one.";
-            [menuRows addObject:entry];
-        }
-        else if ([entry.title isEqualToString:@"Copy info default"])
-            [menuRows addObject:entry];   // what one of the actions does
-        else
-            [buttonRows addObject:entry];
-    }
-
-    NSMutableArray *navSections = [NSMutableArray array];
-    [navSections addObject:SPKTopicSection(@"Button", buttonRows, nil)];
-    if (menuRows.count > 0)
-        // Not shown: these words are for the search.
-        [navSections addObject:SPKTopicSection(@"Menu", menuRows,
-            @"Tap action is what a single tap does. Configure menu is everything the action button opens \u2014 swipe to remove or add an action, drag to reorder.")];
-
-    SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Action button"
-                                                 subtitle:nil
-                                                     icon:SPKSettingsIcon(@"action")
-                                              navSections:navSections];
-    row.accessoryTextProvider = ^NSString * {
-        return [SPKUtils getBoolPref:enabledKey] ? @"On" : @"Off";
-    };
-    row.userInfo = @{SPKSettingMasterSwitchKey : enabledKey};
-    row.searchKeywords = @"action button shortcut long press";
-    return row;
-}
-
-SPKSetting *SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSource source) {
+static SPKSetting *SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSource source) {
     SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Tap action"
-                                                     subtitle:@""
+                                                     subtitle:nil
                                                          icon:SPKSettingsIcon(@"action")
                                                viewController:[[SPKActionButtonDefaultActionPickerViewController alloc] initWithSource:source]];
+    setting.helpText = @"What a single tap on the action button does. Open menu opens the whole menu instead of running an action.";
     setting.accessoryTextProvider = ^NSString * {
         return SPKActionButtonDefaultActionTitleForSource(source);
     };
@@ -229,117 +265,112 @@ SPKSetting *SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSource 
     return setting;
 }
 
-static UICommand *SPKMenuCommand(NSString *title, NSString *imageName, NSString *fallback, NSString *defaultsKey, NSString *value, BOOL requiresRestart) {
-    NSMutableDictionary *propertyList = [@{
-        @"defaultsKey" : defaultsKey,
-        @"value" : value
-    } mutableCopy];
-
-    if (requiresRestart) {
-        propertyList[@"requiresRestart"] = @YES;
-    }
-    if (imageName.length > 0) {
-        propertyList[@"iconName"] = imageName;
-    }
-
-    UIImage *image = [SPKAssetUtils resolvedImageNamed:imageName
-                                    fallbackSystemName:fallback
-                                             pointSize:22.0
-                                                weight:UIImageSymbolWeightRegular
-                                                source:(imageName.length > 0 ? SPKResolvedImageSourceInstagramIcon : SPKResolvedImageSourceSystemSymbol)
-                                         renderingMode:UIImageRenderingModeAlwaysTemplate];
-
-    return [UICommand commandWithTitle:title
-                                 image:image
-                                action:@selector(menuChanged:)
-                          propertyList:[propertyList copy]];
+static SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle) {
+    SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Configure menu"
+                                                     subtitle:nil
+                                                         icon:SPKSettingsIcon(@"list")
+                                               viewController:[[SPKEditActionsListViewController alloc] initWithSource:source topicTitle:topicTitle]];
+    setting.helpText = @"Everything the action button opens. Swipe an action left to take it out of the menu, right to put it back, and hold to drag it \u2014 between the first level, a submenu, or a new one.";
+    return setting;
 }
 
-SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle) {
-    SPKEditActionsListViewController *controller = [[SPKEditActionsListViewController alloc] initWithSource:source topicTitle:topicTitle];
-    return [SPKSetting navigationCellWithTitle:@"Configure menu"
-                                      subtitle:@""
-                                          icon:SPKSettingsIcon(@"slider")
-                                viewController:controller];
+SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSString *enabledKey, NSString *topicTitle, NSArray<SPKSetting *> *moreRows) {
+    SPKSetting *tapAction = SPKActionButtonDefaultActionNavigationSetting(source);
+    SPKSetting *configure = SPKActionButtonConfigurationNavigationSetting(source, topicTitle);
+    NSArray<SPKSetting *> *rows = [@[ tapAction, configure ] arrayByAddingObjectsFromArray:moreRows ?: @[]];
+    SPKSettingsApplyCondition(rows, @"Turn on Action button", ^BOOL {
+        return [SPKUtils getBoolPref:enabledKey];
+    });
+
+    SPKSetting *row = SPKSwitchSetting(@"Action button", @"action", enabledKey);
+    row.helpText = @"Tap runs the default action. Hold opens the full action menu.";
+    row.searchKeywords = @"show action button shortcut long press";
+    SPKSettingApplyState(row, @"Shown", @"Hidden");
+    return SPKSettingApplyPanel(row, @[ tapAction, configure ], moreRows.count > 0, ^NSArray * {
+        return @[ SPKTopicSection(@"", rows, nil) ];
+    });
+}
+
+UICommand *SPKChoiceCommand(NSString *title, NSString *iconName, NSString *defaultsKey, NSString *value, BOOL requiresRestart) {
+    NSMutableDictionary *propertyList = [@{ @"defaultsKey" : defaultsKey, @"value" : value } mutableCopy];
+    if (requiresRestart)
+        propertyList[@"requiresRestart"] = @YES;
+    if (iconName.length > 0)
+        propertyList[@"iconName"] = iconName;
+    // The selector is only needed to make the command: nothing sends it.
+    return [UICommand commandWithTitle:title image:nil action:@selector(select:) propertyList:propertyList];
 }
 
 UIMenu *SPKReelsTapControlMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Default", nil, nil, @"reels_tap_control", @"default", YES),
+        SPKChoiceCommand(@"Default", nil, @"reels_tap_control", @"default", YES),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"Pause/Play", nil, nil, @"reels_tap_control", @"pause", YES),
-                         SPKMenuCommand(@"Mute/Unmute", nil, nil, @"reels_tap_control", @"mute", YES)
+                         SPKChoiceCommand(@"Pause or play", nil, @"reels_tap_control", @"pause", YES),
+                         SPKChoiceCommand(@"Mute or unmute", nil, @"reels_tap_control", @"mute", YES)
                      ]]
     ]];
 }
 
 UIMenu *SPKReelsAutoScrollDefaultMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Default", nil, nil, @"reels_auto_scroll_default", @"default", NO),
+        SPKChoiceCommand(@"Default", nil, @"reels_auto_scroll_default", @"default", NO),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"On", nil, nil, @"reels_auto_scroll_default", @"on", NO),
-                         SPKMenuCommand(@"Off", nil, nil, @"reels_auto_scroll_default", @"off", NO)
+                         SPKChoiceCommand(@"On", nil, @"reels_auto_scroll_default", @"on", NO),
+                         SPKChoiceCommand(@"Off", nil, @"reels_auto_scroll_default", @"off", NO)
                      ]]
     ]];
 }
 
 UIMenu *SPKCommentSortModeMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Instagram's order", @"sort", nil, @"feed_comments_sort_mode", @"default", NO),
-        SPKMenuCommand(@"Newest first", @"clock", nil, @"feed_comments_sort_mode", @"newest", NO),
-        SPKMenuCommand(@"Oldest first", @"clock", nil, @"feed_comments_sort_mode", @"oldest", NO)
+        SPKChoiceCommand(@"Instagram's order", @"sort", @"feed_comments_sort_mode", @"default", NO),
+        SPKChoiceCommand(@"Newest first", @"clock", @"feed_comments_sort_mode", @"newest", NO),
+        SPKChoiceCommand(@"Oldest first", @"clock", @"feed_comments_sort_mode", @"oldest", NO)
     ]];
 }
 
 UIMenu *SPKMainFeedModeMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"For you", @"heart", nil, @"feed_mode", @"default", YES),
-        SPKMenuCommand(@"Following", @"users", nil, @"feed_mode", @"following", YES)
-    ]];
-}
-
-UIMenu *SPKSeenButtonPositionMenu(void) {
-    return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Top", @"arrow_up", nil, @"msgs_seen_button_position", @"top", NO),
-        SPKMenuCommand(@"Bottom", @"arrow_down", nil, @"msgs_seen_button_position", @"bottom", NO)
+        SPKChoiceCommand(@"For you", @"heart", @"feed_mode", @"default", YES),
+        SPKChoiceCommand(@"Following", @"users", @"feed_mode", @"following", YES)
     ]];
 }
 
 UIMenu *SPKHiddenChatsRevealResetMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"On leaving the inbox", nil, nil, @"msgs_hidden_chats_reveal_reset", @"leave_inbox", NO),
-        SPKMenuCommand(@"On leaving the app", nil, nil, @"msgs_hidden_chats_reveal_reset", @"background", NO),
-        SPKMenuCommand(@"Manually", nil, nil, @"msgs_hidden_chats_reveal_reset", @"never", NO)
+        SPKChoiceCommand(@"On leaving the inbox", nil, @"msgs_hidden_chats_reveal_reset", @"leave_inbox", NO),
+        SPKChoiceCommand(@"On leaving the app", nil, @"msgs_hidden_chats_reveal_reset", @"background", NO),
+        SPKChoiceCommand(@"Manually", nil, @"msgs_hidden_chats_reveal_reset", @"never", NO)
     ]];
 }
 
 UIMenu *SPKLastActiveFormatMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Off", nil, nil, @"msgs_last_active_format", @"off", NO),
-        SPKMenuCommand(@"Smart", nil, nil, @"msgs_last_active_format", @"smart", NO),
-        SPKMenuCommand(@"Date & time", nil, nil, @"msgs_last_active_format", @"datetime", NO)
+        SPKChoiceCommand(@"Off", nil, @"msgs_last_active_format", @"off", NO),
+        SPKChoiceCommand(@"Smart", nil, @"msgs_last_active_format", @"smart", NO),
+        SPKChoiceCommand(@"Date & time", nil, @"msgs_last_active_format", @"datetime", NO)
     ]];
 }
 
 
 UIMenu *SPKLiquidGlassTabBarStateMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Default", nil, nil, kSPKPrefInterfaceLiquidGlassTabBarMode, @"default", YES),
+        SPKChoiceCommand(@"Default", nil, kSPKPrefInterfaceLiquidGlassTabBarMode, @"default", YES),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"Always shown", nil, nil, kSPKPrefInterfaceLiquidGlassTabBarMode, @"fixed", YES),
-                         SPKMenuCommand(@"Hide", nil, nil, kSPKPrefInterfaceLiquidGlassTabBarMode, @"hide", YES)
+                         SPKChoiceCommand(@"Always shown", nil, kSPKPrefInterfaceLiquidGlassTabBarMode, @"fixed", YES),
+                         SPKChoiceCommand(@"Hide", nil, kSPKPrefInterfaceLiquidGlassTabBarMode, @"hide", YES)
                      ]]
     ]];
 }
@@ -347,116 +378,107 @@ UIMenu *SPKLiquidGlassTabBarStateMenu(void) {
 // Only "Off" needs a restart.
 UIMenu *SPKScrollEdgeStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Off", nil, nil, kSPKPrefInterfaceScrollEdgeStyle, @"off", YES),
+        SPKChoiceCommand(@"Off", nil, kSPKPrefInterfaceScrollEdgeStyle, @"off", YES),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"Default", nil, nil, kSPKPrefInterfaceScrollEdgeStyle, @"default", NO),
-                         SPKMenuCommand(@"Soft", nil, nil, kSPKPrefInterfaceScrollEdgeStyle, @"soft", NO),
-                         SPKMenuCommand(@"Hard", nil, nil, kSPKPrefInterfaceScrollEdgeStyle, @"hard", NO)
+                         SPKChoiceCommand(@"Default", nil, kSPKPrefInterfaceScrollEdgeStyle, @"default", NO),
+                         SPKChoiceCommand(@"Soft", nil, kSPKPrefInterfaceScrollEdgeStyle, @"soft", NO),
+                         SPKChoiceCommand(@"Hard", nil, kSPKPrefInterfaceScrollEdgeStyle, @"hard", NO)
                      ]]
-    ]];
-}
-
-UIMenu *SPKStoryManualSeenModeMenu(void) {
-    static NSString *const kSPKStoryManualSeenModeKey = @"stories_manual_seen_mode";
-    return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Off", nil, nil, kSPKStoryManualSeenModeKey, @"off", NO),
-        SPKMenuCommand(@"On tap", nil, nil, kSPKStoryManualSeenModeKey, @"tap", NO),
-        SPKMenuCommand(@"Toggle", nil, nil, kSPKStoryManualSeenModeKey, @"toggle", NO)
     ]];
 }
 
 UIMenu *SPKPlaybackSpeedScopeMenu(NSString *defaultsKey) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"This video", nil, nil, defaultsKey, @"video", NO),
-        SPKMenuCommand(@"This session", nil, nil, defaultsKey, @"session", NO),
-        SPKMenuCommand(@"Always", nil, nil, defaultsKey, @"always", NO)
+        SPKChoiceCommand(@"This video", nil, defaultsKey, @"video", NO),
+        SPKChoiceCommand(@"This session", nil, defaultsKey, @"session", NO),
+        SPKChoiceCommand(@"Always", nil, defaultsKey, @"always", NO)
     ]];
 }
 
 UIMenu *SPKSwipeCloseCommentsDirectionMenu(void) {
     static NSString *const kSPKSwipeCloseCommentsDirectionKey = @"general_comments_swipe_close_direction";
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Both", @"left_right", nil, kSPKSwipeCloseCommentsDirectionKey, @"both", NO),
-        SPKMenuCommand(@"Left", @"arrow_left", nil, kSPKSwipeCloseCommentsDirectionKey, @"left", NO),
-        SPKMenuCommand(@"Right", @"arrow_right", nil, kSPKSwipeCloseCommentsDirectionKey, @"right", NO)
+        SPKChoiceCommand(@"Both", @"left_right", kSPKSwipeCloseCommentsDirectionKey, @"both", NO),
+        SPKChoiceCommand(@"Left", @"arrow_left", kSPKSwipeCloseCommentsDirectionKey, @"left", NO),
+        SPKChoiceCommand(@"Right", @"arrow_right", kSPKSwipeCloseCommentsDirectionKey, @"right", NO)
     ]];
 }
 
 UIMenu *SPKCacheAutoClearMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Never", nil, nil, @"general_cache_auto_clear", @"never", NO),
-        SPKMenuCommand(@"Every open", nil, nil, @"general_cache_auto_clear", @"always", NO),
-        SPKMenuCommand(@"Daily", nil, nil, @"general_cache_auto_clear", @"daily", NO),
-        SPKMenuCommand(@"Weekly", nil, nil, @"general_cache_auto_clear", @"weekly", NO),
-        SPKMenuCommand(@"Monthly", nil, nil, @"general_cache_auto_clear", @"monthly", NO)
+        SPKChoiceCommand(@"Never", nil, @"general_cache_auto_clear", @"never", NO),
+        SPKChoiceCommand(@"Every open", nil, @"general_cache_auto_clear", @"always", NO),
+        SPKChoiceCommand(@"Daily", nil, @"general_cache_auto_clear", @"daily", NO),
+        SPKChoiceCommand(@"Weekly", nil, @"general_cache_auto_clear", @"weekly", NO),
+        SPKChoiceCommand(@"Monthly", nil, @"general_cache_auto_clear", @"monthly", NO)
     ]];
 }
 
 UIMenu *SPKLinkOpeningModeMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Default", nil, nil, @"general_link_opening_mode", @"default", NO),
+        SPKChoiceCommand(@"Default", nil, @"general_link_opening_mode", @"default", NO),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"In-app Safari", nil, nil, @"general_link_opening_mode", @"in_app", NO),
-                         SPKMenuCommand(@"Safari", nil, nil, @"general_link_opening_mode", @"safari", NO),
-                         SPKMenuCommand(@"Always ask", nil, nil, @"general_link_opening_mode", @"ask", NO)
+                         SPKChoiceCommand(@"In-app Safari", nil, @"general_link_opening_mode", @"in_app", NO),
+                         SPKChoiceCommand(@"Safari", nil, @"general_link_opening_mode", @"safari", NO),
+                         SPKChoiceCommand(@"Always ask", nil, @"general_link_opening_mode", @"ask", NO)
                      ]]
     ]];
 }
 
 UIMenu *SPKNotificationProgressSubtitleStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Both", nil, nil, kSPKNotificationProgressSubtitleStyleKey, @"both", NO),
-        SPKMenuCommand(@"Percent", nil, nil, kSPKNotificationProgressSubtitleStyleKey, @"percent", NO),
-        SPKMenuCommand(@"Bytes", nil, nil, kSPKNotificationProgressSubtitleStyleKey, @"bytes", NO),
-        SPKMenuCommand(@"Off", nil, nil, kSPKNotificationProgressSubtitleStyleKey, @"off", NO)
+        SPKChoiceCommand(@"Both", nil, kSPKNotificationProgressSubtitleStyleKey, @"both", NO),
+        SPKChoiceCommand(@"Percent", nil, kSPKNotificationProgressSubtitleStyleKey, @"percent", NO),
+        SPKChoiceCommand(@"Bytes", nil, kSPKNotificationProgressSubtitleStyleKey, @"bytes", NO),
+        SPKChoiceCommand(@"Off", nil, kSPKNotificationProgressSubtitleStyleKey, @"off", NO)
     ]];
 }
 
 UIMenu *SPKNotificationStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"PrimeGram pill", nil, nil, kSPKNotificationStyleKey, @"pill", NO),
-        SPKMenuCommand(@"Instagram", nil, nil, kSPKNotificationStyleKey, @"instagram", NO)
+        SPKChoiceCommand(@"PrimeGram pill", nil, kSPKNotificationStyleKey, @"pill", NO),
+        SPKChoiceCommand(@"Instagram", nil, kSPKNotificationStyleKey, @"instagram", NO)
     ]];
 }
 
 UIMenu *SPKNotificationPillPositionMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Top", nil, nil, kSPKNotificationPillPositionKey, @"top", NO),
-        SPKMenuCommand(@"Bottom", nil, nil, kSPKNotificationPillPositionKey, @"bottom", NO)
+        SPKChoiceCommand(@"Top", @"arrow_up", kSPKNotificationPillPositionKey, @"top", NO),
+        SPKChoiceCommand(@"Bottom", @"arrow_down", kSPKNotificationPillPositionKey, @"bottom", NO)
     ]];
 }
 
 UIMenu *SPKMediaVideoQualityMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Standard", nil, nil, @"downloads_video_quality", @"high_ignore_dash", NO),
+        SPKChoiceCommand(@"Standard", nil, @"downloads_video_quality", @"high_ignore_dash", NO),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"Always ask", nil, nil, @"downloads_video_quality", @"always_ask", NO),
-                         SPKMenuCommand(@"High", nil, nil, @"downloads_video_quality", @"high", NO),
-                         SPKMenuCommand(@"Medium", nil, nil, @"downloads_video_quality", @"medium", NO),
-                         SPKMenuCommand(@"Low", nil, nil, @"downloads_video_quality", @"low", NO)
+                         SPKChoiceCommand(@"Always ask", nil, @"downloads_video_quality", @"always_ask", NO),
+                         SPKChoiceCommand(@"High", nil, @"downloads_video_quality", @"high", NO),
+                         SPKChoiceCommand(@"Medium", nil, @"downloads_video_quality", @"medium", NO),
+                         SPKChoiceCommand(@"Low", nil, @"downloads_video_quality", @"low", NO)
                      ]]
     ]];
 }
 
 UIMenu *SPKMediaPhotoQualityMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Always ask", nil, nil, @"downloads_photo_quality", @"always_ask", NO),
-        SPKMenuCommand(@"Max", nil, nil, @"downloads_photo_quality", @"max", NO),
-        SPKMenuCommand(@"High", nil, nil, @"downloads_photo_quality", @"high", NO),
-        SPKMenuCommand(@"Medium", nil, nil, @"downloads_photo_quality", @"medium", NO),
-        SPKMenuCommand(@"Low", nil, nil, @"downloads_photo_quality", @"low", NO)
+        SPKChoiceCommand(@"Always ask", nil, @"downloads_photo_quality", @"always_ask", NO),
+        SPKChoiceCommand(@"Max", nil, @"downloads_photo_quality", @"max", NO),
+        SPKChoiceCommand(@"High", nil, @"downloads_photo_quality", @"high", NO),
+        SPKChoiceCommand(@"Medium", nil, @"downloads_photo_quality", @"medium", NO),
+        SPKChoiceCommand(@"Low", nil, @"downloads_photo_quality", @"low", NO)
     ]];
 }
 
@@ -464,38 +486,38 @@ UIMenu *SPKMediaPhotoQualityMenu(void) {
 // file as it is, without converting it.
 UIMenu *SPKAutoSaveDestinationMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"PrimeGram Gallery", nil, nil, kSPKAutoSaveDestinationKey, @"gallery", NO),
-        SPKMenuCommand(@"Photos app", nil, nil, kSPKAutoSaveDestinationKey, @"photos", NO)
+        SPKChoiceCommand(@"PrimeGram Gallery", nil, kSPKAutoSaveDestinationKey, @"gallery", NO),
+        SPKChoiceCommand(@"Photos app", nil, kSPKAutoSaveDestinationKey, @"photos", NO)
     ]];
 }
 
 UIMenu *SPKAutoSaveVideoQualityMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"Standard", nil, nil, kSPKAutoSaveVideoQualityKey, @"high_ignore_dash", NO),
+        SPKChoiceCommand(@"Standard", nil, kSPKAutoSaveVideoQualityKey, @"high_ignore_dash", NO),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKMenuCommand(@"High", nil, nil, kSPKAutoSaveVideoQualityKey, @"high", NO),
-                         SPKMenuCommand(@"Medium", nil, nil, kSPKAutoSaveVideoQualityKey, @"medium", NO),
-                         SPKMenuCommand(@"Low", nil, nil, kSPKAutoSaveVideoQualityKey, @"low", NO)
+                         SPKChoiceCommand(@"High", nil, kSPKAutoSaveVideoQualityKey, @"high", NO),
+                         SPKChoiceCommand(@"Medium", nil, kSPKAutoSaveVideoQualityKey, @"medium", NO),
+                         SPKChoiceCommand(@"Low", nil, kSPKAutoSaveVideoQualityKey, @"low", NO)
                      ]]
     ]];
 }
 
 UIMenu *SPKAutoSavePhotoQualityMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand(@"High", nil, nil, kSPKAutoSavePhotoQualityKey, @"high", NO),
-        SPKMenuCommand(@"Low", nil, nil, kSPKAutoSavePhotoQualityKey, @"low", NO)
+        SPKChoiceCommand(@"High", nil, kSPKAutoSavePhotoQualityKey, @"high", NO),
+        SPKChoiceCommand(@"Low", nil, kSPKAutoSavePhotoQualityKey, @"low", NO)
     ]];
 }
 
 // Everyone, or only the people on a list. Chats use the word "Chats".
 UIMenu *SPKAutoSaveFilterModeMenu(NSString *filterModeKey, NSString *subjectPlural) {
     return [UIMenu menuWithChildren:@[
-        SPKMenuCommand([NSString stringWithFormat:@"All %@", subjectPlural], nil, nil, filterModeKey, @"all", NO),
-        SPKMenuCommand([NSString stringWithFormat:@"Selected %@", subjectPlural], nil, nil, filterModeKey, @"selected", NO)
+        SPKChoiceCommand([NSString stringWithFormat:@"All %@", subjectPlural], nil, filterModeKey, @"all", NO),
+        SPKChoiceCommand([NSString stringWithFormat:@"Selected %@", subjectPlural], nil, filterModeKey, @"selected", NO)
     ]];
 }
 
@@ -506,7 +528,7 @@ UIMenu *SPKGalleryShortcutTargetMenu(void) {
     NSMutableArray<UIMenuElement *> *commands = [NSMutableArray array];
 
     NSArray<NSDictionary *> *items = @[
-        @{@"title" : @"None", @"value" : kGalleryQuickAccessDisabledValue, @"icon" : @"circle_off"},
+        @{@"title" : @"Off", @"value" : kGalleryQuickAccessDisabledValue, @"icon" : @"circle_off"},
         @{@"title" : @"Home", @"value" : @"mainfeed-tab", @"icon" : @"home"},
         @{@"title" : @"Reels", @"value" : @"reels-tab", @"icon" : @"reels"}
     ];
@@ -524,7 +546,7 @@ UIMenu *SPKGalleryShortcutTargetMenu(void) {
         NSString *value = item[@"value"];
         NSString *iconName = item[@"icon"];
 
-        [commands addObject:SPKMenuCommand(title, iconName, nil, kGalleryLongPressTabKey, value, YES)];
+        [commands addObject:SPKChoiceCommand(title, iconName, kGalleryLongPressTabKey, value, YES)];
     }
 
     return [UIMenu menuWithChildren:commands];

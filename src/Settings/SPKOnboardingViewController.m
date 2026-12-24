@@ -19,11 +19,11 @@
                                         @{ @"icon": @"", @"text": @"... and so much more!" },
                                     ]],
         [SPKPagedSheetPage pageWithTitle:@"Find PrimeGram anytime"
-                                    body:@"You can open PrimeGram settings anytime by:"
+                                    body:@"PrimeGram settings open from:"
                                     rows:@[
-                                        @{ @"icon": @"settings_menu", @"text": @"Long pressing the menu on your profile" },
-                                        @{ @"icon": @"home", @"text": @"Long pressing the Home tab" },
-                                        @{ @"icon": @"action", @"text": @"Enabling the feed header button" },
+                                        @{ @"icon": @"settings_menu", @"text": @"The top of Instagram's own settings" },
+                                        @{ @"icon": @"home", @"text": @"The Home tab, when you hold it. Turn on Settings shortcut in Tools first" },
+                                        @{ @"icon": @"messages", @"text": @"A button in the inbox, when Messages is your only tab" },
                                     ]],
     ];
 }

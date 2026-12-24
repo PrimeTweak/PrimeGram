@@ -4,9 +4,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Downloads > Auto-save: the common settings, then a row for stories, messages and Instants.
+/// What is saved on its own: stories, messages and Instants, where they go, and in what quality.
 @interface SPKAutoSaveSettingsViewController : SPKSettingsViewController
-+ (NSArray *)searchSections;
 @end
+
+/// The row that opens this page. It names what is saved.
+FOUNDATION_EXPORT SPKSetting *SPKAutoSaveRowSetting(void);
 
 NS_ASSUME_NONNULL_END

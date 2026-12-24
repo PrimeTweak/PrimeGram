@@ -21,7 +21,7 @@
 }
 %end
 
-// The auto scroll buttons do nothing while "One reel at a time" is on.
+// The auto scroll buttons do nothing while "Reel swiping" is off.
 %hook IGSundialFeedViewController
 - (void)viewerNavigationBarDidTapAutoScrollButton:(id)navigationBar buttonView:(id)buttonView {
     if (![SPKUtils getBoolPref:@"reels_disable_scrolling"])
@@ -36,7 +36,7 @@
 }
 %end
 
-// Keeps auto scroll off while "One reel at a time" is on.
+// Keeps auto scroll off while "Reel swiping" is off.
 %hook _TtC19IGSundialAutoScroll19IGSundialAutoScroll
 - (void)setUserEnabled:(BOOL)enabled {
     %orig([SPKUtils getBoolPref:@"reels_disable_scrolling"] ? NO : enabled);

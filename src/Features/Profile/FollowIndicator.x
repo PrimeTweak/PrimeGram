@@ -320,7 +320,8 @@ static void SPKRefreshFollowIndicator(UIViewController *controller) {
 
 %hook IGProfileViewController
 
-- (void)setUser:(id)user {
+// The profile has arrived or changed. One opened from a link or a mention arrives after its page.
+- (void)_userWasUpdated:(id)user avoidAdditionalFetch:(BOOL)avoidsFetch {
     %orig;
     if (!SPKFollowIndicatorEnabled())
         return;

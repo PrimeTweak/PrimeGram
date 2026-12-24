@@ -4,7 +4,6 @@
 #import "../../Features/Reels/ReelsAutoScrollDefault.h"
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Utils.h"
-#import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 #import "SPKReelsPicture.h"
 
@@ -30,9 +29,9 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
     rows.visualSearch.helpText = @"Off removes the visual search button from reels.";
 
     NSString *countKeywords = @"hide like comment repost reshare save count metrics likes comments reposts shares saves";
-    rows.likeCount = SPKVisibleSwitchSetting(@"Like count", @"poll", @"reels_hide_like_count", countKeywords);
+    rows.likeCount = SPKVisibleSwitchSetting(@"Like count", @"heart", @"reels_hide_like_count", countKeywords);
     rows.commentCount = SPKVisibleSwitchSetting(@"Comment count", @"comment", @"reels_hide_comment_count", countKeywords);
-    rows.repostCount = SPKVisibleSwitchSetting(@"Repost count", @"poll", @"reels_hide_repost_count", countKeywords);
+    rows.repostCount = SPKVisibleSwitchSetting(@"Repost count", @"hashtag", @"reels_hide_repost_count", countKeywords);
     rows.shareCount = SPKVisibleSwitchSetting(@"Share count", @"shares", @"reels_hide_reshare_count", countKeywords);
     rows.saveCount = SPKVisibleSwitchSetting(@"Save count", @"save", @"reels_hide_save_count", countKeywords);
 
@@ -47,13 +46,98 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
     rows.holdSend = [SPKSetting switchCellWithTitle:@"Hold Send to copy link"
                                                icon:SPKSettingsIcon(@"link")
                                         defaultsKey:@"general_hold_send_copy_link"];
-    rows.holdSend.helpText = @"Long-press the send or share button to get the post link.";
+    rows.holdSend.helpText = @"Hold the send or share button to copy the link of the reel.";
     rows.shoppingButton = SPKVisibleSwitchSetting(@"Shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", nil);
     rows.actionButton = SPKActionButtonPictureSetting(kSPKReelsActionButtonEnabledKey);
     return rows;
 }
 
++ (NSArray<SPKSetting *> *)playbackRows {
+    SPKSetting *tapOnReel = [SPKSetting menuCellWithTitle:@"Tap on reel" icon:SPKSettingsIcon(@"hand_point") menu:SPKReelsTapControlMenu()];
+    tapOnReel.searchKeywords = @"tap action tap controls pause mute";
+
+    SPKSetting *holdToPause = SPKSwitchSetting(@"Hold to pause", @"hand", @"reels_hold_to_pause");
+    holdToPause.helpText = @"Holding a reel pauses it, as it used to, instead of opening the playback menu Instagram is rolling out. Holding the sides still plays at 2x.";
+    holdToPause.searchKeywords = @"long press hold pause menu 2x";
+    SPKSettingApplyState(holdToPause, @"Instead of opening the menu", nil);
+
+    SPKSetting *keepSpeed = [SPKSetting menuCellWithTitle:@"Keep speed for" icon:SPKSettingsIcon(@"clock") menu:SPKPlaybackSpeedScopeMenu(@"reels_playback_speed_scope")];
+    keepSpeed.defaultsKey = @"reels_playback_speed_scope";
+    keepSpeed.helpText = @"Whether a picked speed applies to that reel, until you leave Reels, or to every reel. The playback panel can change it too.";
+    keepSpeed.hiddenProvider = ^BOOL {
+        return ![SPKUtils getBoolPref:@"reels_playback_controls"];
+    };
+    keepSpeed.requirementText = @"Turn on Playback controls";
+
+    SPKSetting *playbackControls = SPKSwitchSetting(@"Playback controls", @"playback", @"reels_playback_controls");
+    playbackControls.helpText = @"Hold a reel's more button for speed, seeking and pause.";
+    playbackControls.searchKeywords = @"speed seek pause playback rate faster slower";
+    SPKSettingApplyState(playbackControls, @"Speed, seeking and pause", nil);
+    SPKSettingApplyPanel(playbackControls, @[ keepSpeed ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ keepSpeed ], nil) ];
+    });
+
+    SPKSetting *startMuted = SPKSwitchSetting(@"Start muted", @"volume_off", @"reels_disable_auto_unmute");
+    startMuted.requiresRestart = YES;
+    startMuted.helpText = @"Reels start without sound until you unmute them. Applies to every account.";
+    startMuted.searchKeywords = @"start reels muted keep muted sound volume mute";
+
+    return @[ tapOnReel, holdToPause, playbackControls, startMuted ];
+}
+
+// Moving to the next reel, or staying on this one.
++ (NSArray<SPKSetting *> *)scrollingRows {
+    SPKSetting *autoScroll = [SPKSetting menuCellWithTitle:@"Auto scroll" icon:SPKSettingsIcon(@"autoscroll") menu:SPKReelsAutoScrollDefaultMenu()];
+    autoScroll.helpText = @"Turns Reels auto scroll on or off at each launch; Default keeps Instagram's choice. The switch in Reels still works until the next launch, on accounts where Instagram offers it.";
+    autoScroll.searchKeywords = @"auto scroll autoscroll next reel launch";
+    autoScroll.enabledProvider = ^BOOL {
+        return ![SPKUtils getBoolPref:@"reels_disable_scrolling"];
+    };
+    autoScroll.requirementText = @"Turn on Reel swiping";
+
+    SPKSetting *swiping = SPKVisibleSwitchSetting(@"Reel swiping", @"arrow_up", @"reels_disable_scrolling", @"disable reel swiping one reel at a time scrolling swipe");
+    swiping.icon = SPKSettingsSystemIcon(@"arrow.up.arrow.down", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
+    swiping.requiresRestart = YES;
+    swiping.helpText = @"Off, you stay on the reel you opened: swiping to other reels and auto scroll are both turned off.";
+    SPKSettingApplyState(swiping, @"Swipe to the next reel", @"You stay on the one you opened");
+
+    SPKSetting *looping = SPKVisibleSwitchSetting(@"Looping", @"loop", @"reels_stop_looping", @"disable looping stop loop replay repeat end");
+    looping.helpText = @"Off, reels stop on their last frame instead of looping; tap play to watch again. Does nothing while Auto scroll is On.";
+    looping.enabledProvider = ^BOOL {
+        return ![SPKReelsAutoScrollEffectiveMode() isEqualToString:@"on"];
+    };
+    looping.requirementText = @"Set Auto scroll to Default or Off";
+    SPKSettingApplyState(looping, @"Reels play again", @"Reels stop at the end");
+
+    SPKSetting *tabRefresh = SPKVisibleSwitchSetting(@"Reels tab refresh", @"arrow_cw", @"reels_disable_tab_refresh", @"disable reels tab refresh");
+    tabRefresh.helpText = @"Off, tapping the Reels tab again no longer reloads it.";
+    SPKSettingApplyState(tabRefresh, @"Tapping Reels loads new ones", @"Tapping Reels changes nothing");
+
+    SPKSetting *perSession = [SPKSetting stepperCellWithTitle:@"Reels per session" icon:SPKSettingsIcon(@"reels_stack") defaultsKey:@"reels_doom_scroll_limit" min:1 max:100 step:1 unit:nil];
+    perSession.hiddenProvider = ^BOOL {
+        return ![SPKUtils getBoolPref:@"reels_prevent_doom_scroll"];
+    };
+    perSession.requirementText = @"Turn on Limit Reels per session";
+
+    SPKSetting *limit = SPKSwitchSetting(@"Limit Reels per session", @"timer", @"reels_prevent_doom_scroll");
+    limit.helpText = @"Stops loading new reels once the limit is reached.";
+    limit.searchKeywords = @"doom scrolling limit";
+    SPKSettingApplyState(limit, @"Stops loading after the limit", nil);
+    SPKSettingApplyPanel(limit, @[ perSession ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ perSession ], nil) ];
+    });
+
+    return @[ autoScroll, swiping, looping, tabRefresh, limit ];
+}
+
 + (SPKSetting *)rootSetting {
+    SPKSetting *confirmations = SPKConfirmationsSetting(@[
+        SPKSwitchSetting(@"Like", @"heart", @"reels_confirm_like"),
+        SPKSwitchSetting(@"Double tap", @"hand_point", @"reels_confirm_double_tap_like"),
+        SPKSwitchSetting(@"Reel refresh", @"arrow_cw", @"reels_confirm_refresh"),
+        SPKSwitchSetting(@"Repost", @"repost", @"reels_confirm_repost")
+    ]);
+
     SPKReelsPictureRows *rows = [self pictureRows];
     return SPKTopicNavigationSetting(@"Reels", @"reels", 24.0, @[
         SPKTopicPictureSection(@[
@@ -64,144 +148,9 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                ^SPKSettingsPictureView * {
                                    return [[SPKReelsPicture alloc] initWithRows:rows];
                                }),
-        SPKTopicSection(@"Playback", @[
-            ({
-                SPKSetting *row = [SPKSetting menuCellWithTitle:@"Tap on reel"
-                                                           icon:SPKSettingsIcon(@"play")
-                                                           menu:SPKReelsTapControlMenu()];
-                row.searchKeywords = @"tap action tap controls pause mute";
-                row;
-            }),
-            ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Hold to pause"
-                                                             icon:SPKSettingsIcon(@"pause")
-                                                      defaultsKey:@"reels_hold_to_pause"];
-                row.helpText = @"Holding a reel pauses it, as it used to, instead of opening the playback menu Instagram is rolling out. Holding the sides still plays at 2x.";
-                row.searchKeywords = @"long press hold pause menu 2x";
-                row;
-            }),
-            ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Playback controls"
-                                                             icon:SPKSettingsIcon(@"playback")
-                                                      defaultsKey:@"reels_playback_controls"];
-                row.helpText = @"Long press a reel's more button for speed, seeking and pause controls. Turning this on reveals Keep speed for.";
-                row.searchKeywords = @"speed seek pause playback rate faster slower";
-                row.reloadsTableOnSwitchChange = YES;
-                row;
-            }),
-            ({
-                SPKSetting *row = [SPKSetting menuCellWithTitle:@"Keep speed for"
-                                                           icon:SPKSettingsIcon(@"clock")
-                                                           menu:SPKPlaybackSpeedScopeMenu(@"reels_playback_speed_scope")];
-                row.defaultsKey = @"reels_playback_speed_scope";
-                row.helpText = @"Whether a picked speed applies to that reel, until you leave Reels, or to every reel. The playback panel can change it too.";
-                row.hiddenProvider = ^BOOL {
-                    return ![SPKUtils getBoolPref:@"reels_playback_controls"];
-                };
-                row.requirementText = @"Turn on Playback controls";
-                row;
-            }),
-            ({
-                SPKSetting *row = [SPKSetting switchCellWithTitle:@"Start muted"
-                                       icon:SPKSettingsIcon(@"volume_off")
-                                defaultsKey:@"reels_disable_auto_unmute"
-                            requiresRestart:YES];
-                row.helpText = @"Reels start without sound until you unmute them. Applies to every account.";
-                row.searchKeywords = @"start reels muted keep muted sound volume mute";
-                row;
-            }),
-        ],
-                        nil),
-        // Moving to the next reel, or staying on this one.
-        SPKTopicSection(@"Scrolling", @[
-            ({
-                SPKSetting *row = [SPKSetting menuCellWithTitle:@"Auto scroll"
-                                                           icon:SPKSettingsIcon(@"autoscroll")
-                                                           menu:SPKReelsAutoScrollDefaultMenu()];
-                row.helpText = @"Turns Reels auto scroll on or off at each launch; Default keeps Instagram's choice. The switch in Reels still works until the next launch, on accounts where Instagram offers it.";
-                row.searchKeywords = @"auto scroll autoscroll next reel launch";
-                row.enabledProvider = ^BOOL {
-                    return ![SPKUtils getBoolPref:@"reels_disable_scrolling"];
-                };
-                row.requirementText = @"Turn on Reel swiping";
-                row;
-            }),
-            ({
-                SPKSetting *row = SPKVisibleSwitchSetting(@"Reel swiping", @"reels", @"reels_disable_scrolling", @"disable reel swiping one reel at a time scrolling swipe");
-                row.icon = SPKSettingsSystemIcon(@"arrow.up.arrow.down", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
-                row.requiresRestart = YES;
-                row.helpText = @"Off, you stay on the reel you opened: swiping to other reels and auto scroll are both turned off.";
-                // Auto scroll and Looping turn pale.
-                row.reloadsTableOnSwitchChange = YES;
-                row;
-            }),
-            ({
-                SPKSetting *row = SPKVisibleSwitchSetting(@"Looping", @"loop", @"reels_stop_looping", @"disable looping stop loop replay repeat end");
-                row.helpText = @"Off, reels stop on their last frame instead of looping; tap play to watch again. Does nothing while Auto scroll is On.";
-                row.enabledProvider = ^BOOL {
-                    return ![SPKReelsAutoScrollEffectiveMode() isEqualToString:@"on"];
-                };
-                row.requirementText = @"Set Auto scroll to Default or Off";
-                row;
-            }),
-            ({
-                SPKSetting *row = SPKVisibleSwitchSetting(@"Reels tab refresh", @"arrow_cw", @"reels_disable_tab_refresh", @"disable reels tab refresh");
-                row.helpText = @"Off, re-tapping the Reels tab no longer reloads it.";
-                row;
-            }),
-            ({
-                SPKSetting *s = [SPKSetting switchCellWithTitle:@"Limit Reels per session"
-                                                           icon:SPKSettingsIcon(@"arrow_down")
-                                                    defaultsKey:@"reels_prevent_doom_scroll"];
-                s.helpText = @"Stops loading new reels once the limit is hit. Turning this on reveals the per-session counter.";
-                s.searchKeywords = @"doom scrolling doom scrolling limit";
-                s.reloadsTableOnSwitchChange = YES;
-                s;
-            }),
-            ({
-                SPKSetting *s = [SPKSetting stepperCellWithTitle:@"Reels per session"
-                                    subtitle:@"Only loads %@ %@"
-                            icon:SPKSettingsIcon(@"chest")
-                                 defaultsKey:@"reels_doom_scroll_limit"
-                                         min:1
-                                         max:100
-                                        step:1
-                                       label:@"reels"
-                               singularLabel:@"reel"];
-                s.hiddenProvider = ^BOOL {
-                    return ![SPKUtils getBoolPref:@"reels_prevent_doom_scroll"];
-                };
-                s.requirementText = @"Turn on Limit Reels per session";
-                s;
-            }),
-        ],
-                        nil),
-        // The page also has "Reels tab refresh".
-        SPKTopicSection(@"", @[
-            SPKActionButtonRowSetting(kSPKReelsActionButtonEnabledKey,
-                                      @[
-                [SPKSetting switchCellWithTitle:@"Show action button"
-                                           icon:SPKSettingsIcon(@"action")
-                                    defaultsKey:kSPKReelsActionButtonEnabledKey],
-                SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceReels),
-                SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceReels, @"Reels")
-                                      ]),
-            SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
-                [SPKToggleMenuItem itemWithTitle:@"Like"
-                                        iconName:@"heart"
-                                     defaultsKey:@"reels_confirm_like"],
-                [SPKToggleMenuItem itemWithTitle:@"Double tap"
-                                        iconName:@"heart"
-                                     defaultsKey:@"reels_confirm_double_tap_like"],
-                [SPKToggleMenuItem itemWithTitle:@"Reel refresh"
-                                        iconName:@"arrow_cw"
-                                     defaultsKey:@"reels_confirm_refresh"],
-                [SPKToggleMenuItem itemWithTitle:@"Repost"
-                                        iconName:@"repost"
-                                     defaultsKey:@"reels_confirm_repost"],
-            ])
-        ],
-                        nil)
+        SPKTopicSection(@"Playback", [self playbackRows], nil),
+        SPKTopicSection(@"Scrolling", [self scrollingRows], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceReels, kSPKReelsActionButtonEnabledKey, @"Reels", nil), confirmations ], nil),
     ]);
 }
 

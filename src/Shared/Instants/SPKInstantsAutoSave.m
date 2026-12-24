@@ -49,10 +49,6 @@ BOOL SPKInstantsAutoSaveAppliesToUsername(NSString *username) {
     return SPKAutoSaveFilterApplies(SPKInstantsAutoSaveFilterConfig(), username);
 }
 
-NSString *SPKInstantsAutoSaveSettingsSummary(void) {
-    return SPKAutoSaveFilterSummary(SPKInstantsAutoSaveFilterConfig());
-}
-
 #pragma mark - Current-user rule (action menu)
 
 static NSMutableSet<NSString *> *SPKInstantsAutoSaveSessionKeys(void);

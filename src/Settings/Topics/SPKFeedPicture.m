@@ -243,7 +243,7 @@ static UIColor *SPKFeedColor(CGFloat red, CGFloat green, CGFloat blue) {
 
 - (void)refreshAnimated:(BOOL)animated {
     [super refreshAnimated:animated];
-    _feedName.text = SPKSettingsMenuRowValue(_rows.defaultFeed);
+    _feedName.text = SPKSettingsRowValue(_rows.defaultFeed);
     BOOL gray = !_rows.grayWatched.hiddenProvider() && SPKSettingsSwitchRowIsOn(_rows.grayWatched);
     for (SPKFeedStoryView *story in _watchedStories)
         story.watched = gray;

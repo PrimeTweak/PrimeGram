@@ -16,8 +16,6 @@ BOOL SPKPresenceNotificationsEnabled(void);
 /// YES when this person is in the list.
 BOOL SPKPresenceAppliesToUser(NSString *_Nullable pk);
 NSUInteger SPKPresencePeopleCount(void);
-/// "Off" or "3 people".
-NSString *SPKPresenceSettingsSummary(void);
 UIViewController *SPKPresenceListViewController(void);
 
 /// Instagram repeats what it already knows after a launch or a return to the app. Marks that

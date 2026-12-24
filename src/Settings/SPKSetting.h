@@ -14,6 +14,7 @@ typedef NS_ENUM(NSInteger, SPKTableCell) {
     SPKTableCellTextField,
     SPKTableCellValue,
     SPKTableCellStorageBar,
+    SPKTableCellGroup,
 };
 
 /// Sent when a value shown beside a row changes, so open pages update it.
@@ -65,14 +66,10 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 /// is off.
 @property (nonatomic) BOOL invertsSwitchValue;
 
-/// Turned off when this switch is turned on, for two options that share a gesture.
-@property (nonatomic, copy, nullable) NSString *mutuallyExclusiveDefaultsKey;
-
 @property (nonatomic) double min;
 @property (nonatomic) double max;
 @property (nonatomic) double step;
-@property (nonatomic, copy) NSString *label;
-@property (nonatomic, copy) NSString *singularLabel;
+@property (nonatomic, copy, nullable) NSString *unit;
 
 @property (nonatomic, copy, nullable) NSString *placeholder;
 @property (nonatomic) UIKeyboardType keyboardType;
@@ -80,14 +77,40 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, copy) void (^action)(void);
 @property (nonatomic, copy, nullable) BOOL (^switchValueProvider)(void);
 @property (nonatomic, copy, nullable) void (^switchChangeHandler)(BOOL isOn);
-/// YES when this switch changes other rows. They reload; the switch itself keeps its animation.
-@property (nonatomic) BOOL reloadsTableOnSwitchChange;
 
 @property (nonatomic, strong) UIMenu *baseMenu;
+
+/// For a menu whose choice is not saved as it is picked.
+@property (nonatomic, copy, nullable) NSString * (^menuValueProvider)(void);
+@property (nonatomic, copy, nullable) void (^menuChangeHandler)(NSString *value);
+
+/// The gray line under the title. It says what happens now, so it is read again after each
+/// change.
+@property (nonatomic, copy, nullable) NSString * (^stateTextProvider)(void);
+
+/// Group rows only: one question with several answers, each a switch. Their icons are drawn in
+/// the row, and the panel shows them all under `choicesTitle`.
+@property (nonatomic, copy, nullable) NSArray<SPKSetting *> *choices;
+@property (nonatomic, copy, nullable) NSString *choicesTitle;
+/// NO for a group that is not turned on or off as a whole.
+@property (nonatomic) BOOL hasMasterSwitch;
+
+/// More settings, in the same format as a page. They open in a panel from the bottom.
+@property (nonatomic, copy, nullable) NSArray * (^panelSectionsProvider)(void);
+/// The title of the panel, when it is not the one of the row.
+@property (nonatomic, copy, nullable) NSString *panelTitle;
+/// The rows of the panel whose icon is drawn before the switch, then ••• when there are more.
+@property (nonatomic, copy, nullable) NSArray<SPKSetting *> *rounds;
+@property (nonatomic) BOOL hasMoreRound;
+
+/// A button row drawn as the main button of its panel.
+@property (nonatomic) BOOL prominent;
 @property (nonatomic, strong, nullable) NSDictionary *userInfo;
 
 @property (nonatomic, strong) NSArray *navSections;
 @property (nonatomic, strong) UIViewController *navViewController;
+/// Builds the page when it opens, for one that depends on a setting.
+@property (nonatomic, copy, nullable) UIViewController * (^navViewControllerProvider)(void);
 
 /// Opens the page only once `allow` is called, for a page behind a lock.
 @property (nonatomic, copy, nullable) void (^navigationGate)(void (^allow)(void));
@@ -117,15 +140,14 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
                                icon:(nullable UIImage *)icon
                         defaultsKey:(NSString *)defaultsKey;
 
+/// `unit` follows the number, such as " s". Nothing for a plain number.
 + (instancetype)stepperCellWithTitle:(NSString *)title
-                            subtitle:(NSString *)subtitle
                                 icon:(nullable UIImage *)icon
                          defaultsKey:(NSString *)defaultsKey
                                  min:(double)min
                                  max:(double)max
                                 step:(double)step
-                               label:(NSString *)label
-                       singularLabel:(NSString *)singularLabel;
+                                unit:(nullable NSString *)unit;
 
 + (instancetype)buttonCellWithTitle:(NSString *)title
                            subtitle:(nullable NSString *)subtitle
@@ -149,7 +171,7 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 + (instancetype)navigationCellWithTitle:(NSString *)title
                                subtitle:(nullable NSString *)subtitle
                                    icon:(nullable UIImage *)icon
-                         viewController:(UIViewController *)viewController;
+                         viewController:(nullable UIViewController *)viewController;
 
 + (instancetype)textFieldCellWithTitle:(NSString *)title
                            placeholder:(nullable NSString *)placeholder
@@ -165,9 +187,11 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
                                       value:(NSString *)value
                                      legend:(nullable NSString *)legend;
 
-#pragma mark - Instance methods
-
-- (UIMenu *)menuForButton:(nullable UIButton *)button;
+/// The switch turns every choice on or off. It is on while one of them is.
++ (instancetype)groupCellWithTitle:(NSString *)title
+                              icon:(nullable UIImage *)icon
+                      choicesTitle:(NSString *)choicesTitle
+                           choices:(NSArray<SPKSetting *> *)choices;
 
 @end
 

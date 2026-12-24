@@ -16,8 +16,6 @@ BOOL SPKInstantsAutoSaveAllUsersMode(void);
 NSString *SPKInstantsAutoSaveListTitle(void);
 BOOL SPKInstantsAutoSaveAppliesToUsername(NSString *_Nullable username);
 UIViewController *SPKInstantsAutoSaveListViewController(void);
-/// The state shown in the settings.
-NSString *SPKInstantsAutoSaveSettingsSummary(void);
 
 #pragma mark - Current-user rule (action menu)
 

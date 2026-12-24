@@ -1,190 +1,162 @@
 #import "SPKDataSettingsProvider.h"
-#import <UIKit/UIKit.h>
 
-#import "../../AssetUtils.h"
+#import "../../Shared/Avatars/SPKAvatarCache.h"
+#import "../../Shared/SPKStoragePaths.h"
+#import "../../Shared/UI/SPKDialog.h"
+#import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 #import "../SPKSettingsTransferManager.h"
-#import "../SPKStorageUsageViewController.h"
+#import "../SPKSettingsViewController.h"
 #import "../SPKTopicSettingsSupport.h"
 
-#pragma mark - Export / Import selection
+#pragma mark - Backup
 
-@interface SPKSettingsTransferSelectionViewController : SPKSettingsViewController
-@property (nonatomic, assign) BOOL importMode;
-@property (nonatomic, assign) BOOL includeSettings;
-@property (nonatomic, assign) BOOL includeGallery;
-@property (nonatomic, assign) BOOL includeDeletedMessages;
-@property (nonatomic, assign) BOOL includeProfileAnalyzer;
-- (instancetype)initWithImportMode:(BOOL)importMode;
+typedef NS_OPTIONS(NSUInteger, SPKBackupContent) {
+    SPKBackupContentSettings = 1 << 0,
+    SPKBackupContentGallery = 1 << 1,
+    SPKBackupContentDeletedMessages = 1 << 2,
+    SPKBackupContentProfileAnalyzer = 1 << 3,
+    SPKBackupContentAll = 0xF,
+};
+
+// What one export or import includes. It is chosen each time, never saved.
+@interface SPKBackupSelection : NSObject
+@property (nonatomic) SPKBackupContent content;
 @end
 
-@implementation SPKSettingsTransferSelectionViewController
+@implementation SPKBackupSelection
 
-- (instancetype)initWithImportMode:(BOOL)importMode {
-    if ((self = [super initWithTitle:(importMode ? @"Import backup" : @"Export backup") sections:@[]])) {
-        _importMode = importMode;
-        _includeSettings = YES;
-        _includeGallery = YES;
-        _includeDeletedMessages = YES;
-        _includeProfileAnalyzer = YES;
-    }
-    return self;
+- (SPKSetting *)rowWithTitle:(NSString *)title icon:(NSString *)iconName content:(SPKBackupContent)content {
+    SPKSetting *row = SPKSwitchSetting(title, iconName, @"");
+    row.switchValueProvider = ^BOOL {
+        return (self.content & content) != 0;
+    };
+    row.switchChangeHandler = ^(BOOL isOn) {
+        self.content = isOn ? self.content | content : self.content & ~content;
+    };
+    return row;
 }
 
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    [self setupTransferActionItem];
-    [self rebuildSections];
-    [self updateActionEnabled];
+- (NSArray<SPKSetting *> *)rows {
+    return @[
+        [self rowWithTitle:@"Settings" icon:@"settings" content:SPKBackupContentSettings],
+        [self rowWithTitle:@"Gallery" icon:@"sparkle_gallery" content:SPKBackupContentGallery],
+        [self rowWithTitle:@"Deleted messages" icon:@"trash" content:SPKBackupContentDeletedMessages],
+        [self rowWithTitle:@"Profile analyzer" icon:@"profile_analyzer" content:SPKBackupContentProfileAnalyzer]
+    ];
 }
 
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    [self setupTransferActionItem];
-    [self updateActionEnabled];
+- (SPKSetting *)startRowWithTitle:(NSString *)title importing:(BOOL)importing {
+    SPKSetting *start = [SPKSetting buttonCellWithTitle:title
+                                               subtitle:nil
+                                                   icon:SPKSettingsIcon(importing ? @"arrow_down" : @"arrow_up")
+                                                 action:^{
+                                                     [self startImporting:importing];
+                                                 }];
+    start.prominent = YES;
+    start.enabledProvider = ^BOOL {
+        return self.content != 0;
+    };
+    return start;
 }
 
-- (void)setupTransferActionItem {
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[SPKAssetUtils instagramIconNamed:(self.importMode ? @"arrow_down" : @"arrow_up")]
-                                                                              style:UIBarButtonItemStylePlain
-                                                                             target:self
-                                                                             action:@selector(runTransfer)];
-    self.navigationItem.rightBarButtonItem.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-}
-
-- (void)rebuildSections {
-    SPKSetting *settingsRow = [SPKSetting buttonCellWithTitle:@"Settings"
-                                                     subtitle:nil
-                                                         icon:SPKSettingsIcon(@"settings")
-                                                       action:^{
-                                                           self.includeSettings = !self.includeSettings;
-                                                           [self rebuildSections];
-                                                           [self updateActionEnabled];
-                                                       }];
-    settingsRow.userInfo = @{@"checkmarked" : @(self.includeSettings)};
-
-    SPKSetting *galleryRow = [SPKSetting buttonCellWithTitle:@"Gallery"
-                                                    subtitle:nil
-                                                        icon:SPKSettingsIcon(@"sparkle_gallery")
-                                                      action:^{
-                                                          self.includeGallery = !self.includeGallery;
-                                                          [self rebuildSections];
-                                                          [self updateActionEnabled];
-                                                      }];
-    galleryRow.userInfo = @{@"checkmarked" : @(self.includeGallery)};
-
-    SPKSetting *deletedMessagesRow = [SPKSetting buttonCellWithTitle:@"Deleted messages"
-                                                            subtitle:nil
-                                                                icon:SPKSettingsIcon(@"channels")
-                                                              action:^{
-                                                                  self.includeDeletedMessages = !self.includeDeletedMessages;
-                                                                  [self rebuildSections];
-                                                                  [self updateActionEnabled];
-                                                              }];
-    deletedMessagesRow.userInfo = @{@"checkmarked" : @(self.includeDeletedMessages)};
-
-    SPKSetting *profileAnalyzerRow = [SPKSetting buttonCellWithTitle:@"Profile analyzer"
-                                                            subtitle:nil
-                                                                icon:SPKSettingsIcon(@"profile_analyzer")
-                                                              action:^{
-                                                                  self.includeProfileAnalyzer = !self.includeProfileAnalyzer;
-                                                                  [self rebuildSections];
-                                                                  [self updateActionEnabled];
-                                                              }];
-    profileAnalyzerRow.userInfo = @{@"checkmarked" : @(self.includeProfileAnalyzer)};
-
-    NSString *footer = self.importMode
-                           ? @"Preferences are restored, replacing your current values for the imported scope. "
-                             @"Gallery, deleted messages, and Profile analyzer data are merged in — existing items are never deleted. "
-                             @"A restart prompt appears only when preferences change."
-                           : nil;
-    NSArray *sections = @[ SPKTopicSection(@"", @[ settingsRow, galleryRow, deletedMessagesRow, profileAnalyzerRow ], footer) ];
-    [self replaceSections:sections];
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [super tableView:tableView cellForRowAtIndexPath:indexPath];
-    SPKSetting *row = self.sections[indexPath.section][@"rows"][indexPath.row];
-    if (row.userInfo[@"checkmarked"]) {
-        BOOL checked = [row.userInfo[@"checkmarked"] boolValue];
-        if (checked) {
-            UIImageView *checkmarkView = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"circle_check_filled"]];
-            checkmarkView.tintColor = [SPKUtils SPKColor_InstagramBlue];
-            cell.accessoryView = checkmarkView;
-        } else {
-            cell.accessoryView = nil;
-            cell.accessoryType = UITableViewCellAccessoryNone;
-        }
-    }
-    return cell;
-}
-
-- (void)updateActionEnabled {
-    self.navigationItem.rightBarButtonItem.enabled = self.includeSettings || self.includeGallery || self.includeDeletedMessages || self.includeProfileAnalyzer;
-}
-
-- (void)runTransfer {
-    if (!(self.includeSettings || self.includeGallery || self.includeDeletedMessages || self.includeProfileAnalyzer))
-        return;
-    UIViewController *presenter = self.navigationController ?: self;
-    if (self.importMode) {
-        [[SPKSettingsTransferManager sharedManager] importFromController:presenter includeSettings:self.includeSettings includeGallery:self.includeGallery includeDeletedMessages:self.includeDeletedMessages includeProfileAnalyzer:self.includeProfileAnalyzer];
-    } else {
-        [[SPKSettingsTransferManager sharedManager] exportFromController:presenter includeSettings:self.includeSettings includeGallery:self.includeGallery includeDeletedMessages:self.includeDeletedMessages includeProfileAnalyzer:self.includeProfileAnalyzer];
-    }
+- (void)startImporting:(BOOL)importing {
+    SPKSettingsTransferManager *manager = [SPKSettingsTransferManager sharedManager];
+    UIViewController *presenter = SPKSettingsTopPresenter();
+    BOOL settings = (self.content & SPKBackupContentSettings) != 0;
+    BOOL gallery = (self.content & SPKBackupContentGallery) != 0;
+    BOOL deletedMessages = (self.content & SPKBackupContentDeletedMessages) != 0;
+    BOOL profileAnalyzer = (self.content & SPKBackupContentProfileAnalyzer) != 0;
+    if (importing)
+        [manager importFromController:presenter includeSettings:settings includeGallery:gallery includeDeletedMessages:deletedMessages includeProfileAnalyzer:profileAnalyzer];
+    else
+        [manager exportFromController:presenter includeSettings:settings includeGallery:gallery includeDeletedMessages:deletedMessages includeProfileAnalyzer:profileAnalyzer];
 }
 
 @end
 
-UIViewController *SPKDataGalleryExportViewController(void) {
-    SPKSettingsTransferSelectionViewController *vc = [[SPKSettingsTransferSelectionViewController alloc] initWithImportMode:NO];
-    vc.title = @"Back up Gallery";
-    vc.includeSettings = NO;
-    vc.includeDeletedMessages = NO;
-    vc.includeProfileAnalyzer = NO;
-    return vc;
+static SPKSetting *SPKBackupSetting(NSString *title, NSString *iconName, NSString *startTitle, BOOL importing) {
+    SPKBackupSelection *selection = [SPKBackupSelection new];
+    selection.content = SPKBackupContentAll;
+    SPKSetting *start = [selection startRowWithTitle:startTitle importing:importing];
+    SPKSetting *backup = SPKGroupSetting(title, iconName, SPKGroupWordingContents, [selection rows]);
+    backup.hasMasterSwitch = NO;
+    backup.panelSectionsProvider = ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ start ], nil) ];
+    };
+    return backup;
 }
 
-#pragma mark - Provider
+SPKSetting *SPKGalleryBackupSetting(void) {
+    SPKBackupSelection *selection = [SPKBackupSelection new];
+    selection.content = SPKBackupContentGallery;
+    NSArray<SPKSetting *> *rows = [selection rows];
+    SPKSetting *start = [selection startRowWithTitle:@"Export" importing:NO];
 
-@implementation SPKDataSettingsProvider
+    SPKSetting *backup = [SPKSetting buttonCellWithTitle:@"Back up Gallery" subtitle:nil icon:SPKSettingsIcon(@"arrow_up") action:^{
+    }];
+    backup.helpText = @"Exports the Gallery to a file you can keep or restore on another install. Settings and other data can be added before exporting.";
+    return SPKSettingApplyPanel(backup, nil, NO, ^NSArray * {
+        return @[ SPKPanelCircles(@"Include", rows), SPKTopicSection(@"", @[ start ], nil) ];
+    });
+}
 
-+ (SPKSetting *)rootSetting {
-    SPKSetting *resetAllSettings = [SPKSetting buttonCellWithTitle:@"Reset all settings"
-                                                          subtitle:nil
-                                                              icon:SPKSettingsIcon(@"arrow_ccw")
-                                                            action:^(void) {
-                                                                UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
-                                                                UIViewController *presenter = scene.windows.firstObject.rootViewController;
-                                                                while (presenter.presentedViewController)
-                                                                    presenter = presenter.presentedViewController;
-                                                                [[SPKSettingsTransferManager sharedManager] resetAllSettingsFromController:presenter];
-                                                            }];
-    resetAllSettings.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-    resetAllSettings.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
+#pragma mark - Storage
 
-    SPKSetting *exportBackup = [SPKSetting navigationCellWithTitle:@"Export backup"
-                                                          subtitle:nil
-                                                              icon:SPKSettingsIcon(@"arrow_up")
-                                                    viewController:[[SPKSettingsTransferSelectionViewController alloc] initWithImportMode:NO]];
-    exportBackup.searchKeywords = @"export settings save file";
-    SPKSetting *importBackup = [SPKSetting navigationCellWithTitle:@"Import backup"
-                                                          subtitle:nil
-                                                              icon:SPKSettingsIcon(@"arrow_down")
-                                                    viewController:[[SPKSettingsTransferSelectionViewController alloc] initWithImportMode:YES]];
-    importBackup.searchKeywords = @"import settings restore file";
+static NSString *SPKStorageText(NSDictionary<NSString *, NSNumber *> *breakdown, NSString *key) {
+    unsigned long long bytes = [breakdown[key] unsignedLongLongValue];
+    // A dash instead of "Zero KB".
+    return bytes == 0 ? @"—" : [NSByteCountFormatter stringFromByteCount:(long long)bytes countStyle:NSByteCountFormatterCountStyleFile];
+}
 
-    SPKSetting *storageUsage = [SPKSetting navigationCellWithTitle:@"Storage usage"
-                                                          subtitle:nil
-                                                              icon:SPKSettingsIcon(@"info")
-                                                    viewController:[SPKStorageUsageViewController new]];
+static SPKSetting *SPKClearProfilePicturesSetting(void (^didClear)(void)) {
+    SPKSetting *clear = [SPKSetting buttonCellWithTitle:@"Clear stored profile pictures"
+                                               subtitle:nil
+                                                   icon:SPKSettingsIcon(@"trash")
+                                                 action:^{
+                                                     [SPKDialog presentFromController:SPKSettingsTopPresenter()
+                                                                                title:@"Clear stored profile pictures"
+                                                                              message:@"Saved profile pictures are deleted. They download again when shown."
+                                                                              actions:@[
+                                                                                  [SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:nil],
+                                                                                  [SPKDialogAction actionWithTitle:@"Clear"
+                                                                                                             style:SPKDialogActionStyleDestructive
+                                                                                                           handler:^{
+                                                                                                               [[SPKAvatarCache shared] purge];
+                                                                                                               didClear();
+                                                                                                           }],
+                                                                              ]];
+                                                 }];
+    clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+    clear.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
+    clear.helpText = @"Profile pictures are kept once for all of PrimeGram. Clearing them frees space; they download again when needed.";
+    return clear;
+}
 
-    SPKSetting *autoClearCache = [SPKSetting menuCellWithTitle:@"Auto clear cache"
-                                                          icon:SPKSettingsIcon(@"clock")
-                                                          menu:SPKCacheAutoClearMenu()];
-    autoClearCache.helpText = @"Runs each time you open Instagram — not on a timer.";
-    autoClearCache.searchKeywords = @"foreground launch active schedule";
+// The total, as a bar. Its panel says what takes the space.
+static SPKSetting *SPKStorageSetting(NSDictionary<NSString *, NSNumber *> *breakdown, void (^didClear)(void)) {
+    unsigned long long others = 0;
+    for (NSString *key in @[ @"downloads", @"deletedMessages", @"profileAnalyzer", @"fonts" ])
+        others += [breakdown[key] unsignedLongLongValue];
+    SPKSetting *bar = [SPKSetting storageBarCellWithFractions:@[ breakdown[@"gallery"] ?: @0, breakdown[@"avatars"] ?: @0, @(others) ]
+                                                        value:SPKStorageText(breakdown, @"total")
+                                                       legend:@"Gallery · Profile pictures · Everything else"];
+    bar.title = @"Storage";
+    bar.searchKeywords = @"storage usage space size";
 
+    NSMutableArray<SPKSetting *> *parts = [NSMutableArray array];
+    for (NSArray<NSString *> *part in @[
+             @[ @"Gallery", @"gallery", @"sparkle_gallery" ], @[ @"Downloads", @"downloads", @"download" ], @[ @"Deleted messages", @"deletedMessages", @"trash" ],
+             @[ @"Profile analyzer", @"profileAnalyzer", @"profile_analyzer" ], @[ @"Profile pictures", @"avatars", @"user_circle" ], @[ @"Fonts", @"fonts", @"text" ]
+         ])
+        [parts addObject:[SPKSetting valueCellWithTitle:part[0] subtitle:SPKStorageText(breakdown, part[1]) icon:SPKSettingsIcon(part[2])]];
+    SPKSetting *clearPictures = SPKClearProfilePicturesSetting(didClear);
+    return SPKSettingApplyPanel(bar, nil, NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", [parts arrayByAddingObject:clearPictures], nil) ];
+    });
+}
+
+static SPKSetting *SPKClearCacheSetting(void) {
     SPKSetting *clearCache = [SPKSetting buttonCellWithTitle:@"Clear cache"
                                                     subtitle:nil
                                                         icon:SPKSettingsIcon(@"trash")
@@ -198,30 +170,89 @@ UIViewController *SPKDataGalleryExportViewController(void) {
                                                           }];
                                                           if (!started)
                                                               return;
+
                                                           // Clearing cannot be stopped halfway, so its
                                                           // banner has no cancel button.
                                                           pill = SPKNotifyProgress(kSPKNotificationSettingsClearCache, @"Clearing cache...", nil);
                                                           pill.cancellable = NO;
                                                           [pill setProgressIndeterminate:YES];
                                                       }];
-    clearCache.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clearCache.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
     clearCache.accessoryTextProvider = ^NSString * {
         return [SPKUtils cachedFormattedCacheSize];
     };
+    return clearCache;
+}
 
-    NSArray *sections = @[
-        SPKTopicSection(@"Storage", @[ storageUsage, autoClearCache, clearCache ], nil),
-        SPKTopicSection(@"Backup", @[
-            SPKSettingApplyIconTint(exportBackup, [SPKUtils SPKColor_InstagramPrimaryText]),
-            SPKSettingApplyIconTint(importBackup, [SPKUtils SPKColor_InstagramPrimaryText]),
-        ],
-                        @"Export backup saves settings, Gallery media, deleted messages and profile analyzer data to a file; "
-                        @"Import backup brings them back."),
-        SPKTopicSection(@"", @[ resetAllSettings ], @"Restore every preference to its default value."),
+#pragma mark - Page
+
+static NSArray *SPKDataSections(NSDictionary<NSString *, NSNumber *> *breakdown, void (^didClear)(void)) {
+    SPKSetting *autoClearCache = [SPKSetting menuCellWithTitle:@"Auto clear cache" icon:SPKSettingsIcon(@"clock") menu:SPKCacheAutoClearMenu()];
+    autoClearCache.helpText = @"Checked each time you open Instagram.";
+    autoClearCache.searchKeywords = @"foreground launch active schedule";
+
+    SPKSetting *exportBackup = SPKBackupSetting(@"Export backup", @"arrow_up", @"Export", NO);
+    exportBackup.helpText = @"Saves everything you pick to one file.";
+    exportBackup.searchKeywords = @"export settings save file";
+    SPKSetting *importBackup = SPKBackupSetting(@"Import backup", @"arrow_down", @"Choose a file", YES);
+    importBackup.helpText = @"Settings replace your current ones. The Gallery, deleted messages and Profile analyzer data are added to yours: nothing is deleted. A restart is asked only when a setting changes.";
+    importBackup.searchKeywords = @"import settings restore file";
+
+    SPKSetting *resetAllSettings = [SPKSetting buttonCellWithTitle:@"Reset all settings"
+                                                          subtitle:nil
+                                                              icon:SPKSettingsIcon(@"arrow_ccw")
+                                                            action:^(void) {
+                                                                [[SPKSettingsTransferManager sharedManager] resetAllSettingsFromController:SPKSettingsTopPresenter()];
+                                                            }];
+    resetAllSettings.searchKeywords = @"default restore every preference";
+    resetAllSettings.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+    resetAllSettings.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
+
+    return @[
+        SPKTopicSection(@"", @[ SPKStorageSetting(breakdown, didClear), SPKClearCacheSetting(), autoClearCache ], nil),
+        SPKTopicSection(@"Backup", @[ exportBackup, importBackup ], nil),
+        SPKTopicSection(@"", @[ resetAllSettings ], nil),
     ];
+}
 
-    return SPKTopicNavigationSetting(@"Storage & backup", @"cloud", 24.0, sections);
+@interface SPKDataSettingsViewController : SPKSettingsViewController
+@end
+
+@implementation SPKDataSettingsViewController
+
+- (instancetype)init {
+    return [super initWithTitle:@"Storage & backup" sections:SPKDataSections(nil, ^{
+        })];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self measureStorage];
+}
+
+// Reads the size of every file, so it happens in the background.
+- (void)measureStorage {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSDictionary<NSString *, NSNumber *> *breakdown = [SPKStoragePaths storageBreakdown];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf replaceSections:SPKDataSections(breakdown, ^{
+                          [weakSelf measureStorage];
+                      })];
+        });
+    });
+}
+
+@end
+
+@implementation SPKDataSettingsProvider
+
++ (SPKSetting *)rootSetting {
+    SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Storage & backup" subtitle:nil icon:SPKSettingsIcon(@"cloud") viewController:[SPKDataSettingsViewController new]];
+    setting.searchSectionsProvider = ^NSArray * {
+        return SPKDataSections(nil, ^{
+        });
+    };
+    return SPKSettingApplyIconTint(setting, [SPKUtils SPKColor_InstagramPrimaryText]);
 }
 
 @end

@@ -1,6 +1,5 @@
 #import "SPKTabEditorViewController.h"
 
-#import <objc/runtime.h>
 
 #import "../AssetUtils.h"
 #import "../Shared/Navigation/SPKTabConfiguration.h"
@@ -8,7 +7,6 @@
 #import "../Shared/UI/SPKDialog.h"
 #import "../Shared/UI/SPKMediaChrome.h"
 #import "SPKSettingsHelpSheetViewController.h"
-#import "SPKToggleMenu.h"
 #import "SPKTopicSettingsSupport.h"
 
 static CGFloat const kSPKTabPreviewInset = 14.0;
@@ -22,10 +20,6 @@ static CGFloat const kSPKTabEditorVisibilityGlyphSize = 22.0;
 
 // The tab or menu of a row.
 static NSString *const kSPKTabEditorTabKey = @"spk_tabIdentifier";
-static NSString *const kSPKTabEditorMenuKey = @"spk_tabEditorMenu";
-static NSString *const kSPKTabEditorLaunchMenu = @"launch";
-static NSString *const kSPKTabEditorSwipeMenu = @"swipe";
-static const void *kSPKTabEditorMenuButtonRowKey = &kSPKTabEditorMenuButtonRowKey;
 
 NSString *SPKTabEditorLayoutSummary(void) {
     NSString *layout = SPKNormalizedTabLayout([SPKUtils getStringPref:SPKPrefTabLayout]);
@@ -600,21 +594,54 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     return row;
 }
 
-- (SPKSetting *)spk_launchRow {
-    NSString *launch = SPKTabIdentifierForLaunchPreference(self.launchTab);
-    SPKSetting *row = [SPKSetting menuCellWithTitle:@"Launch tab"
-                                               icon:SPKSettingsIcon(launch ? SPKTabIconName(launch) : @"home")
-                                               menu:[UIMenu menuWithChildren:@[]]];
-    row.userInfo = @{@"accessoryText" : launch ? SPKTabTitle(launch) : @"Default", kSPKTabEditorMenuKey : kSPKTabEditorLaunchMenu};
+// A choice that waits for Apply, like the others.
+- (SPKSetting *)spk_choiceRowWithTitle:(NSString *)title
+                                  icon:(NSString *)iconName
+                               choices:(NSArray<UICommand *> *)choices
+                               current:(NSString * (^)(void))current
+                                  pick:(void (^)(NSString *value))pick {
+    SPKSetting *row = [SPKSetting menuCellWithTitle:title icon:SPKSettingsIcon(iconName) menu:[UIMenu menuWithChildren:choices]];
+    row.menuValueProvider = current;
+    __weak typeof(self) weakSelf = self;
+    row.menuChangeHandler = ^(NSString *value) {
+        pick(value);
+        [weakSelf spk_normalize];
+        [weakSelf spk_reload];
+    };
     return row;
 }
 
+- (SPKSetting *)spk_launchRow {
+    NSMutableArray<UICommand *> *choices = [NSMutableArray arrayWithObject:SPKChoiceCommand(@"Default", nil, @"", @"default", NO)];
+    for (NSString *identifier in [self spk_launchCandidates])
+        [choices addObject:SPKChoiceCommand(SPKTabTitle(identifier), nil, @"", SPKTabLaunchPreferenceValue(identifier), NO)];
+    NSString *launch = SPKTabIdentifierForLaunchPreference(self.launchTab);
+    __weak typeof(self) weakSelf = self;
+    return [self spk_choiceRowWithTitle:@"Launch tab"
+                                   icon:launch ? SPKTabIconName(launch) : @"home"
+                                choices:choices
+                                current:^NSString * {
+                                    return weakSelf.launchTab;
+                                }
+                                   pick:^(NSString *value) {
+                                       weakSelf.launchTab = value;
+                                   }];
+}
+
 - (SPKSetting *)spk_swipeRow {
-    SPKSetting *row = [SPKSetting menuCellWithTitle:@"Swipe between tabs"
-                                               icon:SPKSettingsIcon(@"left_right")
-                                               menu:[UIMenu menuWithChildren:@[]]];
-    row.userInfo = @{@"accessoryText" : SPKTabEditorSwipeTitle(self.swipeMode), kSPKTabEditorMenuKey : kSPKTabEditorSwipeMenu};
-    return row;
+    NSMutableArray<UICommand *> *choices = [NSMutableArray array];
+    for (NSString *mode in @[ @"default", @"enabled", @"disabled" ])
+        [choices addObject:SPKChoiceCommand(SPKTabEditorSwipeTitle(mode), nil, @"", mode, NO)];
+    __weak typeof(self) weakSelf = self;
+    return [self spk_choiceRowWithTitle:@"Swipe between tabs"
+                                   icon:@"left_right"
+                                choices:choices
+                                current:^NSString * {
+                                    return weakSelf.swipeMode;
+                                }
+                                   pick:^(NSString *value) {
+                                       weakSelf.swipeMode = value;
+                                   }];
 }
 
 - (SPKSetting *)spk_hideTabBarRow {
@@ -656,12 +683,6 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         visibility.tintColor = muted ? [SPKUtils SPKColor_InstagramTertiaryText] : [SPKUtils SPKColor_InstagramBlue];
         cell.accessoryView = visibility;
         cell.accessibilityValue = hidden ? @"Hidden" : @"Shown";
-    } else if (row.userInfo[kSPKTabEditorMenuKey] && [cell.accessoryView isKindOfClass:[UIButton class]]) {
-        // The choice waits for Apply, like the others.
-        UIButton *button = (UIButton *)cell.accessoryView;
-        [button removeTarget:nil action:NULL forControlEvents:UIControlEventAllEvents];
-        objc_setAssociatedObject(button, kSPKTabEditorMenuButtonRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [button addTarget:self action:@selector(spk_behaviorMenuTapped:) forControlEvents:UIControlEventTouchUpInside];
     }
     return cell;
 }
@@ -718,62 +739,6 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
             [[strongSelf.tableView cellForRowAtIndexPath:indexPath].contentView.layer addAnimation:shake forKey:@"spk_shake"];
         }
     });
-}
-
-- (SPKToggleMenuItem *)spk_choiceWithTitle:(NSString *)title
-                                       icon:(NSString *)icon
-                                      value:(NSString *)value
-                                    current:(NSString *)current
-                                      apply:(void (^)(void))apply {
-    SPKToggleMenuItem *item = [SPKToggleMenuItem itemWithTitle:title iconName:icon defaultsKey:@""];
-    item.pickValue = value;
-    BOOL selected = [current isEqualToString:value];
-    item.selectedProvider = ^BOOL {
-        return selected;
-    };
-    __weak typeof(self) weakSelf = self;
-    item.pickHandler = ^{
-        apply();
-        [weakSelf spk_normalize];
-        [weakSelf spk_reload];
-    };
-    return item;
-}
-
-- (void)spk_behaviorMenuTapped:(UIButton *)sender {
-    SPKSetting *row = objc_getAssociatedObject(sender, kSPKTabEditorMenuButtonRowKey);
-    __weak typeof(self) weakSelf = self;
-    NSMutableArray<SPKToggleMenuItem *> *items = [NSMutableArray array];
-    if ([row.userInfo[kSPKTabEditorMenuKey] isEqualToString:kSPKTabEditorLaunchMenu]) {
-        [items addObject:[self spk_choiceWithTitle:@"Default"
-                                              icon:@""
-                                             value:@"default"
-                                           current:self.launchTab
-                                             apply:^{
-                                                 weakSelf.launchTab = @"default";
-                                             }]];
-        for (NSString *identifier in [self spk_launchCandidates]) {
-            NSString *value = SPKTabLaunchPreferenceValue(identifier);
-            [items addObject:[self spk_choiceWithTitle:SPKTabTitle(identifier)
-                                                  icon:SPKTabIconName(identifier)
-                                                 value:value
-                                               current:self.launchTab
-                                                 apply:^{
-                                                     weakSelf.launchTab = value;
-                                                 }]];
-        }
-    } else {
-        for (NSString *mode in @[ @"default", @"enabled", @"disabled" ]) {
-            [items addObject:[self spk_choiceWithTitle:SPKTabEditorSwipeTitle(mode)
-                                                  icon:@""
-                                                 value:mode
-                                               current:self.swipeMode
-                                                 apply:^{
-                                                     weakSelf.swipeMode = mode;
-                                                 }]];
-        }
-    }
-    [SPKToggleMenu presentWithChoices:items fromView:sender inViewController:self onDismiss:nil];
 }
 
 - (void)spk_stageDefaults {

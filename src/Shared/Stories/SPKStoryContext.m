@@ -772,8 +772,8 @@ static NSString *SPKStoryManualSeenListModeTitle(BOOL manualSeenEnabled) {
 
 static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
     return manualSeenEnabled
-               ? @"When Manually mark seen is enabled, users in this list use Instagram's default seen behavior and do not need the eye button."
-               : @"When Manually mark seen is disabled, only users in this list require the eye button or story like/reply to mark seen.";
+               ? @"While Story views is off, these people still see that you watched their stories, without the eye button."
+               : @"While Story views is on, only the stories of these people wait for the eye button, or for what is set under Mark seen on.";
 }
 
 #pragma mark - Manual-seen users list

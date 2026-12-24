@@ -1,5 +1,6 @@
 #import "../Utils.h"
 #import "SPKSetting.h"
+#import "SPKSettingsRowState.h"
 #import "TweakSettings.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -24,8 +25,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (UITableViewStyle)preferredTableViewStyle;
 
 - (void)switchChanged:(UISwitch *)sender;
-/// Saves the choice of a menu. A page that depends on it can override this and call super.
-- (void)menuChanged:(UICommand *)command;
 - (SPKSetting *)settingForSender:(id)sender;
 - (void)replaceSections:(NSArray *)sections;
 
@@ -41,10 +40,6 @@ FOUNDATION_EXPORT UIView *SPKSettingsGroupBandView(void);
 FOUNDATION_EXPORT CGFloat SPKSettingsGroupBandHeight(void);
 /// The ⓘ button, filled while its section hides rows.
 FOUNDATION_EXPORT UIButton *SPKSettingsHelpButton(BOOL hidesRows);
-/// What a switch shows, whichever way its setting is worded.
-FOUNDATION_EXPORT BOOL SPKSettingsSwitchRowIsOn(SPKSetting *row);
-/// The current choice of a menu row.
-FOUNDATION_EXPORT NSString *_Nullable SPKSettingsMenuRowValue(SPKSetting *row);
 /// The value beside a title. Its size follows the text size of iOS.
 FOUNDATION_EXPORT UIFont *SPKSettingsValueFont(void);
 

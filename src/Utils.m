@@ -588,7 +588,7 @@ static void SPKPresentSettingsAfterUnlock(UIViewController *presenter, dispatch_
 
 @implementation SPKUtils
 
-// Settings that keep working while "Disable All Settings" is on. Every other one is read as its
+// Settings that keep working while PrimeGram is off in Tools. Every other one is read as its
 // default value; the switches still show the saved one.
 static NSSet<NSString *> *SPKMasterDisableBypassKeys(void) {
     static NSSet<NSString *> *keys;

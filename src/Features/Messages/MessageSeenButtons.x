@@ -385,12 +385,12 @@ static NSArray<UIMenuElement *> *SPKDirectSeenButtonMenuChildren(id source) {
     [children addObject:logAction];
 
     UIImage *settingsImage = [SPKAssetUtils menuIconNamed:@"settings"];
-    UIAction *settingsAction = [UIAction actionWithTitle:@"Messages settings"
+    UIAction *settingsAction = [UIAction actionWithTitle:@"Privacy settings"
                                                    image:settingsImage
                                               identifier:nil
                                                  handler:^(__unused UIAction *action) {
                                                      SPKNotify(kSPKNotificationOpenTopicSettings, @"Opened settings", nil, @"settings", SPKNotificationToneForIconResource(@"settings"));
-                                                     [SPKUtils showSettingsForTopicTitle:@"Messages"];
+                                                     [SPKUtils showSettingsForTopicTitle:@"Privacy"];
                                                  }];
     [children addObject:settingsAction];
 

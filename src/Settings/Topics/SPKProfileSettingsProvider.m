@@ -7,7 +7,6 @@
 #import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Shared/UI/SPKDialog.h"
 #import "../../Utils.h"
-#import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 #import "SPKProfilePicture.h"
 
@@ -17,31 +16,13 @@ static NSString *const kSPKProfileCopyInfoUsername = @"username";
 static NSString *const kSPKProfileCopyInfoName = @"name";
 static NSString *const kSPKProfileCopyInfoBio = @"bio";
 static NSString *const kSPKProfileCopyInfoLink = @"link";
-static CGFloat const kSPKProfileSettingsMenuIconPointSize = 22.0;
-
-static UIImage *SPKProfileSettingsMenuIcon(NSString *resourceName) {
-    return [SPKAssetUtils instagramIconNamed:resourceName pointSize:kSPKProfileSettingsMenuIconPointSize];
-}
-
-static UICommand *SPKProfileDefaultCopyInfoCommand(NSString *title, NSString *resourceName, NSString *value) {
-    UIImage *image = SPKProfileSettingsMenuIcon(resourceName);
-    return [UICommand commandWithTitle:title
-                                 image:image
-                                action:@selector(menuChanged:)
-                          propertyList:@{
-                              @"defaultsKey" : kSPKProfileDefaultCopyInfoKey,
-                              @"value" : value,
-                              @"iconName" : resourceName
-                          }];
-}
-
 static UIMenu *SPKProfileDefaultCopyInfoMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKProfileDefaultCopyInfoCommand(@"ID", @"key", kSPKProfileCopyInfoID),
-        SPKProfileDefaultCopyInfoCommand(@"Username", @"username", kSPKProfileCopyInfoUsername),
-        SPKProfileDefaultCopyInfoCommand(@"Name", @"text", kSPKProfileCopyInfoName),
-        SPKProfileDefaultCopyInfoCommand(@"Bio", @"caption", kSPKProfileCopyInfoBio),
-        SPKProfileDefaultCopyInfoCommand(@"Profile link", @"link", kSPKProfileCopyInfoLink)
+        SPKChoiceCommand(@"ID", @"key", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoID, NO),
+        SPKChoiceCommand(@"Username", @"username", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoUsername, NO),
+        SPKChoiceCommand(@"Name", @"text", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoName, NO),
+        SPKChoiceCommand(@"Bio", @"caption", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoBio, NO),
+        SPKChoiceCommand(@"Profile link", @"link", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoLink, NO)
     ]];
 }
 
@@ -70,24 +51,12 @@ static BOOL SPKFollowIndicatorColorfulEnabled(void) {
     return [value boolValue];
 }
 
-// The menu only has titles.
-static UICommand *SPKFollowIndicatorModeCommand(NSString *title, NSString *value, NSString *iconName) {
-    return [UICommand commandWithTitle:title
-                                 image:nil
-                                action:@selector(menuChanged:)
-                          propertyList:@{
-                              @"defaultsKey" : kSPKFollowIndicatorModeKey,
-                              @"value" : value,
-                              @"iconName" : iconName
-                          }];
-}
-
 static UIMenu *SPKFollowIndicatorModeMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKFollowIndicatorModeCommand(@"Off", kSPKFollowIndicatorModeOff, @"circle_off"),
-        SPKFollowIndicatorModeCommand(@"Icon", kSPKFollowIndicatorModeIcon, @"user_check"),
-        SPKFollowIndicatorModeCommand(@"Text", kSPKFollowIndicatorModeText, @"text"),
-        SPKFollowIndicatorModeCommand(@"Icon + text", kSPKFollowIndicatorModeIconText, @"users")
+        SPKChoiceCommand(@"Off", nil, kSPKFollowIndicatorModeKey, kSPKFollowIndicatorModeOff, NO),
+        SPKChoiceCommand(@"Icon", nil, kSPKFollowIndicatorModeKey, kSPKFollowIndicatorModeIcon, NO),
+        SPKChoiceCommand(@"Text", nil, kSPKFollowIndicatorModeKey, kSPKFollowIndicatorModeText, NO),
+        SPKChoiceCommand(@"Icon + text", nil, kSPKFollowIndicatorModeKey, kSPKFollowIndicatorModeIconText, NO)
     ]];
 }
 
@@ -120,14 +89,15 @@ static SPKSetting *SPKFollowListsSetting(void) {
     SPKSetting *row = [SPKSetting switchCellWithTitle:@"Follower lists" icon:SPKSettingsIcon(@"users") defaultsKey:@""];
     row.helpText = @"Off, nobody else can open the lists of who follows you and who you follow. Instagram applies it to your account, so it holds even without PrimeGram.";
     row.searchKeywords = @"hide followers following list private";
+    row.invertsSwitchValue = YES;
+    SPKSettingApplyState(row, @"Others can open them", @"Nobody else can open them");
     row.switchValueProvider = ^BOOL {
         return !SPKFollowListsAreHidden();
     };
     row.switchChangeHandler = ^(BOOL isOn) {
         SPKFollowListsSetHidden(!isOn, ^{
-            UIViewController *presenter = SPKSettingsTopPresenter();
-            SPKSettingsReloadPresenter(presenter);
-            [SPKDialog presentFromController:presenter
+            SPKSettingsRefreshOpenPages();
+            [SPKDialog presentFromController:SPKSettingsTopPresenter()
                                        title:@"Nothing changed"
                                      message:@"Instagram refused to change who can see your follower lists."
                                      actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
@@ -163,7 +133,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     SPKSetting *enlarge = [SPKSetting switchCellWithTitle:@"Hold photo to enlarge"
                                                      icon:SPKSettingsIcon(@"expand")
                                               defaultsKey:@"profile_photo_zoom"];
-    enlarge.helpText = @"Long-press the profile picture on a profile page to open it full screen. With a story ring and Preview without being seen on, the story preview comes first.";
+    enlarge.helpText = @"Hold the profile picture on a profile page to open it full screen. With a story ring and Preview stories on, the story preview comes first.";
     enlarge.searchKeywords = @"expand photo profile picture zoom";
 
     // The search shows one menu; the picture shows switches.
@@ -172,17 +142,12 @@ static SPKSetting *SPKFollowListsSetting(void) {
                                                      menu:SPKFollowIndicatorModeMenu()];
     badgeMenu.helpText = @"Marks profiles that already follow you, as an icon, a label, or both.";
     badgeMenu.searchKeywords = @"following indicator follows back";
-    badgeMenu.accessoryTextProvider = ^NSString * {
-        NSString *value = SPKFollowIndicatorEffectiveMode();
-        if ([value isEqualToString:kSPKFollowIndicatorModeText])
-            return @"Text";
-        if ([value isEqualToString:kSPKFollowIndicatorModeIcon])
-            return @"Icon";
-        if ([value isEqualToString:kSPKFollowIndicatorModeIconText])
-            return @"Icon + text";
-        return @"Off";
+    badgeMenu.menuValueProvider = ^NSString * {
+        return SPKFollowIndicatorEffectiveMode();
     };
-
+    badgeMenu.menuChangeHandler = ^(NSString *value) {
+        SPKSetFollowIndicatorMode(value);
+    };
     SPKProfilePictureRows *shown = [SPKProfilePictureRows new];
     [self addBadgeSwitchesTo:shown];
 
@@ -223,6 +188,16 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.squareGrid.helpText = @"Shows the posts and tagged grids as squares instead of the taller 3:4 layout, with a square grid tab icon. Reopen a profile to apply.";
     shown.squareGrid.searchKeywords = @"square grid tiles posts tagged 3:4 ratio";
 
+    SPKSetting *copyInfo = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Copy info" icon:SPKSettingsIcon(@"copy") menu:SPKProfileDefaultCopyInfoMenu()], SPKSettingsIcon(@"copy"));
+    copyInfo.helpText = @"What the Copy info action copies.";
+    copyInfo.searchKeywords = @"what copy info default copies username name bio link id";
+
+    SPKSetting *confirmations = SPKConfirmationsSetting(@[
+        SPKSwitchSetting(@"Follow", @"user_follow", @"profile_confirm_follow"),
+        SPKSwitchSetting(@"Unfollow", @"user_unfollow", @"profile_confirm_unfollow"),
+        SPKSwitchSetting(@"Follow requests", @"user_request", @"msgs_confirm_follow_request")
+    ]);
+
     return SPKTopicNavigationSetting(@"Profile", @"user_circle", 24.0, @[
         SPKTopicPictureSection(@[ badgeMenu, shown.coloredBadge, shown.notesBubble, shown.threadsBadge ], @[ shown.suggestedAccounts ],
                                ^SPKSettingsPictureView * {
@@ -231,35 +206,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
         SPKTopicSection(@"Photo", @[ enlarge, fullRes ], nil),
         SPKTopicSection(@"Layout", @[ shown.exactFollowers, shown.squareGrid ], nil),
         SPKTopicSection(@"Your profile", @[ SPKFollowListsSetting() ], nil),
-        SPKTopicSection(@"", @[
-            SPKActionButtonRowSetting(@"profile_action_btn",
-                                      @[
-                [SPKSetting switchCellWithTitle:@"Show action button"
-                                           icon:SPKSettingsIcon(@"action")
-                                    defaultsKey:@"profile_action_btn"],
-                SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSourceProfile),
-                SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSourceProfile, @"Profile"),
-                ({
-                    SPKSetting *copyInfo = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Copy info default" icon:SPKSettingsIcon(@"copy") menu:SPKProfileDefaultCopyInfoMenu()], SPKSettingsIcon(@"copy"));
-                    copyInfo.helpText = @"What the Copy info action copies.";
-                    copyInfo.searchKeywords = @"what copy info copies username name bio link id";
-                    copyInfo;
-                })
-        
-                                      ]),
-            SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
-                [SPKToggleMenuItem itemWithTitle:@"Follow"
-                                        iconName:@"user_follow"
-                                     defaultsKey:@"profile_confirm_follow"],
-                [SPKToggleMenuItem itemWithTitle:@"Unfollow"
-                                        iconName:@"user_unfollow"
-                                     defaultsKey:@"profile_confirm_unfollow"],
-                [SPKToggleMenuItem itemWithTitle:@"Follow requests"
-                                        iconName:@"user_request"
-                                     defaultsKey:@"msgs_confirm_follow_request"],
-            ])
-        ],
-                        nil)
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceProfile, @"profile_action_btn", @"Profile", @[ copyInfo ]), confirmations ], nil),
     ]);
 }
 

@@ -24,8 +24,6 @@ BOOL SPKStoryAutoSaveListContainsUser(NSString *_Nullable pk);
 BOOL SPKStoryAutoSaveAppliesToUser(NSString *_Nullable pk);
 void SPKStoryToggleAutoSaveForPK(NSString *pk, NSString *_Nullable username, NSString *_Nullable fullName, NSString *_Nullable profilePicUrl);
 UIViewController *SPKStoryAutoSaveListViewController(void);
-/// "Off", "All Users" or "3 Selected".
-NSString *SPKStoryAutoSaveSettingsSummary(void);
 
 /// The text of the action for the person on screen, or nil.
 BOOL SPKStoryAutoSaveAppliesToCurrentUser(SPKStoryContext *_Nullable context);

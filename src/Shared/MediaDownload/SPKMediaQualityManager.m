@@ -1536,7 +1536,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 @implementation SPKMediaEncodingSettingsViewController
 
 - (instancetype)init {
-    if ((self = [super initWithTitle:@"Encoding Settings"
+    if ((self = [super initWithTitle:@"Encoding settings"
                             sections:[self buildSections]])) {
     }
     return self;
@@ -1763,14 +1763,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                        items:(NSArray<NSDictionary *> *)items {
     NSMutableArray<UICommand *> *commands = [NSMutableArray array];
     for (NSDictionary *item in items) {
-        NSString *value = item[@"value"];
-        NSString *label = item[@"label"];
-        UICommand *command = [UICommand
-            commandWithTitle:label
-                       image:nil
-                      action:@selector(menuChanged:)
-                propertyList:@{@"defaultsKey" : prefKey, @"value" : value}];
-        [commands addObject:command];
+        [commands addObject:SPKChoiceCommand(item[@"label"], nil, prefKey, item[@"value"], NO)];
     }
     return [UIMenu menuWithTitle:@""
                            image:nil

@@ -1,60 +1,20 @@
-#import "../../Shared/UI/SPKDialog.h"
 #import "SPKToolsSettingsProvider.h"
-#include <UIKit/UIKit.h>
 
 #import "../../App/SPKFlexLoader.h"
 #import "../../App/SPKStabilityGuard.h"
-#import "../../AssetUtils.h"
 #import "../../Shared/Gallery/SPKGalleryLockViewController.h"
 #import "../../Shared/Settings/SPKSettingsLockManager.h"
+#import "../../Shared/UI/SPKDialog.h"
 #import "../../Utils.h"
-#import "../SPKSettingsViewController.h"
+#import "../SPKPreferences.h"
 #import "../SPKTopicSettingsSupport.h"
 #if SPK_DEV
 #import "SPKHookBisectSettingsProvider.h"
 #endif
 
-static NSArray<SPKSetting *> *SPKSettingsLockRows(void) {
-    SPKSetting *lockSwitch = [SPKSetting switchCellWithTitle:@"Passcode lock"
-                                                        icon:SPKSettingsIcon(@"lock")
-                                                 defaultsKey:@""];
-    lockSwitch.helpText = @"Ask for a passcode before opening PrimeGram settings.";
-    lockSwitch.reloadsTableOnSwitchChange = YES;
-    lockSwitch.switchValueProvider = ^BOOL {
-        return [SPKSettingsLockManager sharedManager].isLockEnabled;
-    };
-    lockSwitch.switchChangeHandler = ^(BOOL enabled) {
-        SPKSettingsLockManager *currentManager = [SPKSettingsLockManager sharedManager];
-        UIViewController *presenter = SPKSettingsTopPresenter();
-        if (enabled && !currentManager.isLockEnabled) {
-            [SPKGalleryLockViewController presentMode:SPKGalleryLockModeSetPasscode
-                                           forManager:currentManager
-                                   fromViewController:presenter
-                                           completion:^(__unused BOOL success) {
-                                               SPKSettingsReloadPresenter(presenter);
-                                           }];
-            return;
-        }
-        if (!enabled && currentManager.isLockEnabled) {
-            [SPKDialog presentFromController:presenter
-                                                          title:@"Turn off the settings passcode"
-                                                        message:@"PrimeGram settings open without a passcode. Nothing is deleted."
-                                                        actions:@[
-                                                            [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                        style:SPKDialogActionStyleCancel
-                                                                                      handler:^{
-                                                                                          SPKSettingsReloadPresenter(presenter);
-                                                                                      }],
-                                                            [SPKDialogAction actionWithTitle:@"Disable"
-                                                                                        style:SPKDialogActionStyleDestructive
-                                                                                      handler:^{
-                                                                                          [currentManager removePasscode];
-                                                                                          SPKSettingsReloadPresenter(presenter);
-                                                                                      }],
-]];
-        }
-    };
+#pragma mark - Settings
 
+static SPKSetting *SPKSettingsLockSetting(void) {
     SPKSetting *changePasscode = [SPKSetting buttonCellWithTitle:@"Change passcode"
                                                         subtitle:nil
                                                             icon:SPKSettingsIcon(@"key")
@@ -66,18 +26,54 @@ static NSArray<SPKSetting *> *SPKSettingsLockRows(void) {
                                                                                              }];
                                                           }];
     changePasscode.helpText = @"Replace the passcode that opens PrimeGram settings.";
-    changePasscode.hiddenProvider = ^BOOL {
-        return !([SPKSettingsLockManager sharedManager].isLockEnabled);
-    };
-    changePasscode.requirementText = @"Turn on Passcode lock";
+    SPKSettingsApplyCondition(@[ changePasscode ], @"Turn on Passcode lock", ^BOOL {
+        return [SPKSettingsLockManager sharedManager].isLockEnabled;
+    });
 
-    return @[ lockSwitch, changePasscode ];
+    SPKSetting *lockSwitch = SPKSwitchSetting(@"Passcode lock", @"lock", @"");
+    lockSwitch.helpText = @"Asks for a passcode before opening PrimeGram settings.";
+    lockSwitch.switchValueProvider = ^BOOL {
+        return [SPKSettingsLockManager sharedManager].isLockEnabled;
+    };
+    lockSwitch.switchChangeHandler = ^(BOOL enabled) {
+        SPKSettingsLockManager *currentManager = [SPKSettingsLockManager sharedManager];
+        UIViewController *presenter = SPKSettingsTopPresenter();
+        if (enabled && !currentManager.isLockEnabled) {
+            [SPKGalleryLockViewController presentMode:SPKGalleryLockModeSetPasscode
+                                           forManager:currentManager
+                                   fromViewController:presenter
+                                           completion:^(__unused BOOL success) {
+                                               SPKSettingsRefreshOpenPages();
+                                           }];
+            return;
+        }
+        if (!enabled && currentManager.isLockEnabled) {
+            [SPKDialog presentFromController:presenter
+                                       title:@"Turn off the settings passcode"
+                                     message:@"PrimeGram settings open without a passcode. Nothing is deleted."
+                                     actions:@[
+                                         [SPKDialogAction actionWithTitle:@"Cancel"
+                                                                    style:SPKDialogActionStyleCancel
+                                                                  handler:^{
+                                                                      SPKSettingsRefreshOpenPages();
+                                                                  }],
+                                         [SPKDialogAction actionWithTitle:@"Disable"
+                                                                    style:SPKDialogActionStyleDestructive
+                                                                  handler:^{
+                                                                      [currentManager removePasscode];
+                                                                      SPKSettingsRefreshOpenPages();
+                                                                  }],
+                                     ]];
+        }
+    };
+    SPKSettingApplyState(lockSwitch, @"Asks for a code to open", nil);
+    return SPKSettingApplyPanel(lockSwitch, @[ changePasscode ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ changePasscode ], nil) ];
+    });
 }
 
 static SPKSetting *SPKPerAccountSetting(void) {
-    SPKSetting *setting = [SPKSetting switchCellWithTitle:@"Per-account settings"
-                                                     icon:SPKSettingsIcon(@"user_circle")
-                                              defaultsKey:kSPKPrefPerAccountSettings];
+    SPKSetting *setting = SPKSwitchSetting(@"Per-account settings", @"user_circle", kSPKPrefPerAccountSettings);
     // Every feature reads its settings again, so a restart is needed.
     setting.requiresRestart = YES;
     // The shared settings of SPKPrefIsGlobalKey (Utils.m), by page. Keep both lists the same.
@@ -88,142 +84,151 @@ static SPKSetting *SPKPerAccountSetting(void) {
                        @"•  Reels: Start muted, Reel swiping, Limit Reels per session\n"
                        @"•  Explore: Posts grid, Trending searches\n"
                        @"•  Messages: the saved places of Fake location\n"
-                       @"•  Interface: Tab editor, When scrolling, App font, Pure black dark mode, Pure black glass, "
-                       @"Disable Liquid Glass, Top bar edge, App icon, Hide PrimeGram in screenshots\n"
+                       @"•  Interface: Tab editor, When scrolling, App font, App icon, Pure black dark mode, Pure black glass, "
+                       @"Liquid Glass, Top bar edge, Visible in screenshots\n"
                        @"•  Gallery: all of its settings\n"
                        @"•  Downloads: encoding settings\n"
-                       @"•  Tools: Settings shortcut, Fix duplicate notifications, Turn off all features\n\n"
+                       @"•  Tools: PrimeGram, Settings shortcut, Fix duplicate notifications\n\n"
                        @"Which account's media the Gallery shows is set in Gallery, with Current account only.";
     setting.searchKeywords = @"how it works multi account shared";
-    return setting;
+    return SPKSettingApplyState(setting, @"Each account has its own", @"All accounts share the same");
 }
+
+static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
+    SPKSetting *haptics = SPKSwitchSetting(@"Shortcut haptics", @"haptics", @"tools_shortcut_haptics");
+    haptics.icon = SPKSettingsHapticsIcon();
+    haptics.helpText = @"A light tap confirms the shortcuts of the tabs and the PrimeGram button of the inbox.";
+    haptics.searchKeywords = @"vibration feedback shortcut";
+
+    SPKSetting *shortcut = SPKSwitchSetting(@"Settings shortcut", @"hand", @"tools_settings_shortcut");
+    shortcut.requiresRestart = YES;
+    shortcut.helpText = @"Hold the Home tab, or the first visible tab when Home is hidden, to open PrimeGram settings.";
+    shortcut.searchKeywords = @"quick settings access long press hold tab open settings";
+    SPKSettingApplyState(shortcut, @"Hold the Home tab", nil);
+    // The haptics also serve the other shortcuts, so they stay available while this one is off.
+    SPKSettingApplyPanel(shortcut, @[ haptics ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ haptics ], nil) ];
+    });
+
+    // A way to the settings when the shortcut or the tab bar fails.
+    SPKSetting *openAtLaunch = SPKSwitchSetting(@"Open settings at launch", @"settings", @"tools_open_settings_on_launch");
+    openAtLaunch.helpText = @"Opens PrimeGram settings each time Instagram starts.";
+    openAtLaunch.searchKeywords = @"startup launch open automatically";
+
+    return @[ shortcut, openAtLaunch, SPKSettingsLockSetting(), SPKPerAccountSetting() ];
+}
+
+#pragma mark - Instagram
+
+static SPKSetting *SPKFlexSetting(void) {
+    SPKSetting *gesture = SPKSwitchSetting(@"Three-finger hold", @"hand", @"tools_flex_instagram");
+    gesture.helpText = @"Hold three fingers anywhere in Instagram to open the FLEX inspector.";
+    SPKSetting *flex = SPKGroupSetting(@"FLEX", @"toolbox", SPKGroupWordingOpenings, @[
+        gesture,
+        SPKSwitchSetting(@"App launch", @"play", @"tools_flex_app_launch"),
+        SPKSwitchSetting(@"Coming back", @"arrow_up_right", @"tools_flex_app_start")
+    ]);
+    flex.hasMasterSwitch = NO;
+    flex.helpText = @"The inspector of the app, for tests. It can take a moment the first time it opens.";
+
+    SPKSetting *openNow = [SPKSetting buttonCellWithTitle:@"Open FLEX now"
+                                                 subtitle:nil
+                                                     icon:SPKSettingsIcon(@"toolbox")
+                                                   action:^(void) {
+                                                       SPKFlexShowExplorer(@"settings");
+                                                   }];
+    openNow.prominent = YES;
+    flex.panelSectionsProvider = ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ openNow ], nil) ];
+    };
+    if (!SPKFlexIsBundled()) {
+        flex.subtitle = @"Not included in this build";
+        flex.userInfo = @{@"enabled" : @NO};
+        openNow.userInfo = @{@"enabled" : @NO};
+    }
+    return flex;
+}
+
+static void SPKTurnOffSafeMode(void) {
+    SPKStabilityGuardReset();
+    [SPKUtils showRestartConfirmation];
+}
+
+static SPKSetting *SPKSafeModeSetting(void) {
+    SPKSetting *safeMode = [SPKSetting buttonCellWithTitle:@"Safe mode"
+                                                  subtitle:nil
+                                                      icon:SPKSettingsIcon(@"shield")
+                                                    action:^(void) {
+                                                        if (SPKStabilityGuardIsSafeStartupMode()) {
+                                                            SPKTurnOffSafeMode();
+                                                            return;
+                                                        }
+                                                        [SPKDialog presentFromController:SPKSettingsTopPresenter()
+                                                                                   title:@"Safe mode is off"
+                                                                                 message:@"It turns on by itself when Instagram crashes at launch several times in a row, and turns PrimeGram's features off. Resetting it forgets the crashes counted so far."
+                                                                                 actions:@[
+                                                                                     [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil],
+                                                                                     [SPKDialogAction actionWithTitle:@"Reset"
+                                                                                                                style:SPKDialogActionStyleDefault
+                                                                                                              handler:^{
+                                                                                                                  SPKTurnOffSafeMode();
+                                                                                                              }],
+                                                                                 ]];
+                                                    }];
+    safeMode.accessoryTextProvider = ^NSString * {
+        return SPKStabilityGuardIsSafeStartupMode() ? @"On" : @"Off";
+    };
+    safeMode.helpText = @"Turns PrimeGram's features off after several crashes in a row at launch. Tap to bring them back.";
+    safeMode.searchKeywords = @"turn off clear safe mode crash recovery";
+    return safeMode;
+}
+
+static NSArray<SPKSetting *> *SPKToolsInstagramRows(void) {
+    SPKSetting *fixDuplicates = SPKSwitchSetting(@"Fix duplicate notifications", @"notification", @"tools_fix_duplicate_notifications");
+    fixDuplicates.helpText = @"Drops the second notification that Instagram shows for the same message on sideloaded installs.";
+    NSMutableArray<SPKSetting *> *rows = [@[ fixDuplicates, SPKFlexSetting(), SPKSafeModeSetting() ] mutableCopy];
+#if SPK_DEV
+    // Always on in a release. A test build can turn it off.
+    SPKSetting *testFlightPopup = [SPKSetting switchCellWithTitle:@"[DEV] Hide TestFlight popup" icon:nil defaultsKey:@"tools_hide_testflight_popup" requiresRestart:YES];
+    [rows insertObject:testFlightPopup atIndex:0];
+#endif
+    return rows;
+}
+
+#if SPK_DEV
+// Test builds only.
+static NSDictionary *SPKToolsTestSection(void) {
+    SPKSetting *resetIntro = [SPKSetting buttonCellWithTitle:@"[DEV] Reset intro state"
+                                                    subtitle:nil
+                                                        icon:SPKSettingsIcon(@"beaker")
+                                                      action:^(void) {
+                                                          NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+                                                          [defaults removeObjectForKey:@"app_first_run"];
+                                                          [defaults removeObjectForKey:@"app_last_whatsnew_version"];
+                                                          [SPKUtils showRestartConfirmation];
+                                                      }];
+    return SPKTopicSection(@"Diagnostics", @[ [SPKHookBisectSettingsProvider rootSetting], resetIntro ], nil);
+}
+#endif
+
+#pragma mark - Page
 
 @implementation SPKToolsSettingsProvider
 
 + (SPKSetting *)rootSetting {
-    BOOL flexInstalled = SPKFlexIsBundled();
-    NSString *flexFooter = flexInstalled
-                               ? @"The first time FLEX is opened in a session it can take a moment to initialize."
-                               : @"FLEX is not installed. Rebuild with \"--flex\" flag or install \"libFLEX.dylib\" to enable these options.";
-    SPKSetting *flexGesture = [SPKSetting switchCellWithTitle:@"Three-finger hold"
-                                                        icon:SPKSettingsIcon(@"pinch")
-                                                 defaultsKey:@"tools_flex_instagram"];
-    flexGesture.helpText = @"Hold three fingers anywhere in Instagram to open the FLEX inspector.";
-    SPKSetting *flexLaunch = [SPKSetting switchCellWithTitle:@"Open on app launch"
-                                                        icon:SPKSettingsIcon(@"play")
-                                                 defaultsKey:@"tools_flex_app_launch"];
-    SPKSetting *flexFocus = [SPKSetting switchCellWithTitle:@"Open on app focus"
-                                                        icon:SPKSettingsIcon(@"arrow_up_right")
-                                                 defaultsKey:@"tools_flex_app_start"];
-    SPKSetting *flexOpen = [SPKSetting buttonCellWithTitle:@"Open FLEX now"
-                                                  subtitle:nil
-                                                      icon:SPKSettingsIcon(@"toolbox")
-                                                    action:^(void) {
-                                                        SPKFlexShowExplorer(@"settings");
-                                                    }];
-    if (!flexInstalled) {
-        flexGesture.userInfo = @{@"enabled" : @NO};
-        flexLaunch.userInfo = @{@"enabled" : @NO};
-        flexFocus.userInfo = @{@"enabled" : @NO};
-        flexOpen.userInfo = @{@"enabled" : @NO};
-    }
-    // Always on in a release. A test build can turn it off.
-    NSMutableArray *instagramCells = [NSMutableArray array];
+    SPKSetting *primeGram = SPKVisibleSwitchSetting(@"PrimeGram", @"circle_check", @"tools_disable_all", @"turn off all features disable suspend isolate crash");
+    primeGram.icon = SPKSettingsSystemIcon(@"power", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
+    primeGram.requiresRestart = YES;
+    SPKSettingApplyState(primeGram, @"All features are on", @"All off, your settings are kept");
+
+    NSMutableArray *sections = [@[
+        SPKTopicSection(@"", @[ primeGram ], nil),
+        SPKTopicSection(@"Settings", SPKToolsSettingsRows(), nil),
+        SPKTopicSection(@"Instagram", SPKToolsInstagramRows(), nil),
+    ] mutableCopy];
 #if SPK_DEV
-    [instagramCells addObject:[SPKSetting switchCellWithTitle:@"[DEV] Hide TestFlight popup"
-                                                         icon:nil
-                                                  defaultsKey:@"tools_hide_testflight_popup"
-                                              requiresRestart:YES]];
+    [sections addObject:SPKToolsTestSection()];
 #endif
-    SPKSetting *fixDuplicates = [SPKSetting switchCellWithTitle:@"Fix duplicate notifications"
-                                                           icon:SPKSettingsIcon(@"notification")
-                                                    defaultsKey:@"tools_fix_duplicate_notifications"];
-    fixDuplicates.helpText = @"Drop the duplicate push notifications Instagram sends to sideloaded builds.";
-    [instagramCells addObject:fixDuplicates];
-    [instagramCells addObject:
-        [SPKSetting navigationCellWithTitle:@"FLEX"
-                                       subtitle:nil
-                                           icon:SPKSettingsIcon(@"toolbox")
-                                    navSections:@[
-                SPKTopicSection(@"", @[ flexOpen, flexGesture, flexLaunch, flexFocus ], flexFooter)
-                                    ]]];
-
-#if SPK_DEV
-    NSString *instagramFooter =
-        @"1. Suppresses the Instagram Beta update popup.\n"
-        @"2. Drops the duplicate in-app banner sideloaded Instagram posts while the notification extension is already delivering the same push. Only acts while the app is foregrounded.";
-#else
-    NSString *instagramFooter =
-        @"1. Drops the duplicate in-app banner sideloaded Instagram posts while the notification extension is already delivering the same push. Only acts while the app is foregrounded.";
-#endif
-
-    SPKSetting *settingsShortcut = [SPKSetting switchCellWithTitle:@"Settings shortcut"
-                                                              icon:SPKSettingsIcon(@"settings")
-                                                       defaultsKey:@"tools_settings_shortcut"
-                                                   requiresRestart:YES];
-    settingsShortcut.helpText = @"Long-press the Home tab, or the first visible tab when Home is hidden, to open PrimeGram settings.";
-    settingsShortcut.searchKeywords = @"quick settings access long press hold tab open settings";
-
-    SPKSetting *shortcutHaptics = [SPKSetting switchCellWithTitle:@"Shortcut haptics"
-                                                             icon:SPKSettingsIcon(@"haptics")
-                                                      defaultsKey:@"tools_shortcut_haptics"];
-    shortcutHaptics.helpText = @"A light tap confirms the long-press shortcuts and the feed header button.";
-    shortcutHaptics.searchKeywords = @"vibration feedback shortcut";
-
-    NSMutableArray<SPKSetting *> *settingsRows = [SPKSettingsLockRows() mutableCopy];
-    [settingsRows addObjectsFromArray:@[ SPKPerAccountSetting(), settingsShortcut, shortcutHaptics ]];
-
-    // A way to the settings when the shortcut or the tab bar fails.
-    SPKSetting *openAtLaunch = [SPKSetting switchCellWithTitle:@"Open settings at launch"
-                                                          icon:SPKSettingsIcon(@"play")
-                                                   defaultsKey:@"tools_open_settings_on_launch"];
-    openAtLaunch.helpText = @"Opens PrimeGram settings each time Instagram starts.";
-    openAtLaunch.searchKeywords = @"startup launch open automatically";
-
-    SPKSetting *turnOffSafeMode = [SPKSetting buttonCellWithTitle:@"Turn off safe mode"
-                                                         subtitle:nil
-                                                             icon:SPKSettingsIcon(@"undo_circle")
-                                                           action:^(void) {
-                                                               SPKStabilityGuardReset();
-                                                               [SPKUtils showRestartConfirmation];
-                                                           }];
-    turnOffSafeMode.helpText = @"Bring the features back after a crash put PrimeGram to sleep.";
-    turnOffSafeMode.searchKeywords = @"clear safe mode crash recovery";
-
-    SPKSetting *turnOffAll = [SPKSetting switchCellWithTitle:@"Turn off all features"
-                                                        icon:SPKSettingsIcon(@"circle_off")
-                                                 defaultsKey:@"tools_disable_all"
-                                             requiresRestart:YES];
-    turnOffAll.helpText = @"Suspend every feature at once, keeping your settings.";
-
-    NSMutableArray<SPKSetting *> *recoveryRows = [@[ openAtLaunch, turnOffSafeMode, turnOffAll ] mutableCopy];
-#if SPK_DEV
-    // Test builds only: shows the welcome screen and What's New again.
-    [recoveryRows addObject:[SPKSetting buttonCellWithTitle:@"[DEV] Reset intro state"
-                                                   subtitle:nil
-                                                       icon:SPKSettingsIcon(@"beaker")
-                                                     action:^(void) {
-                                                         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-                                                         [defaults removeObjectForKey:@"app_first_run"];
-                                                         [defaults removeObjectForKey:@"app_last_whatsnew_version"];
-                                                         [SPKUtils showRestartConfirmation];
-                                                     }]];
-#endif
-
-    // The most useful settings first.
-    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
-        SPKTopicSection(@"Settings", settingsRows, nil),
-        SPKTopicSection(@"Instagram", instagramCells, instagramFooter),
-    ]];
-#if SPK_DEV
-    [sections addObject:SPKTopicSection(@"Diagnostics",
-                                        @[ [SPKHookBisectSettingsProvider rootSetting] ],
-                                        @"Skip individual hook installers at launch to isolate a crash or a slowdown to one feature.")];
-#endif
-    [sections addObject:SPKTopicSection(@"Recovery", recoveryRows,
-                                        @"Turn off safe mode clears failed-launch counters and temporary hook suppression, for when features seem "
-                                        @"switched off. Turn off all features suppresses every PrimeGram hook but the shortcut to this screen, to isolate a crash.")];
-
     return SPKTopicNavigationSetting(@"Tools", @"toolbox", 24.0, sections);
 }
 

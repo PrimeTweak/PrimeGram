@@ -49,10 +49,6 @@ BOOL SPKDirectAutoSaveAppliesToThread(NSString *threadId) {
     return SPKAutoSaveFilterApplies(SPKDirectAutoSaveFilterConfig(), threadId);
 }
 
-NSString *SPKDirectAutoSaveSettingsSummary(void) {
-    return SPKAutoSaveFilterSummary(SPKDirectAutoSaveFilterConfig());
-}
-
 #pragma mark - Auto-saver
 
 // What was already checked, saved or not.

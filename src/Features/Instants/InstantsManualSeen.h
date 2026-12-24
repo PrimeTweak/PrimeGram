@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-/// "Manually mark seen": watched Instants stay in the inbox until they are marked by hand. They
+/// "Instant views" off: watched Instants stay in the inbox until they are marked by hand. They
 /// are taken out of the seen list, and Instagram's server is not told.
 
 /// The option is read each time.

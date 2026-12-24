@@ -355,7 +355,7 @@ static void SPKCoreMigrateMetaPromotionsPreference(void) {
     [defaults setBool:YES forKey:migratedKey];
 }
 
-// Manually mark seen for stories is a menu: a switch that was on becomes "On tap".
+// Story views has three values: a switch that was on becomes the eye button.
 static void SPKCoreMigrateStoryManualSeenMode(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     static NSString *const migratedKey = @"stories_manual_seen_mode_migrated";
@@ -432,7 +432,7 @@ void SPKCoreRegisterDefaults(void) {
     });
 }
 
-// Every default value the tweak registers. Used when "Disable All Settings" sends each option
+// Every default value the tweak registers. Used when turning PrimeGram off sends each option
 // back to its default.
 NSDictionary<NSString *, id> *SPKCoreRegisteredDefaults(void) {
     static NSDictionary<NSString *, id> *snapshot;

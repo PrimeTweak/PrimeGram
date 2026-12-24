@@ -1,0 +1,18 @@
+#import <UIKit/UIKit.h>
+
+#import "SPKSetting.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// The end of a settings row: overlapping round icons, then its switch when it has one. Each
+/// round turns pale while its own switch is off, and none of them ever changes place.
+@interface SPKSettingsRowControl : UIView
+
+- (instancetype)initWithRow:(SPKSetting *)row toggle:(nullable UISwitch *)toggle;
+@property (nonatomic, strong, readonly, nullable) UISwitch *toggle;
+/// Reads the settings again. The switch keeps its own animation.
+- (void)refreshAnimated:(BOOL)animated;
+
+@end
+
+NS_ASSUME_NONNULL_END

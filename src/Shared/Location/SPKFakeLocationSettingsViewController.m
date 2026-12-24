@@ -7,12 +7,6 @@
 
 static NSString *const kSPKFakeLocationRowPlaceIDKey = @"spkFakeLocationPlaceID";
 
-NSString *SPKFakeLocationSettingsSummary(void) {
-    if (![SPKFakeLocation isActive])
-        return @"Off";
-    return [SPKFakeLocation currentPlace].name ?: @"On";
-}
-
 void SPKFakeLocationPromptToSavePlace(UIViewController *presenter, SPKFakeLocationPlace *place) {
     if (!place)
         return;
@@ -57,59 +51,88 @@ static SPKSetting *SPKFakeLocationSavedPlaceRow(SPKFakeLocationPlace *place) {
     return row;
 }
 
-NSArray *SPKFakeLocationSettingsSections(void) {
-    SPKFakeLocationPlace *currentPlace = [SPKFakeLocation currentPlace];
+// Opens the map to choose a place, then uses it.
+static void SPKFakeLocationChoosePlace(BOOL enable) {
+    [SPKFakeLocationPickerViewController presentFromViewController:SPKSettingsTopPresenter()
+                                                      initialPlace:[SPKFakeLocation currentPlace]
+                                                             title:@"Choose location"
+                                                        completion:^(SPKFakeLocationPlace *place) {
+                                                            [SPKFakeLocation applyPlace:place enable:enable];
+                                                            SPKSettingsRefreshOpenPages();
+                                                        }];
+}
 
-    SPKSetting *enabled = [SPKSetting switchCellWithTitle:@"Use fake location"
-                                                     icon:SPKSettingsIcon(@"location")
-                                              defaultsKey:@""];
-    enabled.helpText = @"Instagram sees the chosen location instead of where you are. Instagram still needs location access for friends to see it.";
+static SPKSetting *SPKFakeLocationSwitchRow(NSString *title) {
+    SPKSetting *enabled = SPKSwitchSetting(title, @"location", @"");
+    enabled.helpText = @"Friends see a place you choose on the friends map instead of where you are. Instagram's other location features use it too. Instagram still needs location access for friends to see it.";
+    enabled.searchKeywords = @"spoof gps position place map use fake location";
     enabled.switchValueProvider = ^BOOL {
         return [SPKFakeLocation isActive];
     };
     enabled.switchChangeHandler = ^(BOOL isOn) {
-        if ([SPKFakeLocation setEnabled:isOn])
-            return;
         // Without a place, the map opens and the switch waits.
-        UIViewController *presenter = SPKSettingsTopPresenter();
-        SPKSettingsReloadPresenter(presenter);
-        [SPKFakeLocationPickerViewController presentFromViewController:presenter
-                                                          initialPlace:nil
-                                                                 title:@"Choose location"
-                                                            completion:^(SPKFakeLocationPlace *place) {
-                                                                [SPKFakeLocation applyPlace:place enable:YES];
-                                                            }];
+        if (![SPKFakeLocation setEnabled:isOn])
+            SPKFakeLocationChoosePlace(YES);
     };
+    return enabled;
+}
 
-    SPKSetting *location = [SPKSetting buttonCellWithTitle:@"Choose location"
-                                                  subtitle:currentPlace ? [currentPlace displaySubtitle] : nil
+static SPKSetting *SPKFakeLocationPlaceRow(void) {
+    SPKSetting *location = [SPKSetting buttonCellWithTitle:@"Location"
+                                                  subtitle:nil
                                                       icon:SPKSettingsIcon(@"map_pin")
                                                     action:^{
-                                                        [SPKFakeLocationPickerViewController presentFromViewController:SPKSettingsTopPresenter()
-                                                                                                          initialPlace:[SPKFakeLocation currentPlace]
-                                                                                                                 title:@"Choose location"
-                                                                                                            completion:^(SPKFakeLocationPlace *place) {
-                                                                                                                [SPKFakeLocation applyPlace:place enable:NO];
-                                                                                                            }];
+                                                        SPKFakeLocationChoosePlace(NO);
                                                     }];
-    location.userInfo = @{@"accessoryText" : currentPlace.name.length ? currentPlace.name : @"Not set"};
+    location.accessoryTextProvider = ^NSString * {
+        SPKFakeLocationPlace *place = [SPKFakeLocation currentPlace];
+        return place.name.length > 0 ? place.name : place ? [place displaySubtitle] : @"Choose";
+    };
     location.helpText = @"Choose the location on a map or search for a place.";
+    location.searchKeywords = @"choose fake location place";
+    return location;
+}
 
-    SPKSetting *mapButton = [SPKSetting switchCellWithTitle:@"Show button on map"
-                                                       icon:SPKSettingsIcon(@"map")
-                                                defaultsKey:kSPKFakeLocationMapButtonKey];
+static SPKSetting *SPKFakeLocationMapButtonRow(void) {
+    SPKSetting *mapButton = SPKSwitchSetting(@"Button on the map", @"map", kSPKFakeLocationMapButtonKey);
     mapButton.helpText = @"Adds a button to the friends map to turn the fake location on or off and change it.";
+    mapButton.searchKeywords = @"show button on map";
     mapButton.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKFakeLocationDidChangeNotification object:nil];
     };
+    return mapButton;
+}
 
+SPKSetting *SPKFakeLocationSetting(void) {
+    SPKSetting *savedPlaces = [SPKSetting navigationCellWithTitle:@"Saved places" subtitle:nil icon:SPKSettingsIcon(@"save") viewController:nil];
+    savedPlaces.navViewControllerProvider = ^UIViewController * {
+        return [[SPKFakeLocationSettingsViewController alloc] initWithSavedPlacesOnly:YES];
+    };
+    savedPlaces.accessoryTextProvider = ^NSString * {
+        return [NSString stringWithFormat:@"%lu", (unsigned long)[SPKFakeLocation savedPlaces].count];
+    };
+    savedPlaces.helpText = @"Places to use again in one tap. They are shared by all accounts.";
+
+    SPKSetting *location = SPKFakeLocationPlaceRow();
+    SPKSetting *mapButton = SPKFakeLocationMapButtonRow();
+    SPKSetting *fakeLocation = SPKFakeLocationSwitchRow(@"Fake location");
+    fakeLocation.stateTextProvider = ^NSString * {
+        NSString *name = [SPKFakeLocation isActive] ? [SPKFakeLocation currentPlace].name : nil;
+        return [@"Friends see " stringByAppendingString:name.length > 0 ? name : @"another place"];
+    };
+    // The panel stays available while it is off, since the button on the map can turn it on.
+    return SPKSettingApplyPanel(fakeLocation, @[ mapButton, savedPlaces ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ location, savedPlaces, mapButton ], nil) ];
+    });
+}
+
+static NSArray *SPKFakeLocationSavedPlacesSections(void) {
     NSMutableArray *savedActions = [NSMutableArray array];
     SPKSetting *addPlace = [SPKSetting buttonCellWithTitle:@"Add place"
                                                   subtitle:nil
                                                       icon:SPKSettingsIcon(@"location_add")
                                                     action:^{
-                                                        UIViewController *presenter = SPKSettingsTopPresenter();
-                                                        [SPKFakeLocationPickerViewController presentFromViewController:presenter
+                                                        [SPKFakeLocationPickerViewController presentFromViewController:SPKSettingsTopPresenter()
                                                                                                           initialPlace:[SPKFakeLocation currentPlace]
                                                                                                                  title:@"Add place"
                                                                                                             completion:^(SPKFakeLocationPlace *place) {
@@ -119,24 +142,20 @@ NSArray *SPKFakeLocationSettingsSections(void) {
     addPlace.helpText = @"Tap a saved place to use it, or swipe left on it to rename or delete it. Saved places are shared by all accounts.";
     [savedActions addObject:addPlace];
 
-    if (currentPlace && !SPKFakeLocationCurrentIsSaved()) {
-        SPKSetting *saveCurrent = [SPKSetting buttonCellWithTitle:@"Save current location"
-                                                         subtitle:nil
-                                                             icon:SPKSettingsIcon(@"save")
-                                                           action:^{
-                                                               SPKFakeLocationPromptToSavePlace(SPKSettingsTopPresenter(), [SPKFakeLocation currentPlace]);
-                                                           }];
-        [savedActions addObject:saveCurrent];
+    if ([SPKFakeLocation currentPlace] && !SPKFakeLocationCurrentIsSaved()) {
+        [savedActions addObject:[SPKSetting buttonCellWithTitle:@"Save current location"
+                                                       subtitle:nil
+                                                           icon:SPKSettingsIcon(@"save")
+                                                         action:^{
+                                                             SPKFakeLocationPromptToSavePlace(SPKSettingsTopPresenter(), [SPKFakeLocation currentPlace]);
+                                                         }]];
     }
 
     NSMutableArray *placeRows = [NSMutableArray array];
     for (SPKFakeLocationPlace *place in [SPKFakeLocation savedPlaces])
         [placeRows addObject:SPKFakeLocationSavedPlaceRow(place)];
 
-    NSMutableArray *sections = [NSMutableArray arrayWithObjects:
-                                                   SPKTopicSection(@"", @[ enabled, location, mapButton ], nil),
-                                                   SPKTopicSection(@"Saved places", savedActions, nil),
-                                                   nil];
+    NSMutableArray *sections = [NSMutableArray arrayWithObject:SPKTopicSection(@"Saved places", savedActions, nil)];
     // The saved places have their own group.
     if (placeRows.count)
         [sections addObject:SPKTopicSection(@"", placeRows, nil)];
@@ -145,10 +164,26 @@ NSArray *SPKFakeLocationSettingsSections(void) {
 
 @implementation SPKFakeLocationSettingsViewController {
     id _changeObserver;
+    BOOL _savedPlacesOnly;
 }
 
 - (instancetype)init {
-    return [super initWithTitle:@"Fake location" sections:SPKFakeLocationSettingsSections()];
+    return [self initWithSavedPlacesOnly:NO];
+}
+
+- (instancetype)initWithSavedPlacesOnly:(BOOL)savedPlacesOnly {
+    if ((self = [super initWithTitle:savedPlacesOnly ? @"Saved places" : @"Fake location" sections:@[]]))
+        _savedPlacesOnly = savedPlacesOnly;
+    return self;
+}
+
+- (void)spk_rebuild {
+    NSArray *sections = SPKFakeLocationSavedPlacesSections();
+    if (!_savedPlacesOnly) {
+        NSArray *rows = @[ SPKFakeLocationSwitchRow(@"Use fake location"), SPKFakeLocationPlaceRow(), SPKFakeLocationMapButtonRow() ];
+        sections = [@[ SPKTopicSection(@"", rows, nil) ] arrayByAddingObjectsFromArray:sections];
+    }
+    [self replaceSections:sections];
 }
 
 - (void)dealloc {
@@ -170,7 +205,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self replaceSections:SPKFakeLocationSettingsSections()];
+    [self spk_rebuild];
 }
 
 - (void)spk_reloadIfVisible {
@@ -178,7 +213,7 @@ NSArray *SPKFakeLocationSettingsSections(void) {
         return;
     // Lets the switch finish its movement.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self replaceSections:SPKFakeLocationSettingsSections()];
+        [self spk_rebuild];
     });
 }
 

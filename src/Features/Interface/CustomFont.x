@@ -120,7 +120,7 @@ static BOOL SPKCustomFontIsItalic(UIFont *font) {
 %end
 
 // Installed at launch, since a label keeps the font it was created with. The option is read
-// each time. "Disable All Settings" keeps it out.
+// each time. Turning PrimeGram off keeps it out.
 %ctor {
     if ([NSUserDefaults.standardUserDefaults boolForKey:@"tools_disable_all"] || SPKStabilityGuardIsSafeStartupMode())
         return;

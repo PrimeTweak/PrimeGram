@@ -356,7 +356,3 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
 UIViewController *SPKStoryAutoSaveListViewController(void) {
     return [[SPKStoryAutoSaveUsersViewController alloc] init];
 }
-
-NSString *SPKStoryAutoSaveSettingsSummary(void) {
-    return SPKAutoSaveFilterSummary(SPKStoryAutoSaveFilterConfig());
-}

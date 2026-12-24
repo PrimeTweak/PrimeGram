@@ -17,9 +17,7 @@
 #import "Topics/SPKSharingSettingsProvider.h"
 #import "Topics/SPKStoriesSettingsProvider.h"
 #import "Topics/SPKToolsSettingsProvider.h"
-#import "SPKPreferenceAvailability.h"
 #import "SPKSetting.h"
-#import "SPKToggleMenu.h"
 #import "SPKTopicSettingsSupport.h"
 #import "../Utils.h"
 
@@ -28,28 +26,16 @@
 
 #pragma mark - Root accessory
 
-// How many settings are on. Hidden or unavailable ones do not count.
-static NSUInteger SPKCountRows(NSArray *rows) {
+// How many switches change something. Those named after what they show count while they are off.
+// Hidden or unavailable ones do not count, nor do numbers, choices and inner pages.
+static NSUInteger SPKCountRows(NSArray<SPKSetting *> *rows) {
     NSUInteger count = 0;
-    for (SPKSetting *row in rows) {
-        if (![row isKindOfClass:[SPKSetting class]])
+    for (SPKSetting *row in SPKSettingsVisibleRows(rows)) {
+        if (row.enabledProvider && !row.enabledProvider())
             continue;
-        if ((row.hiddenProvider && row.hiddenProvider()) || (row.enabledProvider && !row.enabledProvider()))
-            continue;
-        NSArray<SPKToggleMenuItem *> *items = row.userInfo[@"spk_toggleMenuItems"];
-        if ([items isKindOfClass:[NSArray class]]) {
-            for (SPKToggleMenuItem *item in SPKToggleMenuVisibleItems(items)) {
-                if ((!item.enabledProvider || item.enabledProvider()) && [SPKUtils getBoolPref:item.defaultsKey])
-                    count++;
-            }
-            continue;
-        }
-        // A number or a choice is not counted, and neither is an inner page.
-        NSString *key = row.type == SPKTableCellSwitch ? row.defaultsKey : row.userInfo[SPKSettingMasterSwitchKey];
-        if (row.type == SPKTableCellSwitch && row.switchValueProvider)
-            count += SPKPrefIsAvailable(key) && row.switchValueProvider() ? 1 : 0;
-        else if (key.length > 0 && SPKPrefIsAvailable(key))
-            count += [SPKUtils getBoolPref:key] ? 1 : 0;
+        if (row.type == SPKTableCellSwitch && SPKSettingsSwitchRowIsActive(row))
+            count++;
+        count += SPKCountRows(SPKSettingsPanelRows(row));
     }
     return count;
 }

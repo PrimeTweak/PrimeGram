@@ -1,7 +1,6 @@
 #import "SPKNotificationSettingsProvider.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
-#import "../SPKPreferenceAvailability.h"
 #import "../SPKPreferences.h"
 #import "../SPKTopicSettingsSupport.h"
 
@@ -14,10 +13,10 @@
         @"Auto-Save" : @"download",
         @"Stories" : @"story",
         @"Messages" : @"messages",
-        @"Instants" : @"instants_burst",
+        @"Instants" : @"instants",
         @"Profile" : @"user_circle",
         @"Comments" : @"comment",
-        @"Media" : @"photo_gallery",
+        @"Media" : @"zoom",
         @"Gallery" : @"sparkle_gallery",
         @"Settings & Tools" : @"settings",
     };
@@ -82,106 +81,82 @@
               [config[@"tone"] unsignedIntegerValue]);
 }
 
-+ (NSArray *)sections {
-    SPKSetting *style = [SPKSetting menuCellWithTitle:@"Style"
-                                                 icon:SPKSettingsIcon(@"palette")
-                                                 menu:SPKNotificationStyleMenu()];
-    style.helpText = @"PrimeGram pill is PrimeGram's own banner; Instagram uses the toast Instagram shows for its own confirmations. Both appear over every screen.";
-    style.searchKeywords = @"toast pill banner instagram style";
-
-    // One setting for both looks: a glow on the tweak's banner, a tint on Instagram's.
-    SPKSetting *glow = [SPKSetting switchCellWithTitle:@"Glow effect"
-                                              subtitle:@""
-                                                  icon:SPKSettingsIcon(@"aura")
-                                           defaultsKey:kSPKNotificationPillGlowEnabledKey];
-    glow.hiddenProvider = ^BOOL {
-        return SPKNotificationUsesInstagramStyle();
-    };
-    glow.requirementText = @"Set Style to PrimeGram pill";
-    SPKSetting *tint = [SPKSetting switchCellWithTitle:@"Tint by result"
-                                              subtitle:@""
-                                                  icon:SPKSettingsIcon(@"aura")
-                                           defaultsKey:kSPKNotificationPillGlowEnabledKey];
-    tint.helpText = @"Tints the toast in the result's color: green for success, red for errors, blue otherwise.";
-    tint.hiddenProvider = ^BOOL {
++ (SPKSetting *)styleSetting {
+    BOOL (^usesPill)(void) = ^BOOL {
         return !SPKNotificationUsesInstagramStyle();
     };
-    tint.requirementText = @"Set Style to Instagram";
-    SPKSetting *liquidGlass = [SPKSetting switchCellWithTitle:@"Glass material"
-                                                     subtitle:@""
-                                                         icon:SPKSettingsIcon(@"mirror")
-                                                  defaultsKey:kSPKNotificationPillLiquidGlassEnabledKey];
-    liquidGlass.helpText = @"Renders the pill in the iOS 26 Liquid Glass material.";
+    // One setting for both looks: a glow on the tweak's banner, a tint on Instagram's.
+    SPKSetting *glow = SPKSwitchSetting(@"Glow effect", @"aura", kSPKNotificationPillGlowEnabledKey);
+    glow.helpText = @"Draws a soft halo so a banner stands out on a busy screen.";
+    SPKSetting *liquidGlass = SPKSwitchSetting(@"Glass material", @"mirror", kSPKNotificationPillLiquidGlassEnabledKey);
+    liquidGlass.helpText = @"Draws the pill in the Liquid Glass material of iOS 26.";
     liquidGlass.searchKeywords = @"liquid glass ios 26";
-    liquidGlass.hiddenProvider = ^BOOL {
-        return SPKNotificationUsesInstagramStyle();
-    };
-    liquidGlass.requirementText = @"Set Style to PrimeGram pill";
+    SPKSettingsApplyCondition(@[ glow, liquidGlass ], @"Set Style to PrimeGram pill", usesPill);
 
-    SPKSetting *progress = [SPKSetting menuCellWithTitle:@"Progress details"
-                                                    icon:SPKSettingsIcon(@"download")
-                                                    menu:SPKNotificationProgressSubtitleStyleMenu()];
+    SPKSetting *tint = SPKSwitchSetting(@"Tint by result", @"aura", kSPKNotificationPillGlowEnabledKey);
+    tint.helpText = @"Tints the toast in the result's color: green for success, red for errors, blue otherwise.";
+    SPKSettingsApplyCondition(@[ tint ], @"Set Style to Instagram", ^BOOL {
+        return !usesPill();
+    });
+
+    SPKSetting *style = [SPKSetting menuCellWithTitle:@"Style" icon:SPKSettingsIcon(@"palette") menu:SPKNotificationStyleMenu()];
+    style.helpText = @"PrimeGram pill is PrimeGram's own banner; Instagram uses the toast Instagram shows for its own confirmations. Both appear over every screen.";
+    style.searchKeywords = @"toast pill banner instagram style";
+    return SPKSettingApplyPanel(style, nil, NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ glow, liquidGlass, tint ], nil) ];
+    });
+}
+
++ (SPKSetting *)instagramBannersSetting {
+    SPKSetting *senderName = SPKVisibleSwitchSetting(@"Sender name", @"user", @"notifs_ig_hide_sender", @"hide sender name picture message notification privacy");
+    senderName.helpText = @"Off, the banner of a new message says Instagram instead of who wrote, with no picture.";
+
+    SPKSetting *messageText = SPKVisibleSwitchSetting(@"Message text", @"comment", @"notifs_ig_hide_text", @"hide message text preview notification privacy");
+    messageText.helpText = @"Off, the banner says New message instead of what was written.";
+
+    SPKSetting *sound = SPKVisibleSwitchSetting(@"Sound", @"volume", @"notifs_ig_mute_sound", @"mute sound silent in-app notification");
+    sound.helpText = @"Off silences every banner Instagram shows while it is open.";
+
+    SPKSetting *banners = SPKGroupSetting(@"Instagram banners", @"app", SPKGroupWordingThings, @[ senderName, messageText, sound ]);
+    banners.helpText = @"The banners Instagram drops from the top while you use it. Notifications on the lock screen come from iOS and don't change.";
+    banners.searchKeywords = @"from instagram notifications";
+    return banners;
+}
+
++ (NSArray *)sections {
+    SPKSetting *primeGramBanners = SPKGroupSetting(@"PrimeGram banners", @"notification", SPKGroupWordingBanners, [self spk_sectionRows]);
+    primeGramBanners.helpText = @"Each one covers every banner of its kind. Action buttons are the ones a download or a copy raises; Auto-save covers those of a running save.";
+    primeGramBanners.searchKeywords = @"show for notifications toast";
+
+    SPKSetting *position = [SPKSetting menuCellWithTitle:@"Position" icon:SPKSettingsIcon(@"pin") menu:SPKNotificationPillPositionMenu()];
+    position.searchKeywords = @"banner position top bottom";
+    // The arrow shows where the banner comes from.
+    SPKSettingApplySelectedMenuIcon(position, SPKSettingsIcon(@"arrow_up"));
+
+    SPKSetting *duration = [SPKSetting stepperCellWithTitle:@"Duration" icon:SPKSettingsIcon(@"clock") defaultsKey:kSPKNotificationPillDurationKey min:0.5 max:5.0 step:0.25 unit:@" s"];
+    duration.searchKeywords = @"dismiss after seconds banner";
+
+    SPKSetting *progress = [SPKSetting menuCellWithTitle:@"Progress details" icon:SPKSettingsIcon(@"download") menu:SPKNotificationProgressSubtitleStyleMenu()];
     progress.helpText = @"What a download banner shows under its title: the percentage, the size downloaded, or both. Off keeps the banner without them.";
     progress.searchKeywords = @"download progress percent bytes size";
 
-    SPKSetting *senderName = SPKVisibleSwitchSetting(@"Sender name", @"user", @"notifs_ig_hide_sender", @"hide sender name picture message notification privacy");
-    senderName.helpText = @"Off, the banner of a new message says Instagram instead of who wrote, with no picture.";
-    SPKSetting *messageText = SPKVisibleSwitchSetting(@"Message text", @"comment", @"notifs_ig_hide_text", @"hide message text preview notification privacy");
-    messageText.helpText = @"Off, the banner says New message instead of what was written.";
-    SPKSetting *bannerSound = SPKVisibleSwitchSetting(@"Sound", @"volume", @"notifs_ig_mute_sound", @"mute sound silent in-app notification");
-    bannerSound.helpText = @"Off silences every banner Instagram shows while it is open.";
+    SPKSetting *haptics = SPKSwitchSetting(@"Haptics with banners", @"haptics", kSPKNotificationHapticsEnabledKey);
+    haptics.icon = SPKSettingsHapticsIcon();
+    haptics.helpText = @"Covers the banners only. Haptics, in Interface, turns every vibration off.";
 
-    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[
-        SPKTopicSection(@"Appearance", @[
-            style,
-            glow,
-            tint,
-            liquidGlass,
-            [SPKSetting menuCellWithTitle:@"Banner position"
-                                 subtitle:nil
-                                icon:SPKSettingsIcon(@"pin")
-                                     menu:SPKNotificationPillPositionMenu()],
-            [SPKSetting stepperCellWithTitle:@"Duration"
-                                    subtitle:@"Dismiss after %@%@"
-                            icon:SPKSettingsIcon(@"clock")
-                                 defaultsKey:kSPKNotificationPillDurationKey
-                                         min:0.5
-                                         max:5.0
-                                        step:0.25
-                                       label:@" seconds"
-                               singularLabel:@" second"],
-            progress,
-            // Banners only. Disable haptics, in Interface, turns every vibration off.
-            [SPKSetting switchCellWithTitle:@"Haptics with banners"
-                                   subtitle:@""
-                                       icon:SPKSettingsIcon(@"haptics")
-                                defaultsKey:kSPKNotificationHapticsEnabledKey],
-        ],
-                        @"Glow effect draws a soft halo so a banner reads against a busy screen. "
-                        @"Haptics with banners covers the banners only \u2014 Disable haptics in "
-                        @"Interface silences every haptic the tweak produces."),
-        SPKTopicSection(@"From Instagram", @[ senderName, messageText, bannerSound ],
-                        @"The banners Instagram drops from the top while you use it. Notifications on the lock screen come from iOS and don't change."),
-        SPKTopicSection(@"Show for",
-                        [self spk_sectionRows],
-                        @"Each switch covers every banner of its kind. Action buttons are the ones a "
-                        @"download or a copy raises; Auto-save covers the toasts a running save puts up."),
-        SPKTopicSection(@"", @[
-            ({
-                SPKSetting *test = [SPKSetting buttonCellWithTitle:@"Test banner"
-                                                          subtitle:nil
-                                                              icon:SPKSettingsIcon(@"notification")
-                                                            action:^{
-                                                                [self spk_showNextNotificationPreview];
-                                                            }];
-                test.searchKeywords = @"test notification preview";
-                test;
-            }),
-        ],
-                        nil)
-    ]];
+    SPKSetting *test = [SPKSetting buttonCellWithTitle:@"Test banner"
+                                              subtitle:nil
+                                                  icon:SPKSettingsIcon(@"beaker")
+                                                action:^{
+                                                    [self spk_showNextNotificationPreview];
+                                                }];
+    test.searchKeywords = @"test notification preview";
 
-    return [sections copy];
+    return @[
+        SPKTopicSection(@"Show", @[ primeGramBanners, [self instagramBannersSetting] ], nil),
+        SPKTopicSection(@"Appearance", @[ [self styleSetting], position, duration, progress, haptics ], nil),
+        SPKTopicSection(@"", @[ test ], nil)
+    ];
 }
 
 @end

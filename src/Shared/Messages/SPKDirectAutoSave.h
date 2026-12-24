@@ -16,8 +16,6 @@ BOOL SPKDirectAutoSaveAllChatsMode(void);
 NSString *SPKDirectAutoSaveListTitle(void);
 BOOL SPKDirectAutoSaveAppliesToThread(NSString *_Nullable threadId);
 UIViewController *SPKDirectAutoSaveListViewController(void);
-/// The state shown in the settings.
-NSString *SPKDirectAutoSaveSettingsSummary(void);
 
 /// Saves the photo on screen when it should be, once.
 void SPKDirectAutoSaveConsiderController(UIViewController *_Nullable controller);

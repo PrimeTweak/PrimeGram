@@ -1,119 +1,80 @@
 #import "SPKAdsSettingsProvider.h"
 
 #import "../../Utils.h"
-#import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 
 // Ads, suggestions, Meta AI and Muse, on every screen.
 @implementation SPKAdsSettingsProvider
 
++ (SPKSetting *)adsSetting {
+    SPKSetting *ads = SPKGroupSetting(@"Ads", @"ads", SPKGroupWordingThings, @[
+        SPKVisibleSwitchSetting(@"Feed", @"feed", @"general_hide_ads_feed", nil),
+        SPKVisibleSwitchSetting(@"Stories", @"story", @"general_hide_ads_stories", nil),
+        SPKVisibleSwitchSetting(@"Reels", @"reels", @"general_hide_ads_reels", nil),
+        SPKVisibleSwitchSetting(@"Explore", @"explore_grid", @"general_hide_ads_explore", nil),
+        SPKVisibleSwitchSetting(@"Meta promotions", @"ads", @"feed_hide_meta_promotions", @"verified facebook"),
+        SPKVisibleSwitchSetting(@"Reels shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", @"cta shop")
+    ]);
+    ads.helpText = @"Meta promotions are Meta's ads for its own products in the feed, such as Meta Verified offers and suggested Facebook pages.";
+    ads.searchKeywords = @"hide ads advertising sponsored promoted";
+    return ads;
+}
+
++ (SPKSetting *)suggestedAccountsSetting {
+    SPKSetting *accounts = SPKGroupSetting(@"Suggested accounts", @"users", SPKGroupWordingPlaces, @[
+        SPKVisibleSwitchSetting(@"Feed", @"feed", @"general_hide_suggested_users_feed", nil),
+        SPKVisibleSwitchSetting(@"Stories", @"story", @"stories_hide_suggested_accounts", nil),
+        SPKVisibleSwitchSetting(@"Reels", @"reels", @"general_hide_suggested_users_reels", nil),
+        SPKVisibleSwitchSetting(@"Messages", @"messages", @"general_hide_suggested_users_msgs", nil),
+        SPKVisibleSwitchSetting(@"Search", @"search", @"general_hide_suggested_users_search", nil),
+        SPKVisibleSwitchSetting(@"Profile", @"user_circle", @"general_hide_suggested_users_profile", nil),
+        SPKVisibleSwitchSetting(@"Activity", @"heart", @"general_hide_suggested_users_activity", @"notifications"),
+        SPKVisibleSwitchSetting(@"Followers & following", @"users", @"general_hide_suggested_users_follow_lists", @"follow lists"),
+        SPKVisibleSwitchSetting(@"Subscriptions", @"star", @"general_hide_suggested_users_subscriptions", nil)
+    ]);
+    accounts.helpText = @"Stories removes suggested accounts from the tray, and from playing past the last story.";
+    accounts.searchKeywords = @"hide suggested users suggestions recommended accounts";
+    return accounts;
+}
+
++ (SPKSetting *)suggestedContentSetting {
+    SPKSetting *content = SPKGroupSetting(@"Suggested content", @"carousel", SPKGroupWordingThings, @[
+        SPKVisibleSwitchSetting(@"Posts", @"photo", @"feed_hide_suggested_posts", nil),
+        SPKVisibleSwitchSetting(@"Reels", @"reels", @"feed_hide_suggested_reels", nil),
+        SPKVisibleSwitchSetting(@"Threads", @"threads", @"feed_hide_suggested_threads", nil),
+        SPKVisibleSwitchSetting(@"Chats", @"messages", @"msgs_hide_suggested_chats", nil)
+    ]);
+    content.helpText = @"Posts, Reels and Threads are the suggestions mixed into the feed. Chats are the chats Instagram suggests in Messages.";
+    content.searchKeywords = @"hide suggested posts reels threads chats feed inbox recommendations";
+    return content;
+}
+
++ (SPKSetting *)metaAISetting {
+    SPKSetting *metaAI = SPKGroupSetting(@"Meta AI", @"meta_ai", SPKGroupWordingPlaces, @[
+        SPKVisibleSwitchSetting(@"Messages", @"messages", @"general_hide_meta_ai_msgs", nil),
+        SPKVisibleSwitchSetting(@"Explore & search", @"search", @"general_hide_meta_ai_explore", nil),
+        SPKVisibleSwitchSetting(@"Comments", @"comment", @"general_hide_meta_ai_comments", nil),
+        SPKVisibleSwitchSetting(@"Creation tools", @"camera", @"general_hide_meta_ai_creation", nil),
+        SPKVisibleSwitchSetting(@"Other screens", @"app", @"general_hide_meta_ai_global", @"everywhere else global")
+    ]);
+    metaAI.helpText = @"Messages covers the inbox, the message box, recipients, themes and message menus. Other screens covers the Meta AI buttons and texts found anywhere else.";
+    metaAI.searchKeywords = @"hide ai assistant llama global direct";
+    return metaAI;
+}
+
++ (SPKSetting *)museSetting {
+    SPKSetting *muse = SPKGroupSetting(@"Muse", @"muse", SPKGroupWordingThings, @[
+        SPKVisibleSwitchSetting(@"Share sheet", @"share", @"general_hide_muse_share_sheet", nil),
+        SPKVisibleSwitchSetting(@"Profile button", @"user_circle", @"general_hide_muse_profile_button", nil)
+    ]);
+    muse.helpText = @"Share sheet is the Muse destination; without it, the options after it move back into view. Profile button is the Muse button next to your profile's menu.";
+    muse.searchKeywords = @"hide hatch ai app";
+    return muse;
+}
+
 + (SPKSetting *)rootSetting {
-    SPKSetting *hideAds = SPKToggleMenuRowSetting(@"Hide ads", @"ads", @[
-        [SPKToggleMenuItem itemWithTitle:@"Feed"
-                                iconName:@"feed"
-                             defaultsKey:@"general_hide_ads_feed"],
-        [SPKToggleMenuItem itemWithTitle:@"Stories"
-                                iconName:@"story"
-                             defaultsKey:@"general_hide_ads_stories"],
-        [SPKToggleMenuItem itemWithTitle:@"Reels"
-                                iconName:@"reels"
-                             defaultsKey:@"general_hide_ads_reels"],
-        [SPKToggleMenuItem itemWithTitle:@"Explore"
-                                iconName:@"explore_grid"
-                             defaultsKey:@"general_hide_ads_explore"],
-        [SPKToggleMenuItem itemWithTitle:@"Meta promotions"
-                                iconName:@"ads"
-                             defaultsKey:@"feed_hide_meta_promotions"],
-        [SPKToggleMenuItem itemWithTitle:@"Reels shopping button"
-                                iconName:@"shopping_bag"
-                             defaultsKey:@"general_hide_reels_shopping_cta"],
-    ]);
-    hideAds.helpText = @"Meta promotions are Meta's ads for its own products in the feed, such as Meta Verified offers and suggested Facebook pages.";
-    hideAds.searchKeywords = @"ads advertising sponsored promoted cta meta promotions verified facebook";
-
-    SPKSetting *hideSuggestedAccounts = SPKToggleMenuRowSetting(@"Hide suggested accounts", @"users", @[
-        [SPKToggleMenuItem itemWithTitle:@"Feed"
-                                iconName:@"feed"
-                             defaultsKey:@"general_hide_suggested_users_feed"],
-        [SPKToggleMenuItem itemWithTitle:@"Stories"
-                                iconName:@"story"
-                             defaultsKey:@"stories_hide_suggested_accounts"],
-        [SPKToggleMenuItem itemWithTitle:@"Reels"
-                                iconName:@"reels"
-                             defaultsKey:@"general_hide_suggested_users_reels"],
-        [SPKToggleMenuItem itemWithTitle:@"Messages"
-                                iconName:@"messages"
-                             defaultsKey:@"general_hide_suggested_users_msgs"],
-        [SPKToggleMenuItem itemWithTitle:@"Search"
-                                iconName:@"search"
-                             defaultsKey:@"general_hide_suggested_users_search"],
-        [SPKToggleMenuItem itemWithTitle:@"Profile"
-                                iconName:@"user_circle"
-                             defaultsKey:@"general_hide_suggested_users_profile"],
-        [SPKToggleMenuItem itemWithTitle:@"Activity"
-                                iconName:@"notification"
-                             defaultsKey:@"general_hide_suggested_users_activity"],
-        [SPKToggleMenuItem itemWithTitle:@"Followers & following"
-                                iconName:@"users"
-                             defaultsKey:@"general_hide_suggested_users_follow_lists"],
-        [SPKToggleMenuItem itemWithTitle:@"Subscriptions"
-                                iconName:@"users"
-                             defaultsKey:@"general_hide_suggested_users_subscriptions"],
-    ]);
-    hideSuggestedAccounts.helpText = @"Stories removes suggested accounts from the tray, and from playing past the last story.";
-    hideSuggestedAccounts.searchKeywords = @"hide suggested users suggestions recommended accounts follow lists";
-
-    SPKSetting *hideSuggestedContent = SPKToggleMenuRowSetting(@"Hide suggested content", @"carousel", @[
-        [SPKToggleMenuItem itemWithTitle:@"Posts"
-                                iconName:@"carousel"
-                             defaultsKey:@"feed_hide_suggested_posts"],
-        [SPKToggleMenuItem itemWithTitle:@"Reels"
-                                iconName:@"reels"
-                             defaultsKey:@"feed_hide_suggested_reels"],
-        [SPKToggleMenuItem itemWithTitle:@"Threads"
-                                iconName:@"threads"
-                             defaultsKey:@"feed_hide_suggested_threads"],
-        [SPKToggleMenuItem itemWithTitle:@"Chats"
-                                iconName:@"messages"
-                             defaultsKey:@"msgs_hide_suggested_chats"],
-    ]);
-    hideSuggestedContent.helpText = @"Posts, Reels and Threads are the suggestions mixed into the feed. Chats are the chats Instagram suggests in Messages.";
-    hideSuggestedContent.searchKeywords = @"suggested posts reels threads chats feed inbox recommendations";
-
-    SPKSetting *hideMetaAI = SPKToggleMenuRowSetting(@"Hide Meta AI", @"meta_ai", @[
-        [SPKToggleMenuItem itemWithTitle:@"Messages"
-                                iconName:@"messages"
-                             defaultsKey:@"general_hide_meta_ai_msgs"],
-        [SPKToggleMenuItem itemWithTitle:@"Explore & search"
-                                iconName:@"search"
-                             defaultsKey:@"general_hide_meta_ai_explore"],
-        [SPKToggleMenuItem itemWithTitle:@"Comments"
-                                iconName:@"comment"
-                             defaultsKey:@"general_hide_meta_ai_comments"],
-        [SPKToggleMenuItem itemWithTitle:@"Creation tools"
-                                iconName:@"photo"
-                             defaultsKey:@"general_hide_meta_ai_creation"],
-        [SPKToggleMenuItem itemWithTitle:@"Everywhere else"
-                                iconName:@"app"
-                             defaultsKey:@"general_hide_meta_ai_global"],
-    ]);
-    hideMetaAI.helpText = @"Messages covers the inbox, composer, recipients, themes and message menus. "
-                          @"Everywhere else removes generic Meta AI buttons, placeholders and branded entry points.";
-    hideMetaAI.searchKeywords = @"ai assistant llama global ai chrome direct";
-
-    SPKSetting *hideMuse = SPKToggleMenuRowSetting(@"Hide Muse", @"muse", @[
-        [SPKToggleMenuItem itemWithTitle:@"Share sheet"
-                                iconName:@"share"
-                             defaultsKey:@"general_hide_muse_share_sheet"],
-        [SPKToggleMenuItem itemWithTitle:@"Profile button"
-                                iconName:@"user_circle"
-                             defaultsKey:@"general_hide_muse_profile_button"],
-    ]);
-    hideMuse.helpText = @"Share sheet removes the Muse destination, so the options after it move back into view. Profile button removes the Muse button next to your profile's menu.";
-    hideMuse.searchKeywords = @"muse hatch ai app share sheet profile button";
-
     return SPKTopicNavigationSetting(@"Ads & suggestions", @"ads", 24.0, @[
-        SPKTopicSection(@"", @[ hideAds, hideSuggestedAccounts, hideSuggestedContent, hideMetaAI, hideMuse ], nil),
+        SPKTopicSection(@"", @[ [self adsSetting], [self suggestedAccountsSetting], [self suggestedContentSetting], [self metaAISetting], [self museSetting] ], nil),
     ]);
 }
 

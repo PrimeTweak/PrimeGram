@@ -7,16 +7,20 @@ The pages Feed, Stories, Reels, Comments, Explore, Messages, Instants and Profil
 that screen. A tap hides an element (**−**) or brings it back (**+**). Holding one marked **•••** opens
 its other options.
 
-Each of these pages also has an **Action button** group, which adds a button to the screen: one tap runs
-the chosen action, a long press opens the menu, and **Configure menu** decides what is in it. **Bulk**
-works on several photos at once. **Confirmations** asks before an action.
+A row says what happens now under its title. When it has more options, small round icons show the first
+ones and a tap on the row opens them at the bottom of the screen. The switch of a row with several places
+turns them all on or off.
+
+Each page of a screen also has an **Action button**, which adds a button to that screen: one tap runs the
+chosen action, holding it opens the menu, and **Configure menu** decides what is in it. **Bulk** works on
+several photos at once. **Confirmations** asks before an action.
 
 ## Feed
 
-- **Stories tray**, **Posts**, **Ads**, **Suggested accounts**, **Like count**, **Comment count**, **Repost button**, **Repost count**, **Share count**: shown or hidden
-- **Default feed**: For you or Following **(restart)**
+- **Stories tray**, **Posts**, **Ads**, **Suggested accounts**, **Like count**, **Comment count**, **Repost button** **(restart)**, **Repost count**, **Share count**: shown or hidden
+- **Default feed**: For you or Following, which then comes first in the menu of the logo **(restart)**
 - **Tap to play videos**: videos wait for a tap **(restart)**
-- **Hold to open full screen**: a long press opens the photo or the video
+- **Hold to open full screen**: holding a photo or a video opens it
 - **Gray out watched stories**: stories watched without being marked as seen turn gray
 - **Hold Send to copy link**
 - **Home tab refresh**: off, a second tap on the tab only scrolls to the top
@@ -30,19 +34,18 @@ works on several photos at once. **Confirmations** asks before an action.
 - **Keep speed for**: this video, this session or always
 - **Mention count**: how many people are mentioned
 - **Stay on current story**: the next story does not start by itself
-- **Highlights in tray**, **Suggestion cards**, **Audio unavailable message**: shown or hidden
+- **Story extras**: **Highlights in tray**, **Suggestion cards**, **Audio unavailable** and **Instagram Plus**, shown or hidden
 - **Search viewer list**: a search and filters in the list of people who saw a story
-- **Instagram Plus button**: shown or hidden
-- **Allow videos in photo sticker**, **PrimeGram Gallery in stickers**, **Full color picker**
+- **Creation tools**: **Videos in photo sticker**, **Gallery in stickers**, **Full color picker**
 - Confirmations: like, quick reaction, sticker tap, mark seen
 
 ## Reels
 
-- **Header**, **Like count**, **Comment count**, **Repost button**, **Repost count**, **Share count**, **Save count**, **Visual search**, **Shopping button**, **Comment bar**: shown or hidden
+- **Header**, **Like count**, **Comment count**, **Repost button** **(restart)**, **Repost count**, **Share count**, **Save count**, **Visual search**, **Shopping button**, **Comment bar** **(restart)**: shown or hidden
 - **Show repost date**
 - **Tap on reel**: pause or mute **(restart)**
 - **Hold to pause**: holding a reel pauses it; the sides still play at 2x
-- **Playback controls**: speed, position and pause, from a long press on the "…" button
+- **Playback controls**: speed, position and pause, by holding the "…" button
 - **Keep speed for**: this session, this video or always
 - **Start muted** **(restart)**
 - **Auto scroll**: on or off at each launch
@@ -57,32 +60,30 @@ works on several photos at once. **Confirmations** asks before an action.
 - **Sort button**, **Comment order**: sorts the loaded comments by date **(restart)**
 - **Shopping carousel**, **Emoji bar**, **Gifts button**: shown or hidden
 - **Swipe to close**, **Swipe direction**, **Close fully**
-- **Copy comment**, **GIF and photo actions**, **Show GIF title**
-- **Attach from PrimeGram Gallery**: a long press on the photo button
+- **Comment tools**: **Copy text**, **GIF and photo actions**, **GIF title**, and **Attach from Gallery** by holding the photo button
 - Confirmations: post comment, like
 
 ## Explore
 
 - **Posts grid**, **Trending searches** **(restart)**, **Recent searches**, **Meta AI**: shown or hidden
 - **Square grid**: square tiles
-- **Open copied link**, **Open copied username**: a long press on the Explore tab
+- **Open copied link**, **Copied usernames too**: by holding the Explore tab
 
 ## Messages
 
 - **Notes tray**, **Friends map**, **Suggested chats**, **Muted icon**, **Flag button**, **Audio call**, **Video call**, **Reels blend**: shown or hidden
-- **Copy note text**, **Download Notes audio**: added to the menu of a note **(restart)**
+- **Copy note text**, **Download Notes audio**: added to the menu of a note
 - **Unsent messages**: stay in the chat, with a mark
 - **Log deleted messages**, **Log removed reactions**: kept in **Deleted messages**
 - **Skip excluded chats**, **Notify in background**
-- **Hidden chats**: leaves chats out of the inbox until its title is held. **Hide again**, **Mute notifications**, **Exclude from badge**, **Hide from share sheet**, **Passcode lock**
+- **Hidden chats**: leaves chats out of the inbox until its title is held. **Hide again**, **Notifications**, **Badge**, **Share sheet**, **Chat list**, **Passcode lock**
 - **Activity notifications**: when chosen people come online, go offline, start typing or read a message. **People**, **Notify in background**
-- **Fake location**: the place shown on the friends map
+- **Fake location**: the place shown on the friends map. **Location**, **Saved places**, **Button on the map**
 - **Exact last-active time**
-- **Accurate active status**: the green dot goes away as soon as someone leaves. **Check active status**: how often
-- **Download voice messages**, **Send audio files**, **Trim audio before sending** **(restart)**
-- **Send from PrimeGram Gallery** **(restart)**, **Send files**
+- **Accurate active status**: the green dot goes away as soon as someone leaves. **Check every**: how often
+- **Attachments**: **Gallery**, **Files** and **Audio files** in the + menu of a chat. **Trim audio before sending**
+- **Hold a message**: **Download voice**, **GIF title** and **Save GIFs and stickers** in its menu
 - **Always send in HD**, **Send silently**
-- **Save GIFs and stickers**, **Show GIF title**
 - **Stay on current message**, **Replay view-once media**
 - **Also show on chat media**: the action button on every photo and video of a chat
 - **Vanish mode swipe**: off, the swipe does nothing
@@ -91,7 +92,7 @@ works on several photos at once. **Confirmations** asks before an action.
 ## Instants
 
 - **Instants in inbox**, **PrimeGram button**: shown or hidden
-- **Instants creation**: off, the camera cannot take an Instant
+- **Instants creation**: off, the camera cannot take an Instant, and the **+ button** of the inbox can be hidden
 - **Skip camera after viewing**
 - **Camera Control**: off, the side button does not take an Instant
 - The PrimeGram button sends a photo or a video from **Photos**, the **Gallery** or **Files**, and lists the saved Instants
@@ -102,57 +103,64 @@ works on several photos at once. **Confirmations** asks before an action.
 - **Notes bubble**, **Threads badge**, **Suggested accounts**, **Follows you badge**: shown or hidden
 - **Colored badge**, and the badge as an icon or a text
 - **Follower lists**: off, nobody else can open them. It is a setting of the Instagram account
-- **Full-resolution photo**, **Hold photo to enlarge**
+- **Full-resolution photo** **(restart)**, **Hold photo to enlarge**
 - **Exact follower count**, **Square grid**
-- **Copy info default**: ID, username, name, bio or link
+- **Copy info**: ID, username, name, bio or link
 - Confirmations: follow, unfollow, follow requests
 
 ## Privacy
 
-- **Preview without being seen**: opens Instagram's own preview of a story or a chat
-- **Manually mark seen**: for stories, chats, disappearing photos and Instants. An eye button marks them as seen
-- **Mark seen on…**, **Next story after…**: what also marks as seen, and what goes to the next one
-- Included or excluded people and chats, one list for each mode
-- **Seen button position**: at the top, or above the message field
-- **Grayed-out stories**: the stories watched without being marked as seen
-- **Hide that you're typing**
-- **Disable screenshot detection**: for disappearing photos, vanish mode and Instants
+A switch that is on means Instagram works as usual. Turned off, others learn nothing, and an eye button
+marks things as seen when you choose to.
+
+- **Story views**: off, nobody sees that you watched. **Mark seen on**, **Next story after**, **Eye button stays on**, **Gray out watched stories**, **Grayed-out stories**
+- **Read receipts**: off, nobody sees that you read. **Mark seen on**, **Show as a bubble**
+- **Excluded users**, **Excluded chats**: they still see it, without the eye button
+- **Opened photos**: off, nobody sees that you opened a disappearing photo. **Next photo after eye button**
+- **Typing status**
+- **Screenshots**, **Instant screenshots**: off, nobody is told about a screenshot
+- **Instant views**: off, nobody sees that you watched. **Next Instant after eye button**
+- **Preview stories**, **Preview chats**: hold one to look at it without being seen
 
 ## Sharing & links
 
 - **Hold text to copy**, **Copy links without tracking**, **Hold Send to copy link**
-- **Make links tappable**, **Open links in**
-- **Pin recipients**, **Hide create group button**
+- **Make links tappable** **(restart)**, **Open links in**
+- **Pin recipients**, **Create group button**
 - Confirmations: send, create group, opening a link
 
 ## Ads & suggestions
 
-- **Hide ads**: feed, stories, reels, explore, Meta promotions, reels shopping button
-- **Hide suggested accounts**, **Hide suggested content**
-- **Hide Meta AI**: messages, explore and search, comments, creation tools, everywhere else
-- **Hide Muse**: share sheet, profile button
+Each one is shown or hidden, everywhere at once or place by place.
+
+- **Ads**: feed, stories, reels, explore, Meta promotions, reels shopping button
+- **Suggested accounts**: feed, stories, reels, messages, search, profile, activity, followers and following, subscriptions
+- **Suggested content**: posts, reels, threads, chats
+- **Meta AI**: messages, explore and search, comments, creation tools, other screens
+- **Muse**: share sheet, profile button
 
 ## Interface
 
 - **Tab editor**: the layout, the order and the visible tabs, with **Saved** as a possible tab **(restart)**
-- **When scrolling**, **Swipe up to switch account**
+- **When scrolling** **(restart)**, **Swipe up to switch account**
 - **App font**: a font imported from Files
-- **Pure black dark mode**, **Pure black glass**, **Disable Liquid Glass**, **Top bar edge**
-- **App icon**, **Ignore hold on logo**, **Disable haptics**, **Start videos muted**
-- **Show media info**, **Select text in photos**, **Picture in Picture**: in the full-screen viewer
-- **PrimeGram menu style**, **Menu icon**, **Show post date in menu**
-- **Hide PrimeGram in screenshots**
-- **Banners**: style, colors, position, duration, vibration, and what is shown. **From Instagram** sets the sender, the text and the sound of Instagram's own banners
+- **Pure black dark mode**, **Pure black glass**, **Liquid Glass**, **Top bar edge** **(restart)**
+- **App icon**, **Hold logo**, **Haptics**
+- **Full screen viewer**: **Start muted**, **Media info**, **Select text**, **Picture in Picture**
+- **PrimeGram menu style**, **Menu icon**, **Show post date**
+- **Visible in screenshots**
+- **Banners**: style, position, duration, vibration, and what is shown. **Instagram banners** sets the sender, the text and the sound of Instagram's own banners
 
 ## Gallery
 
 A private library for saved photos, videos and sounds, with folders, a search and filters.
 
-- **Open Gallery**, **Gallery shortcut**: a long press on a tab
+- **Open Gallery**, **Gallery shortcut**: by holding a tab
 - **Show favorites at top**, **Show files from subfolders**, **Pin folder bar**
-- **Pinch to resize grid**, **Show source and username**, **Show media info**
-- **Current account only**, **Hidden sources**, **Passcode lock**
+- **Pinch to resize grid**, **Labels**: on the grid and in full screen
+- **Current account only**, **Sources**, **Passcode lock**
 - **Import media**: from Files, or from a Regram backup
+- **Ask to replace original**: when a file is edited
 - **Back up Gallery**, **Delete files**
 - **Trim & save**: cuts and crops a video, or keeps one image or only its sound
 - **Edit & save**: crops, turns and flips a photo
@@ -161,8 +169,8 @@ A private library for saved photos, videos and sounds, with folders, a search an
 
 - **Download history**: running, failed and finished downloads
 - **Auto-save**: saves stories, disappearing photos and Instants while they are watched, for everyone or for chosen people. **Save to**, **Photo quality**, **Video quality**, **Keep in download history**
-- **Default photo quality**, **Default video quality**: Always ask shows the list of sizes
-- **4K photos**, **Higher-resolution media**
+- **Photos**, **Videos**: the quality; Always ask shows the list of sizes. **4K photos**
+- **Higher-resolution media**
 - **Encoding settings**: how videos are converted
 - **Parallel downloads**, **Continue in background**, **Notify when finished**, **History limit**
 - **Detect duplicate downloads**, **Save to custom album**, **Album name**
@@ -183,12 +191,14 @@ Compares the followers and the following lists of an account, saved on the phone
 
 - **Export backup**, **Import backup**: settings, Gallery, deleted messages and profile analyzer
 - **Reset all settings**: for one account or for all
-- **Storage usage**, **Clear cache**, **Auto clear cache**
+- **Storage**: what takes space, and **Clear stored profile pictures**
+- **Clear cache**, **Auto clear cache**
 
 ## Tools
 
-- **Settings shortcut**: a long press on the Home tab, or on the first visible tab. **Shortcut haptics**, **Open settings at launch**
-- **Passcode lock**, **Per-account settings**
+- **PrimeGram**: off, every feature stops and the settings are kept **(restart)**
+- **Settings shortcut**: holds the Home tab, or the first visible tab, to open the settings **(restart)**. **Shortcut haptics**
+- **Open settings at launch**, **Passcode lock**, **Per-account settings** **(restart)**
 - **Fix duplicate notifications**
-- **Turn off safe mode**, **Turn off all features**
-- **FLEX**: Open now, three-finger hold, open on app launch, open on app focus. Only in a build that includes it
+- **Safe mode**: turns the features off after several crashes at launch; a tap brings them back
+- **FLEX**: three-finger hold, app launch, coming back, **Open FLEX now**. Only in a build that includes it

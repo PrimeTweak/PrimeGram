@@ -1,12 +1,54 @@
 #import "SPKCommentsSettingsProvider.h"
 
 #import "../../Utils.h"
-#import "../SPKToggleMenu.h"
 #import "../SPKTopicSettingsSupport.h"
 #import "SPKCommentsPicture.h"
 
 // Posts and reels share the same comments.
 @implementation SPKCommentsSettingsProvider
+
++ (SPKSetting *)swipeSetting {
+    BOOL (^hiddenWhileOff)(void) = ^BOOL {
+        return ![SPKUtils getBoolPref:@"general_comments_swipe_close"];
+    };
+    SPKSetting *direction = [SPKSetting menuCellWithTitle:@"Swipe direction" icon:SPKSettingsIcon(@"left_right") menu:SPKSwipeCloseCommentsDirectionMenu()];
+    direction.requirementText = @"Turn on Swipe to close";
+    direction.hiddenProvider = hiddenWhileOff;
+
+    SPKSetting *closeFully = SPKSwitchSetting(@"Close fully", @"arrow_down", @"general_comments_swipe_close_fully");
+    closeFully.helpText = @"A swipe on expanded comments closes them completely instead of shrinking them to half height.";
+    closeFully.searchKeywords = @"expanded full height half sheet dismiss";
+    closeFully.requirementText = @"Turn on Swipe to close";
+    closeFully.hiddenProvider = hiddenWhileOff;
+
+    SPKSetting *swipeToClose = SPKSwitchSetting(@"Swipe to close", @"left_right", @"general_comments_swipe_close");
+    swipeToClose.helpText = @"Closes the comments with a sideways swipe.";
+    swipeToClose.searchKeywords = @"comments gesture horizontal dismiss";
+    SPKSettingApplyState(swipeToClose, @"Swipe sideways to leave", nil);
+    return SPKSettingApplyPanel(swipeToClose, @[ direction, closeFully ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ direction, closeFully ], nil) ];
+    });
+}
+
++ (SPKSetting *)toolsSetting {
+    SPKSetting *copyText = SPKSwitchSetting(@"Copy text", @"copy", @"general_comments_copy_text");
+    copyText.helpText = @"Adds Copy to the menu of a comment.";
+    copyText.searchKeywords = @"clipboard comment menu copy comment";
+
+    SPKSetting *mediaActions = SPKSwitchSetting(@"GIF and photo actions", @"action", @"general_comments_media_actions");
+    mediaActions.helpText = @"Adds Photos, Share, Gallery and link actions to GIF and photo comments.";
+    mediaActions.searchKeywords = @"media actions comment gif photos share gallery link";
+
+    SPKSetting *gifTitle = SPKSwitchSetting(@"GIF title", @"gif", @"general_comments_gif_title");
+    gifTitle.helpText = @"Shows a GIF comment's name and channel in its menu; tap to copy the name. Each lookup asks giphy.com about that GIF.";
+    gifTitle.searchKeywords = @"show gif name title channel giphy copy";
+
+    SPKSetting *galleryUpload = SPKSwitchSetting(@"Attach from Gallery", @"sparkle_gallery", @"general_comments_gallery_upload");
+    galleryUpload.helpText = @"Hold the photo button beside the comment box to attach from your PrimeGram Gallery.";
+    galleryUpload.searchKeywords = @"attach photo to comments composer primegram gallery upload";
+
+    return SPKGroupSetting(@"Comment tools", @"comment", SPKGroupWordingTools, @[ copyText, mediaActions, gifTitle, galleryUpload ]);
+}
 
 + (SPKSetting *)rootSetting {
     SPKSetting *commentSort = [SPKSetting switchCellWithTitle:@"Sort button"
@@ -15,7 +57,6 @@
                                               requiresRestart:YES];
     commentSort.helpText = @"Reorders the thread by the date each comment was posted, and adds a button on the thread to switch order. Only loaded comments are reordered. While on, Comment order sets the order the thread opens in.";
     commentSort.searchKeywords = @"sort comments comment sort order chronological newest oldest top recent date";
-    commentSort.reloadsTableOnSwitchChange = YES;
 
     SPKSetting *commentSortMode = [SPKSetting menuCellWithTitle:@"Comment order"
                                                            icon:SPKSettingsIcon(@"clock")
@@ -27,71 +68,18 @@
         return ![SPKUtils getBoolPref:@"feed_comments_sort_menu"];
     };
 
-    SPKSetting *swipeCloseComments = [SPKSetting switchCellWithTitle:@"Swipe to close"
-                                                                icon:SPKSettingsIcon(@"left_right")
-                                                         defaultsKey:@"general_comments_swipe_close"];
-    swipeCloseComments.helpText = @"Close comments with a sideways swipe. Turning this on reveals the direction and Close fully.";
-    swipeCloseComments.searchKeywords = @"comments gesture horizontal dismiss";
-    swipeCloseComments.reloadsTableOnSwitchChange = YES;
-
-    SPKSetting *swipeDirection = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Swipe direction"
-                                                                                          icon:SPKSettingsIcon(@"left_right")
-                                                                                          menu:SPKSwipeCloseCommentsDirectionMenu()],
-                                                                 SPKSettingsIcon(@"left_right"));
-    swipeDirection.requirementText = @"Turn on Swipe to close";
-    swipeDirection.hiddenProvider = ^BOOL {
-        return ![SPKUtils getBoolPref:@"general_comments_swipe_close"];
-    };
-
-    SPKSetting *swipeCloseFully = [SPKSetting switchCellWithTitle:@"Close fully"
-                                                             icon:SPKSettingsIcon(@"arrow_down")
-                                                      defaultsKey:@"general_comments_swipe_close_fully"];
-    swipeCloseFully.helpText = @"A swipe on expanded comments closes them completely instead of shrinking them to half height.";
-    swipeCloseFully.searchKeywords = @"expanded full height half sheet dismiss";
-    swipeCloseFully.requirementText = @"Turn on Swipe to close";
-    swipeCloseFully.hiddenProvider = ^BOOL {
-        return ![SPKUtils getBoolPref:@"general_comments_swipe_close"];
-    };
-
-    SPKSetting *copyComment = [SPKSetting switchCellWithTitle:@"Copy comment"
-                                                         icon:SPKSettingsIcon(@"copy")
-                                                  defaultsKey:@"general_comments_copy_text"];
-    copyComment.searchKeywords = @"clipboard comment menu";
-
-    SPKSetting *commentMediaActions = [SPKSetting switchCellWithTitle:@"GIF and photo actions"
-                                                                 icon:SPKSettingsIcon(@"action")
-                                                          defaultsKey:@"general_comments_media_actions"];
-    commentMediaActions.helpText = @"Adds Photos, Share, Gallery and link actions to GIF and photo comments.";
-    commentMediaActions.searchKeywords = @"media actions comment gif photos share gallery link";
-
-    SPKSetting *commentGIFTitle = [SPKSetting switchCellWithTitle:@"Show GIF title"
-                                                             icon:SPKSettingsIcon(@"gif")
-                                                      defaultsKey:@"general_comments_gif_title"];
-    commentGIFTitle.helpText = @"Shows a GIF comment's name and channel in its menu; tap to copy the name. Each lookup asks giphy.com about that GIF.";
-    commentGIFTitle.searchKeywords = @"gif name title channel giphy copy";
-
-    SPKSetting *commentGalleryUpload = [SPKSetting switchCellWithTitle:@"Attach from PrimeGram Gallery"
-                                                                  icon:SPKSettingsIcon(@"photo")
-                                                           defaultsKey:@"general_comments_gallery_upload"];
-    commentGalleryUpload.helpText = @"Long-press the composer's photo button to attach from your PrimeGram Gallery.";
-    commentGalleryUpload.searchKeywords = @"attach photo to comments composer primegram gallery upload";
-
     SPKSetting *shopping = SPKVisibleSwitchSetting(@"Shopping carousel", @"shopping_bag", @"general_comments_hide_shopping", @"hide comment commerce carousel shop shopping");
     shopping.helpText = @"Off removes commerce carousels from comment threads.";
 
     SPKSetting *giftsButton = SPKVisibleSwitchSetting(@"Gifts button", @"gift", @"general_comments_hide_gifts_button", @"hide gift composer shortcut");
-    giftsButton.helpText = @"Off removes the gift shortcut from the composer.";
+    giftsButton.helpText = @"Off removes the gift button from the comment box.";
 
     SPKSetting *emojiBar = SPKVisibleSwitchSetting(@"Emoji bar", @"reactions", @"general_comments_hide_emoji_bar", @"hide emoji reactions composer quick");
     emojiBar.helpText = @"Off removes the row of quick reaction emojis above the comment box.";
 
-    SPKSetting *confirmations = SPKToggleMenuRowSetting(@"Confirmations", @"circle_check", @[
-        [SPKToggleMenuItem itemWithTitle:@"Post comment"
-                                iconName:@"comment"
-                             defaultsKey:@"feed_confirm_post_comment"],
-        [SPKToggleMenuItem itemWithTitle:@"Like"
-                                iconName:@"heart"
-                             defaultsKey:@"general_comments_confirm_like"],
+    SPKSetting *confirmations = SPKConfirmationsSetting(@[
+        SPKSwitchSetting(@"Post comment", @"comment", @"feed_confirm_post_comment"),
+        SPKSwitchSetting(@"Like", @"heart", @"general_comments_confirm_like")
     ]);
 
     SPKCommentsPictureRows *shown = [SPKCommentsPictureRows new];
@@ -106,9 +94,7 @@
                                ^SPKSettingsPictureView * {
                                    return [[SPKCommentsPicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Swipe", @[ swipeCloseComments, swipeDirection, swipeCloseFully ], nil),
-        SPKTopicSection(@"Actions", @[ copyComment, commentMediaActions, commentGIFTitle, commentGalleryUpload ], nil),
-        SPKTopicSection(@"", @[ confirmations ], nil),
+        SPKTopicSection(@"", @[ [self swipeSetting], [self toolsSetting], confirmations ], nil),
     ]);
 }
 

@@ -6,7 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 extern "C" {
 #endif
 
-/// A second check for "Manually mark seen": no read receipt leaves for these chats unless
+/// A second check for "Read receipts" off: no read receipt leaves for these chats unless
 /// PrimeGram sends it.
 void SPKInstallDirectSeenReceiptGuardIfNeeded(void);
 

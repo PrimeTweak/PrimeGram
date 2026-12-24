@@ -25,22 +25,21 @@
     SPKSetting *recentSearches = SPKVisibleSwitchSetting(@"Recent searches", @"search", @"general_no_recent_searches", @"turn off hide recent searches no history log recent");
     recentSearches.helpText = @"Off hides your recent searches and stops saving new ones.";
 
-    SPKSetting *openLink = [SPKSetting switchCellWithTitle:@"Open copied link"
-                                                      icon:SPKSettingsIcon(@"link")
-                                               defaultsKey:@"interface_open_clipboard_link"];
-    openLink.helpText = @"Long-press the Explore tab to open the Instagram link in your clipboard. Turning this on reveals Open copied username.";
-    openLink.searchKeywords = @"open clipboard link url paste long press";
-    openLink.reloadsTableOnSwitchChange = YES;
-
-    SPKSetting *openUsername = [SPKSetting switchCellWithTitle:@"Open copied username"
-                                                          icon:SPKSettingsIcon(@"mention")
-                                                   defaultsKey:@"interface_open_clipboard_username"];
-    openUsername.helpText = @"Long-press the Explore tab with a copied username, with or without the @, to open that profile. If no account matches, search opens instead.";
-    openUsername.searchKeywords = @"open clipboard username handle profile paste long press";
+    SPKSetting *openUsername = SPKSwitchSetting(@"Copied usernames too", @"mention", @"interface_open_clipboard_username");
+    openUsername.helpText = @"With a copied username, with or without the @, holding the Explore tab opens that profile. If no account matches, search opens instead.";
+    openUsername.searchKeywords = @"open clipboard copied username handle profile paste long press";
     openUsername.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"interface_open_clipboard_link"];
     };
     openUsername.requirementText = @"Turn on Open copied link";
+
+    SPKSetting *openLink = SPKSwitchSetting(@"Open copied link", @"link", @"interface_open_clipboard_link");
+    openLink.helpText = @"Hold the Explore tab to open the Instagram link in your clipboard.";
+    openLink.searchKeywords = @"open clipboard link url paste long press";
+    SPKSettingApplyState(openLink, @"Hold the Explore tab", nil);
+    SPKSettingApplyPanel(openLink, @[ openUsername ], NO, ^NSArray * {
+        return @[ SPKTopicSection(@"", @[ openUsername ], nil) ];
+    });
 
     SPKExplorePictureRows *shown = [SPKExplorePictureRows new];
     shown.postsGrid = postsGrid;
@@ -56,7 +55,7 @@
                                ^SPKSettingsPictureView * {
                                    return [[SPKExplorePicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Copied links", @[ openLink, openUsername ], nil),
+        SPKTopicSection(@"", @[ openLink ], nil),
     ]);
 }
 

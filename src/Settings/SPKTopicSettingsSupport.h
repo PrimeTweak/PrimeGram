@@ -3,11 +3,13 @@
 #import "../Shared/ActionButton/ActionButtonCore.h"
 #import "../Shared/ActionButton/SPKActionMenuSection.h"
 #import "SPKSetting.h"
+#import "SPKSettingsRowState.h"
 
 @class SPKSettingsPictureView;
 
-// Order of the rows: switches, menus of switches, choices, pages, then actions. A row that
-// depends on another sits under it and is hidden while that one is off.
+// How a page is written. A question with several answers is one group, drawn as rounds. The
+// options of a switch are in its panel, and only while they apply. A switch is named after what
+// it shows, so a black switch always means shown, or working.
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -18,8 +20,6 @@ NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSett
 /// The rows of a picture section.
 FOUNDATION_EXPORT NSString *const SPKTopicSectionPictureKey;
 FOUNDATION_EXPORT NSString *const SPKTopicSectionSharedRowsKey;
-/// The setting that a page row shows as On or Off.
-FOUNDATION_EXPORT NSString *const SPKSettingMasterSwitchKey;
 /// A switch named after what it shows, over a setting that hides it. `keywords` keep the word
 /// "hide" for the search.
 SPKSetting *SPKVisibleSwitchSetting(NSString *title, NSString *iconName, NSString *hidingKey, NSString *_Nullable keywords);
@@ -28,24 +28,51 @@ SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey);
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
 UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolWeight weight);
+/// A phone that vibrates.
+UIImage *SPKSettingsHapticsIcon(void);
 SPKSetting *SPKSettingApplyIconTint(SPKSetting *setting, UIColor *_Nullable tintColor);
 SPKSetting *SPKSettingApplySelectedMenuIcon(SPKSetting *setting, UIImage *_Nullable fallbackIcon);
 SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFloat iconSize, NSArray *sections);
-/// One row that opens the action button's settings and shows On or Off.
-SPKSetting *SPKActionButtonRowSetting(NSString *enabledKey, NSArray<SPKSetting *> *rows);
 
-SPKSetting *SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSource source);
-SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle);
+SPKSetting *SPKSwitchSetting(NSString *title, NSString *iconName, NSString *key);
+/// The gray line of a switch: what happens while it is on, then while it is off. One text can
+/// serve for both.
+SPKSetting *SPKSettingApplyState(SPKSetting *setting, NSString *on, NSString *_Nullable off);
+
+/// Adds a panel to a row. `rounds` are the rows of the panel drawn before the switch, and `more`
+/// adds •••.
+SPKSetting *SPKSettingApplyPanel(SPKSetting *setting, NSArray<SPKSetting *> *_Nullable rounds, BOOL more, NSArray * (^sections)(void));
+
+/// These rows only show while `applies` says so. The search names what to change first.
+void SPKSettingsApplyCondition(NSArray<SPKSetting *> *rows, NSString *requirement, BOOL (^applies)(void));
+
+/// What the gray line of a group says: "Hidden in Reels", "Asks for 3 actions"…
+typedef NS_ENUM(NSInteger, SPKGroupWording) {
+    SPKGroupWordingPlaces,
+    SPKGroupWordingThings,
+    SPKGroupWordingBanners,
+    SPKGroupWordingConfirmations,
+    SPKGroupWordingTools,
+    SPKGroupWordingOpenings,
+    SPKGroupWordingContents,
+};
+SPKSetting *SPKGroupSetting(NSString *title, NSString *iconName, SPKGroupWording wording, NSArray<SPKSetting *> *choices);
+SPKSetting *SPKConfirmationsSetting(NSArray<SPKSetting *> *choices);
+
+/// The switch of the action button. Its panel holds the tap action, the menu, and `moreRows`.
+SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSString *enabledKey, NSString *topicTitle, NSArray<SPKSetting *> *_Nullable moreRows);
+
+/// One choice of a menu row. `iconName` is for a row that shows the icon of its choice.
+UICommand *SPKChoiceCommand(NSString *title, NSString *_Nullable iconName, NSString *defaultsKey, NSString *value, BOOL requiresRestart);
+
 UIMenu *SPKReelsTapControlMenu(void);
 UIMenu *SPKReelsAutoScrollDefaultMenu(void);
 UIMenu *SPKMainFeedModeMenu(void);
-UIMenu *SPKSeenButtonPositionMenu(void);
 UIMenu *SPKHiddenChatsRevealResetMenu(void);
 UIMenu *SPKLastActiveFormatMenu(void);
 UIMenu *SPKLiquidGlassTabBarStateMenu(void);
 UIMenu *SPKScrollEdgeStyleMenu(void);
 UIMenu *SPKSwipeCloseCommentsDirectionMenu(void);
-UIMenu *SPKStoryManualSeenModeMenu(void);
 UIMenu *SPKPlaybackSpeedScopeMenu(NSString *defaultsKey);
 UIMenu *SPKCacheAutoClearMenu(void);
 UIMenu *SPKLinkOpeningModeMenu(void);
@@ -64,7 +91,7 @@ UIMenu *SPKCommentSortModeMenu(void);
 /// The screen on top, where a dialog can open.
 UIViewController *SPKSettingsTopPresenter(void);
 
-/// Reloads the settings page on screen, after a change that is not a setting, such as a lock.
-void SPKSettingsReloadPresenter(UIViewController *presenter);
+/// Reads the settings again on every open page, after a change made elsewhere, such as a lock.
+void SPKSettingsRefreshOpenPages(void);
 
 NS_ASSUME_NONNULL_END

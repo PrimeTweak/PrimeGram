@@ -251,6 +251,7 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *SPKAssetIconNames(void) 
             @"story_preview": @[ @"eye-off_Outline_24" ],
             @"star" : @[ @"ig_icon_star_pano_outline_24", @"ig_icon_star_outline_24" ],
             @"star_filled" : @[ @"ig_icon_star_pano_filled_24" ],
+            @"tag" : @[ @"ig_icon_tag_pano_outline_24", @"ig_icon_tag_up_outline_24" ],
             @"text" : @[ @"ig_icon_text_outline_24" ],
             @"threads" : @[ @"ig_icon_app_threads_pano_outline_24", @"ig_icon_app_threads_outline_24" ],
             @"toolbox" : @[ @"ig_icon_toolbox_outline_24" ],
