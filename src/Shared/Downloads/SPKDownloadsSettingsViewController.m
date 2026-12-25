@@ -97,6 +97,7 @@
     parallel.searchKeywords = @"concurrent";
 
     SPKSetting *notify = SPKSwitchSetting(@"Notify when finished", @"notification", kSPKDownloadBackgroundNotificationKey);
+    SPKSettingApplyState(notify, @"While you are away from Instagram", nil);
     // Asks for permission only when it is turned on.
     notify.action = ^{
         if ([SPKUtils getBoolPref:kSPKDownloadBackgroundNotificationKey])

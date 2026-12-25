@@ -144,6 +144,8 @@ typedef NS_ENUM(int16_t, SPKGallerySource) {
 /// The preview of a sound.
 + (UIImage *)audioPlaceholderThumbnail;
 
+/// Every source, in the order they are listed.
++ (NSArray<NSNumber *> *)allSources;
 /// The name of a source.
 + (NSString *)labelForSource:(SPKGallerySource)source;
 

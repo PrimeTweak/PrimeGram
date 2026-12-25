@@ -18,10 +18,9 @@ NS_ASSUME_NONNULL_BEGIN
                         legacyFallback:(nullable void (^)(void))legacyFallback
                              onDismiss:(nullable void (^)(void))onDismiss;
 // Opens the profile, then says how it went. The account may have to be looked for first.
-// `didLink` is YES when it was just added to the file, which shows its own message.
 + (void)openProfileForGalleryFile:(SPKGalleryFile *)file
                fromViewController:(nullable UIViewController *)presentingVC
-                       completion:(nullable void (^)(BOOL success, BOOL didLink))completion;
+                       completion:(nullable void (^)(BOOL success))completion;
 
 @end
 

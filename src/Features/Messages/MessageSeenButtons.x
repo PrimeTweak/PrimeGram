@@ -10,6 +10,7 @@
 #import "../../Shared/Messages/SPKPresenceTracking.h"
 #import "../../Shared/Stories/SPKStoryContext.h"
 #import "../../Shared/UI/SPKChrome.h"
+#import "../../Shared/UI/SPKButtonMenu.h"
 #import "../../Tweak.h"
 #import "../../Utils.h"
 #import "DeletedMessagesLog/SPKDeletedMessagesViewController.h"
@@ -389,7 +390,6 @@ static NSArray<UIMenuElement *> *SPKDirectSeenButtonMenuChildren(id source) {
                                                    image:settingsImage
                                               identifier:nil
                                                  handler:^(__unused UIAction *action) {
-                                                     SPKNotify(kSPKNotificationOpenTopicSettings, @"Opened settings", nil, @"settings", SPKNotificationToneForIconResource(@"settings"));
                                                      [SPKUtils showSettingsForTopicTitle:@"Privacy"];
                                                  }];
     [children addObject:settingsAction];
@@ -397,14 +397,12 @@ static NSArray<UIMenuElement *> *SPKDirectSeenButtonMenuChildren(id source) {
     return children;
 }
 
-// Built each time it opens, since its titles depend on the chat.
-static UIMenu *SPKDirectSeenButtonMenu(id source) {
+// Its titles depend on the chat.
+static void SPKSetSeenButtonMenu(UIButton *button, id source) {
     __weak id weakSource = source;
-    UIDeferredMenuElement *deferred =
-        [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
-            completion(SPKDirectSeenButtonMenuChildren(weakSource) ?: @[]);
-        }];
-    return [UIMenu menuWithTitle:@"" children:@[ deferred ]];
+    SPKSetButtonMenu(button, NO, ^NSArray<UIMenuElement *> * {
+        return SPKDirectSeenButtonMenuChildren(weakSource) ?: @[];
+    });
 }
 
 static void SPKDirectRememberActiveThreadContextForController(id controller) {
@@ -903,7 +901,6 @@ static void SPKInstallThreadSeenBubble(UIViewController *controller, BOOL refres
         [inner setIconResource:kSPKSeenMessagesBarIconResource pointSize:24.0];
         inner.iconTint = UIColor.labelColor;
         inner.bubbleColor = UIColor.clearColor;
-        inner.showsMenuAsPrimaryAction = NO;
         inner.clipsToBounds = NO;
         inner.menuWillDisplayHandler = ^{ SPKPlayButtonTappedHaptic(); };
         [inner addTarget:controller action:@selector(spk_didTapThreadSeenBubble:) forControlEvents:UIControlEventTouchUpInside];
@@ -926,7 +923,7 @@ static void SPKInstallThreadSeenBubble(UIViewController *controller, BOOL refres
     SPKApplyThreadSeenBubbleMaterial(controller, container);
 
     if (refreshMenu && inner)
-        inner.menu = SPKDirectSeenButtonMenu(controller);
+        SPKSetSeenButtonMenu(inner, controller);
 
     SPKLayoutThreadSeenBubble(controller);
     SPKUpdateThreadSeenBubbleVisibility(controller, NO);
@@ -985,8 +982,7 @@ static void SPKReconcileThreadSeenPlacement(UIViewController *controller) {
             seenButton.accessibilityIdentifier = @"spk-seen-btn";
             chromeButton.bubbleColor = UIColor.clearColor;
             chromeButton.iconTint = UIColor.labelColor;
-            chromeButton.menu = SPKDirectSeenButtonMenu(nearestVC);
-            chromeButton.showsMenuAsPrimaryAction = NO;
+            SPKSetSeenButtonMenu(chromeButton, nearestVC);
             chromeButton.menuWillDisplayHandler = ^{ SPKPlayButtonTappedHaptic(); };
             [new_items addObject:seenButton];
         }
@@ -1002,7 +998,7 @@ if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
     if (SPKMarkDirectThreadMessagesAsSeen(nearestVC)) {
         SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Marked messages as seen", nil, @"circle_check_filled", SPKNotificationToneSuccess);
     } else {
-        SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Unable to mark messages as seen", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Could not mark the messages as seen", nil, @"error_filled", SPKNotificationToneError);
     }
 }
 }
@@ -1060,7 +1056,7 @@ SPKPlayButtonTappedHaptic();
 if (SPKMarkDirectThreadMessagesAsSeen(self)) {
     SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Marked messages as seen", nil, @"circle_check_filled", SPKNotificationToneSuccess);
 } else {
-    SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Unable to mark messages as seen", nil, @"error_filled", SPKNotificationToneError);
+    SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Could not mark the messages as seen", nil, @"error_filled", SPKNotificationToneError);
 }
 // Stays in place after a tap.
 }

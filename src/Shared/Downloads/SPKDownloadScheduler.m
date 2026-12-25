@@ -656,7 +656,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                         from:SPKDownloadStateRunning
                                           to:SPKDownloadStateFailed
                                       update:^(SPKDownloadItem *snap) {
-                                          snap.error = error ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Download failed.", nil);
+                                          snap.error = error ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Could not download.", nil);
                                           snap.progress = 1.0;
                                       }];
                 [strongSelf pumpQueue];
@@ -850,7 +850,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                           from:SPKDownloadStateRunning
                                                             to:SPKDownloadStateFailed
                                                         update:^(SPKDownloadItem *snap) {
-                                                            snap.error = error ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Audio download failed.", nil);
+                                                            snap.error = error ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Could not download the audio.", nil);
                                                             snap.progress = 1.0;
                                                         }];
                                   [strongSelf pumpQueue];
@@ -888,7 +888,7 @@ static int64_t SPKFileSizeAtPath(NSString *path) {
                                                                       from:SPKDownloadStateRunning
                                                                         to:SPKDownloadStateFailed
                                                                     update:^(SPKDownloadItem *snap) {
-                                                                        snap.error = convertError ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Audio conversion failed.", nil);
+                                                                        snap.error = convertError ?: SPKDownloadError(SPKDownloadErrorHTTPFailure, @"Could not convert the audio.", nil);
                                                                         snap.progress = 1.0;
                                                                     }];
                                               [strongSelf pumpQueue];

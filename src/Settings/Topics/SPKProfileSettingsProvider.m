@@ -112,12 +112,14 @@ static SPKSetting *SPKFollowListsSetting(void) {
                                           requiresRestart:YES];
     fullRes.helpText = @"Loads the original profile picture in the header instead of the small square Instagram serves.";
     fullRes.searchKeywords = @"profile picture resolution hd avatar";
+    SPKSettingApplyState(fullRes, @"The original one, in the header", @"Instagram's small one");
 
     SPKSetting *enlarge = [SPKSetting switchCellWithTitle:@"Hold photo to enlarge"
                                                      icon:SPKSettingsIcon(@"expand")
                                               defaultsKey:@"profile_photo_zoom"];
     enlarge.helpText = @"Hold the profile picture on a profile page to open it full screen. With a story ring and Preview stories on, the story preview comes first.";
     enlarge.searchKeywords = @"expand photo profile picture zoom";
+    SPKSettingApplyState(enlarge, @"On any profile", nil);
 
     // The search shows one menu; the picture shows switches.
     SPKSetting *badgeMenu = [SPKSetting menuCellWithTitle:@"Follows you badge"

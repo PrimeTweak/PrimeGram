@@ -132,21 +132,12 @@ UIImage *SPKMediaChromeTopBarIcon(NSString *resourceName) {
 }
 
 UIBarButtonItem *SPKMediaChromeTopBarButtonItem(NSString *resourceName, id target, SEL action) {
-    return SPKMediaChromeTopBarButtonItemWithStyle(resourceName,
-                                                   target,
-                                                   action,
-                                                   UIBarButtonItemStylePlain,
-                                                   [SPKUtils SPKColor_InstagramPrimaryText],
-                                                   nil);
+    return SPKMediaChromeTopBarButtonItemWithTint(resourceName, target, action, nil, nil);
 }
 
 UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithTint(NSString *resourceName, id target, SEL action, UIColor *tintColor, NSString *accessibilityLabel) {
-    return SPKMediaChromeTopBarButtonItemWithStyle(resourceName, target, action, UIBarButtonItemStylePlain, tintColor, accessibilityLabel);
-}
-
-UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithStyle(NSString *resourceName, id target, SEL action, UIBarButtonItemStyle style, UIColor *tintColor, NSString *accessibilityLabel) {
     UIBarButtonItem *item = [[UIBarButtonItem alloc] initWithImage:SPKMediaChromeTopBarIcon(resourceName)
-                                                             style:style
+                                                             style:UIBarButtonItemStylePlain
                                                             target:target
                                                             action:action];
     item.tintColor = tintColor ?: [SPKUtils SPKColor_InstagramPrimaryText];

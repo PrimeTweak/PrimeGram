@@ -1,4 +1,3 @@
-#import "../../Shared/UI/SPKDialog.h"
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
@@ -9,8 +8,8 @@
 #import "../../Shared/Audio/SPKAudioDownloadCoordinator.h"
 #import "../../Shared/Audio/SPKAudioItem.h"
 #import "../../Shared/Gallery/SPKGallerySaveMetadata.h"
-#import "../../Shared/UI/SPKIGAlertPresenter.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
+#import "../../Shared/UI/SPKSheet.h"
 #import "../../Utils.h"
 
 // Adds "Copy text" and "Save audio" to the menu of a note. Instagram offers no way to add rows
@@ -184,8 +183,8 @@ static void SPKNotesPresentAudioActions(NSArray *audioCandidates, id noteModel,
     }
     if (!item) {
         SPKNotify(kSPKNotificationDownloadShare,
-                  @"Could not find audio URL",
-                  @"Refresh the notes tray and try again if the URL expired.",
+                  @"Could not find the audio",
+                  @"The link may have expired: reload the notes and retry.",
                   @"error_filled",
                   SPKNotificationToneError);
         return;
@@ -202,39 +201,18 @@ static void SPKNotesPresentAudioActions(NSArray *audioCandidates, id noteModel,
     metadata.sourceMediaURLString = item.sourceURLString ?: item.url.absoluteString;
 
     UIViewController *host = presenter ?: topMostController();
-    [SPKDialog presentFromController:host
-                                                        title:@"Note audio"
-                                                      message:nil
-                                                      actions:@[
-                                                          [SPKDialogAction actionWithTitle:@"Save audio to Files"
-                                                                                      style:SPKDialogActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionSaveToFiles item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:kSPKNotificationDownloadAudio];
-                                                                                    }],
-                                                          [SPKDialogAction actionWithTitle:@"Share audio"
-                                                                                      style:SPKDialogActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionConvertAndShare item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:kSPKNotificationDownloadAudioShare];
-                                                                                    }],
-                                                          [SPKDialogAction actionWithTitle:@"Save audio to Gallery"
-                                                                                      style:SPKDialogActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionConvertAndSaveToGallery item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:kSPKNotificationDownloadAudioGallery];
-                                                                                    }],
-                                                          [SPKDialogAction actionWithTitle:@"Play audio"
-                                                                                      style:SPKDialogActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionPlay item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:kSPKNotificationPlayAudio];
-                                                                                    }],
-                                                          [SPKDialogAction actionWithTitle:@"Copy audio URL"
-                                                                                      style:SPKDialogActionStyleDefault
-                                                                                    handler:^{
-                                                                                        [SPKAudioDownloadCoordinator performAction:SPKAudioActionCopyURL item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:kSPKNotificationCopyAudioURL];
-                                                                                    }],
-                                                          [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                      style:SPKDialogActionStyleCancel
-                                                                                    handler:nil]
-                                                      ]];
+    SPKSetting * (^action)(NSString *, NSString *, SPKAudioAction, NSString *) = ^SPKSetting *(NSString *title, NSString *iconName, SPKAudioAction audioAction, NSString *banner) {
+        return SPKSheetAction(title, SPKSettingsIcon(iconName), ^{
+            [SPKAudioDownloadCoordinator performAction:audioAction item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:banner];
+        });
+    };
+    SPKPresentActionSheet(host, @"Note audio", @[
+        action(@"Save to Files", @"folder", SPKAudioActionSaveToFiles, kSPKNotificationDownloadAudio),
+        action(@"Save to Gallery", @"sparkle_gallery", SPKAudioActionConvertAndSaveToGallery, kSPKNotificationDownloadAudioGallery),
+        action(@"Share", @"share", SPKAudioActionConvertAndShare, kSPKNotificationDownloadAudioShare),
+        action(@"Play", @"play", SPKAudioActionPlay, kSPKNotificationPlayAudio),
+        action(@"Copy link", @"link", SPKAudioActionCopyURL, kSPKNotificationCopyAudioURL)
+    ]);
 }
 
 // What this note offers, in order.

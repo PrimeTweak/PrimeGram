@@ -7,7 +7,6 @@
 #import "../../Utils.h"
 #import "../Account/SPKAccountManager.h"
 #import "../AutoSave/SPKAutoSaveSettingsViewController.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "SPKGalleryCoreDataStack.h"
 #import "SPKGalleryDeleteViewController.h"
 #import "SPKGalleryFile.h"
@@ -158,22 +157,25 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
 // What the Gallery shows and how it moves.
 - (NSArray<SPKSetting *> *)browsingRows {
     SPKSetting *favorites = SPKSwitchSetting(@"Show favorites at top", @"heart", kFavoritesAtTopKey);
+    SPKSettingApplyState(favorites, @"Before everything else", @"In order, with the others");
     favorites.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKGalleryFavoritesSortPreferenceChanged" object:nil];
     };
 
     SPKSetting *flatBrowsing = SPKSwitchSetting(@"Show files from subfolders", @"folder", kSPKGalleryFlatBrowsingKey);
     flatBrowsing.helpText = @"Show files from every folder, not only the one you're in.";
+    SPKSettingApplyState(flatBrowsing, @"Every folder at once", @"Only the folder you are in");
     flatBrowsing.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryBrowsingScopeChangedNotification object:nil];
     };
 
     SPKSetting *pinFolders = SPKGalleryControlSwitch(@"Pin folder bar", @"pin", kSPKGalleryFolderBarPinDisabledKey);
     pinFolders.helpText = @"Keep the subfolder bar pinned to the top while scrolling.";
+    SPKSettingApplyState(pinFolders, @"Stays at the top as you scroll", @"Scrolls with the files");
 
     SPKSetting *pinch = SPKGalleryControlSwitch(@"Pinch to resize grid", @"pinch", kSPKGalleryGridPinchDisabledKey);
     pinch.searchKeywords = @"pinch to zoom columns density";
-    SPKSettingApplyState(pinch, @"2, 3 or 5 columns", @"The columns stay the same");
+    SPKSettingApplyState(pinch, @"2, 3 or 4 columns", @"The columns stay the same");
 
     SPKSetting *onGrid = SPKGalleryControlSwitch(@"On the grid", @"username", kSPKGalleryGridShowSourceUsernameDisabledKey);
     onGrid.helpText = @"The icon of the source and the username on each item of the grid; the username shows when the grid has fewer columns.";
@@ -188,10 +190,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
 
 - (SPKSetting *)sourcesSetting {
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
-    for (NSNumber *value in @[
-             @(SPKGallerySourceFeed), @(SPKGallerySourceStories), @(SPKGallerySourceReels), @(SPKGallerySourceProfile), @(SPKGallerySourceDMs),
-             @(SPKGallerySourceThumbnail), @(SPKGallerySourceInstants), @(SPKGallerySourceAudioPage), @(SPKGallerySourceComments), @(SPKGallerySourceOther)
-         ]) {
+    for (NSNumber *value in [SPKGalleryFile allSources]) {
         SPKGallerySource source = (SPKGallerySource)value.integerValue;
         SPKSetting *row = SPKSwitchSetting([SPKGalleryFile labelForSource:source], [SPKGalleryFile symbolNameForSource:source], @"");
         row.invertsSwitchValue = YES;
@@ -215,6 +214,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     SPKSetting *accountFilter = SPKSwitchSetting(@"Current account only", @"user_circle", @"gallery_filter_current_account");
     accountFilter.helpText = @"Show only media saved while logged into the current account.";
     accountFilter.searchKeywords = @"this account only";
+    SPKSettingApplyState(accountFilter, @"Only what this account saved", @"The files of every account");
     accountFilter.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKGalleryHiddenSourcesDidChangeNotification object:nil];
         if ([SPKUtils getBoolPref:@"gallery_filter_current_account"])
@@ -270,7 +270,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
                                                 subtitle:nil
                                                     icon:SPKSettingsIcon(@"trash")
                                                   action:^{
-                                                      SPKGalleryDeleteViewController *vc = [[SPKGalleryDeleteViewController alloc] initWithMode:SPKGalleryDeletePageModeRoot];
+                                                      SPKGalleryDeleteViewController *vc = [SPKGalleryDeleteViewController new];
                                                       vc.onDidDelete = ^{
                                                           [weakSelf reloadStats];
                                                           [weakSelf rebuildSections];

@@ -7,7 +7,7 @@
 #import "../UI/SPKMediaChrome.h"
 #import "SPKGalleryCoreDataStack.h"
 #import "SPKGalleryFile.h"
-#import "SPKGalleryFilterViewController.h"
+#import "SPKGalleryFilter.h"
 #import "SPKGalleryFolderChipBar.h"
 #import "SPKGalleryGridCell.h"
 #import "SPKGalleryGridDensity.h"
@@ -15,7 +15,7 @@
 #import "SPKGalleryListCollectionCell.h"
 #import "SPKGalleryLockViewController.h"
 #import "SPKGalleryManager.h"
-#import "SPKGallerySortViewController.h"
+#import "SPKGallerySort.h"
 
 NSNotificationName const SPKGalleryPickerDidDismissNotification = @"SPKGalleryPickerDidDismissNotification";
 
@@ -50,9 +50,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
                                               UICollectionViewDelegateFlowLayout,
                                               UIAdaptivePresentationControllerDelegate,
                                               UISearchResultsUpdating,
-                                              UISearchBarDelegate,
-                                              SPKGallerySortViewControllerDelegate,
-                                              SPKGalleryFilterViewControllerDelegate>
+                                              UISearchBarDelegate>
 // Folders open in the same page, so the bars never flash. `folderTrail` is the path to the
 // current one, and `folderScrollOffsets` where each list was.
 @property (nonatomic, copy, nullable) NSString *folderPath;
@@ -78,10 +76,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 @property (nonatomic, assign) NSInteger gridColumns;
 @property (nonatomic, assign) SPKGallerySortMode sortMode;
 @property (nonatomic, assign) BOOL sortGroupByMediaType;
-@property (nonatomic, strong) NSMutableSet<NSNumber *> *filterTypes;
-@property (nonatomic, strong) NSMutableSet<NSNumber *> *filterSources;
-@property (nonatomic, assign) BOOL filterFavoritesOnly;
-@property (nonatomic, strong) NSMutableSet<NSString *> *filterUsernames;
+@property (nonatomic, strong) SPKGalleryFilter *filter;
 @property (nonatomic, strong) UIBarButtonItem *cachedSearchToolbarItem;
 
 - (void)presentInOwnWindowAbove:(UIViewController *)presenter navigationController:(UINavigationController *)nav;
@@ -211,10 +206,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
         _gridColumns = SPKGalleryGridColumns();
         _sortMode = SPKGallerySortModeDateAddedDesc;
         _sortGroupByMediaType = NO;
-        _filterTypes = [NSMutableSet set];
-        _filterSources = [NSMutableSet set];
-        _filterFavoritesOnly = NO;
-        _filterUsernames = [NSMutableSet set];
+        _filter = [SPKGalleryFilter new];
     }
     return self;
 }
@@ -386,25 +378,12 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
                                 : [self filePredicateForFolderPath:self.folderPath includeDescendants:NO];
     if (basePred) [predicates addObject:basePred];
 
-    NSPredicate *filterPred = [SPKGalleryFilterViewController predicateForTypes:self.filterTypes
-                                                                        sources:self.filterSources
-                                                                  favoritesOnly:self.filterFavoritesOnly
-                                                                      usernames:self.filterUsernames
-                                                                     folderPath:self.folderPath
-                                                                  scopeToFolder:NO];
-    if (filterPred) [predicates addObject:filterPred];
+    if (self.filter.predicate)
+        [predicates addObject:self.filter.predicate];
 
     request.predicate = predicates.count > 0 ? [NSCompoundPredicate andPredicateWithSubpredicates:predicates] : nil;
 
-    NSArray<NSSortDescriptor *> *sortDescriptors = [SPKGallerySortViewController sortDescriptorsForMode:self.sortMode groupByMediaType:self.sortGroupByMediaType];
-    if (sortDescriptors.count > 0) {
-        request.sortDescriptors = sortDescriptors;
-    } else {
-        request.sortDescriptors = @[
-            [NSSortDescriptor sortDescriptorWithKey:@"dateAdded" ascending:NO],
-            [NSSortDescriptor sortDescriptorWithKey:@"relativePath" ascending:YES selector:@selector(localizedStandardCompare:)]
-        ];
-    }
+    request.sortDescriptors = SPKGallerySortDescriptors(self.sortMode, self.sortGroupByMediaType);
 
     NSArray<SPKGalleryFile *> *fetched = [[SPKGalleryCoreDataStack shared].viewContext executeFetchRequest:request error:nil] ?: @[];
     NSMutableArray<SPKGalleryFile *> *existing = [NSMutableArray arrayWithCapacity:fetched.count];
@@ -558,54 +537,13 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 
 #pragma mark - Sort & Filter Presentation
 
-- (void)configureGallerySheetForNavigation:(UINavigationController *)nav {
-    nav.modalPresentationStyle = UIModalPresentationPageSheet;
-    UISheetPresentationController *sheet = nav.sheetPresentationController;
-    if (sheet) {
-        sheet.detents = @[
-            UISheetPresentationControllerDetent.mediumDetent,
-            UISheetPresentationControllerDetent.largeDetent
-        ];
-        sheet.prefersGrabberVisible = YES;
-    }
-}
-
-- (CGFloat)sheetFitHeightForContentHeight:(CGFloat)contentHeight {
-    CGFloat bottomSafe = self.view.window.safeAreaInsets.bottom;
-    CGFloat navBar = 56.0;
-    return navBar + contentHeight + bottomSafe + 8.0;
-}
-
-- (CGFloat)sheetContentWidth {
-    return CGRectGetWidth(self.view.bounds);
-}
-
 - (void)presentSort {
-    SPKGallerySortViewController *vc = [[SPKGallerySortViewController alloc] init];
-    vc.delegate = self;
-    vc.currentSortMode = self.sortMode;
-    vc.currentGroupByMediaType = self.sortGroupByMediaType;
-    UINavigationController *nav = [[SPKChromeNavigationController alloc] initWithRootViewController:vc];
-    [self configureGallerySheetForNavigation:nav];
-
-    UISheetPresentationController *sheet = nav.sheetPresentationController;
-    if (sheet) {
-        if (@available(iOS 16.0, *)) {
-            CGFloat fitHeight = [self sheetFitHeightForContentHeight:[vc spkContentHeightForWidth:[self sheetContentWidth]]];
-            UISheetPresentationControllerDetent *fit = [UISheetPresentationControllerDetent
-                customDetentWithIdentifier:@"sparkle.picker.sort.fit"
-                                  resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> context) {
-                                      return MIN(context.maximumDetentValue, fitHeight);
-                                  }];
-            sheet.detents = @[ fit ];
-            sheet.selectedDetentIdentifier = fit.identifier;
-        } else {
-            sheet.detents = @[ UISheetPresentationControllerDetent.mediumDetent ];
-        }
-        sheet.prefersScrollingExpandsWhenScrolledToEdge = NO;
-    }
-
-    [self presentViewController:nav animated:YES completion:nil];
+    __weak typeof(self) weakSelf = self;
+    SPKGalleryPresentSort(self, self.sortMode, self.sortGroupByMediaType, ^(SPKGallerySortMode mode, BOOL groupsByType) {
+        weakSelf.sortMode = mode;
+        weakSelf.sortGroupByMediaType = groupsByType;
+        [weakSelf reloadData];
+    });
 }
 
 - (NSArray<NSString *> *)availableSourceUsernames {
@@ -623,63 +561,12 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
 }
 
 - (void)presentFilter {
-    SPKGalleryFilterViewController *vc = [[SPKGalleryFilterViewController alloc] init];
-    vc.delegate = self;
-    vc.filterTypes = self.filterTypes;
-    vc.filterSources = self.filterSources;
-    vc.filterFavoritesOnly = self.filterFavoritesOnly;
-    vc.filterUsernames = [self.filterUsernames mutableCopy];
-    NSArray<NSString *> *available = [self availableSourceUsernames];
-    vc.availableUsernames = available.count > 1 ? available : @[];
-    UINavigationController *nav = [[SPKChromeNavigationController alloc] initWithRootViewController:vc];
-    [self configureGallerySheetForNavigation:nav];
-
-    UISheetPresentationController *sheet = nav.sheetPresentationController;
-    if (sheet) {
-        if (@available(iOS 16.0, *)) {
-            CGFloat fitHeight = [self sheetFitHeightForContentHeight:[vc spkContentHeightForWidth:[self sheetContentWidth]]];
-            UISheetPresentationControllerDetent *fit = [UISheetPresentationControllerDetent
-                customDetentWithIdentifier:@"sparkle.picker.filter.fit"
-                                  resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> context) {
-                                      return MIN(context.maximumDetentValue, fitHeight);
-                                  }];
-            sheet.detents = @[ fit ];
-            sheet.selectedDetentIdentifier = fit.identifier;
-        } else {
-            sheet.detents = @[ UISheetPresentationControllerDetent.mediumDetent ];
-        }
-        sheet.prefersScrollingExpandsWhenScrolledToEdge = NO;
-    }
-
-    [self presentViewController:nav animated:YES completion:nil];
-}
-
-#pragma mark - Sort & Filter Delegates
-
-- (void)sortController:(SPKGallerySortViewController *)controller didSelectSortMode:(SPKGallerySortMode)mode groupByMediaType:(BOOL)groupByMediaType {
-    self.sortMode = mode;
-    self.sortGroupByMediaType = groupByMediaType;
-    [self reloadData];
-}
-
-- (void)filterController:(SPKGalleryFilterViewController *)controller
-           didApplyTypes:(NSSet<NSNumber *> *)types
-                 sources:(NSSet<NSNumber *> *)sources
-           favoritesOnly:(BOOL)favoritesOnly
-               usernames:(NSSet<NSString *> *)usernames {
-    self.filterTypes = [types mutableCopy];
-    self.filterSources = [sources mutableCopy];
-    self.filterFavoritesOnly = favoritesOnly;
-    self.filterUsernames = [usernames mutableCopy] ?: [NSMutableSet set];
-    [self reloadData];
-}
-
-- (void)filterControllerDidClear:(SPKGalleryFilterViewController *)controller {
-    [self.filterTypes removeAllObjects];
-    [self.filterSources removeAllObjects];
-    self.filterFavoritesOnly = NO;
-    [self.filterUsernames removeAllObjects];
-    [self reloadData];
+    __weak typeof(self) weakSelf = self;
+    [self.filter presentFromController:self
+                                people:[self availableSourceUsernames]
+                                change:^{
+                                    [weakSelf reloadData];
+                                }];
 }
 
 - (void)handleGridPinch:(UIPinchGestureRecognizer *)pinch {
@@ -720,7 +607,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectZero];
     label.translatesAutoresizingMaskIntoConstraints = NO;
     label.textColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    label.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightMedium];
+    label.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
     label.textAlignment = NSTextAlignmentCenter;
     label.numberOfLines = 0;
     [_emptyStateView addSubview:label];
@@ -770,8 +657,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
     if (!empty)
         return;
 
-    BOOL hasFilters = self.filterTypes.count > 0 || self.filterSources.count > 0 ||
-                      self.filterFavoritesOnly || self.filterUsernames.count > 0;
     NSString *query = [self.searchQuery stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *folderName = self.folderPath.length > 0 ? self.folderPath.lastPathComponent : nil;
 
@@ -783,7 +668,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryPickerViewMode) {
         subtitle = (!self.searchAllFolders && folderName.length > 0)
                        ? @"Nothing in this folder matches your search. Try All folders."
                        : @"No media matches your search.";
-    } else if (hasFilters) {
+    } else if (self.filter.isActive) {
         title = @"No matching files";
         subtitle = @"Try adjusting your filters.";
     } else if (folderName.length > 0) {

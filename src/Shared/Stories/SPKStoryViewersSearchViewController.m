@@ -361,7 +361,7 @@ static UIImage *SPKViewerStarImage(BOOL filled, CGFloat pointSize) {
             [self applyFilter];
             [self.view setNeedsLayout];
             if (error && viewers.count == 0) {
-                self.emptyStateTitle.text = @"Couldn't load viewers";
+                self.emptyStateTitle.text = @"Could not load the viewers";
                 self.emptyStateSubtitle.text = error.localizedDescription ?: @"Please try again.";
             }
         }];
@@ -538,7 +538,7 @@ static UIImage *SPKViewerStarImage(BOOL filled, CGFloat pointSize) {
     if (!isEmpty)
         return;
     // Keeps the text of an error.
-    if ([self.emptyStateTitle.text isEqualToString:@"Couldn't load viewers"])
+    if ([self.emptyStateTitle.text isEqualToString:@"Could not load the viewers"])
         return;
     self.emptyStateIcon.image = [SPKAssetUtils instagramIconNamed:@"users_empty" pointSize:96.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
     if (self.searchText.length || self.filter != SPKViewerFilterAll) {

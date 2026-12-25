@@ -81,6 +81,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
     startMuted.requiresRestart = YES;
     startMuted.helpText = @"Reels start without sound until you unmute them. Applies to every account.";
     startMuted.searchKeywords = @"start reels muted keep muted sound volume mute";
+    SPKSettingApplyState(startMuted, @"No sound until you unmute", @"With sound, as Instagram decides");
 
     return @[ tapOnReel, holdToPause, playbackControls, startMuted ];
 }

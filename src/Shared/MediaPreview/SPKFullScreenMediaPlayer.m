@@ -113,35 +113,6 @@ static SPKGallerySource SPKGallerySourceForPlaybackSource(
     }
 }
 
-static NSString *SPKCopiedDownloadURLTitleForPlaybackSource(
-    SPKFullScreenPlaybackSource playbackSource, BOOL plural) {
-    NSString *noun = nil;
-    switch (playbackSource) {
-    case SPKFullScreenPlaybackSourceStories:
-        noun = @"Story";
-        break;
-    case SPKFullScreenPlaybackSourceReels:
-        noun = @"Reel";
-        break;
-    case SPKFullScreenPlaybackSourceFeed:
-        noun = @"Post";
-        break;
-    case SPKFullScreenPlaybackSourceProfile:
-    case SPKFullScreenPlaybackSourceDirect:
-    case SPKFullScreenPlaybackSourceInstants:
-    case SPKFullScreenPlaybackSourceUnknown:
-    default:
-        noun = nil;
-        break;
-    }
-
-    NSString *urlWord = plural ? @"URLs" : @"URL";
-    return noun.length > 0
-               ? [NSString
-                     stringWithFormat:@"%@ download %@ copied", noun, urlWord]
-               : [NSString stringWithFormat:@"Download %@ copied", urlWord];
-}
-
 static UIViewController *
 SPKPreviewPresenterForContext(SPKFullScreenPlaybackSource playbackSource,
                               UIViewController *sourceController) {
@@ -295,8 +266,6 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
 
     // Missing files are found when they are shown, since checking thousands of them is slow.
     NSInteger adjustedIndex = MAX(0, MIN(index, (NSInteger)files.count - 1));
-    SPKNotify(kSPKNotificationMediaPreviewOpenGallery, @"Opened Gallery media",
-              nil, @"media", SPKNotificationToneInfo);
 
     SPKFullScreenMediaPlayer *player = [[SPKFullScreenMediaPlayer alloc] init];
     player.isFromGallery = YES;
@@ -794,7 +763,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
         _saveGalleryItem = SPKMediaChromeBottomBarButtonItem(
             @"sparkle_gallery", @"Save to Gallery", self, @selector(saveToGallery));
         _downloadURLItem = SPKMediaChromeBottomBarButtonItem(
-            @"link", @"Copy download URL", self,
+            @"link", @"Copy download link", self,
             @selector(copyDownloadURLForCurrentItem));
     }
 
@@ -1347,8 +1316,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
               SPKNotificationToneError);
 }
 
-- (void)dismissGalleryFlowForOriginOpenWithCompletion:
-    (void (^)(void))completion {
+- (void)dismissGalleryFlowForOriginOpen {
     UIViewController *previewContainer = self.navigationController ?: self;
     UIViewController *galleryPresenter =
         previewContainer.presentingViewController;
@@ -1373,9 +1341,6 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                                                   [self.delegate
                                                                           fullScreenMediaPlayerDidDismiss];
                                                               }
-                                                              if (completion) {
-                                                                  completion();
-                                                              }
                                                           }];
                                }];
         return;
@@ -1392,9 +1357,6 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                        respondsToSelector:@selector(fullScreenMediaPlayerDidDismiss)]) {
                                    [self.delegate fullScreenMediaPlayerDidDismiss];
                                }
-                               if (completion) {
-                                   completion();
-                               }
                            }];
 }
 
@@ -1410,41 +1372,29 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     if ([SPKGalleryOriginController openOriginalPostForGalleryFile:file
                                                fromViewController:self
                                                    legacyFallback:^{
-                                                       [weakSelf dismissGalleryFlowForOriginOpenWithCompletion:^{
-                                                           SPKNotify(kSPKNotificationGalleryOpenOriginal, [NSString stringWithFormat:@"Opened %@", noun],
-                                                                     nil, @"external_link",
-                                                                     SPKNotificationToneForIconResource(@"external_link"));
-                                                       }];
+                                                       [weakSelf dismissGalleryFlowForOriginOpen];
                                                    }
                                                         onDismiss:^{
                                                             [weakSelf resumeAfterNavigationBack];
                                                         }]) {
         // The post is on screen.
     } else {
-        [self showGalleryOpenFailureMessage:[NSString stringWithFormat:@"Unable to open %@", noun]
+        [self showGalleryOpenFailureMessage:[NSString stringWithFormat:@"Could not open the %@", noun]
                            actionIdentifier:kSPKNotificationGalleryOpenOriginal];
     }
 }
 
 - (void)openProfileForCurrentGalleryItem {
     SPKGalleryFile *file = self.currentItem.galleryFile;
-    // Once the profile is open.
     __weak __typeof(self) weakSelf = self;
     // Pauses, or the sound would continue under the profile.
     [self pauseForNavigationAway];
     [SPKGalleryOriginController openProfileForGalleryFile:file
                                       fromViewController:self
-                                              completion:^(BOOL success, BOOL didLink) {
-                                                  if (success) {
-                                                      // Another message says it already.
-                                                      if (!didLink)
-                                                          SPKNotify(kSPKNotificationGalleryOpenProfile, @"Opened profile", nil,
-                                                                    @"user_circle",
-                                                                    SPKNotificationToneForIconResource(@"user_circle"));
-                                                  } else {
-                                                      [weakSelf showGalleryOpenFailureMessage:@"Unable to open profile"
+                                              completion:^(BOOL success) {
+                                                  if (!success)
+                                                      [weakSelf showGalleryOpenFailureMessage:@"Could not open the profile"
                                                                              actionIdentifier:kSPKNotificationGalleryOpenProfile];
-                                                  }
                                               }];
 }
 
@@ -1525,7 +1475,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     }
 
     if (!url || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
-        SPKNotify(@"spk.trim.preview", @"Cannot trim",
+        SPKNotify(@"spk.trim.preview", @"Could not trim",
                   @"The media file is unavailable.", @"error_filled",
                   SPKNotificationToneError);
         return;
@@ -1629,7 +1579,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                                     presenter:self];
             return;
         }
-        SPKNotify(@"spk.photoedit.load", @"Cannot edit",
+        SPKNotify(@"spk.photoedit.load", @"Could not edit",
                   @"The image file is unavailable.", @"error_filled",
                   SPKNotificationToneError);
         return;
@@ -1946,7 +1896,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     if (!type || ![type conformsToType:UTTypeAudio])
         type = UTTypeMPEG4Audio;
     [UIPasteboard generalPasteboard].items = @[ @{type.identifier : data} ];
-    SPKNotify(kSPKNotificationMediaPreviewCopy, @"Copied audio to clipboard", nil,
+    SPKNotify(kSPKNotificationMediaPreviewCopy, @"Copied audio", nil,
               @"circle_check_filled", SPKNotificationToneSuccess);
     return YES;
 }
@@ -2189,7 +2139,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     BOOL plural = links.count > 1;
     SPKNotify(
         kSPKActionCopyDownloadLink,
-        SPKCopiedDownloadURLTitleForPlaybackSource(self.playbackSource, plural),
+        plural ? @"Copied download links" : @"Copied download link",
         plural ? [NSString stringWithFormat:@"%lu items", (unsigned long)links.count] : nil,
         @"circle_check_filled", SPKNotificationToneSuccess);
 }
@@ -2685,8 +2635,6 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
                 activityItem = item.image;
             }
         }
-        SPKNotify(kSPKNotificationMediaPreviewShare, @"Opened share sheet", nil,
-                  @"share", SPKNotificationToneInfo);
         UIActivityViewController *acVC = [[UIActivityViewController alloc]
             initWithActivityItems:@[ activityItem ]
             applicationActivities:nil];
@@ -2732,7 +2680,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         UIImage *image = item.image ?: [UIImage imageWithData:imageData];
         if (image) {
             [[UIPasteboard generalPasteboard] setImage:image];
-            SPKNotify(kSPKNotificationMediaPreviewCopy, @"Copied photo to clipboard",
+            SPKNotify(kSPKNotificationMediaPreviewCopy, @"Copied photo",
                       nil, @"circle_check_filled", SPKNotificationToneSuccess);
         }
     } else {
@@ -2740,7 +2688,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
         if (data) {
             [[UIPasteboard generalPasteboard] setData:data
                                     forPasteboardType:@"public.mpeg-4"];
-            SPKNotify(kSPKNotificationMediaPreviewCopy, @"Copied video to clipboard",
+            SPKNotify(kSPKNotificationMediaPreviewCopy, @"Copied video",
                       nil, @"circle_check_filled", SPKNotificationToneSuccess);
         }
     }
@@ -2780,7 +2728,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
     NSError *err;
     [item.galleryFile removeWithError:&err];
     if (err) {
-        SPKNotify(kSPKNotificationMediaPreviewDeleteGallery, @"Failed to delete",
+        SPKNotify(kSPKNotificationMediaPreviewDeleteGallery, @"Could not delete",
                   err.localizedDescription, @"error_filled",
                   SPKNotificationToneError);
         return;

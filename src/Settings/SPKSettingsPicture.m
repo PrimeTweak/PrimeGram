@@ -16,7 +16,7 @@ static CGFloat const kSPKPictureCaptionSignSide = 17.0;
 static CGFloat const kSPKPictureHiddenAlpha = 0.24;
 static CGFloat const kSPKPictureWideElement = 170.0;  // wider ones move less
 static NSTimeInterval const kSPKPictureHoldDuration = 0.43;
-static NSTimeInterval const kSPKPictureMessageDuration = 2.6;
+NSTimeInterval const SPKPictureMessageDuration = 2.6;
 
 #pragma mark - Part
 
@@ -144,6 +144,12 @@ NSAttributedString *SPKPictureGestures(NSArray<NSArray<NSString *> *> *gestures,
         [text appendAttributedString:SPKPictureCaption([@"  " stringByAppendingString:gesture[1]], YES)];
         [text appendAttributedString:SPKPictureCaption(gesture[2], NO)];
     }
+    return text;
+}
+
+NSAttributedString *SPKPictureChange(NSString *name, NSString *outcome) {
+    NSMutableAttributedString *text = [SPKPictureCaption(name, YES) mutableCopy];
+    [text appendAttributedString:SPKPictureCaption([@" " stringByAppendingString:outcome], NO)];
     return text;
 }
 
@@ -436,14 +442,12 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 }
 
 - (void)showChangeOf:(NSString *)name outcome:(NSString *)outcome {
-    NSMutableAttributedString *text = [SPKPictureCaption(name, YES) mutableCopy];
-    [text appendAttributedString:SPKPictureCaption([@" " stringByAppendingString:outcome], NO)];
-    _caption.attributedText = text;
-    _caption.accessibilityLabel = text.string;
-    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, text.string);
+    _caption.attributedText = SPKPictureChange(name, outcome);
+    _caption.accessibilityLabel = _caption.attributedText.string;
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, _caption.accessibilityLabel);
     NSUInteger message = ++_messageCount;
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKPictureMessageDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SPKPictureMessageDuration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf endMessage:message];
     });
 }

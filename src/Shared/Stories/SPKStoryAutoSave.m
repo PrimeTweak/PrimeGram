@@ -12,7 +12,6 @@
 #import "../Gallery/SPKGalleryFile.h"
 #import "../Gallery/SPKGallerySaveMetadata.h"
 #import "../Messages/SPKDirectUserResolver.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
 #import "../UI/SPKUserListViewController.h"
 #import "SPKStoryContext.h"
@@ -270,7 +269,7 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
 
 - (void)presentError:(NSString *)message {
     [SPKDialog presentFromController:self
-                                                  title:@"Unable to add user"
+                                                  title:@"Could not add this person"
                                                 message:message
                                                 actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }
@@ -312,7 +311,7 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
 
                                       NSString *pk = SPKStringFromValue(user[@"pk"] ?: user[@"id"]);
                                       if (pk.length == 0) {
-                                          [strongSelf presentError:@"Could not resolve this user's Instagram ID."];
+                                          [strongSelf presentError:@"Instagram did not find this account."];
                                           return;
                                       }
                                       NSString *resolvedUsername = SPKStringFromValue(user[@"username"]) ?: username;

@@ -104,7 +104,7 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
 
     _checkmarkView = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"circle_check_filled" pointSize:18.0]];
     _checkmarkView.translatesAutoresizingMaskIntoConstraints = NO;
-    _checkmarkView.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    _checkmarkView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     _checkmarkView.hidden = YES;
     [self.contentView addSubview:_checkmarkView];
 
@@ -171,14 +171,11 @@ static NSString *SPKIconPickerWrappedTitle(NSString *title) {
 - (void)applySelected:(BOOL)selected {
     self.checkmarkView.hidden = !selected;
     if (selected)
-        self.contentView.layer.borderColor = [SPKUtils SPKColor_InstagramBlue].CGColor;
+        self.contentView.layer.borderColor = [SPKUtils SPKColor_InstagramPrimaryText].CGColor;
     self.contentView.layer.borderWidth = selected ? 2.0 : 0.0;
-    self.contentView.backgroundColor = selected
-                                           ? [[SPKUtils SPKColor_InstagramBlue] colorWithAlphaComponent:0.12]
-                                           : [SPKUtils SPKColor_InstagramSecondaryBackground];
-    if (_style == SPKIconPickerCellStyleGlyph) {
-        self.iconView.tintColor = selected ? [SPKUtils SPKColor_InstagramBlue] : [SPKUtils SPKColor_InstagramPrimaryText];
-    }
+    self.contentView.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
+    if (_style == SPKIconPickerCellStyleGlyph)
+        self.iconView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 }
 
 - (void)configureWithTitle:(NSString *)title image:(UIImage *)image style:(SPKIconPickerCellStyle)style selected:(BOOL)selected {

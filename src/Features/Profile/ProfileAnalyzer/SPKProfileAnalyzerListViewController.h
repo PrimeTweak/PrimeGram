@@ -4,7 +4,6 @@
 NS_ASSUME_NONNULL_BEGIN
 
 typedef NS_ENUM(NSInteger, SPKPAListKind) {
-    SPKPAListKindPlain,         // no button
     SPKPAListKindUnfollow,      // followed: Unfollow
     SPKPAListKindFollow,        // not followed: Follow
     SPKPAListKindProfileUpdate, // before → after

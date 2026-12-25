@@ -10,7 +10,6 @@
 #import "Shared/Gallery/SPKGalleryPaths.h"
 #import "Shared/MediaPreview/SPKMediaCacheManager.h"
 #import "Shared/Settings/SPKSettingsLockManager.h"
-#import "Shared/UI/SPKIGAlertPresenter.h"
 #import "Shared/Messages/SPKDirectUserResolver.h"
 #import "Shared/UI/SPKMediaChrome.h"
 #import "Networking/SPKInstagramAPI.h"
@@ -2299,32 +2298,20 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
 
 // MARK: Alerts
 
-+ (BOOL)showConfirmation:(void (^)(void))okHandler title:(NSString *)title message:(NSString *)message {
-    return [self showConfirmation:okHandler cancelHandler:nil title:title message:message];
++ (void)showConfirmation:(void (^)(void))okHandler title:(NSString *)title message:(NSString *)message {
+    [self showConfirmation:okHandler cancelHandler:nil title:title message:message];
 }
 
-+ (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title message:(NSString *)message {
++ (void)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title message:(NSString *)message {
+    NSString *verb = [title componentsSeparatedByString:@" "].firstObject;
     [SPKDialog presentFromController:topMostController()
-                                                  title:title ?: @"Confirm action"
-                                                message:message ?: @"This cannot be undone."
-                                                actions:@[
-                                                    [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                style:SPKDialogActionStyleCancel
-                                                                              handler:^{
-                                                                                  if (cancelHandler)
-                                                                                      cancelHandler();
-                                                                              }],
-                                                    [SPKDialogAction actionWithTitle:@"Confirm"
-                                                                                style:SPKDialogActionStyleDefault
-                                                                              handler:^{
-                                                                                  if (okHandler)
-                                                                                      okHandler();
-                                                                              }],
-                                                ]];
-    return YES;
-};
-
-;
+                               title:title
+                             message:message
+                             actions:@[
+                                 [SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:cancelHandler],
+                                 [SPKDialogAction actionWithTitle:verb style:SPKDialogActionStyleDefault handler:okHandler]
+                             ]];
+}
 
 + (void)showRestartConfirmation {
     [SPKDialog presentFromController:topMostController()

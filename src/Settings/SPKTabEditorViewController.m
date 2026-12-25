@@ -1,25 +1,11 @@
 #import "SPKTabEditorViewController.h"
 
-
-#import "../AssetUtils.h"
 #import "../Shared/Navigation/SPKTabConfiguration.h"
-#import "../Shared/UI/SPKChipBar.h"
 #import "../Shared/UI/SPKDialog.h"
 #import "../Shared/UI/SPKMediaChrome.h"
 #import "SPKSettingsHelpSheetViewController.h"
+#import "SPKTabBarPicture.h"
 #import "SPKTopicSettingsSupport.h"
-
-static CGFloat const kSPKTabPreviewInset = 14.0;
-static CGFloat const kSPKTabPreviewScreenHeight = 34.0;
-static CGFloat const kSPKTabPreviewItemsHeight = 46.0;
-static CGFloat const kSPKTabPreviewIndicatorHeight = 16.0;
-static CGFloat const kSPKTabPreviewGlyphSize = 24.0;
-static CGFloat const kSPKTabEditorCaptionInset = 16.0;
-static CGFloat const kSPKTabEditorChipBarHeight = 50.0;
-static CGFloat const kSPKTabEditorVisibilityGlyphSize = 22.0;
-
-// The tab or menu of a row.
-static NSString *const kSPKTabEditorTabKey = @"spk_tabIdentifier";
 
 NSString *SPKTabEditorLayoutSummary(void) {
     NSString *layout = SPKNormalizedTabLayout([SPKUtils getStringPref:SPKPrefTabLayout]);
@@ -38,179 +24,11 @@ static NSString *SPKTabEditorSwipeTitle(NSString *mode) {
     return @"Default";
 }
 
-static UIColor *SPKTabEditorStrokeColor(void) {
-    return [SPKUtils SPKColor_InstagramSeparator];
-}
-
-#pragma mark - Preview
-
-// A small drawing of the tab bar being edited, with the opening tab marked.
-@interface SPKTabEditorPreviewView : UIView
-- (void)configureWithIcons:(NSArray<NSString *> *)icons selectedIndex:(NSUInteger)selectedIndex showsHeaderLink:(BOOL)showsHeaderLink;
-@end
-
-@implementation SPKTabEditorPreviewView {
-    UIView *_card;
-    UIView *_headerLink;
-    UIStackView *_itemStack;
-}
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    if (!self)
-        return nil;
-
-    _card = [UIView new];
-    _card.translatesAutoresizingMaskIntoConstraints = NO;
-    _card.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
-    _card.layer.cornerRadius = 12.0;
-    _card.layer.cornerCurve = kCACornerCurveContinuous;
-    _card.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-    _card.layer.borderColor = SPKTabEditorStrokeColor().CGColor;
-    _card.clipsToBounds = YES;
-    [self addSubview:_card];
-
-    // The Classic layout keeps Messages in the feed header.
-    _headerLink = [UIView new];
-    _headerLink.translatesAutoresizingMaskIntoConstraints = NO;
-    [_card addSubview:_headerLink];
-
-    UIView *wordmark = [UIView new];
-    wordmark.translatesAutoresizingMaskIntoConstraints = NO;
-    wordmark.backgroundColor = [[SPKUtils SPKColor_InstagramSecondaryText] colorWithAlphaComponent:0.3];
-    wordmark.layer.cornerRadius = 4.0;
-    [_headerLink addSubview:wordmark];
-
-    UIImageView *messages = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:SPKTabIconName(SPKTabIdentifierDirect)
-                                                                                       pointSize:20.0
-                                                                                   renderingMode:UIImageRenderingModeAlwaysTemplate]];
-    messages.translatesAutoresizingMaskIntoConstraints = NO;
-    messages.contentMode = UIViewContentModeScaleAspectFit;
-    messages.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    [_headerLink addSubview:messages];
-
-    UIView *bar = [UIView new];
-    bar.translatesAutoresizingMaskIntoConstraints = NO;
-    bar.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    [_card addSubview:bar];
-
-    UIView *rule = [UIView new];
-    rule.translatesAutoresizingMaskIntoConstraints = NO;
-    rule.backgroundColor = SPKTabEditorStrokeColor();
-    [bar addSubview:rule];
-
-    _itemStack = [UIStackView new];
-    _itemStack.translatesAutoresizingMaskIntoConstraints = NO;
-    _itemStack.axis = UILayoutConstraintAxisHorizontal;
-    _itemStack.distribution = UIStackViewDistributionFillEqually;
-    _itemStack.alignment = UIStackViewAlignmentFill;
-    [bar addSubview:_itemStack];
-
-    UIView *homeIndicator = [UIView new];
-    homeIndicator.translatesAutoresizingMaskIntoConstraints = NO;
-    homeIndicator.backgroundColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    homeIndicator.layer.cornerRadius = 2.5;
-    [bar addSubview:homeIndicator];
-
-    CGFloat hairline = 1.0 / UIScreen.mainScreen.scale;
-    [NSLayoutConstraint activateConstraints:@[
-        [_card.topAnchor constraintEqualToAnchor:self.topAnchor],
-        [_card.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-        [_card.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:kSPKTabPreviewInset],
-        [_card.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-kSPKTabPreviewInset],
-
-        [_headerLink.topAnchor constraintEqualToAnchor:_card.topAnchor],
-        [_headerLink.bottomAnchor constraintEqualToAnchor:bar.topAnchor],
-        [_headerLink.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor constant:14.0],
-        [_headerLink.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor constant:-14.0],
-        [wordmark.leadingAnchor constraintEqualToAnchor:_headerLink.leadingAnchor],
-        [wordmark.centerYAnchor constraintEqualToAnchor:_headerLink.centerYAnchor],
-        [wordmark.widthAnchor constraintEqualToConstant:52.0],
-        [wordmark.heightAnchor constraintEqualToConstant:8.0],
-        [messages.trailingAnchor constraintEqualToAnchor:_headerLink.trailingAnchor],
-        [messages.centerYAnchor constraintEqualToAnchor:_headerLink.centerYAnchor],
-        [messages.widthAnchor constraintEqualToConstant:20.0],
-        [messages.heightAnchor constraintEqualToConstant:20.0],
-
-        [bar.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor],
-        [bar.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor],
-        [bar.bottomAnchor constraintEqualToAnchor:_card.bottomAnchor],
-        [bar.heightAnchor constraintEqualToConstant:kSPKTabPreviewItemsHeight + kSPKTabPreviewIndicatorHeight],
-        [rule.topAnchor constraintEqualToAnchor:bar.topAnchor],
-        [rule.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
-        [rule.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor],
-        [rule.heightAnchor constraintEqualToConstant:hairline],
-
-        [_itemStack.topAnchor constraintEqualToAnchor:bar.topAnchor],
-        [_itemStack.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:8.0],
-        [_itemStack.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-8.0],
-        [_itemStack.heightAnchor constraintEqualToConstant:kSPKTabPreviewItemsHeight],
-
-        [homeIndicator.centerXAnchor constraintEqualToAnchor:bar.centerXAnchor],
-        [homeIndicator.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor constant:-7.0],
-        [homeIndicator.widthAnchor constraintEqualToConstant:96.0],
-        [homeIndicator.heightAnchor constraintEqualToConstant:5.0],
-    ]];
-    return self;
-}
-
-// Layer colors do not follow the light or dark mode by themselves.
-- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
-    [super traitCollectionDidChange:previousTraitCollection];
-    _card.layer.borderColor = [SPKTabEditorStrokeColor() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
-}
-
-- (UIView *)itemViewWithIcon:(NSString *)iconName selected:(BOOL)selected {
-    UIView *item = [UIView new];
-
-    UIImageView *glyph = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:iconName
-                                                                                     pointSize:kSPKTabPreviewGlyphSize
-                                                                                 renderingMode:UIImageRenderingModeAlwaysTemplate]];
-    glyph.translatesAutoresizingMaskIntoConstraints = NO;
-    glyph.contentMode = UIViewContentModeScaleAspectFit;
-    glyph.tintColor = selected ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramTertiaryText];
-    [item addSubview:glyph];
-
-    UIView *dot = [UIView new];
-    dot.translatesAutoresizingMaskIntoConstraints = NO;
-    dot.backgroundColor = [SPKUtils SPKColor_InstagramBlue];
-    dot.layer.cornerRadius = 2.5;
-    dot.hidden = !selected;
-    [item addSubview:dot];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [glyph.centerXAnchor constraintEqualToAnchor:item.centerXAnchor],
-        [glyph.centerYAnchor constraintEqualToAnchor:item.centerYAnchor constant:-3.0],
-        [glyph.widthAnchor constraintEqualToConstant:kSPKTabPreviewGlyphSize],
-        [glyph.heightAnchor constraintEqualToConstant:kSPKTabPreviewGlyphSize],
-        [dot.centerXAnchor constraintEqualToAnchor:item.centerXAnchor],
-        [dot.topAnchor constraintEqualToAnchor:glyph.bottomAnchor constant:4.0],
-        [dot.widthAnchor constraintEqualToConstant:5.0],
-        [dot.heightAnchor constraintEqualToConstant:5.0],
-    ]];
-    return item;
-}
-
-- (void)configureWithIcons:(NSArray<NSString *> *)icons selectedIndex:(NSUInteger)selectedIndex showsHeaderLink:(BOOL)showsHeaderLink {
-    _headerLink.hidden = !showsHeaderLink;
-    for (UIView *view in _itemStack.arrangedSubviews) {
-        [_itemStack removeArrangedSubview:view];
-        [view removeFromSuperview];
-    }
-    [icons enumerateObjectsUsingBlock:^(NSString *icon, NSUInteger index, __unused BOOL *stop) {
-        [self->_itemStack addArrangedSubview:[self itemViewWithIcon:icon selected:index == selectedIndex]];
-    }];
-}
-
-@end
-
 #pragma mark - Editor
 
-@interface SPKTabEditorViewController () <SPKChipBarDelegate>
-@property (nonatomic, strong) UIView *headerContainer;
-@property (nonatomic, strong) SPKChipBar *layoutChipBar;
-@property (nonatomic, strong) SPKTabEditorPreviewView *previewView;
-@property (nonatomic, strong) UILabel *captionLabel;
+// Changes wait for the check at the top, since the tab bar is only built when Instagram opens.
+@interface SPKTabEditorViewController () <SPKTabBarPictureDelegate>
+@property (nonatomic, strong) SPKTabBarPicture *picture;
 
 @property (nonatomic, copy) NSString *layoutMode;
 @property (nonatomic, strong) NSMutableArray<NSString *> *order;
@@ -239,8 +57,11 @@ static UIColor *SPKTabEditorStrokeColor(void) {
     [super viewDidLoad];
     // Too few rows for a search.
     self.navigationItem.searchController = nil;
-    [self spk_buildHeader];
-    [self spk_refreshHeader];
+    self.picture = [SPKTabBarPicture new];
+    self.picture.delegate = self;
+    self.picture.frame = CGRectMake(0.0, 0.0, CGRectGetWidth(self.tableView.bounds), self.picture.preferredHeight);
+    self.tableView.tableHeaderView = self.picture;
+    [self spk_refreshPicture];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -249,121 +70,92 @@ static UIColor *SPKTabEditorStrokeColor(void) {
         (![self spk_isDirty] || ![self.persistedSnapshot isEqual:[self spk_storedSnapshot]])) {
         [self spk_loadPersistedValues];
         [self replaceSections:[self spk_sections]];
-        [self spk_refreshHeader];
+        [self spk_refreshPicture];
     }
     [super viewWillAppear:animated];
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    [self spk_layoutHeader];
 }
 
 - (void)setupNavigationItems {
     [super setupNavigationItems];
     if (![self spk_isDirty])
         return;
-    UIBarButtonItem *apply = SPKMediaChromeTopBarButtonItemWithStyle(@"check", self, @selector(spk_applyTapped),
-                                                                    UIBarButtonItemStyleDone,
-                                                                    [SPKUtils SPKColor_InstagramBlue],
-                                                                    @"Apply and restart");
-    SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ apply ]);
+    SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[
+        SPKMediaChromeTopBarButtonItemWithTint(@"check", self, @selector(spk_applyTapped), nil, @"Apply and restart")
+    ]);
 }
 
-#pragma mark Header
+#pragma mark Picture
 
-- (void)spk_buildHeader {
-    self.headerContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.view.bounds), 0)];
-
-    self.layoutChipBar = [[SPKChipBar alloc] init];
-    self.layoutChipBar.delegate = self;
-    self.layoutChipBar.distributesToFit = YES;
-    [self.layoutChipBar setItems:@[ @"Default", @"Custom", @"Classic" ] symbols:nil];
-    [self.headerContainer addSubview:self.layoutChipBar];
-
-    self.previewView = [[SPKTabEditorPreviewView alloc] initWithFrame:CGRectZero];
-    [self.headerContainer addSubview:self.previewView];
-
-    self.captionLabel = [UILabel new];
-    self.captionLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
-    self.captionLabel.adjustsFontForContentSizeCategory = YES;
-    self.captionLabel.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
-    self.captionLabel.numberOfLines = 0;
-    [self.headerContainer addSubview:self.captionLabel];
-
-    self.tableView.tableHeaderView = self.headerContainer;
-}
-
-// A table header needs a fixed size.
-- (void)spk_layoutHeader {
-    CGFloat width = CGRectGetWidth(self.tableView.bounds);
-    if (!self.headerContainer || width <= 0.0)
-        return;
-
-    CGFloat y = 4.0;
-    self.layoutChipBar.frame = CGRectMake(0.0, y, width, kSPKTabEditorChipBarHeight);
-    y += kSPKTabEditorChipBarHeight + 4.0;
-
-    CGFloat previewHeight = kSPKTabPreviewScreenHeight + kSPKTabPreviewItemsHeight + kSPKTabPreviewIndicatorHeight;
-    self.previewView.frame = CGRectMake(0.0, y, width, previewHeight);
-    y += previewHeight + 8.0;
-
-    CGFloat captionWidth = width - 2.0 * kSPKTabEditorCaptionInset;
-    CGFloat captionHeight = ceil([self.captionLabel sizeThatFits:CGSizeMake(captionWidth, CGFLOAT_MAX)].height);
-    self.captionLabel.frame = CGRectMake(kSPKTabEditorCaptionInset, y, captionWidth, captionHeight);
-    y += captionHeight + 4.0;
-
-    CGRect frame = CGRectMake(0.0, 0.0, width, y);
-    if (!CGRectEqualToRect(self.headerContainer.frame, frame)) {
-        self.headerContainer.frame = frame;
-        self.tableView.tableHeaderView = self.headerContainer;
+- (void)spk_refreshPicture {
+    NSArray<NSString *> *tabs = [self spk_tabIdentifiers];
+    NSMutableSet<NSString *> *hidden = [NSMutableSet set];
+    for (NSString *identifier in tabs) {
+        if ([self spk_isHidden:identifier])
+            [hidden addObject:identifier];
     }
+    [self.picture showTabs:tabs hidden:hidden launchTab:[self spk_openingTab] layout:self.layoutMode];
 }
 
-- (void)spk_refreshHeader {
-    if (!self.headerContainer)
-        return;
-    self.layoutChipBar.selectedIndex = [self spk_usesCustomLayout] ? 1 : ([self spk_usesClassicLayout] ? 2 : 0);
-
-    NSMutableArray<NSString *> *shown = [NSMutableArray array];
-    for (NSString *identifier in [self spk_rowIdentifiers]) {
-        if (![self spk_isHidden:identifier])
-            [shown addObject:identifier];
+// Without a launch tab, the app opens on the first one.
+- (NSString *)spk_openingTab {
+    NSString *chosen = SPKTabIdentifierForLaunchPreference(self.launchTab);
+    for (NSString *identifier in [self spk_tabIdentifiers]) {
+        if ([self spk_isHidden:identifier] || [identifier isEqualToString:SPKTabIdentifierCreate])
+            continue;
+        if (!chosen || [identifier isEqualToString:chosen])
+            return identifier;
     }
-    // Without a launch tab, the app opens on the first one.
-    NSString *highlighted = SPKTabIdentifierForLaunchPreference(self.launchTab);
-    if (!highlighted || ![shown containsObject:highlighted]) {
-        highlighted = nil;
-        for (NSString *identifier in shown) {
-            if (![identifier isEqualToString:SPKTabIdentifierCreate]) {
-                highlighted = identifier;
-                break;
-            }
-        }
-    }
-    NSMutableArray<NSString *> *icons = [NSMutableArray arrayWithCapacity:shown.count];
-    for (NSString *identifier in shown)
-        [icons addObject:SPKTabIconName(identifier)];
-    [self.previewView configureWithIcons:icons
-                           selectedIndex:highlighted ? [shown indexOfObject:highlighted] : NSNotFound
-                         showsHeaderLink:[self spk_usesClassicLayout]];
-
-    if ([self spk_usesCustomLayout])
-        self.captionLabel.text = @"Your own order. The only layout that can hold Saved.";
-    else if ([self spk_usesClassicLayout])
-        self.captionLabel.text = @"Instagram's old layout: Messages in the feed header, Create as a tab.";
-    else
-        self.captionLabel.text = @"Instagram decides the order. You can still hide tabs.";
-    [self.view setNeedsLayout];
+    return nil;
 }
 
-- (void)chipBar:(SPKChipBar *)bar didSelectIndex:(NSInteger)index {
-    NSString *layout = index == 1 ? SPKTabLayoutCustom : (index == 2 ? SPKTabLayoutClassic : SPKTabLayoutDefault);
-    if ([layout isEqualToString:self.layoutMode])
-        return;
+- (void)tabBarPicture:(SPKTabBarPicture *)picture didPickLayout:(NSString *)layout {
     self.layoutMode = layout;
     [self spk_normalize];
     [self spk_reload];
+}
+
+- (void)tabBarPicture:(SPKTabBarPicture *)picture didMoveTabsTo:(NSArray<NSString *> *)identifiers {
+    self.order = [SPKNormalizeTabOrder(identifiers) mutableCopy];
+    [self spk_reload];
+}
+
+- (void)tabBarPicture:(SPKTabBarPicture *)picture didTapTab:(NSString *)identifier {
+    BOOL isSaved = [identifier isEqualToString:SPKTabIdentifierSaved];
+    if ([self spk_isLocked:identifier]) {
+        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];
+        [picture shakeTab:identifier];
+        [picture showChangeOf:SPKTabTitle(identifier) outcome:[self spk_isHidden:identifier] ? @"needs the place of a hidden tab" : @"is the last tab"];
+        return;
+    }
+    if (isSaved)
+        self.savedCarrier = [self spk_savedEnabled] ? SPKTabSavedCarrierNone : ([self spk_availableSavedCarrier] ?: SPKTabSavedCarrierNone);
+    else if ([self.hidden containsObject:identifier])
+        [self.hidden removeObject:identifier];
+    else
+        [self.hidden addObject:identifier];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self spk_normalize];
+    [self spk_reload];
+
+    NSString *outcome = [self spk_isHidden:identifier] ? @"hidden" : @"shown";
+    if (isSaved && [self spk_savedEnabled])
+        outcome = [@"takes the place of " stringByAppendingString:SPKTabTitle(self.savedCarrier)];
+    [picture showChangeOf:SPKTabTitle(identifier) outcome:outcome];
+}
+
+- (void)tabBarPictureDidTapInfo:(SPKTabBarPicture *)picture {
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    void (^explain)(NSString *, UIImage *, NSString *) = ^(NSString *title, UIImage *icon, NSString *text) {
+        SPKSetting *row = [SPKSetting staticCellWithTitle:title subtitle:@"" icon:icon];
+        row.helpText = text;
+        [rows addObject:row];
+    };
+    explain(@"How it works", SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular),
+            @"Tap a tab to hide it, and tap it again to bring it back. The dot is the tab Instagram opens on. Nothing changes until you tap the check at the top, which restarts Instagram.");
+    explain(@"Default", SPKSettingsIcon(@"app"), @"Instagram decides the order.");
+    explain(@"Custom", SPKSettingsIcon(@"edit"), @"Your own order: hold a tab to move it. Only this layout can have Saved, which takes the place of a hidden tab.");
+    explain(@"Classic", SPKSettingsIcon(@"history"), @"The old layout of Instagram: Messages at the top of the feed, and Create as a tab, which opens the camera.");
+    [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:rows fromViewController:self];
 }
 
 #pragma mark Staged state
@@ -438,8 +230,8 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     return ![[self spk_snapshot] isEqual:self.persistedSnapshot];
 }
 
-// The rows of the Tabs section, in the order they are drawn.
-- (NSArray<NSString *> *)spk_rowIdentifiers {
+// The tabs of the layout, in the order they are drawn.
+- (NSArray<NSString *> *)spk_tabIdentifiers {
     if ([self spk_usesCustomLayout])
         return self.order;
     if ([self spk_usesClassicLayout])
@@ -477,7 +269,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 
 - (NSArray<NSString *> *)spk_launchCandidates {
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
-    for (NSString *identifier in [self spk_rowIdentifiers]) {
+    for (NSString *identifier in [self spk_tabIdentifiers]) {
         if ([identifier isEqualToString:SPKTabIdentifierCreate] || [identifier isEqualToString:SPKTabIdentifierSaved])
             continue;
         if (![self.hidden containsObject:identifier])
@@ -510,21 +302,6 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     return [self spk_visibleDestinationCount] <= 1 && ![self spk_savedEnabled];
 }
 
-- (NSString *)spk_statusForTab:(NSString *)identifier {
-    if ([identifier isEqualToString:SPKTabIdentifierSaved]) {
-        if (![self spk_savedEnabled])
-            return [self spk_availableSavedCarrier] ? nil : @"Hide a tab first";
-        return [NSString stringWithFormat:@"Replaces %@", SPKTabTitle(self.savedCarrier)];
-    }
-    if ([self.hidden containsObject:identifier])
-        return nil;
-    if ([identifier isEqualToString:SPKTabIdentifierCreate])
-        return @"Opens the camera";
-    if ([identifier isEqualToString:SPKTabIdentifierForLaunchPreference(self.launchTab)])
-        return @"Opens at launch";
-    return nil;
-}
-
 - (NSString *)spk_singleVisibleTab {
     return SPKSingleVisibleTabIdentifier(self.layoutMode, self.hidden, self.savedCarrier);
 }
@@ -532,22 +309,12 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 #pragma mark Sections
 
 - (NSArray *)spk_sections {
-    NSMutableArray *tabRows = [NSMutableArray array];
-    for (NSString *identifier in [self spk_rowIdentifiers])
-        [tabRows addObject:[self spk_rowForTab:identifier]];
-    NSMutableDictionary *tabs = [SPKTopicSection(@"Tabs", tabRows, nil) mutableCopy];
-    tabs[SPKTopicSectionHelpKey] = @"Tap a tab to show or hide it. In Custom, drag the handles to reorder; Saved takes the place of a hidden tab.";
-    tabs[@"allowsReordering"] = @([self spk_usesCustomLayout]);
-
-    NSMutableArray *sections = [NSMutableArray arrayWithObjects:
-                                                   tabs,
-                                                   SPKTopicSection(@"Behavior", @[ [self spk_launchRow], [self spk_swipeRow] ], nil),
-                                                   nil];
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray arrayWithObjects:[self spk_launchRow], [self spk_swipeRow], nil];
     if ([[self spk_singleVisibleTab] isEqualToString:SPKTabIdentifierDirect])
-        [sections addObject:SPKTopicSection(@"Single tab", @[ [self spk_hideTabBarRow] ], nil)];
+        [rows addObject:[self spk_showTabBarRow]];
 
     __weak typeof(self) weakSelf = self;
-    NSMutableArray *actions = [NSMutableArray array];
+    NSMutableArray<SPKSetting *> *actions = [NSMutableArray array];
     if ([self spk_isDirty]) {
         SPKSetting *discard = [SPKSetting buttonCellWithTitle:@"Discard changes"
                                                      subtitle:nil
@@ -559,39 +326,16 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         discard.userInfo = @{@"hidesDisclosure" : @YES};
         [actions addObject:discard];
     }
-    SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset to Instagram default"
+    SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset to default"
                                                subtitle:nil
                                                    icon:SPKSettingsIcon(@"arrow_ccw")
                                                  action:^{
                                                      [weakSelf spk_stageDefaults];
                                                  }];
-    reset.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    reset.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     reset.userInfo = @{@"hidesDisclosure" : @YES};
     [actions addObject:reset];
-    [sections addObject:SPKTopicSection(@"", actions, nil)];
-    return sections;
-}
-
-- (SPKSetting *)spk_rowForTab:(NSString *)identifier {
-    __weak typeof(self) weakSelf = self;
-    SPKSetting *row = [SPKSetting buttonCellWithTitle:SPKTabTitle(identifier)
-                                             subtitle:nil
-                                                 icon:SPKSettingsIcon(SPKTabIconName(identifier))
-                                               action:^{
-                                                   [weakSelf spk_toggleTab:identifier];
-                                               }];
-    NSMutableDictionary *info = [@{kSPKTabEditorTabKey : identifier, @"hidesDisclosure" : @YES} mutableCopy];
-    NSString *status = [self spk_statusForTab:identifier];
-    if (status.length > 0)
-        info[@"accessoryText"] = status;
-    if ([self spk_usesCustomLayout])
-        info[@"showsReorderGrabber"] = @YES;
-    row.userInfo = info;
-    if ([self spk_isHidden:identifier]) {
-        row.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
-        row.iconTintColor = [SPKUtils SPKColor_InstagramTertiaryText];
-    }
-    return row;
+    return @[ SPKTopicSection(@"", rows, nil), SPKTopicSection(@"", actions, nil) ];
 }
 
 // A choice that waits for Apply, like the others.
@@ -644,15 +388,18 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
                                    }];
 }
 
-- (SPKSetting *)spk_hideTabBarRow {
-    SPKSetting *row = [SPKSetting switchCellWithTitle:@"Hide tab bar" icon:SPKSettingsIcon(@"eye_off") defaultsKey:@""];
-    row.helpText = @"Only Messages is left, so the tab bar can go. PrimeGram stays one tap away from the \u2726 button in the Messages header.";
+// Only offered when Messages is the one tab left.
+- (SPKSetting *)spk_showTabBarRow {
+    SPKSetting *row = SPKSwitchSetting(@"Tab bar", @"interface", @"");
+    row.helpText = @"Only Messages is left, so the tab bar can go. PrimeGram stays one tap away, from the \u2726 button at the top of Messages.";
+    row.searchKeywords = @"hide tab bar";
+    SPKSettingApplyState(row, @"Shown under Messages", @"Hidden");
     __weak typeof(self) weakSelf = self;
     row.switchValueProvider = ^BOOL {
-        return weakSelf.hidesTabBarWhenSingle;
+        return !weakSelf.hidesTabBarWhenSingle;
     };
     row.switchChangeHandler = ^(BOOL isOn) {
-        weakSelf.hidesTabBarWhenSingle = isOn;
+        weakSelf.hidesTabBarWhenSingle = !isOn;
         // Waits for the switch to finish its animation.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [weakSelf spk_reload];
@@ -663,83 +410,11 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 
 - (void)spk_reload {
     [self replaceSections:[self spk_sections]];
-    [self spk_refreshHeader];
+    [self spk_refreshPicture];
     [self setupNavigationItems];
 }
 
-#pragma mark Table
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [super tableView:tableView cellForRowAtIndexPath:indexPath];
-    SPKSetting *row = self.sections[indexPath.section][@"rows"][indexPath.row];
-    NSString *identifier = row.userInfo[kSPKTabEditorTabKey];
-    if (identifier) {
-        BOOL hidden = [self spk_isHidden:identifier];
-        BOOL muted = hidden || [self spk_isLocked:identifier];
-        UIImage *glyph = [SPKAssetUtils instagramIconNamed:(hidden ? @"circle" : @"circle_check_filled")
-                                                 pointSize:kSPKTabEditorVisibilityGlyphSize
-                                             renderingMode:UIImageRenderingModeAlwaysTemplate];
-        UIImageView *visibility = [[UIImageView alloc] initWithImage:glyph];
-        visibility.tintColor = muted ? [SPKUtils SPKColor_InstagramTertiaryText] : [SPKUtils SPKColor_InstagramBlue];
-        cell.accessoryView = visibility;
-        cell.accessibilityValue = hidden ? @"Hidden" : @"Shown";
-    }
-    return cell;
-}
-
-- (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
-    [super tableView:tableView moveRowAtIndexPath:sourceIndexPath toIndexPath:destinationIndexPath];
-    NSMutableArray<NSString *> *order = [NSMutableArray array];
-    for (SPKSetting *row in self.sections[sourceIndexPath.section][@"rows"]) {
-        NSString *identifier = row.userInfo[kSPKTabEditorTabKey];
-        if (identifier)
-            [order addObject:identifier];
-    }
-    if (order.count == 0)
-        return;
-    self.order = [SPKNormalizeTabOrder(order) mutableCopy];
-    // Waits for the drop to finish.
-    __weak typeof(self) weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [weakSelf spk_reload];
-    });
-}
-
 #pragma mark Actions
-
-- (void)spk_toggleTab:(NSString *)identifier {
-    if ([self spk_isLocked:identifier]) {
-        [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeWarning];
-        [self spk_shakeRowForTab:identifier];
-        return;
-    }
-    if ([identifier isEqualToString:SPKTabIdentifierSaved])
-        self.savedCarrier = [self spk_savedEnabled] ? SPKTabSavedCarrierNone : ([self spk_availableSavedCarrier] ?: SPKTabSavedCarrierNone);
-    else if ([self.hidden containsObject:identifier])
-        [self.hidden removeObject:identifier];
-    else
-        [self.hidden addObject:identifier];
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-    [self spk_normalize];
-    [self spk_reload];
-}
-
-// Runs after the table reload that follows every row tap.
-- (void)spk_shakeRowForTab:(NSString *)identifier {
-    __weak typeof(self) weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        typeof(self) strongSelf = weakSelf;
-        for (NSIndexPath *indexPath in strongSelf.tableView.indexPathsForVisibleRows) {
-            SPKSetting *row = strongSelf.sections[indexPath.section][@"rows"][indexPath.row];
-            if (![row.userInfo[kSPKTabEditorTabKey] isEqual:identifier])
-                continue;
-            CAKeyframeAnimation *shake = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
-            shake.values = @[ @0, @-8, @8, @-5, @5, @-2, @0 ];
-            shake.duration = 0.35;
-            [[strongSelf.tableView cellForRowAtIndexPath:indexPath].contentView.layer addAnimation:shake forKey:@"spk_shake"];
-        }
-    });
-}
 
 - (void)spk_stageDefaults {
     self.layoutMode = SPKTabLayoutDefault;

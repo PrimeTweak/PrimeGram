@@ -3,7 +3,7 @@
 #import <SafariServices/SafariServices.h>
 
 #import "../../Utils.h"
-#import "../UI/SPKIGAlertPresenter.h"
+#import "../UI/SPKSheet.h"
 
 NSString *const SPKWebLinkOpenModeInstagram = @"instagram";
 NSString *const SPKWebLinkOpenModeInApp = @"in_app";
@@ -124,27 +124,15 @@ void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dis
         return;
     }
 
-    NSMutableArray<SPKIGAlertAction *> *actions = [NSMutableArray array];
-    [actions addObject:[SPKIGAlertAction actionWithTitle:@"In-app Safari"
-                                                   style:SPKIGAlertActionStyleDefault
-                                                 handler:^{
-                                                     SPKPresentSafariViewController(url, presenter);
-                                                 }]];
-    [actions addObject:[SPKIGAlertAction actionWithTitle:@"Safari"
-                                                   style:SPKIGAlertActionStyleDefault
-                                                 handler:^{
-                                                     [SPKUtils openURL:url];
-                                                 }]];
-    if (instagramHandler) {
-        [actions addObject:[SPKIGAlertAction actionWithTitle:@"Instagram browser"
-                                                       style:SPKIGAlertActionStyleDefault
-                                                     handler:instagramHandler]];
-    }
-    [actions addObject:[SPKIGAlertAction actionWithTitle:@"Cancel"
-                                                   style:SPKIGAlertActionStyleCancel
-                                                 handler:nil]];
-    [SPKIGAlertPresenter presentActionSheetFromViewController:presenter
-                                                        title:@"Open link"
-                                                      message:url.host
-                                                      actions:actions];
+    NSMutableArray<SPKSetting *> *actions = [NSMutableArray arrayWithObjects:
+                                                                SPKSheetAction(@"In-app Safari", SPKSettingsIcon(@"compass"), ^{
+                                                                    SPKPresentSafariViewController(url, presenter);
+                                                                }),
+                                                                SPKSheetAction(@"Safari", SPKSettingsIcon(@"external_link"), ^{
+                                                                    [SPKUtils openURL:url];
+                                                                }),
+                                                                nil];
+    if (instagramHandler)
+        [actions addObject:SPKSheetAction(@"Instagram browser", SPKSettingsIcon(@"web"), instagramHandler)];
+    SPKPresentActionSheet(presenter, [@"Open " stringByAppendingString:url.host ?: @"link"], actions);
 }

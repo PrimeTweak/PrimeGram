@@ -185,8 +185,10 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectInboxClass(void);
 + (UIViewController *)viewControllerForAncestralView:(UIView *)view;
 + (UIViewController *)nearestViewControllerForView:(UIView *)view;
 
-+ (BOOL)showConfirmation:(void (^)(void))okHandler title:(NSString *)title message:(NSString *)message;
-+ (BOOL)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title message:(NSString *)message;
+/// Asks before something is done. The title starts with its verb, which is also the button:
+/// "Send the message" has Cancel and Send.
++ (void)showConfirmation:(void (^)(void))okHandler title:(NSString *)title message:(NSString *)message;
++ (void)showConfirmation:(void (^)(void))okHandler cancelHandler:(void (^)(void))cancelHandler title:(NSString *)title message:(NSString *)message;
 + (void)showRestartConfirmation;
 
 // Math

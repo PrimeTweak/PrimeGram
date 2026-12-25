@@ -1,21 +1,13 @@
-#import "../../../Shared/UI/SPKDialog.h"
 #import "SPKDeletedMessagesStorageViewController.h"
 
 #import "../../../Settings/SPKTopicSettingsSupport.h"
+#import "../../../Shared/UI/SPKDialog.h"
 #import "../../../Utils.h"
 #import "SPKDeletedMessagesModels.h"
 #import "SPKDeletedMessagesStorage.h"
 
 @interface SPKDeletedMessagesStorageViewController ()
 @property (nonatomic, copy) NSString *ownerPK;
-@property (nonatomic, assign) NSUInteger messageCount;
-@property (nonatomic, assign) NSUInteger senderCount;
-@property (nonatomic, assign) NSUInteger textCount;
-@property (nonatomic, assign) NSUInteger mediaCount;
-@property (nonatomic, assign) NSUInteger voiceCount;
-@property (nonatomic, assign) NSUInteger otherCount;
-@property (nonatomic, assign) unsigned long long mediaBytes;
-@property (nonatomic, assign) unsigned long long stagedMediaBytes;
 @end
 
 @implementation SPKDeletedMessagesStorageViewController
@@ -57,33 +49,31 @@ static NSString *SPKDMStorageOwnerPK(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadStatsAndRebuild) name:SPKDeletedMessagesDidChangeNotification object:nil];
-    [self reloadStatsAndRebuild];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reloadRows) name:SPKDeletedMessagesDidChangeNotification object:nil];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self reloadStatsAndRebuild];
+    [self reloadRows];
 }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-- (void)reloadStatsAndRebuild {
-    [self reloadStats];
-    [self rebuildSections];
+#pragma mark - Rows
+
+- (SPKSetting *)countRowWithTitle:(NSString *)title icon:(NSString *)iconName count:(NSUInteger)count {
+    return [SPKSetting valueCellWithTitle:title subtitle:[NSString stringWithFormat:@"%lu", (unsigned long)count] icon:SPKSettingsIcon(iconName)];
 }
 
-- (void)reloadStats {
-    self.ownerPK = SPKDMStorageOwnerPK();
+// How many messages of each kind the log has.
+- (NSDictionary *)messagesSection {
     NSArray<SPKDeletedMessage *> *messages = [SPKDeletedMessagesStorage allMessagesForOwnerPK:self.ownerPK];
-    self.messageCount = messages.count;
-
-    NSMutableSet<NSString *> *senders = [NSMutableSet set];
     NSUInteger text = 0, media = 0, voice = 0, other = 0;
+    NSMutableSet<NSString *> *senders = [NSMutableSet set];
     for (SPKDeletedMessage *message in messages) {
-        if (message.senderPk.length)
+        if (message.senderPk.length > 0)
             [senders addObject:message.senderPk];
         switch (message.kind) {
         case SPKDeletedMessageKindText:
@@ -104,150 +94,109 @@ static NSString *SPKDMStorageOwnerPK(void) {
             break;
         }
     }
-    self.senderCount = senders.count;
-    self.textCount = text;
-    self.mediaCount = media;
-    self.voiceCount = voice;
-    self.otherCount = other;
-    self.mediaBytes = [SPKDeletedMessagesStorage mediaSizeBytesForOwnerPK:self.ownerPK];
-    self.stagedMediaBytes = [SPKDeletedMessagesStorage stagedMediaSizeBytesForOwnerPK:self.ownerPK];
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray arrayWithObjects:
+                                                             [self countRowWithTitle:@"Text" icon:@"message" count:text],
+                                                             [self countRowWithTitle:@"Photos and videos" icon:@"photo" count:media],
+                                                             [self countRowWithTitle:@"Voice and audio" icon:@"voice" count:voice],
+                                                             nil];
+    if (other > 0)
+        [rows addObject:[self countRowWithTitle:@"Other" icon:@"messages" count:other]];
+    [rows addObject:[self countRowWithTitle:@"People" icon:@"users" count:senders.count]];
+    return SPKTopicSection([NSString stringWithFormat:@"%lu message%@", (unsigned long)messages.count, messages.count == 1 ? @"" : @"s"], rows, nil);
 }
 
-- (NSString *)formattedSize:(unsigned long long)bytes {
-    return [NSByteCountFormatter stringFromByteCount:(long long)bytes countStyle:NSByteCountFormatterCountStyleFile];
+// A size, with what deletes it.
+- (SPKSetting *)spaceRowWithTitle:(NSString *)title icon:(NSString *)iconName bytes:(unsigned long long)bytes help:(NSString *)help action:(void (^)(void))action {
+    SPKSetting *row = [SPKSetting buttonCellWithTitle:title subtitle:nil icon:SPKSettingsIcon(iconName) action:action];
+    row.trailingIcon = SPKSettingsIcon(@"trash");
+    row.helpText = help;
+    row.accessoryTextProvider = ^NSString * {
+        return [NSByteCountFormatter stringFromByteCount:(long long)bytes countStyle:NSByteCountFormatterCountStyleFile];
+    };
+    return row;
 }
 
-- (void)rebuildSections {
-    NSMutableArray *sections = [NSMutableArray array];
-
-    unsigned long long totalDisk = self.mediaBytes + self.stagedMediaBytes;
-    NSString *overviewSubtitle = [NSString stringWithFormat:@"%lu message%@ • %lu sender%@ • %@",
-                                                            (unsigned long)self.messageCount, self.messageCount == 1 ? @"" : @"s",
-                                                            (unsigned long)self.senderCount, self.senderCount == 1 ? @"" : @"s",
-                                                            [self formattedSize:totalDisk]];
-
-    [sections addObject:SPKTopicSection(@"Overview", @[
-                  [SPKSetting valueCellWithTitle:@"Logged"
-                                        subtitle:overviewSubtitle
-                                            icon:SPKSettingsIcon(@"history")],
-              ],
-                                        nil)];
-
-    NSMutableArray *breakdown = [NSMutableArray array];
-    [breakdown addObject:[SPKSetting valueCellWithTitle:@"Text" subtitle:[NSString stringWithFormat:@"%lu", (unsigned long)self.textCount] icon:SPKSettingsIcon(@"message")]];
-    [breakdown addObject:[SPKSetting valueCellWithTitle:@"Photos & videos" subtitle:[NSString stringWithFormat:@"%lu", (unsigned long)self.mediaCount] icon:SPKSettingsIcon(@"photo")]];
-    [breakdown addObject:[SPKSetting valueCellWithTitle:@"Voice & audio" subtitle:[NSString stringWithFormat:@"%lu", (unsigned long)self.voiceCount] icon:SPKSettingsIcon(@"microphone")]];
-    if (self.otherCount > 0) {
-        [breakdown addObject:[SPKSetting valueCellWithTitle:@"Other" subtitle:[NSString stringWithFormat:@"%lu", (unsigned long)self.otherCount] icon:SPKSettingsIcon(@"messages")]];
-    }
-    [sections addObject:SPKTopicSection(@"Messages", breakdown, nil)];
-
-    [sections addObject:SPKTopicSection(@"Disk usage", @[
-                  [SPKSetting valueCellWithTitle:@"Captured media"
-                                        subtitle:[self formattedSize:self.mediaBytes]
-                                            icon:SPKSettingsIcon(@"media")],
-                  [SPKSetting valueCellWithTitle:@"Media recovery cache"
-                                        subtitle:[self formattedSize:self.stagedMediaBytes]
-                                            icon:SPKSettingsIcon(@"clock")],
-              ],
-                                        @"View-once, view-twice, GIF, and sticker media is cached on-device before an unsend so it remains recoverable. It is excluded from deleted-message exports until the message is unsent. Cached profile pictures are shared across PrimeGram — manage them in Storage & backup › Storage usage.")];
-
+- (void)reloadRows {
+    self.ownerPK = SPKDMStorageOwnerPK();
     __weak typeof(self) weakSelf = self;
+    SPKSetting *media = [self spaceRowWithTitle:@"Saved media"
+                                           icon:@"media"
+                                          bytes:[SPKDeletedMessagesStorage mediaSizeBytesForOwnerPK:self.ownerPK]
+                                           help:@"The photos, videos and sounds of the deleted messages. Without them, the messages stay in the log."
+                                         action:^{
+                                             [weakSelf confirmDeleteMedia];
+                                         }];
+    SPKSetting *recovery = [self spaceRowWithTitle:@"Recovery cache"
+                                              icon:@"clock"
+                                             bytes:[SPKDeletedMessagesStorage stagedMediaSizeBytesForOwnerPK:self.ownerPK]
+                                              help:@"View-once and view-twice media, GIFs and stickers, kept before anyone deletes them so they can still be recovered. An export leaves them out until the message is deleted. Without them, a message deleted later may only keep its details."
+                                            action:^{
+                                                [weakSelf confirmDeleteRecoveryCache];
+                                            }];
 
-    SPKSetting *clearMedia = [SPKSetting buttonCellWithTitle:@"Clear captured media"
-                                                    subtitle:nil
-                                                        icon:SPKSettingsIcon(@"media")
-                                                      action:^{
-                                                          [weakSelf confirmClearMedia];
-                                                      }];
-    clearMedia.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clearMedia.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
+    SPKSetting *clear = [SPKSetting buttonCellWithTitle:@"Clear the log" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
+        [weakSelf confirmClearLog];
+    }];
+    clear.helpText = @"Deletes the messages of this account and their media. The recovery cache stays.";
+    clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+    clear.iconTintColor = clear.tintColor;
+    clear.userInfo = @{ @"hidesDisclosure" : @YES };
 
-    SPKSetting *clearStaged = [SPKSetting buttonCellWithTitle:@"Clear media recovery cache"
-                                                     subtitle:nil
-                                                         icon:SPKSettingsIcon(@"trash")
-                                                       action:^{
-                                                           [weakSelf confirmClearStagedMedia];
-                                                       }];
-    clearStaged.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clearStaged.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
-
-    SPKSetting *clearLog = [SPKSetting buttonCellWithTitle:@"Clear entire log"
-                                                  subtitle:nil
-                                                      icon:SPKSettingsIcon(@"trash")
-                                                    action:^{
-                                                        [weakSelf confirmClearLog];
-                                                    }];
-    clearLog.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clearLog.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
-
-    [sections addObject:SPKTopicSection(@"Maintenance", @[ clearMedia, clearStaged, clearLog ],
-                                        @"Clearing the media recovery cache keeps lightweight message metadata for best-effort fallback after a future unsend. Clearing the log does not clear the recovery cache.")];
-
-    [self replaceSections:sections];
+    [self replaceSections:@[
+        [self messagesSection],
+        SPKTopicSection(@"Space", @[ media, recovery, clear ], nil)
+    ]];
 }
 
 #pragma mark - Actions
 
-- (void)confirmClearMedia {
+- (void)askTo:(NSString *)title message:(NSString *)message verb:(NSString *)verb then:(void (^)(void))action {
     [SPKDialog presentFromController:self
-                                                  title:@"Clear captured media"
-                                                message:@"Photos and videos saved with deleted messages are removed. The messages stay in the log."
-                                                actions:@[
-                                                    [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                style:SPKDialogActionStyleCancel
-                                                                              handler:nil],
-                                                    [SPKDialogAction actionWithTitle:@"Clear media"
-                                                                                style:SPKDialogActionStyleDestructive
-                                                                              handler:^{
-                                                                                  for (SPKDeletedMessage *message in [SPKDeletedMessagesStorage allMessagesForOwnerPK:self.ownerPK]) {
-                                                                                      NSString *media = [SPKDeletedMessagesStorage absolutePathForRelativePath:message.mediaPath ownerPK:self.ownerPK];
-                                                                                      NSString *thumb = [SPKDeletedMessagesStorage absolutePathForRelativePath:message.thumbnailPath ownerPK:self.ownerPK];
-                                                                                      if (media.length)
-                                                                                          [NSFileManager.defaultManager removeItemAtPath:media error:nil];
-                                                                                      if (thumb.length)
-                                                                                          [NSFileManager.defaultManager removeItemAtPath:thumb error:nil];
-                                                                                      message.mediaPath = nil;
-                                                                                      message.thumbnailPath = nil;
-                                                                                      [SPKDeletedMessagesStorage saveMessage:message forOwnerPK:self.ownerPK];
-                                                                                  }
-                                                                                  [self reloadStatsAndRebuild];
-                                                                              }],
-                                                ]];
+                               title:title
+                             message:message
+                             actions:@[
+                                 [SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:nil],
+                                 [SPKDialogAction actionWithTitle:verb style:SPKDialogActionStyleDestructive handler:^{
+                                     action();
+                                     [self reloadRows];
+                                 }]
+                             ]];
+}
+
+- (void)confirmDeleteMedia {
+    [self askTo:@"Delete saved media"
+        message:@"The photos, videos and sounds are deleted. The messages stay in the log."
+           verb:@"Delete"
+           then:^{
+               for (SPKDeletedMessage *message in [SPKDeletedMessagesStorage allMessagesForOwnerPK:self.ownerPK]) {
+                   for (NSString *path in @[ message.mediaPath ?: @"", message.thumbnailPath ?: @"" ]) {
+                       NSString *file = [SPKDeletedMessagesStorage absolutePathForRelativePath:path ownerPK:self.ownerPK];
+                       if (path.length > 0 && file.length > 0)
+                           [NSFileManager.defaultManager removeItemAtPath:file error:nil];
+                   }
+                   message.mediaPath = nil;
+                   message.thumbnailPath = nil;
+                   [SPKDeletedMessagesStorage saveMessage:message forOwnerPK:self.ownerPK];
+               }
+           }];
 }
 
 - (void)confirmClearLog {
-    [SPKDialog presentFromController:self
-                                                  title:@"Clear the whole log"
-                                                message:@"The log and the captured files for this account are removed."
-                                                actions:@[
-                                                    [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                style:SPKDialogActionStyleCancel
-                                                                              handler:nil],
-                                                    [SPKDialogAction actionWithTitle:@"Clear"
-                                                                                style:SPKDialogActionStyleDestructive
-                                                                              handler:^{
-                                                                                  [SPKDeletedMessagesStorage resetForOwnerPK:self.ownerPK];
-                                                                                  [self reloadStatsAndRebuild];
-                                                                              }],
-                                                ]];
+    [self askTo:@"Clear the log"
+        message:@"The messages of this account and their media are deleted."
+           verb:@"Clear"
+           then:^{
+               [SPKDeletedMessagesStorage resetForOwnerPK:self.ownerPK];
+           }];
 }
 
-- (void)confirmClearStagedMedia {
-    [SPKDialog presentFromController:self
-                                                  title:@"Clear the recovery cache"
-                                                message:@"Media kept in reserve in case a message is unsent is deleted. The log is not touched."
-                                                actions:@[
-                                                    [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                style:SPKDialogActionStyleCancel
-                                                                              handler:nil],
-                                                    [SPKDialogAction actionWithTitle:@"Clear media"
-                                                                                style:SPKDialogActionStyleDestructive
-                                                                              handler:^{
-                                                                                  [SPKDeletedMessagesStorage clearStagedMediaForOwnerPK:self.ownerPK];
-                                                                                  [self reloadStatsAndRebuild];
-                                                                              }],
-                                                ]];
+- (void)confirmDeleteRecoveryCache {
+    [self askTo:@"Delete the recovery cache"
+        message:@"The media kept in case a message is deleted is removed. The log stays as it is."
+           verb:@"Delete"
+           then:^{
+               [SPKDeletedMessagesStorage clearStagedMediaForOwnerPK:self.ownerPK];
+           }];
 }
 
 @end

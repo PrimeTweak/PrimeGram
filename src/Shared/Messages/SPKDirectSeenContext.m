@@ -5,7 +5,6 @@
 
 #import "../../AssetUtils.h"
 #import "../../Networking/SPKInstagramAPI.h"
-#import "../../Shared/UI/SPKIGAlertPresenter.h"
 #import "../../Shared/UI/SPKMediaChrome.h"
 #import "../../Shared/UI/SPKUserListViewController.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
@@ -1096,7 +1095,7 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
 
 - (void)presentError:(NSString *)message {
     [SPKDialog presentFromController:self
-                                                  title:@"Unable to add chat"
+                                                  title:@"Could not add this chat"
                                                 message:message
                                                 actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }
@@ -1105,7 +1104,7 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentTextInputFromController:self
                                                            title:@"Add chat"
-                                                         message:@"Enter the Instagram username for a 1:1 DM thread."
+                                                         message:@"The username of someone you already have a chat with."
                                                      placeholder:@"username"
                                                      initialText:nil
                                                  autocapitalized:NO
@@ -1140,7 +1139,7 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
                                       NSString *fullName = SPKDirectStringFromValue(user[@"full_name"] ?: user[@"fullName"]) ?: @"";
                                       NSString *profilePicUrl = SPKDirectStringFromValue(user[@"profile_pic_url"] ?: user[@"profile_pic_url_hd"]);
                                       if (pk.length == 0) {
-                                          [strongSelf presentError:@"Could not resolve this user's Instagram id."];
+                                          [strongSelf presentError:@"Instagram did not find this account."];
                                           return;
                                       }
                                       [strongSelf resolveThreadForPK:pk username:resolvedUsername fullName:fullName profilePicUrl:profilePicUrl];
@@ -1159,12 +1158,12 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
                                         return;
                                     NSDictionary *thread = threadResponse[@"thread"];
                                     if (![thread isKindOfClass:[NSDictionary class]] || threadError) {
-                                        [innerSelf presentError:[NSString stringWithFormat:@"No 1:1 DM thread was found with @%@.", resolvedUsername]];
+                                        [innerSelf presentError:[NSString stringWithFormat:@"You have no chat with @%@.", resolvedUsername]];
                                         return;
                                     }
                                     NSString *threadId = SPKDirectStringFromValue(thread[@"thread_id"] ?: thread[@"threadId"]);
                                     if (threadId.length == 0) {
-                                        [innerSelf presentError:[NSString stringWithFormat:@"No 1:1 DM thread was found with @%@.", resolvedUsername]];
+                                        [innerSelf presentError:[NSString stringWithFormat:@"You have no chat with @%@.", resolvedUsername]];
                                         return;
                                     }
                                     NSString *threadName = SPKDirectStringFromValue(thread[@"thread_title"] ?: thread[@"threadName"]) ?: resolvedUsername;

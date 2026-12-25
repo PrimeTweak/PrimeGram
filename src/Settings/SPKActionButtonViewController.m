@@ -219,11 +219,6 @@ static SPKSetting *SPKCopyInfoRow(void) {
 }
 
 - (NSArray *)pageSections {
-    NSDictionary * (^section)(NSString *, NSArray *, NSString *) = ^NSDictionary *(NSString *title, NSArray *rows, NSString *help) {
-        NSMutableDictionary *explained = [SPKTopicSection(title, rows, nil) mutableCopy];
-        explained[SPKTopicSectionHelpKey] = help;
-        return explained;
-    };
     NSArray<SPKSetting *> *holdRows = self.source == SPKActionButtonSourceProfile ? @[ self.menuRow, SPKCopyInfoRow() ] : @[ self.menuRow ];
 
     __weak typeof(self) weakSelf = self;
@@ -234,8 +229,8 @@ static SPKSetting *SPKCopyInfoRow(void) {
     reset.iconTintColor = reset.tintColor;
     reset.userInfo = @{ @"hidesDisclosure" : @YES };
     return @[
-        section(@"Tap", @[ SPKTapActionRow(self.source) ], @"What one touch on the button does in Instagram. Open menu shows the same menu as holding it."),
-        section(@"Hold", holdRows, @"Holding the button in Instagram opens this menu. Tap a line to choose what is in it, and hold it to move it. A submenu with a single action shows that action instead."),
+        SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"What one touch on the button does in Instagram. Open menu shows the same menu as holding it."),
+        SPKTopicSection(@"Hold", holdRows, @"Holding the button in Instagram opens this menu. Tap a line to choose what is in it, and hold it to move it. A submenu with a single action shows that action instead."),
         SPKTopicSection(@"", @[ reset ], nil)
     ];
 }

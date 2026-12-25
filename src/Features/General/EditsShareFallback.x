@@ -39,7 +39,7 @@ static void SPKEditsSharePresentAlert(void) {
     }
     spk_editsShareAlertPending = NO;
     [SPKDialog presentFromController:topMostController()
-                               title:@"Can't share from Edits"
+                               title:@"Could not share from Edits"
                              message:@"Edits passes the video through storage that only the App Store version of Instagram can read. Save the video to Photos in Edits, then post it from Instagram."
                              actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleDefault handler:nil] ]];
 }

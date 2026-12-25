@@ -337,7 +337,7 @@ BOOL SPKMediaCacheErrorIsLocalFileMissing(NSError *error) {
                 } else if (completion) {
                     completion(nil, [NSError errorWithDomain:@"SPKMediaCacheManager"
                                                         code:-5
-                                                    userInfo:@{NSLocalizedDescriptionKey : @"Failed to decode image"}]);
+                                                    userInfo:@{NSLocalizedDescriptionKey : @"Could not read the image"}]);
                 }
             });
         });

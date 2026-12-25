@@ -9,7 +9,7 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm accept request"
+                       title:@"Accept the request"
                      message:@"They start following you."];
     } else {
         return %orig;
@@ -21,7 +21,7 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm decline request"
+                       title:@"Decline the request"
                      message:@"The request is removed."];
     } else {
         return %orig;

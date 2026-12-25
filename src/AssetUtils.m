@@ -112,7 +112,6 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *SPKAssetIconNames(void) 
             @"clock" : @[ @"ig_icon_clock_pano_outline_24", @"ig_icon_clock_outline_24" ],
             @"clock_filled" : @[ @"ig_icon_clock_filled_24" ],
             @"close" : @[ @"ig_icon_x_pano_outline_24", @"ig_icon_x_outline_24" ],
-            @"cloud" : @[ @"ig_icon_app_icloud_outline_24" ],
             @"comment" : @[ @"ig_icon_comment_pano_outline_24", @"ig_icon_comment_outline_24" ],
             @"comment_filled" : @[ @"ig_icon_comment_filled_24" ],
             @"compass" : @[ @"ig_icon_compass_outline_24" ],

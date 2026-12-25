@@ -264,6 +264,7 @@ static NSArray<SPKSetting *> *SPKChatRows(void) {
     SPKSetting *sendHD = SPKSwitchSetting(@"Always send in HD", @"hd", @"msgs_send_hd");
     sendHD.helpText = @"Turns on Instagram's HD button each time you pick photos and videos for a chat. You can still turn it off there.";
     sendHD.searchKeywords = @"quality high resolution photo video send";
+    SPKSettingApplyState(sendHD, @"In HD without asking", @"HD is off until you tap it");
 
     SPKSetting *sendSilently = SPKSwitchSetting(@"Send silently", @"notification_off", @"msgs_send_silently");
     sendSilently.helpText = @"Your messages arrive without a notification on the other person's phone.";
@@ -277,7 +278,7 @@ static NSArray<SPKSetting *> *SPKChatRows(void) {
     // Counted once per visit, since reading the log takes time.
     NSString *ownerPK = SPKAccountManager.currentAccountPK;
     NSUInteger deletedLogCount = ownerPK.length > 0 ? [SPKDeletedMessagesStorage allMessagesForOwnerPK:ownerPK].count : 0;
-    SPKSetting *deletedLog = [SPKSetting navigationCellWithTitle:@"Deleted messages" subtitle:nil icon:SPKSettingsIcon(@"trash") viewController:[SPKDeletedMessagesViewController new]];
+    SPKSetting *deletedLog = [SPKSetting navigationCellWithTitle:@"Deleted messages" subtitle:nil icon:SPKSettingsIcon(@"channels") viewController:[SPKDeletedMessagesViewController new]];
     deletedLog.searchKeywords = @"saved messages log unsent";
     deletedLog.userInfo = @{@"accessoryText" : [NSString stringWithFormat:@"%lu", (unsigned long)deletedLogCount]};
 
@@ -337,7 +338,7 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.logDeleted.helpText = @"Saves each message before it disappears, including view-once media, until you clear the log.";
     rows.logReactions = [SPKSetting switchCellWithTitle:@"Log removed reactions" icon:SPKSettingsIcon(@"reactions") defaultsKey:@"msgs_deleted_log_reactions"];
     rows.logReactions.helpText = @"Saves the reactions people take back.";
-    rows.skipExcluded = [SPKSetting switchCellWithTitle:@"Skip excluded chats" icon:SPKSettingsIcon(@"eye") defaultsKey:@"msgs_deleted_log_respect_seen_list"];
+    rows.skipExcluded = [SPKSetting switchCellWithTitle:@"Skip excluded chats" icon:SPKSettingsIcon(@"circle_off") defaultsKey:@"msgs_deleted_log_respect_seen_list"];
     rows.skipExcluded.helpText = @"Leaves the chats excluded from the eye button, in Privacy, out of the log and its notifications.";
     rows.backgroundNotification = [SPKSetting switchCellWithTitle:@"Notify in background" icon:SPKSettingsIcon(@"notification") defaultsKey:@"msgs_unsent_background_notification"];
     rows.backgroundNotification.helpText = @"A notification when someone unsends a message while you are in another app. It works for as long as iOS keeps Instagram running.";
@@ -368,10 +369,12 @@ static NSArray *SPKMessagesSettingsSections(void) {
     SPKSetting *replayViewOnce = SPKSwitchSetting(@"Replay view-once media", @"view_once", @"msgs_disable_view_once");
     replayViewOnce.helpText = @"Photos and videos sent to view once can be opened again.";
     replayViewOnce.searchKeywords = @"disable view-once limitations replay view twice limit";
+    SPKSettingApplyState(replayViewOnce, @"Opens as often as you want", @"Opens once, then it is gone");
 
     SPKSetting *stayOnMessage = SPKSwitchSetting(@"Stay on current message", @"autoplay_off", @"msgs_stop_visual_auto_advance");
     stayOnMessage.helpText = @"Keeps a disappearing photo or video open when it ends, instead of jumping to the next one.";
     stayOnMessage.searchKeywords = @"stop next replay end vanishing";
+    SPKSettingApplyState(stayOnMessage, @"Waits for your tap", @"Jumps to the next one");
 
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Audio call", @"call", kSPKMessagesAudioCallConfirmKey),

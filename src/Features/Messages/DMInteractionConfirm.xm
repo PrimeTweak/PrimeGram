@@ -29,8 +29,8 @@ void SPKMarkDirectThreadSeenAfterReaction(id source);
             %orig;
             SPKMarkDirectThreadSeenAfterReaction(self);
         }
-                   title:@"Confirm message double tap"
-                 message:@"A double tap sends a heart to the sender."];
+                   title:@"Like the message"
+                 message:@"The double tap sends them a heart."];
 }
 
 %end
@@ -52,8 +52,8 @@ void SPKMarkDirectThreadSeenAfterReaction(id source);
             %orig;
             SPKMarkDirectThreadSeenAfterReaction(self);
         }
-                   title:@"Confirm message reaction"
-                 message:@"The reaction is sent as soon as you confirm."];
+                   title:@"Send the reaction"
+                 message:@"They see it right away."];
 }
 
 %end
@@ -158,7 +158,7 @@ static void SPKConfirmReelSendToThread(UIViewController *viewer, void (^send)(vo
             send();
             sSPKReelSendToThreadConfirmed = NO;
         }
-                   title:@"Send reel"
+                   title:@"Send the reel"
                  message:message];
 }
 

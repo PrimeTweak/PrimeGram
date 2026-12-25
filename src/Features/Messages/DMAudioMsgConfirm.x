@@ -44,8 +44,8 @@ void SPKDMConfirmVoiceMessageIfNeeded(void (^confirmBlock)(void), void (^cancelB
             if (cancelBlock)
                 cancelBlock();
         }
-        title:@"Confirm sending voice message"
-        message:@"The recording is sent as soon as you confirm."];
+        title:@"Send the voice message"
+        message:@"The recording leaves right away."];
 }
 
 static void SPKDMConfirmVoiceMessage(void (^confirmBlock)(void)) {

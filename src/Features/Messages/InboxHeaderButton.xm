@@ -7,6 +7,7 @@
 #import "../../Shared/Gallery/SPKGalleryViewController.h"
 #import "../../Shared/Navigation/SPKTabConfiguration.h"
 #import "../../Shared/UI/SPKChrome.h"
+#import "../../Shared/UI/SPKButtonMenu.h"
 #import "../../Shared/UI/SPKChromeGlassMirror.h"
 #import "../../Utils.h"
 #import "../Profile/ProfileAnalyzer/SPKProfileAnalyzerViewController.h"
@@ -39,9 +40,8 @@ static UIAction *SPKInboxMenuAction(NSString *title, NSString *iconName, void (^
                              }];
 }
 
-static UIMenu *SPKInboxMenu(UIView *header) {
-    __weak UIView *weakHeader = header;
-    return [UIMenu menuWithChildren:@[
+static NSArray<UIMenuElement *> *SPKInboxMenuElements(__weak UIView *weakHeader) {
+    return @[
         SPKInboxMenuAction(@"Gallery", @"sparkle_gallery", ^{
             [SPKGalleryViewController presentGallery];
         }),
@@ -57,7 +57,7 @@ static UIMenu *SPKInboxMenu(UIView *header) {
         SPKInboxMenuAction(@"PrimeGram settings", @"settings", ^{
             [SPKUtils showSettingsVC:weakHeader.window];
         }),
-    ]];
+    ];
 }
 
 #pragma mark - Placement
@@ -139,8 +139,10 @@ static SPKChromeButton *SPKInboxInstallButton(UIView *header) {
     button.translatesAutoresizingMaskIntoConstraints = YES;
     button.bubbleColor = UIColor.clearColor;
     button.iconTint = SPKInboxHeaderSubview(header, @selector(messageButton)).tintColor ?: UIColor.labelColor;
-    button.menu = SPKInboxMenu(header);
-    button.showsMenuAsPrimaryAction = YES;
+    __weak UIView *weakHeader = header;
+    SPKSetButtonMenu(button, YES, ^NSArray<UIMenuElement *> * {
+        return SPKInboxMenuElements(weakHeader);
+    });
     button.menuWillDisplayHandler = ^{
         if ([SPKUtils getBoolPref:@"tools_shortcut_haptics"])
             [[UISelectionFeedbackGenerator new] selectionChanged];

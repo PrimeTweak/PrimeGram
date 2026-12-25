@@ -94,7 +94,7 @@
     SPKSettingsApplyCondition(@[ glow, liquidGlass ], @"Set Style to PrimeGram pill", usesPill);
 
     SPKSetting *tint = SPKSwitchSetting(@"Tint by result", @"aura", kSPKNotificationPillGlowEnabledKey);
-    tint.helpText = @"Tints the toast in the result's color: green for success, red for errors, blue otherwise.";
+    tint.helpText = @"Tints the toast in the result's color: green for success, red for errors.";
     SPKSettingsApplyCondition(@[ tint ], @"Set Style to Instagram", ^BOOL {
         return !usesPill();
     });
@@ -143,6 +143,7 @@
     SPKSetting *haptics = SPKSwitchSetting(@"Haptics with banners", @"haptics", kSPKNotificationHapticsEnabledKey);
     haptics.icon = SPKSettingsHapticsIcon();
     haptics.helpText = @"Covers the banners only. Haptics, in Interface, turns every vibration off.";
+    SPKSettingApplyState(haptics, @"A vibration with each banner", @"Banners never vibrate");
 
     SPKSetting *test = [SPKSetting buttonCellWithTitle:@"Test banner"
                                               subtitle:nil

@@ -5,7 +5,6 @@
 
 #import <UIKit/UIKit.h>
 
-#import "../Shared/UI/SPKIGAlertPresenter.h"
 #import "../Utils.h"
 
 static NSString *const kSPKStabilityLaunchStartedAtKey = @"app_launch_started_at";
@@ -99,7 +98,7 @@ void SPKStabilityGuardPresentSafeModeAlertIfNeeded(void) {
     [SPKDialog presentFromController:nil
                                                  title:@"PrimeGram safe mode"
                                                message:@"Instagram closed before finishing launch several times in a row, so PrimeGram turned its features off to get you back into the app.\n\n"
-                                                        "Every PrimeGram feature is disabled right now. Only PrimeGram Settings is reachable. Turn Safe Mode off to enable them again."
+                                                        "Every PrimeGram feature is off for now, and only its settings open. Turn safe mode off to bring them back."
                                                actions:@[
                                                    [SPKDialogAction actionWithTitle:@"Turn off safe mode"
                                                                                style:SPKDialogActionStyleDefault

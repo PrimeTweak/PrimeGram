@@ -118,7 +118,7 @@ static SPKMediaDMUploadCoordinator *sSPKMediaActiveDMUploadCoordinator;
 - (void)sendImageFromURL:(NSURL *)url {
     UIImage *image = [UIImage imageWithContentsOfFile:url.path];
     if (!image) {
-        SPKMediaDMNotify(@"Media upload failed", @"Could not read the selected photo.", NO);
+        SPKMediaDMNotify(@"Could not send this", @"Could not read the selected photo.", NO);
         if (sSPKMediaActiveDMUploadCoordinator == self)
             sSPKMediaActiveDMUploadCoordinator = nil;
         return;
@@ -136,7 +136,7 @@ static SPKMediaDMUploadCoordinator *sSPKMediaActiveDMUploadCoordinator;
         ((void (*)(id, SEL, id))objc_msgSend)(sender, SPKMediaDMSendImageSelector(), image);
         SPKMediaDMNotify(@"Photo sent", @"Sent the selected photo to this chat.", YES);
     } @catch (__unused NSException *exception) {
-        SPKMediaDMNotify(@"Media upload failed", @"Instagram rejected the selected photo.", NO);
+        SPKMediaDMNotify(@"Could not send this", @"Instagram rejected the selected photo.", NO);
     }
     if (sSPKMediaActiveDMUploadCoordinator == self)
         sSPKMediaActiveDMUploadCoordinator = nil;

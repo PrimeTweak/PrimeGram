@@ -20,6 +20,7 @@
     SPKSetting *holdSend = SPKSwitchSetting(@"Hold Send to copy link", @"link", @"general_hold_send_copy_link");
     holdSend.helpText = @"Hold the send or share button to copy the link of the post.";
     holdSend.searchKeywords = @"long press share button post link hold send";
+    SPKSettingApplyState(holdSend, @"The link of the post", nil);
     return @[ copyText, stripTracking, holdSend ];
 }
 
@@ -44,6 +45,7 @@
 
     SPKSetting *createGroup = SPKVisibleSwitchSetting(@"Create group button", @"group", @"general_hide_create_group", @"hide create group button send share sheet");
     createGroup.helpText = @"Off removes the button that creates a group from the share sheet.";
+    SPKSettingApplyState(createGroup, @"In the share sheet", @"Hidden from the share sheet");
     return @[ pinRecipients, createGroup ];
 }
 

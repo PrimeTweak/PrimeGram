@@ -112,7 +112,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
                                ^SPKSettingsPictureView * {
                                    return [[SPKStoriesPicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Playback", @[ stayOnStory, [self extrasSetting] ], nil),
+        SPKTopicSection(@"Viewing", @[ stayOnStory, [self extrasSetting] ], nil),
         SPKTopicSection(@"Your story", @[ searchViewerList, [self creationSetting] ], nil),
         SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceStories, @[ shown.actionButton ]), confirmations ], nil),
     ]);

@@ -20,6 +20,7 @@
 #import "../../Shared/MediaTrim/SPKTrimSaveCoordinator.h"
 #import "../../Shared/PhotoEdit/SPKPhotoEditorViewController.h"
 #import "../../Shared/UI/SPKChrome.h"
+#import "../../Shared/UI/SPKButtonMenu.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 #import "InstantsModeViews.h"
@@ -251,7 +252,7 @@ static void SPKInstantsImportPickedVideoAsync(NSURL *sourceURL, void (^completio
             if (localURL) {
                 [pill dismiss];
             } else {
-                [pill showErrorWithTitle:@"Could not open video"
+                [pill showErrorWithTitle:@"Could not open the video"
                                 subtitle:@"The picked file could not be read."
                                     icon:nil];
             }
@@ -629,31 +630,6 @@ static CMSampleBufferRef SPKInstantsSampleBufferForImage(UIImage *image,
 }
 @end
 
-@interface SPKInstantsGalleryButtonTarget : NSObject
-+ (instancetype)shared;
-- (void)buttonTapped:(UIButton *)sender;
-@end
-
-/// A plain button, with the same vibration as the other menus.
-@interface SPKInstantsGalleryButton : UIButton
-@end
-
-@implementation SPKInstantsGalleryButton
-- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction
-    willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
-                           animator:(id<UIContextMenuInteractionAnimating>)animator {
-    if ([UIButton instancesRespondToSelector:_cmd]) {
-        [super contextMenuInteraction:interaction
-      willDisplayMenuForConfiguration:configuration
-                             animator:animator];
-    }
-    if (![SPKUtils getBoolPref:@"general_disable_haptics"]) {
-        UISelectionFeedbackGenerator *feedback = [UISelectionFeedbackGenerator new];
-        [feedback selectionChanged];
-    }
-}
-@end
-
 /// Instagram records six seconds at most.
 static NSTimeInterval const kSPKInstantsMaxVideoSeconds = 6.0;
 
@@ -699,7 +675,7 @@ static void SPKInstantsPresentVideoForPositioning(NSURL *videoURL) {
                                                                   } else {
                                                                       SPKLog(@"Instants", @"Could not copy the video: %@", error.localizedDescription);
                                                                   }
-                                                                  done(ok, ok ? @"Press and hold to record" : @"Could not prepare video");
+                                                                  done(ok, ok ? @"Press and hold to record" : @"Could not prepare the video");
                                                               }
                                                        onSuccessTap:nil
                                                          completion:nil];
@@ -793,31 +769,6 @@ static NSArray<UIMenuElement *> *SPKInstantsCameraButtonMenuGroups(void) {
     ];
 }
 
-/// Built each time it opens, since "Select from Gallery" depends on what the Gallery has.
-static UIMenu *SPKInstantsCameraButtonMenu(void) {
-    UIDeferredMenuElement *deferred =
-        [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
-            completion(SPKInstantsCameraButtonMenuGroups());
-        }];
-    return [UIMenu menuWithTitle:@"" children:@[ deferred ]];
-}
-
-@implementation SPKInstantsGalleryButtonTarget
-+ (instancetype)shared {
-    static SPKInstantsGalleryButtonTarget *target;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        target = [[SPKInstantsGalleryButtonTarget alloc] init];
-    });
-    return target;
-}
-
-- (void)buttonTapped:(UIButton *)sender {
-    // For iOS versions where the tap does not open the menu.
-    sender.menu = SPKInstantsCameraButtonMenu();
-}
-@end
-
 static BOOL SPKInstantsGalleryFrameMatches(UIView *view, CGRect frame) {
     if (![view isKindOfClass:UIView.class] || view.hidden || !view.superview)
         return NO;
@@ -892,7 +843,7 @@ static void SPKInstantsInstallGalleryButton(UIView *header) {
         return;
     }
 
-    if (![button isKindOfClass:SPKInstantsGalleryButton.class]) {
+    if (!button) {
         [host removeFromSuperview];
         host = [[UIView alloc] init];
         host.tag = kSPKInstantsGalleryButtonTag;
@@ -904,17 +855,16 @@ static void SPKInstantsInstallGalleryButton(UIView *header) {
         [host addSubview:canvas];
         SPKInstantsPinEdges(canvas, host);
 
-        button = [SPKInstantsGalleryButton buttonWithType:UIButtonTypeSystem];
+        button = [UIButton buttonWithType:UIButtonTypeSystem];
         button.translatesAutoresizingMaskIntoConstraints = NO;
-        // A tap opens the menu.
-        button.showsMenuAsPrimaryAction = YES;
-        button.menu = SPKInstantsCameraButtonMenu();
+        SPKSetButtonMenu(button, YES, ^NSArray<UIMenuElement *> * {
+            if (![SPKUtils getBoolPref:@"general_disable_haptics"])
+                [[UISelectionFeedbackGenerator new] selectionChanged];
+            return SPKInstantsCameraButtonMenuGroups();
+        });
         button.adjustsImageWhenHighlighted = YES;
         button.tintColor = [UIColor whiteColor];
         button.accessibilityLabel = @"PrimeGram";
-        [button addTarget:[SPKInstantsGalleryButtonTarget shared]
-                      action:@selector(buttonTapped:)
-            forControlEvents:UIControlEventTouchUpInside];
         [canvas.contentContainer addSubview:button];
         SPKInstantsPinEdges(button, canvas.contentContainer);
         objc_setAssociatedObject(host, kSPKInstantsGalleryButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

@@ -1,11 +1,10 @@
-#import "../UI/SPKDialog.h"
 #import "SPKGalleryFileDetailsViewController.h"
 #import "../../Settings/SPKSettingsViewController.h"
 #import "../../Utils.h"
 #import "../Account/SPKAccountManager.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKMediaChrome.h"
 #import "../UI/SPKNotificationCenter.h"
+#import "../UI/SPKSheet.h"
 #import "SPKGalleryCoreDataStack.h"
 #import "SPKGalleryFile.h"
 
@@ -60,7 +59,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
     _datePicker.datePickerMode = UIDatePickerModeDateAndTime;
     _datePicker.preferredDatePickerStyle = UIDatePickerStyleCompact;
     _datePicker.date = self.file.dateAdded ?: [NSDate date];
-    _datePicker.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    _datePicker.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 }
 
 - (UITextField *)editableField {
@@ -118,7 +117,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
 
     UIBarButtonItem *cancelItem = SPKMediaChromeTopBarButtonItem(@"xmark", self, @selector(cancel));
     cancelItem.accessibilityLabel = @"Cancel";
-    UIBarButtonItem *saveItem = SPKMediaChromeTopBarButtonItemWithStyle(@"check", self, @selector(save), UIBarButtonItemStyleDone, [SPKUtils SPKColor_InstagramBlue], @"Save");
+    UIBarButtonItem *saveItem = SPKMediaChromeTopBarButtonItemWithTint(@"check", self, @selector(save), nil, @"Save");
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ cancelItem ]);
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ saveItem ]);
 }
@@ -230,7 +229,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
 
 - (NSString *)ownerDisplayText {
     if (self.selectedOwnerPK.length == 0)
-        return @"Unassigned";
+        return @"No account";
     NSString *username = self.selectedOwnerUsername.length > 0
                              ? self.selectedOwnerUsername
                              : [SPKAccountManager usernameForPK:self.selectedOwnerPK];
@@ -254,35 +253,28 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
 }
 
 - (void)presentAccountPicker {
-    __weak typeof(self) weakSelf = self;
-    NSMutableArray<SPKDialogAction *> *actions = [NSMutableArray array];
+    NSMutableArray<NSArray<NSString *> *> *accounts = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSString *> *usernames = [NSMutableDictionary dictionary];
     for (NSDictionary *account in [self pickerAccounts]) {
         NSString *pk = account[@"pk"];
         NSString *username = account[@"username"];
         if (![pk isKindOfClass:[NSString class]] || pk.length == 0)
             continue;
-        NSString *title = username.length > 0 ? [@"@" stringByAppendingString:username] : pk;
-        [actions addObject:[SPKDialogAction actionWithTitle:title
-                                                       style:SPKDialogActionStyleDefault
-                                                     handler:^{
-                                                         weakSelf.selectedOwnerPK = pk;
-                                                         weakSelf.selectedOwnerUsername = username.length > 0 ? username : nil;
-                                                         [weakSelf.tableView reloadData];
-                                                     }]];
+        if (username.length > 0)
+            usernames[pk] = username;
+        [accounts addObject:@[ username.length > 0 ? [@"@" stringByAppendingString:username] : pk, pk ]];
     }
-    [actions addObject:[SPKDialogAction actionWithTitle:@"Unassigned"
-                                                   style:SPKDialogActionStyleDestructive
-                                                 handler:^{
-                                                     weakSelf.selectedOwnerPK = nil;
-                                                     weakSelf.selectedOwnerUsername = nil;
-                                                     [weakSelf.tableView reloadData];
-                                                 }]];
-    [actions addObject:[SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:nil]];
+    [accounts addObject:@[ @"No account", @"" ]];
 
-    [SPKDialog presentFromController:self
-                                                        title:@"Change file owner"
-                                                      message:@"Pick the account this file came from."
-                                                      actions:actions];
+    __weak typeof(self) weakSelf = self;
+    SPKSetting *choice = SPKSheetChoice(@"Account of the file", accounts, self.selectedOwnerPK ?: @"", ^(NSString *pk) {
+        weakSelf.selectedOwnerPK = pk.length > 0 ? pk : nil;
+        weakSelf.selectedOwnerUsername = usernames[pk];
+        [weakSelf.tableView reloadData];
+    });
+    SPKPresentSheet(self, choice.title, nil, ^NSArray<NSDictionary *> * {
+        return @[ SPKTopicSection(@"", @[ choice ], nil) ];
+    });
 }
 
 - (BOOL)isLinkRowAtIndexPath:(NSIndexPath *)indexPath {

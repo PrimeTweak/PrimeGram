@@ -10,7 +10,7 @@
 FOUNDATION_EXPORT void SPKLog(NSString *category, NSString *format, ...) NS_FORMAT_FUNCTION(2, 3);
 
 @interface SPKUtils : NSObject
-+ (UIColor *)SPKColor_InstagramBlue;
++ (UIColor *)SPKColor_InstagramPrimaryText;
 + (UIColor *)SPKColor_InstagramDestructive;
 + (UIColor *)SPKColor_InstagramSuccess;
 + (BOOL)getBoolPref:(NSString *)key;
@@ -1002,7 +1002,7 @@ typedef NS_ENUM(NSUInteger, SPKPillVisualTone) {
                     animations:^{
                         self.iconView.image = errorImage;
                         self.iconView.tintColor = [self iconTint];
-                        self.titleLabel.text = title.length ? title : @"Download failed";
+                        self.titleLabel.text = title.length ? title : @"Could not download";
                         self.subtitleLabel.text = resolvedSubtitle;
                         self.subtitleLabel.hidden = (resolvedSubtitle.length == 0);
                         [self updateToastWidthForTitle:self.titleLabel.text subtitle:resolvedSubtitle];
@@ -1968,7 +1968,7 @@ static void SPKInstagramToastPlaceOwnTint(UIView *toastView, UIView *tintView) {
         break;
     case SPKPillVisualToneInfo:
     default:
-        color = [SPKUtils SPKColor_InstagramBlue];
+        color = [SPKUtils SPKColor_InstagramPrimaryText];
         break;
     }
     UITraitCollection *traits = (self.instagramSkin || SPKNotificationPillGlassActive())

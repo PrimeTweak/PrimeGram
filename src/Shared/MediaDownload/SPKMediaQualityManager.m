@@ -1299,7 +1299,7 @@ static SPKTrimSourcePlan *SPKMediaTrimPlanFromOption(SPKMediaOption *chosen, SPK
     didFinishDownloadingToURL:(NSURL *)location {
     NSURL *destination = [self cacheMoveURLForLocation:location];
     if (!destination && self.completionBlock) {
-        self.completionBlock(nil, [SPKUtils errorWithDescription:@"Failed to move downloaded media"]);
+        self.completionBlock(nil, [SPKUtils errorWithDescription:@"Could not move the downloaded file"]);
     } else if (self.completionBlock) {
         self.completionBlock(destination, nil);
     }
@@ -1560,13 +1560,13 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                                  icon:SPKSettingsIcon(@"slider")
                                           defaultsKey:@"downloads_adv_encoding"];
     row.helpText = @"Only used when merging HD downloads, trimming, or cropping. Replaces Encoding speed with manual controls.";
-    return row;
+    return SPKSettingApplyState(row, @"Every option is yours", @"One choice of speed");
 }
 
 - (SPKSetting *)speedRow {
     SPKSetting *row = [SPKSetting menuCellWithTitle:@"Encoding speed"
                                            subtitle:nil
-                                               icon:SPKSettingsIcon(@"clock")
+                                               icon:SPKSettingsIcon(@"speed")
                                                menu:[self speedMenu]];
     row.helpText = @"Slower looks sharper at the same file size. Medium is balanced and recommended.";
     return row;
@@ -1581,16 +1581,17 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     SPKSetting *codec = [SPKSetting menuCellWithTitle:@"Video codec" subtitle:nil icon:SPKSettingsIcon(@"video") menu:[self codecMenu]];
     codec.helpText = @"Software (libx264) gives the best quality for the file size and uses every option. "
                      @"Hardware (VideoToolbox) is much faster but needs about twice the bitrate.";
-    SPKSetting *preset = [SPKSetting menuCellWithTitle:@"Preset" subtitle:nil icon:SPKSettingsIcon(@"slider") menu:[self presetMenu]];
+    SPKSetting *preset = [SPKSetting menuCellWithTitle:@"Preset" subtitle:nil icon:SPKSettingsIcon(@"speed") menu:[self presetMenu]];
     preset.helpText = @"Slower makes smaller files at the same quality. Medium is balanced.";
-    SPKSetting *profile = [SPKSetting menuCellWithTitle:@"H.264 profile" subtitle:nil icon:SPKSettingsIcon(@"video") menu:[self profileMenu]];
+    SPKSetting *profile = [SPKSetting menuCellWithTitle:@"H.264 profile" subtitle:nil icon:SPKSettingsIcon(@"device_mixed") menu:[self profileMenu]];
     profile.helpText = @"Leave on High unless an old device cannot play the file. Main makes slightly larger files, Baseline the largest.";
-    SPKSetting *level = [SPKSetting menuCellWithTitle:@"H.264 level" subtitle:nil icon:SPKSettingsIcon(@"video") menu:[self levelMenu]];
+    SPKSetting *level = [SPKSetting menuCellWithTitle:@"H.264 level" subtitle:nil icon:SPKSettingsIcon(@"size_info") menu:[self levelMenu]];
     level.helpText = @"Leave on Auto unless a device refuses the file. 3.1 allows up to 720p only.";
     SPKSetting *crf = [SPKSetting textFieldCellWithTitle:@"CRF"
                                              placeholder:@"Auto"
                                             keyboardType:UIKeyboardTypeNumberPad
                                              defaultsKey:@"downloads_encoding_crf"];
+    crf.icon = SPKSettingsIcon(@"target");
     crf.helpText = @"Lower means better quality and bigger files; 18 to 28 is the useful range. Overrides Video bitrate.";
     preset.hiddenProvider = notLibx264;
     profile.hiddenProvider = notLibx264;
@@ -1601,6 +1602,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                                       placeholder:@"Auto"
                                                      keyboardType:UIKeyboardTypeNumberPad
                                                       defaultsKey:@"downloads_encoding_vid_bitrate_kbps"];
+    videoBitrate.icon = SPKSettingsIcon(@"insights");
     videoBitrate.helpText = @"In kbps, used when CRF is empty. Leave empty to match the original.";
     SPKSetting *maxResolution = [SPKSetting menuCellWithTitle:@"Max resolution" subtitle:nil icon:SPKSettingsIcon(@"hd") menu:[self maxResMenu]];
     maxResolution.helpText = @"Limits the shorter side. Never enlarges.";
@@ -1608,8 +1610,9 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                                       placeholder:@"128"
                                                      keyboardType:UIKeyboardTypeNumberPad
                                                       defaultsKey:@"downloads_encoding_audio_bitrate_kbps"];
+    audioBitrate.icon = SPKSettingsIcon(@"audio");
     audioBitrate.helpText = @"Only used when audio is re-encoded, such as in trims. Merged downloads keep the original audio.";
-    SPKSetting *channels = [SPKSetting menuCellWithTitle:@"Audio channels" subtitle:nil icon:SPKSettingsIcon(@"audio") menu:[self audioChannelsMenu]];
+    SPKSetting *channels = [SPKSetting menuCellWithTitle:@"Audio channels" subtitle:nil icon:SPKSettingsIcon(@"volume") menu:[self audioChannelsMenu]];
     channels.helpText = @"Original keeps the source layout. Mono is one channel, for voice.";
 
     return @[
@@ -1627,12 +1630,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 }
 
 - (SPKSetting *)ffmpegInfoRow {
-    SPKSetting *ffmpegInfo = [SPKSetting linkCellWithTitle:@"About FFmpeg encoding"
-                                                  subtitle:@"Tap to learn more"
-                                                  imageUrl:@"https://ffmpeg.org/favicon.ico"
-                                                       url:@"https://trac.ffmpeg.org/wiki/Encode/H.264"];
-    ffmpegInfo.userInfo = @{@"remoteImageCircular" : @NO};
-    return ffmpegInfo;
+    return [SPKSetting linkCellWithTitle:@"About FFmpeg encoding" icon:SPKSettingsIcon(@"info") url:@"https://trac.ffmpeg.org/wiki/Encode/H.264"];
 }
 
 - (NSArray *)buildSections {
@@ -1951,9 +1949,9 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
 
     if (option.primaryURL.absoluteString.length > 0) {
         NSString *title =
-            option.kind == SPKMediaOptionKindPhotoProgressive ? @"Copy photo download URL"
-            : option.kind == SPKMediaOptionKindAudioDash      ? @"Copy audio URL"
-                                                              : @"Copy video download URL";
+            option.kind == SPKMediaOptionKindPhotoProgressive ? @"Copy photo link"
+            : option.kind == SPKMediaOptionKindAudioDash      ? @"Copy audio link"
+                                                              : @"Copy video link";
         [children
             addObject:[UIAction
                           actionWithTitle:title
@@ -1968,7 +1966,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     if (option.secondaryURL.absoluteString.length > 0) {
         [children
             addObject:[UIAction
-                          actionWithTitle:@"Copy audio URL"
+                          actionWithTitle:@"Copy audio link"
                                     image:SPKMediaIcon(@"audio")
                                identifier:nil
                                   handler:^(__unused UIAction *action) {
@@ -2362,9 +2360,9 @@ static void SPKMediaPerformOptionDownload(
             }
             completion:^(NSURL *audioFileURL, NSError *error) {
                 if (error || !audioFileURL) {
-                    fail(@"Audio download failed",
+                    fail(@"Could not download the audio",
                          error.localizedDescription
-                             ?: @"Unable to download DASH audio");
+                             ?: @"Its audio file did not download.");
                     return;
                 }
                 report(0.72f, @"Merging video and audio", 0, 0);
@@ -2383,9 +2381,9 @@ static void SPKMediaPerformOptionDownload(
                     }
                     completion:^(NSURL *outputURL, NSError *error) {
                         if (error || !outputURL) {
-                            fail(@"Merge failed",
+                            fail(@"Could not merge",
                                  error.localizedDescription
-                                     ?: @"Unable to merge video and audio");
+                                     ?: @"Could not merge the video and the audio");
                             return;
                         }
                         finishFile(outputURL);
@@ -2408,9 +2406,9 @@ static void SPKMediaPerformOptionDownload(
             }
             completion:^(NSURL *audioFileURL, NSError *error) {
                 if (error || !audioFileURL) {
-                    fail(@"Audio download failed",
+                    fail(@"Could not download the audio",
                          error.localizedDescription
-                             ?: @"Unable to download DASH audio");
+                             ?: @"Its audio file did not download.");
                     return;
                 }
                 report(0.8f, @"Finalizing file", 0, 0);
@@ -2453,8 +2451,8 @@ static void SPKMediaPerformOptionDownload(
         }
         completion:^(NSURL *videoFileURL, NSError *error) {
             if (error || !videoFileURL) {
-                fail(@"Video download failed",
-                     error.localizedDescription ?: @"Unable to download video");
+                fail(@"Could not download the video",
+                     error.localizedDescription ?: @"Its video file did not download.");
                 return;
             }
             if (optionKind == SPKMediaOptionKindVideoDashOnly) {
@@ -2477,8 +2475,8 @@ static void SPKMediaPerformOptionDownload(
                     }
                     completion:^(NSURL *outputURL, NSError *mergeError) {
                         if (mergeError || !outputURL) {
-                            fail(@"Processing failed", mergeError.localizedDescription
-                                                           ?: @"Unable to process video");
+                            fail(@"Could not process the video", mergeError.localizedDescription
+                                                           ?: @"The video could not be converted.");
                             return;
                         }
                         finishFile(outputURL);

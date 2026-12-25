@@ -11,7 +11,6 @@
 #import "../../Utils.h"
 #import "../ActionButton/ActionButtonLookupUtils.h"
 #import "../Messages/SPKDirectUserResolver.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
 
 static __weak UIView *SPKStoryActiveOverlayView;
@@ -852,7 +851,7 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
 
 - (void)presentError:(NSString *)message {
     [SPKDialog presentFromController:self
-                                                  title:@"Unable to add user"
+                                                  title:@"Could not add this person"
                                                 message:message
                                                 actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }
@@ -896,7 +895,7 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
                                       NSString *fullName = SPKStringFromValue(user[@"full_name"] ?: user[@"fullName"]) ?: @"";
                                       NSString *profilePicUrl = SPKStringFromValue(user[@"profile_pic_url"] ?: user[@"profile_pic_url_hd"]);
                                       if (pk.length == 0) {
-                                          [strongSelf presentError:@"Could not resolve this user's Instagram ID."];
+                                          [strongSelf presentError:@"Instagram did not find this account."];
                                           return;
                                       }
 
@@ -978,7 +977,7 @@ NSString *SPKStoryCurrentUserRuleActionTitle(SPKStoryContext *context) {
     if (!SPKStoryCurrentUserRuleState(context, &username, NULL, NULL, NULL))
         return nil;
     BOOL applies = SPKStoryManualSeenAppliesToContext(context);
-    return applies ? @"Mark stories seen" : @"Stop marking stories";
+    return applies ? @"Mark stories as seen" : @"Stop marking stories";
 }
 
 NSString *SPKStoryCurrentUserRuleConfirmationTitle(SPKStoryContext *context) {
@@ -986,7 +985,7 @@ NSString *SPKStoryCurrentUserRuleConfirmationTitle(SPKStoryContext *context) {
     if (!SPKStoryCurrentUserRuleState(context, &username, NULL, NULL, NULL))
         return nil;
     BOOL applies = SPKStoryManualSeenAppliesToContext(context);
-    return applies ? @"Mark stories seen" : @"Stop marking stories";
+    return applies ? @"Mark stories as seen" : @"Stop marking stories";
 }
 
 NSString *SPKStoryCurrentUserRuleConfirmationMessage(SPKStoryContext *context) {

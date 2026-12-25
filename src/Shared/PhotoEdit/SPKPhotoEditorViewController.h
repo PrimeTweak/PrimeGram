@@ -21,8 +21,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *confirmButtonTitle;
 /// The choices of "Done". Without any, it only returns the photo.
 @property (nonatomic, copy, nullable) NSArray<SPKPhotoEditorDoneOption *> *doneOptions;
-/// YES when another editor continues, so the button stays simple.
-@property (nonatomic, assign) BOOL intermediateConfirm;
 
 + (instancetype)lockedSquareConfiguration; // "Use"
 + (instancetype)freeformConfiguration;     // "Done"

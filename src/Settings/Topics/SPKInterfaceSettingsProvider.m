@@ -28,7 +28,7 @@
     tabEditor.accessoryTextProvider = ^NSString * {
         return SPKTabEditorLayoutSummary();
     };
-    tabEditor.searchKeywords = @"tab bar hide tabs order layout classic custom standard alternate saved launch tab swipe between tabs messages only single";
+    tabEditor.searchKeywords = @"tab bar hide tabs order layout classic custom standard alternate saved launch tab swipe between tabs messages only single feed reels explore profile create";
 
     // Works only with the glass tab bar.
     SPKSetting *whenScrolling = [SPKSetting menuCellWithTitle:@"When scrolling"
@@ -140,6 +140,7 @@
 + (NSDictionary *)appSection {
     SPKSetting *haptics = SPKVisibleSwitchSetting(@"Haptics", @"haptics", @"general_disable_haptics", @"disable haptics app vibration vibrations taptic feedback");
     haptics.icon = SPKSettingsHapticsIcon();
+    SPKSettingApplyState(haptics, @"The phone vibrates as you tap", @"Nothing vibrates");
 
     SPKSetting *holdLogo = SPKVisibleSwitchSetting(@"Hold logo", @"hand", @"feed_disable_appicon_gesture", @"ignore hold on logo disable app icon gesture long press picker");
     holdLogo.helpText = @"Off, holding the Instagram logo in Home no longer opens Instagram's icon picker. PrimeGram's own picker is App icon.";

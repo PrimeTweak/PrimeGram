@@ -216,19 +216,6 @@ static long long SPKIGNativeAlertActionStyle(SPKIGAlertActionStyle style, BOOL s
     }
 }
 
-static long long SPKIGNativeActionSheetStyle(SPKIGAlertActionStyle style) {
-    // Another list of numbers: 0 normal, 1 delete, 2 cancel.
-    switch (style) {
-    case SPKIGAlertActionStyleCancel:
-        return 2;
-    case SPKIGAlertActionStyleDestructive:
-        return 1;
-    case SPKIGAlertActionStyleDefault:
-    default:
-        return 0;
-    }
-}
-
 // Cancel goes last.
 static NSArray<SPKIGAlertAction *> *SPKIGActionsInDialogOrder(NSArray<SPKIGAlertAction *> *actions) {
     NSMutableArray<SPKIGAlertAction *> *ordered = [NSMutableArray arrayWithCapacity:actions.count];
@@ -247,15 +234,14 @@ static NSString *SPKIGDescriptionTextForInputAlert(NSString *message) {
 static void SPKIGPresentUIKitAlert(UIViewController *presenter,
                                    NSString *title,
                                    NSString *message,
-                                   NSArray<SPKIGAlertAction *> *actions,
-                                   UIAlertControllerStyle style) {
+                                   NSArray<SPKIGAlertAction *> *actions) {
     UIViewController *resolvedPresenter = SPKIGResolvedPresenter(presenter);
     if (!resolvedPresenter)
         return;
 
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
-                                                            preferredStyle:style];
+                                                            preferredStyle:UIAlertControllerStyleAlert];
     for (SPKIGAlertAction *action in actions) {
         [alert addAction:[UIAlertAction actionWithTitle:action.title
                                                   style:SPKUIKitActionStyle(action.style)
@@ -264,13 +250,6 @@ static void SPKIGPresentUIKitAlert(UIViewController *presenter,
                                                 }]];
     }
 
-    if (style == UIAlertControllerStyleActionSheet && alert.popoverPresentationController) {
-        alert.popoverPresentationController.sourceView = resolvedPresenter.view;
-        alert.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(resolvedPresenter.view.bounds),
-                                                                    CGRectGetMidY(resolvedPresenter.view.bounds),
-                                                                    1.0,
-                                                                    1.0);
-    }
     [resolvedPresenter presentViewController:alert animated:YES completion:nil];
 }
 
@@ -754,7 +733,7 @@ static void SPKIGInstallAlertHooksIfNeeded(Class alertClass) {
     SEL alertSelector = NSSelectorFromString(@"initWithStyle:titleText:descriptionText:actions:showHorizontalButtons:");
 
     if (!actionClass || !alertClass || ![actionClass respondsToSelector:actionSelector] || ![alertClass instancesRespondToSelector:alertSelector]) {
-        SPKIGPresentUIKitAlert(presenter, title, message, actions, UIAlertControllerStyleAlert);
+        SPKIGPresentUIKitAlert(presenter, title, message, actions);
         return NO;
     }
 
@@ -771,7 +750,7 @@ static void SPKIGInstallAlertHooksIfNeeded(Class alertClass) {
                                                                                  SPKIGCallActionHandler(action);
                                                                              });
         if (!nativeAction) {
-            SPKIGPresentUIKitAlert(presenter, title, message, actions, UIAlertControllerStyleAlert);
+            SPKIGPresentUIKitAlert(presenter, title, message, actions);
             return NO;
         }
         [nativeActions addObject:nativeAction];
@@ -786,83 +765,11 @@ static void SPKIGInstallAlertHooksIfNeeded(Class alertClass) {
                                                                          nativeActions,
                                                                          NO);
     if (![alertView respondsToSelector:@selector(show)]) {
-        SPKIGPresentUIKitAlert(presenter, title, message, actions, UIAlertControllerStyleAlert);
+        SPKIGPresentUIKitAlert(presenter, title, message, actions);
         return NO;
     }
 
     ((void (*)(id, SEL))objc_msgSend)(alertView, @selector(show));
-    return YES;
-}
-
-+ (BOOL)presentActionSheetFromViewController:(UIViewController *)presenter
-                                       title:(NSString *)title
-                                     message:(NSString *)message
-                                     actions:(NSArray<SPKIGAlertAction *> *)actions {
-    return [self presentActionSheetFromViewController:presenter
-                                                title:title
-                                              message:message
-                                              actions:actions
-                                           forceSheet:NO];
-}
-
-+ (BOOL)presentActionSheetFromViewController:(UIViewController *)presenter
-                                       title:(NSString *)title
-                                     message:(NSString *)message
-                                     actions:(NSArray<SPKIGAlertAction *> *)actions
-                                  forceSheet:(BOOL)forceSheet {
-    if (!forceSheet && SYSTEM_VERSION_GREATER_THAN_OR_EQUAL_TO(@"26.0")) {
-        return [self presentAlertFromViewController:presenter
-                                              title:title
-                                            message:message
-                                            actions:actions];
-    }
-
-    Class actionClass = NSClassFromString(@"IGActionSheetControllerAction");
-    Class sheetClass = NSClassFromString(@"IGActionSheetController");
-    SEL actionSelector = NSSelectorFromString(@"initWithTitle:subtitle:style:handler:accessibilityIdentifier:accessibilityLabel:");
-    SEL sheetSelector = @selector(initWithActions:);
-
-    if (!actionClass || !sheetClass || ![actionClass instancesRespondToSelector:actionSelector] || ![sheetClass instancesRespondToSelector:sheetSelector]) {
-        SPKIGPresentUIKitAlert(presenter, title, message, actions, UIAlertControllerStyleActionSheet);
-        return NO;
-    }
-
-    NSMutableArray *nativeActions = [NSMutableArray arrayWithCapacity:actions.count];
-    for (SPKIGAlertAction *action in actions) {
-        // With Cancel, since Instagram's sheet has none before iOS 26.
-        id nativeAction = ((id (*)(id, SEL, id, id, long long, id, id, id))objc_msgSend)([actionClass alloc], actionSelector, action.title, nil, SPKIGNativeActionSheetStyle(action.style), ^{
-            SPKIGCallActionHandler(action);
-        },
-                                                                                         nil, action.title);
-        if (!nativeAction) {
-            SPKIGPresentUIKitAlert(presenter, title, message, actions, UIAlertControllerStyleActionSheet);
-            return NO;
-        }
-        [nativeActions addObject:nativeAction];
-    }
-
-    id sheet = nil;
-    SEL titledSheetSelector = NSSelectorFromString(@"initWithHeader:primaryText:secondaryText:actions:layoutSpec:impressionTag:");
-    if ((title.length > 0 || message.length > 0) && [sheetClass instancesRespondToSelector:titledSheetSelector]) {
-        NSAttributedString *primaryText = title.length > 0 ? [[NSAttributedString alloc] initWithString:title] : nil;
-        NSAttributedString *secondaryText = message.length > 0 ? [[NSAttributedString alloc] initWithString:message] : nil;
-        sheet = ((id (*)(id, SEL, id, id, id, id, id, id))objc_msgSend)([sheetClass alloc],
-                                                                        titledSheetSelector,
-                                                                        nil,
-                                                                        primaryText,
-                                                                        secondaryText,
-                                                                        nativeActions,
-                                                                        nil,
-                                                                        nil);
-    } else {
-        sheet = ((id (*)(id, SEL, id))objc_msgSend)([sheetClass alloc], sheetSelector, nativeActions);
-    }
-    if (![sheet respondsToSelector:@selector(show)]) {
-        SPKIGPresentUIKitAlert(presenter, title, message, actions, UIAlertControllerStyleActionSheet);
-        return NO;
-    }
-
-    ((void (*)(id, SEL))objc_msgSend)(sheet, @selector(show));
     return YES;
 }
 

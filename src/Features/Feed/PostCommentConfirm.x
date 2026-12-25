@@ -9,8 +9,8 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm comment post"
-                     message:@"The comment is posted as soon as you confirm."];
+                       title:@"Post the comment"
+                     message:@"Everyone sees it right away."];
     } else {
         return %orig;
     }

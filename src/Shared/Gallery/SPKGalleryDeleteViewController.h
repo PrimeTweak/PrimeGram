@@ -1,17 +1,12 @@
-#import <UIKit/UIKit.h>
+#import "../../Settings/SPKSettingsViewController.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-typedef NS_ENUM(NSInteger, SPKGalleryDeletePageMode) {
-    SPKGalleryDeletePageModeRoot = 0,
-    SPKGalleryDeletePageModeUsers
-};
-
-@interface SPKGalleryDeleteViewController : UITableViewController
+/// Deletes the files of one type, one source or one person, or every file. A row shows how many
+/// files it has and their size, and asks before it deletes them.
+@interface SPKGalleryDeleteViewController : SPKSettingsViewController
 
 @property (nonatomic, copy, nullable) void (^onDidDelete)(void);
-
-- (instancetype)initWithMode:(SPKGalleryDeletePageMode)mode;
 
 @end
 

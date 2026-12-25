@@ -546,7 +546,7 @@ static UIColor *SPKImportAmberColor(void) {
     UILabel *title = [[UILabel alloc] init];
     title.translatesAutoresizingMaskIntoConstraints = NO;
     title.text = @"No files to import";
-    title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightMedium];
+    title.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
     title.textColor = [SPKUtils SPKColor_InstagramPrimaryText];
     title.textAlignment = NSTextAlignmentCenter;
     [container addSubview:title];
@@ -1255,8 +1255,8 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
     }
 
     if (![fm fileExistsAtPath:tempPath]) {
-        NSString *reason = (coordError ?: copyError).localizedDescription ?: @"Couldn’t read the file";
-        SPKNotify(kSPKNotificationGalleryImport, @"Couldn’t add file", reason, @"error_filled", SPKNotificationToneError);
+        NSString *reason = (coordError ?: copyError).localizedDescription ?: @"Could not read the file";
+        SPKNotify(kSPKNotificationGalleryImport, @"Could not add the file", reason, @"error_filled", SPKNotificationToneError);
         return;
     }
 
@@ -1378,7 +1378,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
             [succeeded addObject:item];
         } else {
             nextFailures++;
-            nextError = err.localizedDescription ?: @"Save failed";
+            nextError = err.localizedDescription ?: @"Could not save";
         }
 
         [self importNextInBatch:batch

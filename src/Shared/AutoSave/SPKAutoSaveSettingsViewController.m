@@ -86,6 +86,7 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
 
     SPKSetting *keepHistory = SPKSwitchSetting(@"Keep in download history", @"history", kSPKAutoSaveKeepHistoryKey);
     keepHistory.helpText = @"Auto-saves leave the download history once saved; this keeps them listed. Their banners are in Interface › Banners, under Auto-save.";
+    SPKSettingApplyState(keepHistory, @"Saved files stay listed", @"They leave the list once saved");
     return @[ destination, photoQuality, videoQuality, keepHistory ];
 }
 

@@ -41,7 +41,7 @@ typedef NS_OPTIONS(NSUInteger, SPKBackupContent) {
     return @[
         [self rowWithTitle:@"Settings" icon:@"settings" content:SPKBackupContentSettings],
         [self rowWithTitle:@"Gallery" icon:@"sparkle_gallery" content:SPKBackupContentGallery],
-        [self rowWithTitle:@"Deleted messages" icon:@"trash" content:SPKBackupContentDeletedMessages],
+        [self rowWithTitle:@"Deleted messages" icon:@"channels" content:SPKBackupContentDeletedMessages],
         [self rowWithTitle:@"Profile analyzer" icon:@"profile_analyzer" content:SPKBackupContentProfileAnalyzer]
     ];
 }
@@ -146,7 +146,7 @@ static SPKSetting *SPKStorageSetting(NSDictionary<NSString *, NSNumber *> *break
 
     NSMutableArray<SPKSetting *> *parts = [NSMutableArray array];
     for (NSArray<NSString *> *part in @[
-             @[ @"Gallery", @"gallery", @"sparkle_gallery" ], @[ @"Downloads", @"downloads", @"download" ], @[ @"Deleted messages", @"deletedMessages", @"trash" ],
+             @[ @"Gallery", @"gallery", @"sparkle_gallery" ], @[ @"Downloads", @"downloads", @"download" ], @[ @"Deleted messages", @"deletedMessages", @"channels" ],
              @[ @"Profile analyzer", @"profileAnalyzer", @"profile_analyzer" ], @[ @"Profile pictures", @"avatars", @"user_circle" ], @[ @"Fonts", @"fonts", @"text" ]
          ])
         [parts addObject:[SPKSetting valueCellWithTitle:part[0] subtitle:SPKStorageText(breakdown, part[1]) icon:SPKSettingsIcon(part[2])]];
@@ -247,7 +247,7 @@ static NSArray *SPKDataSections(NSDictionary<NSString *, NSNumber *> *breakdown,
 @implementation SPKDataSettingsProvider
 
 + (SPKSetting *)rootSetting {
-    SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Storage & backup" subtitle:nil icon:SPKSettingsIcon(@"cloud") viewController:[SPKDataSettingsViewController new]];
+    SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Storage & backup" subtitle:nil icon:SPKSettingsSystemIcon(@"internaldrive", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular) viewController:[SPKDataSettingsViewController new]];
     setting.searchSectionsProvider = ^NSArray * {
         return SPKDataSections(nil, ^{
         });

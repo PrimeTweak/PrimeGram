@@ -10,7 +10,7 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm change chat theme"
+                       title:@"Change the chat theme"
                      message:@"Everyone in the chat sees the new theme."];
     } else {
         return %orig;
@@ -22,7 +22,7 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm change chat theme"
+                       title:@"Change the chat theme"
                      message:@"Everyone in the chat sees the new theme."];
     } else {
         return %orig;
@@ -37,7 +37,7 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm change chat theme"
+                       title:@"Change the chat theme"
                      message:@"Everyone in the chat sees the new theme."];
     } else {
         return %orig;

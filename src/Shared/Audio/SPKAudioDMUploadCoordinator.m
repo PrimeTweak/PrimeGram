@@ -12,7 +12,6 @@
 #import "../MediaTrim/SPKTrimEditorViewController.h"
 #import "../MediaTrim/SPKTrimRenderer.h"
 #import "../MediaTrim/SPKTrimResult.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
 
 @interface SPKAudioDMUploadCoordinator () <UIDocumentPickerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
@@ -436,13 +435,13 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
 
 - (void)finishUploadProgressWithErrorTitle:(NSString *)title subtitle:(NSString *)subtitle {
     if (self.progressView) {
-        [self.progressView showErrorWithTitle:title ?: @"Audio upload failed" subtitle:subtitle icon:nil];
+        [self.progressView showErrorWithTitle:title ?: @"Could not send the audio" subtitle:subtitle icon:nil];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SPKNotificationPillDuration() * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [self.progressView dismiss];
             self.progressView = nil;
         });
     } else {
-        SPKAudioDMNotify(title ?: @"Audio upload failed", subtitle, NO);
+        SPKAudioDMNotify(title ?: @"Could not send the audio", subtitle, NO);
     }
 }
 
@@ -508,7 +507,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
         [url stopAccessingSecurityScopedResource];
 
     if (copyError && ![inputURL isFileURL]) {
-        SPKAudioDMNotify(@"Audio upload failed", copyError.localizedDescription ?: @"Could not import the selected file.", NO);
+        SPKAudioDMNotify(@"Could not send the audio", copyError.localizedDescription ?: @"Could not import the selected file.", NO);
         if (sSPKAudioActiveDMUploadCoordinator == self)
             sSPKAudioActiveDMUploadCoordinator = nil;
         return;
@@ -521,7 +520,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
     NSString *preset = [compatiblePresets containsObject:AVAssetExportPresetAppleM4A] ? AVAssetExportPresetAppleM4A : AVAssetExportPresetPassthrough;
     AVAssetExportSession *session = [[AVAssetExportSession alloc] initWithAsset:asset presetName:preset];
     if (!session) {
-        [self finishUploadProgressWithErrorTitle:@"Audio upload failed" subtitle:@"Could not create an audio conversion session."];
+        [self finishUploadProgressWithErrorTitle:@"Could not send the audio" subtitle:@"Could not create an audio conversion session."];
         if (sSPKAudioActiveDMUploadCoordinator == self)
             sSPKAudioActiveDMUploadCoordinator = nil;
         return;
@@ -541,7 +540,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
                 return;
             if (session.status != AVAssetExportSessionStatusCompleted || ![[NSFileManager defaultManager] fileExistsAtPath:outputURL.path]) {
                 NSString *message = session.error.localizedDescription ?: @"Instagram may not support this media format.";
-                [self finishUploadProgressWithErrorTitle:@"Audio conversion failed" subtitle:message];
+                [self finishUploadProgressWithErrorTitle:@"Could not convert the audio" subtitle:message];
                 if (sSPKAudioActiveDMUploadCoordinator == self)
                     sSPKAudioActiveDMUploadCoordinator = nil;
                 return;
@@ -636,8 +635,8 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
                                           if (!strongSelf || strongSelf.cancelled)
                                               return;
                                           if (!outputURL) {
-                                              [strongSelf finishUploadProgressWithErrorTitle:@"Audio trim failed"
-                                                                                    subtitle:error.localizedDescription ?: @"Could not trim the audio."];
+                                              [strongSelf finishUploadProgressWithErrorTitle:@"Could not trim the audio"
+                                                                                    subtitle:error.localizedDescription ?: @"The part you kept could not be saved."];
                                               if (sSPKAudioActiveDMUploadCoordinator == strongSelf)
                                                   sSPKAudioActiveDMUploadCoordinator = nil;
                                               return;

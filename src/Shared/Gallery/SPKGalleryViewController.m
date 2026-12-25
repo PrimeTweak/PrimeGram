@@ -10,13 +10,12 @@
 #import "../MediaTrim/SPKTrimResult.h"
 #import "../MediaTrim/SPKTrimSaveCoordinator.h"
 #import "../PhotoEdit/SPKPhotoEditorViewController.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKMediaChrome.h"
+#import "../UI/SPKSheet.h"
 #import "SPKGalleryCoreDataStack.h"
-#import "SPKGalleryDeleteViewController.h"
 #import "SPKGalleryFile.h"
 #import "SPKGalleryFileDetailsViewController.h"
-#import "SPKGalleryFilterViewController.h"
+#import "SPKGalleryFilter.h"
 #import "SPKGalleryFolderChipBar.h"
 #import "SPKGalleryGridCell.h"
 #import "SPKGalleryGridDensity.h"
@@ -26,7 +25,7 @@
 #import "SPKGalleryManager.h"
 #import "SPKGalleryOriginController.h"
 #import "SPKGallerySettingsViewController.h"
-#import "SPKGallerySortViewController.h"
+#import "SPKGallerySort.h"
 #import <CoreData/CoreData.h>
 
 static NSString *const kGridCellID = @"SPKGalleryGridCell";
@@ -73,8 +72,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                         UICollectionViewDelegate,
                                         UICollectionViewDelegateFlowLayout,
                                         NSFetchedResultsControllerDelegate,
-                                        SPKGallerySortViewControllerDelegate,
-                                        SPKGalleryFilterViewControllerDelegate,
                                         UIAdaptivePresentationControllerDelegate,
                                         UISearchResultsUpdating,
                                         UISearchControllerDelegate,
@@ -102,10 +99,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 @property (nonatomic, assign) SPKGallerySortMode sortMode;
 @property (nonatomic, assign) BOOL sortGroupByMediaType;
 
-@property (nonatomic, strong) NSMutableSet<NSNumber *> *filterTypes;
-@property (nonatomic, strong) NSMutableSet<NSNumber *> *filterSources;
-@property (nonatomic, assign) BOOL filterFavoritesOnly;
-@property (nonatomic, strong) NSMutableSet<NSString *> *filterUsernames;
+@property (nonatomic, strong) SPKGalleryFilter *filter;
 @property (nonatomic, assign) BOOL selectionMode;
 @property (nonatomic, strong) NSMutableSet<NSString *> *selectedFileIDs;
 // YES during a selection with two fingers.
@@ -143,11 +137,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     SPKGalleryViewController *vc = [[SPKGalleryViewController alloc] init];
     vc.seededFilterTitle = [title copy];
     // Set before the page loads, so the right files show from the start.
-    if (sources.count > 0)
-        vc.filterSources = [sources mutableCopy];
-    if (usernames.count > 0)
-        vc.filterUsernames = [usernames mutableCopy];
-    vc.forcesFlatBrowsing = (sources.count > 0 || usernames.count > 0);
+    [vc.filter.sources unionSet:sources ?: [NSSet set]];
+    [vc.filter.usernames unionSet:usernames ?: [NSSet set]];
+    vc.forcesFlatBrowsing = vc.filter.isActive;
     vc.locksSeededFilter = vc.forcesFlatBrowsing;
     return vc;
 }
@@ -198,10 +190,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
         if (_currentFolderPath.length > 0) {
             [_folderTrail addObject:_currentFolderPath];
         }
-        _filterTypes = [NSMutableSet set];
-        _filterSources = [NSMutableSet set];
-        _filterUsernames = [NSMutableSet set];
-        _filterFavoritesOnly = NO;
+        _filter = [SPKGalleryFilter new];
         _selectedFileIDs = [NSMutableSet set];
 
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
@@ -712,7 +701,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     label.translatesAutoresizingMaskIntoConstraints = NO;
     label.text = @"No files in Gallery";
     label.textColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    label.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+    label.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     label.textAlignment = NSTextAlignmentCenter;
     [_emptyStateView addSubview:label];
     _emptyStateLabel = label;
@@ -757,7 +746,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)updateEmptyState {
     NSInteger files = self.fetchedResultsController.fetchedObjects.count;
     NSInteger folders = [self showsFolderChips] ? self.subfolders.count : 0;
-    BOOL hasFilters = self.filterTypes.count > 0 || self.filterSources.count > 0 || self.filterFavoritesOnly;
 
     BOOL isEmpty = (files == 0 && folders == 0);
     self.emptyStateView.hidden = !isEmpty;
@@ -774,7 +762,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     if (query.length > 0) {
         title = @"No results";
         subtitle = @"No media matches your search.";
-    } else if (hasFilters) {
+    } else if (self.filter.isActive) {
         title = @"No matching files";
         subtitle = @"Try adjusting your filters.";
     } else if (folderName.length > 0) {
@@ -813,8 +801,8 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 - (NSFetchRequest *)currentFetchRequest {
     NSFetchRequest *request = [[NSFetchRequest alloc] initWithEntityName:@"SPKGalleryFile"];
-    NSMutableArray<NSSortDescriptor *> *sortDescriptors = [[SPKGallerySortViewController sortDescriptorsForMode:self.sortMode groupByMediaType:self.sortGroupByMediaType] mutableCopy];
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:kFavoritesAtTopKey] && !self.filterFavoritesOnly) {
+    NSMutableArray<NSSortDescriptor *> *sortDescriptors = [SPKGallerySortDescriptors(self.sortMode, self.sortGroupByMediaType) mutableCopy];
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:kFavoritesAtTopKey] && !self.filter.favoritesOnly) {
         [sortDescriptors insertObject:[NSSortDescriptor sortDescriptorWithKey:@"isFavorite" ascending:NO] atIndex:0];
     }
     request.sortDescriptors = sortDescriptors;
@@ -823,37 +811,19 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     BOOL searchingAllFolders = self.searchAllFolders && query.length > 0;
     // Also shows the inner folders. Opening one still shows only its files.
     BOOL flatBrowsing = [self flatBrowsingEnabled];
-    NSPredicate *basePredicate = [SPKGalleryFilterViewController predicateForTypes:self.filterTypes
-                                                                           sources:self.filterSources
-                                                                     favoritesOnly:self.filterFavoritesOnly
-                                                                         usernames:self.filterUsernames
-                                                                        folderPath:self.currentFolderPath
-                                                                     scopeToFolder:!searchingAllFolders && !flatBrowsing];
-    if (flatBrowsing && !searchingAllFolders && self.currentFolderPath.length > 0) {
-        NSPredicate *subtree = [NSPredicate predicateWithFormat:@"folderPath == %@ OR folderPath BEGINSWITH %@",
-                                                               self.currentFolderPath,
-                                                               [self.currentFolderPath stringByAppendingString:@"/"]];
-        basePredicate = basePredicate
-                            ? [NSCompoundPredicate andPredicateWithSubpredicates:@[ basePredicate, subtree ]]
-                            : subtree;
-    }
-    NSPredicate *visibleSources = SPKGalleryVisibleSourcesPredicate();
-    if (visibleSources) {
-        basePredicate = basePredicate
-                            ? [NSCompoundPredicate andPredicateWithSubpredicates:@[ basePredicate, visibleSources ]]
-                            : visibleSources;
-    }
-    if (query.length == 0) {
-        request.predicate = basePredicate;
-        return request;
-    }
-
-    NSPredicate *searchPredicate = [NSPredicate predicateWithFormat:@"(sourceUsername CONTAINS[cd] %@) OR (customName CONTAINS[cd] %@) OR (relativePath CONTAINS[cd] %@)",
-                                                                    query, query, query];
-    // There can be nothing to filter.
-    request.predicate = basePredicate
-                            ? [NSCompoundPredicate andPredicateWithSubpredicates:@[ basePredicate, searchPredicate ]]
-                            : searchPredicate;
+    NSMutableArray<NSPredicate *> *parts = [NSMutableArray array];
+    if (!searchingAllFolders && !flatBrowsing)
+        [parts addObject:SPKGalleryFolderPredicate(self.currentFolderPath)];
+    else if (!searchingAllFolders && self.currentFolderPath.length > 0)
+        [parts addObject:[NSPredicate predicateWithFormat:@"folderPath == %@ OR folderPath BEGINSWITH %@", self.currentFolderPath, [self.currentFolderPath stringByAppendingString:@"/"]]];
+    NSPredicate *filter = self.filter.predicate, *visibleSources = SPKGalleryVisibleSourcesPredicate();
+    if (filter)
+        [parts addObject:filter];
+    if (visibleSources)
+        [parts addObject:visibleSources];
+    if (query.length > 0)
+        [parts addObject:[NSPredicate predicateWithFormat:@"(sourceUsername CONTAINS[cd] %@) OR (customName CONTAINS[cd] %@) OR (relativePath CONTAINS[cd] %@)", query, query, query]];
+    request.predicate = parts.count > 0 ? [NSCompoundPredicate andPredicateWithSubpredicates:parts] : nil;
     return request;
 }
 
@@ -877,20 +847,6 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 #pragma mark - Subfolders
-
-// The filters without the folder, to count files. nil without any filter.
-- (NSPredicate *)activeContentFilterPredicate {
-    if (self.filterTypes.count == 0 && self.filterSources.count == 0 &&
-        !self.filterFavoritesOnly && self.filterUsernames.count == 0) {
-        return nil;
-    }
-    return [SPKGalleryFilterViewController predicateForTypes:self.filterTypes
-                                                     sources:self.filterSources
-                                               favoritesOnly:self.filterFavoritesOnly
-                                                   usernames:self.filterUsernames
-                                                  folderPath:nil
-                                               scopeToFolder:NO];
-}
 
 - (void)reloadSubfolders {
     if (self.searchQuery.length > 0) {
@@ -930,7 +886,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     NSArray<NSString *> *sorted = [[immediate allObjects] sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
 
     // With filters, only the folders that have a result.
-    NSPredicate *contentFilter = [self activeContentFilterPredicate];
+    NSPredicate *contentFilter = self.filter.predicate;
     if (contentFilter) {
         NSMutableArray<NSString *> *nonEmpty = [NSMutableArray arrayWithCapacity:sorted.count];
         for (NSString *path in sorted) {
@@ -1041,7 +997,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     NSMutableArray<NSString *> *names = [NSMutableArray arrayWithCapacity:folders.count];
     NSMutableArray<NSNumber *> *counts = [NSMutableArray arrayWithCapacity:folders.count];
     NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
-    NSPredicate *contentFilter = [self activeContentFilterPredicate];
+    NSPredicate *contentFilter = self.filter.predicate;
     for (NSString *path in folders) {
         [names addObject:[path lastPathComponent]];
         [counts addObject:@(SPKGalleryItemCountForFolderPath(ctx, path, contentFilter))];
@@ -1347,17 +1303,10 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     SPKNotify(actionIdentifier, title, @"The original content may no longer exist.", @"error_filled", SPKNotificationToneError);
 }
 
-- (void)dismissGalleryForOriginOpenWithCompletion:(void (^)(void))completion {
-    if ([SPKGalleryManager sharedManager].isLockEnabled) {
+- (void)dismissGalleryForOriginOpen {
+    if ([SPKGalleryManager sharedManager].isLockEnabled)
         [[SPKGalleryManager sharedManager] lockGallery];
-    }
-
-    [self.navigationController dismissViewControllerAnimated:YES
-                                                  completion:^{
-                                                      if (completion) {
-                                                          completion();
-                                                      }
-                                                  }];
+    [self.navigationController dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)openOriginalPostForFile:(SPKGalleryFile *)file {
@@ -1370,30 +1319,22 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     if ([SPKGalleryOriginController openOriginalPostForGalleryFile:file
                                                fromViewController:self
                                                    legacyFallback:^{
-                                                       [weakSelf dismissGalleryForOriginOpenWithCompletion:^{
-                                                           SPKNotify(kSPKNotificationGalleryOpenOriginal, [NSString stringWithFormat:@"Opened %@", lowerNoun], nil, @"external_link", SPKNotificationToneInfo);
-                                                       }];
+                                                       [weakSelf dismissGalleryForOriginOpen];
                                                    }
                                                         onDismiss:nil]) {
         // The post is on screen.
     } else {
-        [self showGalleryOpenFailureMessage:[NSString stringWithFormat:@"Unable to open %@", lowerNoun] actionIdentifier:kSPKNotificationGalleryOpenOriginal];
+        [self showGalleryOpenFailureMessage:[NSString stringWithFormat:@"Could not open the %@", lowerNoun] actionIdentifier:kSPKNotificationGalleryOpenOriginal];
     }
 }
 
 - (void)openProfileForFile:(SPKGalleryFile *)file {
-    // The message shows once the profile is open, since the account can have to be looked for.
     __weak __typeof(self) weakSelf = self;
     [SPKGalleryOriginController openProfileForGalleryFile:file
                                       fromViewController:self
-                                              completion:^(BOOL success, BOOL didLink) {
-                                                  if (success) {
-                                                      // Another message says it already.
-                                                      if (!didLink)
-                                                          SPKNotify(kSPKNotificationGalleryOpenProfile, @"Opened profile", nil, @"user_circle", SPKNotificationToneForIconResource(@"user_circle"));
-                                                  } else {
-                                                      [weakSelf showGalleryOpenFailureMessage:@"Unable to open profile" actionIdentifier:kSPKNotificationGalleryOpenProfile];
-                                                  }
+                                              completion:^(BOOL success) {
+                                                  if (!success)
+                                                      [weakSelf showGalleryOpenFailureMessage:@"Could not open the profile" actionIdentifier:kSPKNotificationGalleryOpenProfile];
                                               }];
 }
 
@@ -1644,7 +1585,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                                                       }
                                                                                   }
                                                                                   if (firstError) {
-                                                                                      SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Failed to delete", firstError.localizedDescription, @"error_filled", SPKNotificationToneError);
+                                                                                      SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Could not delete", firstError.localizedDescription, @"error_filled", SPKNotificationToneError);
                                                                                       return;
                                                                                   }
                                                                                   SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Deleted selected files", nil, @"circle_check_filled", SPKNotificationToneSuccess);
@@ -1767,7 +1708,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                                                                                                  NSError *err;
                                                                                                                                  [file removeWithError:&err];
                                                                                                                                  if (err) {
-                                                                                                                                     SPKNotify(kSPKNotificationGalleryDeleteFile, @"Failed to delete", err.localizedDescription, @"error_filled", SPKNotificationToneError);
+                                                                                                                                     SPKNotify(kSPKNotificationGalleryDeleteFile, @"Could not delete", err.localizedDescription, @"error_filled", SPKNotificationToneError);
                                                                                                                                  } else {
                                                                                                                                      SPKNotify(kSPKNotificationGalleryDeleteFile, @"Deleted from Gallery", nil, @"circle_check_filled", SPKNotificationToneSuccess);
                                                                                                                                  }
@@ -2052,7 +1993,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)trimFile:(SPKGalleryFile *)file {
     NSURL *url = [file fileURL];
     if (!url || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
-        SPKNotify(@"spk.trim.gallery", @"Cannot trim", @"The original file is missing.", @"error_filled", SPKNotificationToneError);
+        SPKNotify(@"spk.trim.gallery", @"Could not trim", @"The original file is missing.", @"error_filled", SPKNotificationToneError);
         return;
     }
     SPKTrimConfiguration *config = (file.mediaType == SPKGalleryMediaTypeAudio)
@@ -2074,7 +2015,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                           ? [UIImage imageWithContentsOfFile:url.path]
                           : nil;
     if (!source) {
-        SPKNotify(@"spk.photoedit.gallery", @"Cannot edit", @"The original file is missing.", @"error_filled", SPKNotificationToneError);
+        SPKNotify(@"spk.photoedit.gallery", @"Could not edit", @"The original file is missing.", @"error_filled", SPKNotificationToneError);
         return;
     }
     __weak typeof(self) weakSelf = self;
@@ -2124,78 +2065,67 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     [self refetch];
 }
 
+// The folder these files are all in, "" outside of any folder, or nil when they are in several.
+- (NSString *)sharedFolderOfFiles:(NSArray<SPKGalleryFile *> *)files {
+    NSString *shared = files.firstObject.folderPath ?: @"";
+    for (SPKGalleryFile *file in files) {
+        if (![file.folderPath ?: @"" isEqualToString:shared])
+            return nil;
+    }
+    return shared;
+}
+
 - (void)presentMoveSheetForFiles:(NSArray<SPKGalleryFile *> *)files {
-    NSArray<NSString *> *allFolders = [self allFolderPaths];
-
-    // The folder they are all in, left out of the choices.
-    NSString *currentFolder = nil;
-    BOOL sharesCurrentFolder = files.count > 0;
-    for (NSUInteger i = 0; i < files.count; i++) {
-        NSString *path = files[i].folderPath.length > 0 ? files[i].folderPath : nil;
-        if (i == 0) {
-            currentFolder = path;
-        } else if (!((path == nil && currentFolder == nil) || [path isEqualToString:currentFolder])) {
-            sharesCurrentFolder = NO;
-            break;
+    __weak typeof(self) weakSelf = self;
+    NSString *currentFolder = [self sharedFolderOfFiles:files];
+    // With the folders that only hold other folders. The empty path is the Gallery itself.
+    NSMutableSet<NSString *> *folders = [NSMutableSet setWithObject:@""];
+    for (NSString *path in [self allFolderPaths]) {
+        for (NSString *folder = path; folder.length > 1; folder = folder.stringByDeletingLastPathComponent)
+            [folders addObject:folder];
+    }
+    NSMutableArray<SPKSetting *> *places = [NSMutableArray array];
+    for (NSString *folder in [folders.allObjects sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+        BOOL isGallery = folder.length == 0;
+        SPKSetting *row = SPKSheetAction(isGallery ? @"Gallery" : folder.lastPathComponent, SPKSettingsIcon(isGallery ? @"sparkle_gallery" : @"folder"), ^{
+            [weakSelf assignFolderPath:isGallery ? nil : folder toFiles:files];
+        });
+        // "/Trips/Miami" has one folder above it.
+        row.indentation = isGallery ? 0.0 : 30.0 * ([folder componentsSeparatedByString:@"/"].count - 2);
+        if ([folder isEqualToString:currentFolder]) {
+            row.accessoryTextProvider = ^NSString * {
+                return @"Here now";
+            };
+            row.enabledProvider = ^BOOL {
+                return NO;
+            };
         }
+        [places addObject:row];
     }
-    BOOL currentIsRoot = sharesCurrentFolder && currentFolder == nil;
+    SPKSetting *newFolder = SPKSheetAction(@"New folder", SPKSettingsIcon(@"plus"), ^{
+        [weakSelf askForNewFolderForFiles:files];
+    });
+    SPKPresentSheet(self, @"Move to folder", nil, ^NSArray<NSDictionary *> * {
+        return @[ SPKPanelIconRows(places), SPKPanelIconRows(@[ newFolder ]) ];
+    });
+}
 
-    NSMutableArray<SPKDialogAction *> *actions = [NSMutableArray array];
-
-    if (!currentIsRoot) {
-        [actions addObject:[SPKDialogAction actionWithTitle:@"/"
-                                                       style:SPKDialogActionStyleDefault
-                                                     handler:^{
-                                                         [self assignFolderPath:nil toFiles:files];
-                                                     }]];
-    }
-
-    for (NSString *folder in allFolders) {
-        if (sharesCurrentFolder && currentFolder != nil && [folder isEqualToString:currentFolder]) {
-            continue;
-        }
-        [actions addObject:[SPKDialogAction actionWithTitle:folder
-                                                       style:SPKDialogActionStyleDefault
-                                                     handler:^{
-                                                         [self assignFolderPath:folder toFiles:files];
-                                                     }]];
-    }
-
-    [actions addObject:[SPKDialogAction actionWithTitle:@"New folder..."
-                                                   style:SPKDialogActionStyleDefault
-                                                 handler:^{
-                                                     [SPKDialog presentTextInputFromController:self
-                                                                                                            title:@"New folder"
-                                                                                                          message:@"Enter a new folder name, then move the selected files there."
-                                                                                                      placeholder:@"Folder name"
-                                                                                                      initialText:nil
-                                                                                                  autocapitalized:NO
-                                                                                                     confirmTitle:@"Create & move"
-                                                                                                      cancelTitle:@"Cancel"
-                                                                                                     confirmStyle:SPKDialogActionStyleDefault
-                                                                                                     confirmBlock:^(NSString *text) {
-                                                                                                         NSString *name = [text stringByTrimmingCharactersInSet:
-                                                                                                                                    [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-                                                                                                         if (name.length == 0)
-                                                                                                             return;
-                                                                                                         NSString *newPath = [self folderPathByAppendingComponent:name toBase:self.currentFolderPath];
-                                                                                                         [self assignFolderPath:newPath toFiles:files];
-                                                                                                     }
-                                                                                                      cancelBlock:nil];
-                                                 }]];
-
-    [actions addObject:[SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:nil]];
-
-    NSString *message = @"Choose where to move the selected file(s).";
-    if (sharesCurrentFolder) {
-        NSString *currentName = currentFolder.length > 0 ? [currentFolder lastPathComponent] : @"/";
-        message = [NSString stringWithFormat:@"Currently in %@. Choose where to move the selected file(s).", currentName];
-    }
-    [SPKDialog presentFromController:self
-                                                        title:@"Move to folder"
-                                                      message:message
-                                                      actions:actions];
+- (void)askForNewFolderForFiles:(NSArray<SPKGalleryFile *> *)files {
+    [SPKDialog presentTextInputFromController:self
+                                        title:@"New folder"
+                                      message:nil
+                                  placeholder:@"Folder name"
+                                  initialText:nil
+                              autocapitalized:NO
+                                 confirmTitle:@"Create and move"
+                                  cancelTitle:@"Cancel"
+                                 confirmStyle:SPKDialogActionStyleDefault
+                                 confirmBlock:^(NSString *text) {
+                                     NSString *name = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                                     if (name.length > 0)
+                                         [self assignFolderPath:[self folderPathByAppendingComponent:name toBase:self.currentFolderPath] toFiles:files];
+                                 }
+                                  cancelBlock:nil];
 }
 
 - (void)moveFile:(SPKGalleryFile *)file {
@@ -2288,13 +2218,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     req.returnsDistinctResults = YES;
 
     NSMutableArray<NSPredicate *> *predicates = [NSMutableArray array];
-    NSPredicate *contextPredicate = [SPKGalleryFilterViewController predicateForTypes:self.filterTypes
-                                                                              sources:self.filterSources
-                                                                        favoritesOnly:self.filterFavoritesOnly
-                                                                            usernames:[NSSet set]
-                                                                           folderPath:self.currentFolderPath];
-    if (contextPredicate)
-        [predicates addObject:contextPredicate];
+    [predicates addObject:SPKGalleryFolderPredicate(self.currentFolderPath)];
+    if (self.filter.predicateForAnyone)
+        [predicates addObject:self.filter.predicateForAnyone];
     NSPredicate *visibleSources = SPKGalleryVisibleSourcesPredicate();
     if (visibleSources)
         [predicates addObject:visibleSources];
@@ -2332,7 +2258,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (NSString *)matchingSelectedUsernameForUsername:(NSString *)username {
     if (username.length == 0)
         return nil;
-    for (NSString *selectedUsername in self.filterUsernames) {
+    for (NSString *selectedUsername in self.filter.usernames) {
         if ([selectedUsername caseInsensitiveCompare:username] == NSOrderedSame)
             return selectedUsername;
     }
@@ -2346,9 +2272,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)toggleUsernameFilter:(NSString *)username {
     NSString *existing = [self matchingSelectedUsernameForUsername:username];
     if (existing.length > 0) {
-        [self.filterUsernames removeObject:existing];
+        [self.filter.usernames removeObject:existing];
     } else if (username.length > 0) {
-        [self.filterUsernames addObject:username];
+        [self.filter.usernames addObject:username];
     }
     [self refetch];
 }
@@ -2356,11 +2282,11 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 /// Removes from the filters the usernames without files. YES when something changed. Counted in
 /// memory, since the files may not be deleted from the disk yet.
 - (BOOL)pruneStaleUsernameFilters {
-    if (self.filterUsernames.count == 0)
+    if (self.filter.usernames.count == 0)
         return NO;
     NSManagedObjectContext *ctx = [SPKGalleryCoreDataStack shared].viewContext;
     NSMutableArray<NSString *> *stale = [NSMutableArray array];
-    for (NSString *selected in self.filterUsernames) {
+    for (NSString *selected in self.filter.usernames) {
         if ([self countOfMediaForUsername:selected inContext:ctx] == 0) {
             [stale addObject:selected];
         }
@@ -2368,7 +2294,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
     if (stale.count == 0)
         return NO;
     for (NSString *username in stale)
-        [self.filterUsernames removeObject:username];
+        [self.filter.usernames removeObject:username];
     return YES;
 }
 
@@ -2381,13 +2307,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
     NSMutableArray<NSPredicate *> *predicates = [NSMutableArray array];
     [predicates addObject:[NSPredicate predicateWithFormat:@"sourceUsername ==[c] %@", username]];
-    NSPredicate *contextPredicate = [SPKGalleryFilterViewController predicateForTypes:self.filterTypes
-                                                                              sources:self.filterSources
-                                                                        favoritesOnly:self.filterFavoritesOnly
-                                                                            usernames:[NSSet set]
-                                                                           folderPath:self.currentFolderPath];
-    if (contextPredicate)
-        [predicates addObject:contextPredicate];
+    [predicates addObject:SPKGalleryFolderPredicate(self.currentFolderPath)];
+    if (self.filter.predicateForAnyone)
+        [predicates addObject:self.filter.predicateForAnyone];
     NSPredicate *visibleSources = SPKGalleryVisibleSourcesPredicate();
     if (visibleSources)
         [predicates addObject:visibleSources];
@@ -2399,116 +2321,24 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 
 #pragma mark - Sort / Filter
 
-- (void)configureGallerySheetForNavigation:(UINavigationController *)nav {
-    nav.modalPresentationStyle = UIModalPresentationPageSheet;
-    UISheetPresentationController *sheet = nav.sheetPresentationController;
-    if (sheet) {
-        sheet.detents = @[
-            UISheetPresentationControllerDetent.mediumDetent,
-            UISheetPresentationControllerDetent.largeDetent
-        ];
-        sheet.prefersGrabberVisible = YES;
-    }
-}
-
 - (void)presentSort {
-    SPKGallerySortViewController *vc = [[SPKGallerySortViewController alloc] init];
-    vc.delegate = self;
-    vc.currentSortMode = self.sortMode;
-    vc.currentGroupByMediaType = self.sortGroupByMediaType;
-    UINavigationController *nav = [[SPKChromeNavigationController alloc] initWithRootViewController:vc];
-    [self configureGallerySheetForNavigation:nav];
-
-    UISheetPresentationController *sheet = nav.sheetPresentationController;
-    if (sheet) {
-        if (@available(iOS 16.0, *)) {
-            CGFloat fitHeight = [self sheetFitHeightForContentHeight:[vc spkContentHeightForWidth:[self sheetContentWidth]]];
-            UISheetPresentationControllerDetent *fit = [UISheetPresentationControllerDetent
-                customDetentWithIdentifier:@"sparkle.gallery.sort.fit"
-                                  resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> context) {
-                                      return MIN(context.maximumDetentValue, fitHeight);
-                                  }];
-            sheet.detents = @[ fit ];
-            sheet.selectedDetentIdentifier = fit.identifier;
-        } else {
-            sheet.detents = @[ UISheetPresentationControllerDetent.mediumDetent ];
-        }
-        sheet.prefersScrollingExpandsWhenScrolledToEdge = NO;
-    }
-
-    [self presentViewController:nav animated:YES completion:nil];
-}
-
-// The height of the sheet, bars included.
-- (CGFloat)sheetFitHeightForContentHeight:(CGFloat)contentHeight {
-    CGFloat bottomSafe = self.view.window.safeAreaInsets.bottom;
-    CGFloat navBar = 56.0; // the top of a sheet
-    return navBar + contentHeight + bottomSafe + 8.0;
-}
-
-- (CGFloat)sheetContentWidth {
-    return CGRectGetWidth(self.view.bounds);
+    __weak typeof(self) weakSelf = self;
+    SPKGalleryPresentSort(self, self.sortMode, self.sortGroupByMediaType, ^(SPKGallerySortMode mode, BOOL groupsByType) {
+        weakSelf.sortMode = mode;
+        weakSelf.sortGroupByMediaType = groupsByType;
+        [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:kSortModeKey];
+        [[NSUserDefaults standardUserDefaults] setBool:groupsByType forKey:kSortGroupByTypeKey];
+        [weakSelf refetch];
+    });
 }
 
 - (void)presentFilter {
-    SPKGalleryFilterViewController *vc = [[SPKGalleryFilterViewController alloc] init];
-    vc.delegate = self;
-    vc.filterTypes = self.filterTypes;
-    vc.filterSources = self.filterSources;
-    vc.filterFavoritesOnly = self.filterFavoritesOnly;
-    vc.filterUsernames = [self.filterUsernames mutableCopy];
-    NSArray<NSString *> *availableUsernames = [self availableSourceUsernamesForCurrentFilterContext];
-    BOOL showsUsernameSection = availableUsernames.count > 1;
-    vc.availableUsernames = showsUsernameSection ? [self usernamesForFilterDisplayFromUsernames:availableUsernames] : @[];
-    UINavigationController *nav = [[SPKChromeNavigationController alloc] initWithRootViewController:vc];
-    [self configureGallerySheetForNavigation:nav];
-
-    UISheetPresentationController *sheet = nav.sheetPresentationController;
-    if (sheet) {
-        if (@available(iOS 16.0, *)) {
-            CGFloat fitHeight = [self sheetFitHeightForContentHeight:[vc spkContentHeightForWidth:[self sheetContentWidth]]];
-            UISheetPresentationControllerDetent *fit = [UISheetPresentationControllerDetent
-                customDetentWithIdentifier:@"sparkle.gallery.filter.fit"
-                                  resolver:^CGFloat(id<UISheetPresentationControllerDetentResolutionContext> context) {
-                                      return MIN(context.maximumDetentValue, fitHeight);
-                                  }];
-            sheet.detents = @[ fit ];
-            sheet.selectedDetentIdentifier = fit.identifier;
-        } else {
-            sheet.detents = @[ UISheetPresentationControllerDetent.mediumDetent ];
-        }
-        sheet.prefersScrollingExpandsWhenScrolledToEdge = NO;
-    }
-
-    [self presentViewController:nav animated:YES completion:nil];
-}
-
-- (void)sortController:(SPKGallerySortViewController *)controller didSelectSortMode:(SPKGallerySortMode)mode groupByMediaType:(BOOL)groupByMediaType {
-    self.sortMode = mode;
-    self.sortGroupByMediaType = groupByMediaType;
-    [[NSUserDefaults standardUserDefaults] setInteger:mode forKey:kSortModeKey];
-    [[NSUserDefaults standardUserDefaults] setBool:groupByMediaType forKey:kSortGroupByTypeKey];
-    [self refetch];
-}
-
-- (void)filterController:(SPKGalleryFilterViewController *)controller
-           didApplyTypes:(NSSet<NSNumber *> *)types
-                 sources:(NSSet<NSNumber *> *)sources
-           favoritesOnly:(BOOL)favoritesOnly
-               usernames:(NSSet<NSString *> *)usernames {
-    self.filterTypes = [types mutableCopy];
-    self.filterSources = [sources mutableCopy];
-    self.filterFavoritesOnly = favoritesOnly;
-    self.filterUsernames = [usernames mutableCopy] ?: [NSMutableSet set];
-    [self refetch];
-}
-
-- (void)filterControllerDidClear:(SPKGalleryFilterViewController *)controller {
-    [self.filterTypes removeAllObjects];
-    [self.filterSources removeAllObjects];
-    self.filterFavoritesOnly = NO;
-    [self.filterUsernames removeAllObjects];
-    [self refetch];
+    __weak typeof(self) weakSelf = self;
+    [self.filter presentFromController:self
+                                people:[self usernamesForFilterDisplayFromUsernames:[self availableSourceUsernamesForCurrentFilterContext]]
+                                change:^{
+                                    [weakSelf refetch];
+                                }];
 }
 
 - (void)handleGalleryPreferencesChanged:(NSNotification *)note {

@@ -1332,7 +1332,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
         return;
     }
     [UIPasteboard generalPasteboard].string = _textView.text;
-    SPKNotify(kSPKNotificationMediaEncodingLogs, @"Log copied", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationMediaEncodingLogs, @"Copied log", nil, @"circle_check_filled", SPKNotificationToneSuccess);
 }
 
 - (void)shareTapped {

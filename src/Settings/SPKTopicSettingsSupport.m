@@ -2,6 +2,7 @@
 #import "../Shared/UI/SPKNotificationCenter.h"
 #import "SPKActionButtonViewController.h"
 #import "SPKPreferences.h"
+#import "SPKSettingsHelpSheetViewController.h"
 #import "SPKSettingsViewController.h"
 
 #import "../AssetUtils.h"
@@ -23,16 +24,14 @@ void SPKSettingsRefreshOpenPages(void) {
     [[NSNotificationCenter defaultCenter] postNotificationName:SPKSettingAccessoryTextDidChangeNotification object:nil];
 }
 
-NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *footer) {
+NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *help) {
     NSMutableDictionary *section = [@{
         @"header" : header ?: @"",
         @"rows" : rows ?: @[]
     } mutableCopy];
 
-    if (footer.length > 0) {
-        section[@"footer"] = footer;
-    }
-
+    if (help.length > 0)
+        section[SPKTopicSectionHelpKey] = help;
     return [section copy];
 }
 
@@ -307,8 +306,8 @@ UIMenu *SPKReelsAutoScrollDefaultMenu(void) {
 UIMenu *SPKCommentSortModeMenu(void) {
     return [UIMenu menuWithChildren:@[
         SPKChoiceCommand(@"Instagram's order", @"sort", @"feed_comments_sort_mode", @"default", NO),
-        SPKChoiceCommand(@"Newest first", @"clock", @"feed_comments_sort_mode", @"newest", NO),
-        SPKChoiceCommand(@"Oldest first", @"clock", @"feed_comments_sort_mode", @"oldest", NO)
+        SPKChoiceCommand(@"Newest first", @"arrow_down", @"feed_comments_sort_mode", @"newest", NO),
+        SPKChoiceCommand(@"Oldest first", @"arrow_up", @"feed_comments_sort_mode", @"oldest", NO)
     ]];
 }
 
@@ -412,7 +411,7 @@ UIMenu *SPKNotificationProgressSubtitleStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
         SPKChoiceCommand(@"Both", nil, kSPKNotificationProgressSubtitleStyleKey, @"both", NO),
         SPKChoiceCommand(@"Percent", nil, kSPKNotificationProgressSubtitleStyleKey, @"percent", NO),
-        SPKChoiceCommand(@"Bytes", nil, kSPKNotificationProgressSubtitleStyleKey, @"bytes", NO),
+        SPKChoiceCommand(@"Size", nil, kSPKNotificationProgressSubtitleStyleKey, @"bytes", NO),
         SPKChoiceCommand(@"Off", nil, kSPKNotificationProgressSubtitleStyleKey, @"off", NO)
     ]];
 }

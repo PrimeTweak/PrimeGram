@@ -12,7 +12,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *_Nullable footer);
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// `help` explains the whole section, behind its ⓘ button.
+NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *_Nullable help);
 /// The rows drawn by the picture. The search and backups still see them. `sharedRows` belong to
 /// another page.
 NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSettingsPictureView * (^makePicture)(void));
@@ -92,5 +97,9 @@ UIViewController *SPKSettingsTopPresenter(void);
 
 /// Reads the settings again on every open page, after a change made elsewhere, such as a lock.
 void SPKSettingsRefreshOpenPages(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 NS_ASSUME_NONNULL_END

@@ -16,6 +16,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// The line under a picture. Each gesture is a symbol, a word such as "Tap", and what it does.
 NSAttributedString *SPKPictureGestures(NSArray<NSArray<NSString *> *> *gestures, UITraitCollection *traits);
 
+/// "**name** outcome", for a moment in place of that line.
+NSAttributedString *SPKPictureChange(NSString *name, NSString *outcome);
+FOUNDATION_EXPORT NSTimeInterval const SPKPictureMessageDuration;
+
 /// A view that turns pale and gray while a switch of `rows` is off.
 @interface SPKPicturePart : UIView
 /// How much of it is left then. Something over a photo needs more to stay readable.

@@ -56,7 +56,7 @@ static void SPKCommentComposerAttachImage(UIView *composerView, UIImage *image) 
     }
     SEL setup = @selector(setupImageBeforeCommentComposingBeginWithSelectedPhoto:);
     if (![controller respondsToSelector:setup]) {
-        SPKNotify(kSPKNotificationDownloadGallery, @"Couldn't attach photo", nil, @"error", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDownloadGallery, @"Could not attach the photo", nil, @"error", SPKNotificationToneError);
         return;
     }
     @try {

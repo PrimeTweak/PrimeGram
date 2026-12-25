@@ -168,7 +168,7 @@ static UIAction *SPKCommentAction(NSString *title, NSString *iconName, void (^ha
 static UIAction *SPKCommentGIFTitleAction(SPKGiphyMetadata *metadata) {
     UIAction *action = SPKCommentAction(metadata.title, @"info", ^{
         UIPasteboard.generalPasteboard.string = metadata.title;
-        SPKNotify(kSPKNotificationCopyGIFTitle, @"GIF title copied", nil, @"copy_filled", SPKNotificationToneSuccess);
+        SPKNotify(kSPKNotificationCopyGIFTitle, @"Copied GIF title", nil, @"copy_filled", SPKNotificationToneSuccess);
     });
     if (metadata.author.length > 0)
         action.subtitle = [@"by " stringByAppendingString:metadata.author];
@@ -281,14 +281,14 @@ static id SPKCommentContextMenu(id self, SEL _cmd, id collectionView, id indexPa
         if (offersCopyText) {
             [extraActions addObject:SPKCommentAction(@"Copy comment", @"copy", ^{
                               UIPasteboard.generalPasteboard.string = text;
-                              SPKNotify(kSPKNotificationCopyComment, @"Comment copied", nil, @"copy_filled", SPKNotificationToneSuccess);
+                              SPKNotify(kSPKNotificationCopyComment, @"Copied comment", nil, @"copy_filled", SPKNotificationToneSuccess);
                           })];
         }
 
         if (offersGIFActions) {
             NSURL *gifURL = [NSURL URLWithString:gifURLString];
             NSString *pageURLString = gifID.length > 0 ? [NSString stringWithFormat:@"https://giphy.com/gifs/%@", gifID] : gifURLString;
-            NSArray<UIMenuElement *> *gifActions = SPKCommentMediaActionItems(comment, gifURL, @"gif", nil, gifID, @"Copy GIF link", pageURLString, @"GIF link copied");
+            NSArray<UIMenuElement *> *gifActions = SPKCommentMediaActionItems(comment, gifURL, @"gif", nil, gifID, @"Copy GIF link", pageURLString, @"Copied GIF link");
             [extraActions addObject:[UIMenu menuWithTitle:@"GIF actions"
                                                     image:SPKCommentIcon(@"action")
                                                identifier:nil
@@ -297,7 +297,7 @@ static id SPKCommentContextMenu(id self, SEL _cmd, id collectionView, id indexPa
         } else if (offersPhotoActions) {
             NSURL *photoURL = photoURLString.length > 0 ? [NSURL URLWithString:photoURLString] : nil;
             NSString *extension = photoURL.pathExtension.length > 0 ? photoURL.pathExtension : @"jpg";
-            NSArray<UIMenuElement *> *photoActions = SPKCommentMediaActionItems(comment, photoURL, extension, photoLocalImage, nil, @"Copy download URL", photoURLString, @"Download URL copied");
+            NSArray<UIMenuElement *> *photoActions = SPKCommentMediaActionItems(comment, photoURL, extension, photoLocalImage, nil, @"Copy download link", photoURLString, @"Copied download link");
             [extraActions addObject:[UIMenu menuWithTitle:@"Photo actions"
                                                     image:SPKCommentIcon(@"action")
                                                identifier:nil

@@ -23,15 +23,19 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, readonly, nullable) UIImage *image;
 @property (nonatomic, copy, readonly, nullable) dispatch_block_t handler;
 @property (nonatomic, copy, readonly, nullable) NSArray<SPKActionMenuNode *> *children;
+/// A check at the end of the row, for a choice in use.
+@property (nonatomic, assign) BOOL checked;
 
 @end
 
 @interface SPKActionMenu : NSObject
 
-/// Opens under `anchorView`, or above when there is no room.
-+ (void)presentNodes:(NSArray<SPKActionMenuNode *> *)nodes
-            fromView:(UIView *)anchorView
-           onDismiss:(void (^_Nullable)(void))onDismiss;
+/// Opens under a button, or above when there is no room, by a long press and, with `opensOnTap`, by a tap. `nodes` is read at each
+/// opening. nil takes the menu away.
++ (void)setNodes:(nullable NSArray<SPKActionMenuNode *> * (^)(void))nodes ofButton:(UIButton *)button opensOnTap:(BOOL)opensOnTap;
+
+/// YES until the menu is gone from the screen.
++ (BOOL)isOpen;
 
 @end
 

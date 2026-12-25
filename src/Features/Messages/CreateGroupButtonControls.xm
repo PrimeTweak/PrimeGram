@@ -230,7 +230,7 @@ static void SPKApplyBottomButtonsCollapse(UIView *view) {
             objc_setAssociatedObject(strongSelf, kSPKGroupButtonPendingActionAssocKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
             objc_setAssociatedObject(strongSelf, kSPKGroupButtonPendingTargetAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        title:@"Confirm group creation"
+        title:@"Create a group"
         message:@"The message goes to everyone you selected, in one group."];
 }
 

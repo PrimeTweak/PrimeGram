@@ -4,7 +4,6 @@
 #import <errno.h>
 
 #import "../AssetUtils.h"
-#import "../Shared/UI/SPKIGAlertPresenter.h"
 #import "../Shared/UI/SPKNotificationCenter.h"
 #import "../Utils.h"
 #import "SPKAppIconCatalog.h"
@@ -102,8 +101,8 @@
 
                             if (error) {
                                 [SPKDialog presentFromController:self
-                                                                              title:@"Changing app icon failed"
-                                                                            message:error.localizedDescription ?: @"Unable to change the app icon."
+                                                                              title:@"Could not change the app icon"
+                                                                            message:error.localizedDescription ?: @"Try again in a moment."
                                                                             actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleDefault handler:nil] ]];
                                 return;
                             }

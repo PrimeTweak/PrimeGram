@@ -425,7 +425,7 @@ void SPKPresenceToggleChat(SPKDirectThreadContext *context) {
 
 - (void)presentError:(NSString *)message {
     [SPKDialog presentFromController:self
-                               title:@"Unable to add user"
+                               title:@"Could not add this person"
                              message:message
                              actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }

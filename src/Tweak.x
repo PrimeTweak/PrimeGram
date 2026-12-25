@@ -688,7 +688,7 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
             cancelHandler:^{
                 SPKConsumePendingRepostFeedback(SPKActionButtonSourceFeed);
             }
-            title:@"Repost"
+            title:@"Repost this post"
             message:@"The post goes out to your followers."];
     } else {
         %orig;
@@ -722,7 +722,7 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
             cancelHandler:^{
                 SPKConsumePendingRepostFeedback(SPKActionButtonSourceReels);
             }
-            title:@"Confirm reel repost"
+            title:@"Repost this reel"
             message:@"The reel goes out to your followers."];
     } else {
         %orig;

@@ -12,7 +12,6 @@
 #import "../Gallery/SPKGalleryFile.h"
 #import "../Gallery/SPKGallerySaveMetadata.h"
 #import "../Messages/SPKDirectUserResolver.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
 #import "../UI/SPKUserListViewController.h"
 
@@ -272,7 +271,7 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
 
 - (void)presentError:(NSString *)message {
     [SPKDialog presentFromController:self
-                                                  title:@"Unable to add user"
+                                                  title:@"Could not add this person"
                                                 message:message
                                                 actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }

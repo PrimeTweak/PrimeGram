@@ -12,7 +12,6 @@
 #import "../Shared/Gallery/SPKGalleryManager.h"
 #import "../Shared/Gallery/SPKGalleryPaths.h"
 #import "../Shared/Settings/SPKSettingsLockManager.h"
-#import "../Shared/UI/SPKIGAlertPresenter.h"
 #import "../Utils.h"
 #import "SPKAppIconCatalog.h"
 #import "SPKPreferenceAvailability.h"
@@ -977,7 +976,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     };
     void (^failExport)(NSString *) = ^(NSString *message) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [pill showErrorWithTitle:@"Export failed" subtitle:message icon:nil];
+            [pill showErrorWithTitle:@"Could not export" subtitle:message icon:nil];
         });
     };
 
@@ -1003,7 +1002,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                             }
                                                                                       error:&galleryError];
             if (!ok) {
-                failExport(galleryError.localizedDescription ?: @"Gallery export failed.");
+                failExport(galleryError.localizedDescription ?: @"Could not export the Gallery.");
                 return;
             }
         }
@@ -1064,7 +1063,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
             self.activeDocumentPicker = picker;
             UIViewController *presenter = SPKDocumentPickerPresenter(controller);
             if (!presenter || !presenter.view.window) {
-                SPKNotify(kSPKNotificationSettingsExport, @"Export ready", @"Unable to open Files; opening share sheet instead.", @"arrow_up", SPKNotificationToneForIconResource(@"arrow_up"));
+                SPKNotify(kSPKNotificationSettingsExport, @"Export ready", @"Files did not open, so here is the share sheet.", @"arrow_up", SPKNotificationToneForIconResource(@"arrow_up"));
                 [SPKUtils showShareVC:archiveURL];
                 return;
             }
@@ -1094,7 +1093,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *presenter = SPKDocumentPickerPresenter(controller);
         if (!presenter || !presenter.view.window) {
-            SPKNotify(kSPKNotificationSettingsImport, @"Import failed", @"Unable to open Files picker.", @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
+            SPKNotify(kSPKNotificationSettingsImport, @"Could not import", @"Files did not open.", @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
             self.activeDocumentPicker = nil;
             return;
         }
@@ -1144,7 +1143,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
             // The reason can be long: a dialog shows all of it.
             [pill dismiss];
             [SPKDialog presentFromController:topMostController()
-                                       title:@"Import failed"
+                                       title:@"Could not import"
                                      message:message
                                      actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
         });
@@ -1252,7 +1251,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                 NSError *deletedMessagesError = nil;
                 messagesAdded = [SPKDeletedMessagesStorage mergeFromStorageDirectory:deletedMessagesPath ownerFilterPK:nil error:&deletedMessagesError];
                 if (messagesAdded < 0) {
-                    failImport(deletedMessagesError.localizedDescription ?: @"Messages import failed.");
+                    failImport(deletedMessagesError.localizedDescription ?: @"Could not import the messages.");
                     return;
                 }
             }
@@ -1263,7 +1262,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                 NSError *profileAnalyzerError = nil;
                 visitsAdded = [SPKProfileAnalyzerStorage mergeFromStorageDirectory:profileAnalyzerPath ownerFilterPK:nil error:&profileAnalyzerError];
                 if (visitsAdded < 0) {
-                    failImport(profileAnalyzerError.localizedDescription ?: @"Profile Analyzer import failed.");
+                    failImport(profileAnalyzerError.localizedDescription ?: @"Could not import the Profile analyzer data.");
                     return;
                 }
             }
@@ -1310,7 +1309,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                                                }
                                                                                                          error:&galleryMergeError];
                     if (galleryAddedCount < 0) {
-                        failImport(galleryMergeError.localizedDescription ?: @"Gallery import failed.");
+                        failImport(galleryMergeError.localizedDescription ?: @"Could not import the Gallery.");
                         return;
                     }
                 }

@@ -308,7 +308,7 @@ static void SPKMarkDirectVisualMessageAsSeen(UIViewController *controller) {
         SPKPendingDirectVisualMessageToMarkSeen = nil;
     }
     if (!dispatched) {
-        SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Unable to mark as seen", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Could not mark it as seen", nil, @"error_filled", SPKNotificationToneError);
         return;
     }
 

@@ -7,7 +7,7 @@
 static NSError *SPKTrimRendererError(NSString *description) {
     return [NSError errorWithDomain:@"Sparkle.TrimRenderer"
                                code:1
-                           userInfo:@{NSLocalizedDescriptionKey : description ?: @"Render failed"}];
+                           userInfo:@{NSLocalizedDescriptionKey : description ?: @"Could not make the file"}];
 }
 
 // The size, the right way up.

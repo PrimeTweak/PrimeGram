@@ -194,7 +194,7 @@ static void SPKMarkCurrentStoryAsSeenFromOverlayWithAdvancePref(UIView *overlayV
 
     SPKStoryContext *sharedContext = SPKStoryContextFromOverlay(overlayView);
     if (!SPKStoryMarkContextAsSeen(sharedContext)) {
-        SPKNotify(kSPKNotificationStoryMarkSeen, @"Unable to mark story as seen", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStoryMarkSeen, @"Could not mark the story as seen", nil, @"error_filled", SPKNotificationToneError);
         return;
     }
     SPKStoryAdvanceContextIfNeeded(sharedContext, advancePrefKey);
@@ -444,7 +444,7 @@ __weak UIView *weakOverlay = (UIView *)self;
     showConfirmation:^{
         SPKMarkCurrentStoryAsSeenFromOverlay(weakOverlay);
     }
-               title:@"Mark story as seen"
+               title:@"Mark the story as seen"
              message:@"You will appear on its viewer list."];
 }
 

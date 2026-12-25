@@ -16,8 +16,8 @@
 #import "../../Shared/Messages/SPKDirectAudioResolver.h"
 #import "../../Shared/Messages/SPKDirectMenuElement.h"
 #import "../../Shared/Messages/SPKDirectReflection.h"
-#import "../../Shared/UI/SPKIGAlertPresenter.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
+#import "../../Shared/UI/SPKSheet.h"
 #import "../../Utils.h"
 #import "DMGifSave.h"
 #import "DMGifTitle.h"
@@ -196,8 +196,8 @@ static void SPKDMRunAudioAction(id viewModel, SPKAudioAction action, NSString *n
     SPKAudioItem *audioItem = [SPKAudioDownloadCoordinator audioItemFromMediaObject:viewModel source:SPKAudioSourceDMs];
     if (!audioItem) {
         SPKNotify(kSPKNotificationDownloadShare,
-                  @"Could not find audio URL",
-                  @"Refresh the thread and try again if the URL expired.",
+                  @"Could not find the audio",
+                  @"The link may have expired: open the chat again and retry.",
                   @"error_filled",
                   SPKNotificationToneError);
         return;
@@ -223,28 +223,17 @@ static void SPKDMPresentDownloadAudioActionsForViewModel(id viewModel) {
     UIViewController *presenter = topMostController();
     if (![SPKAudioDownloadCoordinator bestAudioURLFromMediaObject:viewModel]) {
         SPKNotify(kSPKNotificationDownloadShare,
-                  @"Could not find audio URL",
-                  @"Refresh the thread and try again if the URL expired.",
+                  @"Could not find the audio",
+                  @"The link may have expired: open the chat again and retry.",
                   @"error_filled",
                   SPKNotificationToneError);
         return;
     }
 
-    NSMutableArray<SPKIGAlertAction *> *alertActions = [NSMutableArray array];
-    for (SPKDirectMenuAction *action in SPKDMAudioActionsForViewModel(viewModel)) {
-        void (^handler)(void) = action.handler;
-        [alertActions addObject:[SPKIGAlertAction actionWithTitle:action.title
-                                                            style:SPKIGAlertActionStyleDefault
-                                                          handler:handler]];
-    }
-    [alertActions addObject:[SPKIGAlertAction actionWithTitle:@"Cancel"
-                                                        style:SPKIGAlertActionStyleCancel
-                                                      handler:nil]];
-
-    [SPKIGAlertPresenter presentActionSheetFromViewController:presenter
-                                                        title:@"Audio"
-                                                      message:nil
-                                                      actions:[alertActions copy]];
+    NSMutableArray<SPKSetting *> *actions = [NSMutableArray array];
+    for (SPKDirectMenuAction *action in SPKDMAudioActionsForViewModel(viewModel))
+        [actions addObject:SPKSheetAction(action.title, action.image, action.handler)];
+    SPKPresentActionSheet(presenter, @"Audio", actions);
 }
 
 static id SPKDMPrismAudioDownloadElement(id templateElement, id viewModel) {

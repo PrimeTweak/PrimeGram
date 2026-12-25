@@ -4,7 +4,7 @@
 
 #import "../AssetUtils.h"
 #import "../Shared/Fonts/SPKFontManager.h"
-#import "../Shared/UI/SPKIGAlertPresenter.h"
+#import "../Shared/UI/SPKDialog.h"
 #import "../Shared/UI/SPKMediaChrome.h"
 #import "../Utils.h"
 #import "SPKTopicSettingsSupport.h"
@@ -504,7 +504,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
 
     NSMutableArray *sections = [NSMutableArray array];
     [sections addObject:SPKTopicSection(@"Font", fontRows,
-                                        @"Replaces the font across Instagram and PrimeGram. Instagram's logo, the story text tool, and numbers that stay column-aligned keep their own fonts.")];
+                                        @"Replaces the font across Instagram and PrimeGram. The Instagram logo, the text tool of stories and the numbers that line up in columns keep theirs.")];
 
     if (self.fileGroups.count > 0) {
         NSMutableArray<SPKSetting *> *fileRows = [NSMutableArray array];
@@ -538,7 +538,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
             }
         }
         [sections addObject:SPKTopicSection(@"Imported files", fileRows,
-                                            @"Tap a family to see its files, and swipe a file to delete it. A family split across several files needs all of them for its weights to work. Files are stored inside PrimeGram, so uninstalling removes them.")];
+                                            @"Tap a family to see its files, and swipe a file to delete it. A family needs all its files for its weights to work. Uninstalling Instagram removes them.")];
     }
 
     [self replaceSections:sections];
@@ -616,7 +616,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     } else if (row.userInfo[@"checkmarked"]) {
         if ([row.userInfo[@"checkmarked"] boolValue]) {
             UIImageView *checkmarkView = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"circle_check_filled"]];
-            checkmarkView.tintColor = [SPKUtils SPKColor_InstagramBlue];
+            checkmarkView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
             cell.accessoryView = checkmarkView;
         } else {
             cell.accessoryView = nil;
@@ -700,7 +700,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     NSString *wasSelected = [SPKFontManager selectedFamilyName];
     NSError *error = nil;
     if (![SPKFontManager removeFontFile:file error:&error]) {
-        [self presentErrorWithTitle:@"Unable to delete font" message:error.localizedDescription];
+        [self presentErrorWithTitle:@"Could not delete the font" message:error.localizedDescription];
         return;
     }
 
@@ -754,18 +754,16 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
     [self reloadFonts];
 
     if (failures.count > 0) {
-        [self presentErrorWithTitle:imported > 0 ? @"Some fonts were not imported" : @"Unable to import font"
+        [self presentErrorWithTitle:imported > 0 ? @"Some fonts were not imported" : @"Could not import the font"
                             message:[failures componentsJoinedByString:@"\n"]];
     }
 }
 
 - (void)presentErrorWithTitle:(NSString *)title message:(NSString *)message {
-    [SPKIGAlertPresenter presentAlertFromViewController:self
-                                                  title:title
-                                                message:message.length > 0 ? message : @"Something went wrong."
-                                                actions:@[ [SPKIGAlertAction actionWithTitle:@"OK"
-                                                                                       style:SPKIGAlertActionStyleCancel
-                                                                                     handler:nil] ]];
+    [SPKDialog presentFromController:self
+                               title:title
+                             message:message.length > 0 ? message : @"Something went wrong."
+                             actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
 }
 
 @end

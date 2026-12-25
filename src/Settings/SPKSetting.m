@@ -38,15 +38,12 @@ NSNotificationName const SPKSettingAccessoryTextDidChangeNotification = @"SPKSet
 }
 
 + (instancetype)linkCellWithTitle:(NSString *)title
-                         subtitle:(NSString *)subtitle
-                         imageUrl:(NSString *)imageUrl
+                             icon:(UIImage *)icon
                               url:(NSString *)url {
     SPKSetting *setting = [[self alloc] initWithType:SPKTableCellLink];
 
     setting.title = title;
-    setting.subtitle = subtitle;
-
-    setting.imageUrl = [NSURL URLWithString:imageUrl];
+    setting.icon = icon;
     setting.url = [NSURL URLWithString:url];
 
     return setting;

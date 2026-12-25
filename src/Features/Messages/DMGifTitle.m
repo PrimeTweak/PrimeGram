@@ -94,7 +94,7 @@ static UIImage *SPKDMGifTitleIcon(void) {
 
 static void SPKDMGifTitleCopy(NSString *title) {
     UIPasteboard.generalPasteboard.string = title;
-    SPKNotify(kSPKNotificationCopyGIFTitle, @"GIF title copied", nil, @"copy_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationCopyGIFTitle, @"Copied GIF title", nil, @"copy_filled", SPKNotificationToneSuccess);
 }
 
 /// A row with the name. A tap copies it.

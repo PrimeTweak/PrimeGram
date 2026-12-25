@@ -79,7 +79,7 @@ static const NSInteger kSPKViewersFriendshipBatch = 50;
 
     if (![response isKindOfClass:[NSDictionary class]]) {
         // An error only when there is nothing to show.
-        [self finishWithError:(firstPage ? (error ?: [NSError errorWithDomain:@"SPKStoryViewers" code:2 userInfo:@{NSLocalizedDescriptionKey : @"Could not load viewers"}]) : nil)];
+        [self finishWithError:(firstPage ? (error ?: [NSError errorWithDomain:@"SPKStoryViewers" code:2 userInfo:@{NSLocalizedDescriptionKey : @"Could not load the viewers"}]) : nil)];
         return;
     }
 

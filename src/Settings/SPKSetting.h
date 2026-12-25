@@ -42,6 +42,8 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, strong, nullable) UIColor *iconTintColor;
 @property (nonatomic, copy, nullable) UIImage * (^iconProvider)(void);
 @property (nonatomic, copy, nullable) NSString * (^accessoryTextProvider)(void);
+/// A red icon in place of the arrow, for a button row that deletes something.
+@property (nonatomic, strong, nullable) UIImage *trailingIcon;
 @property (nonatomic, copy, nullable) BOOL (^enabledProvider)(void);
 /// YES hides the row completely.
 @property (nonatomic, copy, nullable) BOOL (^hiddenProvider)(void);
@@ -52,13 +54,6 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, strong) NSString *defaultsKey;
 
 @property (nonatomic, strong) NSURL *url;
-@property (nonatomic, strong) NSURL *imageUrl;
-
-/// Shows the round picture of an account or a group. An expired address is renewed for an
-/// account, not for a group.
-@property (nonatomic, copy, nullable) NSString *avatarPK;
-@property (nonatomic, copy, nullable) NSString *avatarURLString;
-@property (nonatomic) BOOL avatarIsGroup;
 
 @property (nonatomic) BOOL requiresRestart;
 
@@ -109,8 +104,12 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 
 /// A button row drawn as the main button of its panel.
 @property (nonatomic) BOOL prominent;
-/// A circle that closes its panel once picked, when only one of them can be.
+/// A circle or a menu that closes its panel once picked, when only one answer can be.
 @property (nonatomic) BOOL closesPanel;
+/// A button row that leaves its panel open.
+@property (nonatomic) BOOL keepsPanel;
+/// Moves a row of a panel to the right, for a folder inside another one.
+@property (nonatomic) CGFloat indentation;
 @property (nonatomic, strong, nullable) NSDictionary *userInfo;
 
 @property (nonatomic, strong) NSArray *navSections;
@@ -130,8 +129,7 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
                                icon:(nullable UIImage *)icon;
 
 + (instancetype)linkCellWithTitle:(NSString *)title
-                         subtitle:(NSString *)subtitle
-                         imageUrl:(NSString *)imageUrl
+                             icon:(nullable UIImage *)icon
                               url:(NSString *)url;
 
 + (instancetype)switchCellWithTitle:(NSString *)title

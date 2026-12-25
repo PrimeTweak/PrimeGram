@@ -1,4 +1,3 @@
-#import "../UI/SPKDialog.h"
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -31,8 +30,8 @@
 #import "../Stories/SPKStoryContext.h"
 #import "../Stories/SPKStoryDynamicRange.h"
 #import "../UI/SPKChrome.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
+#import "../UI/SPKSheet.h"
 #import "ActionButtonCore.h"
 #import "../UI/SPKActionMenu.h"
 #import "SPKActionButtonConfiguration.h"
@@ -447,31 +446,6 @@ static SPKAudioSource SPKAudioSourceForActionSource(SPKActionButtonSource source
     }
 }
 
-static NSString *SPKDownloadURLNounForActionSource(SPKActionButtonSource source) {
-    switch (source) {
-    case SPKActionButtonSourceStories:
-        return @"Story";
-    case SPKActionButtonSourceReels:
-        return @"Reel";
-    case SPKActionButtonSourceFeed:
-        return @"Post";
-    case SPKActionButtonSourceInstants:
-        return @"Instant";
-    case SPKActionButtonSourceDirect:
-    default:
-        return @"Media";
-    }
-}
-
-static NSString *SPKCopiedDownloadURLTitleForSource(SPKActionButtonSource source, BOOL plural) {
-    NSString *noun = SPKDownloadURLNounForActionSource(source);
-    NSString *urlWord = plural ? @"URLs" : @"URL";
-    if ([noun isEqualToString:@"Media"]) {
-        return [NSString stringWithFormat:@"Download %@ copied", urlWord];
-    }
-    return [NSString stringWithFormat:@"%@ download %@ copied", noun, urlWord];
-}
-
 static NSString *SPKProfileStringValue(id value) {
     if (!value)
         return nil;
@@ -858,14 +832,14 @@ static NSString *SPKProfileCopyValueForIdentifier(id user, NSString *identifier)
 
 static NSString *SPKProfileCopySuccessTitleForIdentifier(NSString *identifier) {
     if ([identifier isEqualToString:kSPKActionProfileCopyID])
-        return @"ID copied";
+        return @"Copied ID";
     if ([identifier isEqualToString:kSPKActionProfileCopyName])
-        return @"Name copied";
+        return @"Copied name";
     if ([identifier isEqualToString:kSPKActionProfileCopyBio])
-        return @"Bio copied";
+        return @"Copied bio";
     if ([identifier isEqualToString:kSPKActionProfileCopyLink])
-        return @"Profile link copied";
-    return @"Username copied";
+        return @"Copied profile link";
+    return @"Copied username";
 }
 
 static BOOL SPKIsProfileCopyActionIdentifier(NSString *identifier) {
@@ -1084,9 +1058,9 @@ static NSString *SPKActionButtonDisplayTitleForContext(NSString *identifier,
             BOOL manualSeenEnabled = SPKStoryManualSeenEnabled();
             BOOL listed = SPKStoryManualSeenListContainsUser(pk, manualSeenEnabled);
             BOOL applies = manualSeenEnabled ? !listed : listed;
-            return applies ? @"Mark stories seen" : @"Stop marking stories";
+            return applies ? @"Mark stories as seen" : @"Stop marking stories";
         }
-        return @"Story seen";
+        return @"Mark stories as seen";
     }
     if ([identifier isEqualToString:kSPKActionToggleProfileMessagesSeenUserRule]) {
         id user = SPKResolveMediaForContext(context);
@@ -1096,9 +1070,9 @@ static NSString *SPKActionButtonDisplayTitleForContext(NSString *identifier,
             NSDictionary *existingEntry = SPKDirectManualSeenThreadEntryForUserPK(pk, manualSeenEnabled);
             BOOL listed = (existingEntry != nil);
             BOOL applies = manualSeenEnabled ? !listed : listed;
-            return applies ? @"Mark messages seen" : @"Stop marking messages";
+            return applies ? @"Mark messages as seen" : @"Stop marking messages";
         }
-        return @"Messages seen";
+        return @"Mark messages as seen";
     }
     if ([identifier isEqualToString:kSPKActionCopyMedia]) {
         BOOL isVideo = (currentEntry.videoURL != nil);
@@ -2588,7 +2562,7 @@ static void SPKPerformBatchDownloadWithQualityPrompt(NSArray<SPKResolvedMediaEnt
                     return;
                 }
                 [UIPasteboard generalPasteboard].string = [links componentsJoinedByString:@"\n"];
-                SPKNotify(identifier, SPKCopiedDownloadURLTitleForSource(source, links.count > 1), links.count > 1 ? [NSString stringWithFormat:@"%lu items", (unsigned long)links.count] : nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+                SPKNotify(identifier, links.count > 1 ? @"Copied download links" : @"Copied download link", links.count > 1 ? [NSString stringWithFormat:@"%lu items", (unsigned long)links.count] : nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
                 return;
             }
             NSArray<SPKDownloadItemRequest *> *bulkItems = SPKBulkDownloadItemsFromEntries(selectedEntries, source, username, media, qualityOverride, destination);
@@ -2634,28 +2608,15 @@ static void SPKPerformBatchDownloadWithQualityPrompt(NSArray<SPKResolvedMediaEnt
 
     NSString *photoQuality = [SPKUtils getStringPref:@"downloads_photo_quality"] ?: @"high";
     if ([photoQuality isEqualToString:@"always_ask"] && presenter) {
-        BOOL can4K = [SPKUtils getBoolPref:@"downloads_fetch_4k_images"];
-        NSMutableArray<SPKDialogAction *> *actions = [NSMutableArray array];
-        if (can4K) {
-            [actions addObject:[SPKDialogAction actionWithTitle:@"Max" style:SPKDialogActionStyleDefault handler:^{
-                performBatchDownloadWithQuality(@"max");
-            }]];
+        NSMutableArray<SPKSetting *> *qualities = [NSMutableArray array];
+        for (NSString *quality in @[ @"Max", @"High", @"Medium", @"Low" ]) {
+            if ([quality isEqualToString:@"Max"] && ![SPKUtils getBoolPref:@"downloads_fetch_4k_images"])
+                continue;
+            [qualities addObject:SPKSheetAction(quality, nil, ^{
+                performBatchDownloadWithQuality(quality.lowercaseString);
+            })];
         }
-        [actions addObject:[SPKDialogAction actionWithTitle:@"High" style:SPKDialogActionStyleDefault handler:^{
-            performBatchDownloadWithQuality(@"high");
-        }]];
-        [actions addObject:[SPKDialogAction actionWithTitle:@"Medium" style:SPKDialogActionStyleDefault handler:^{
-            performBatchDownloadWithQuality(@"medium");
-        }]];
-        [actions addObject:[SPKDialogAction actionWithTitle:@"Low" style:SPKDialogActionStyleDefault handler:^{
-            performBatchDownloadWithQuality(@"low");
-        }]];
-        [actions addObject:[SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:nil]];
-
-        [SPKDialog presentFromController:presenter
-                                                             title:@"Batch download quality"
-                                                           message:[NSString stringWithFormat:@"Select quality for all %lu items:", (unsigned long)selectedEntries.count]
-                                                           actions:actions];
+        SPKPresentActionSheet(presenter, [NSString stringWithFormat:@"Quality of the %lu items", (unsigned long)selectedEntries.count], qualities);
         return;
     }
 
@@ -2874,7 +2835,6 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                                                                                   : media;
         // Copying does not close this message by itself.
         [[SPKNotificationCenter shared] dismissTransientProgressPill];
-        SPKActionButtonSource source = context.source;
         [SPKMediaQualityManager resolveDownloadLinkForMediaObject:mediaForCopy
                                                          photoURL:currentEntry.photoURL
                                                          videoURL:currentEntry.videoURL
@@ -2887,7 +2847,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                                                                return;
                                                            }
                                                            [UIPasteboard generalPasteboard].string = bestURL.absoluteString ?: @"";
-                                                           SPKNotify(identifier, SPKCopiedDownloadURLTitleForSource(source, NO), nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+                                                           SPKNotify(identifier, @"Copied download link", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
                                                        }];
         return YES;
     }
@@ -2918,7 +2878,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
             UIImage *image = imageData ? [UIImage imageWithData:imageData] : nil;
             if (image) {
                 [[UIPasteboard generalPasteboard] setImage:image];
-                SPKNotify(identifier, @"Copied photo to clipboard", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+                SPKNotify(identifier, @"Copied photo", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
             }
             return YES;
         }
@@ -2926,7 +2886,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         NSData *data = [NSData dataWithContentsOfURL:currentURL];
         if (data) {
             [[UIPasteboard generalPasteboard] setData:data forPasteboardType:@"public.mpeg-4"];
-            SPKNotify(identifier, @"Copied video to clipboard", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+            SPKNotify(identifier, @"Copied video", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
         } else {
             SPKNotify(identifier, @"Nothing to copy", nil, @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
         }
@@ -2949,7 +2909,6 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         NSInteger previewIndex = SPKPreviewIndexForEntry(currentEntry, previewEntries,
                                                          SPKResolveCurrentIndexForContext(context));
         NSInteger clampedIndex = SPKClampedIndex(previewIndex, (NSInteger)playerItems.count);
-        SPKNotify(identifier, @"Expanded media", nil, @"expand", SPKNotificationToneForIconResource(@"expand"));
         [SPKFullScreenMediaPlayer showMediaItems:playerItems
                                  startingAtIndex:clampedIndex
                                         metadata:meta
@@ -2994,7 +2953,6 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         } else {
             SPKShowExtractedVideoCover(currentEntry.videoURL, thumbnailMeta, context);
         }
-        SPKNotify(identifier, @"Opened thumbnail", nil, @"photo_gallery", SPKNotificationToneForIconResource(@"photo_gallery"));
         return YES;
     }
 
@@ -3006,7 +2964,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         }
 
         [UIPasteboard generalPasteboard].string = caption;
-        SPKNotify(identifier, @"Caption copied", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+        SPKNotify(identifier, @"Copied caption", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
         return YES;
     }
 
@@ -3021,7 +2979,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         }
 
         [UIPasteboard generalPasteboard].string = link.absoluteString;
-        SPKNotify(identifier, @"Story link copied", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+        SPKNotify(identifier, @"Copied story link", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
         return YES;
     }
 
@@ -3032,7 +2990,6 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
             return YES;
         }
 
-        SPKNotify(identifier, @"Opened settings", nil, @"settings", SPKNotificationToneForIconResource(@"settings"));
         [SPKUtils showSettingsForTopicTitle:settingsTitle];
         return YES;
     }
@@ -3099,7 +3056,7 @@ static NSString *SPKInstantsMarkSeenMediaPKForContext(SPKActionButtonContext *co
 static BOOL SPKExecuteInstantsMarkSeenAction(SPKActionButtonContext *context) {
     NSString *pk = SPKInstantsMarkSeenMediaPKForContext(context);
     if (pk.length == 0) {
-        SPKNotify(kSPKNotificationInstantsMarkSeen, @"Couldn't identify this Instant", nil, @"error_filled",
+        SPKNotify(kSPKNotificationInstantsMarkSeen, @"Could not identify this Instant", nil, @"error_filled",
                   SPKNotificationToneError);
         return YES;
     }
@@ -3187,7 +3144,7 @@ static BOOL SPKExecuteToggleProfileStorySeenUserRuleAction(SPKActionButtonContex
     BOOL listed = SPKStoryManualSeenListContainsUser(pk, manualSeenEnabled);
     BOOL applies = manualSeenEnabled ? !listed : listed;
 
-    NSString *title = applies ? @"Mark stories seen" : @"Stop marking stories";
+    NSString *title = applies ? @"Mark stories as seen" : @"Stop marking stories";
     NSString *message = applies
                             ? [NSString stringWithFormat:@"Stories from @%@ are marked as seen from now on.", username]
                             : [NSString stringWithFormat:@"Stories from @%@ stop being marked as seen.", username];
@@ -3222,7 +3179,7 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
     BOOL listed = (existingEntry != nil);
     BOOL applies = manualSeenEnabled ? !listed : listed;
 
-    NSString *title = applies ? @"Mark messages seen" : @"Stop marking messages";
+    NSString *title = applies ? @"Mark messages as seen" : @"Stop marking messages";
     NSString *message = applies
                             ? [NSString stringWithFormat:@"Messages from %@ are marked as seen from now on.", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])]
                             : [NSString stringWithFormat:@"Messages from %@ stop being marked as seen.", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])];
@@ -3349,7 +3306,6 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
             SPKNotify(identifier, @"Settings unavailable", nil, @"error_filled", SPKNotificationToneError);
             return YES;
         }
-        SPKNotify(identifier, @"Opened settings", nil, @"settings", SPKNotificationToneForIconResource(@"settings"));
         [SPKUtils showSettingsForTopicTitle:settingsTitle];
         return YES;
     }
@@ -3793,67 +3749,17 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
     return nodes;
 }
 
-
-static const void *kSPKActionButtonSparkleMenuAssocKey = &kSPKActionButtonSparkleMenuAssocKey;
-
-static BOOL SPKActionButtonUsesSparkleMenu(void) {
-    return [SPKUtils getBoolPref:kSPKPrefSparkleAppearance];
-}
-
-// Opens the tweak's own menu. Everything is read now, so it matches the screen.
-static void SPKPresentSparkleActionMenu(UIButton *button) {
+// The rows of the tweak's own menu. Everything is read when it opens, so it matches the screen.
+static NSArray<SPKActionMenuNode *> *SPKActionMenuNodesOfButton(UIButton *button) {
     SPKActionButtonContext *context = SPKActionButtonContextFromButton(button);
     if (!context)
-        return;
+        return @[];
     SPKActionButtonConfiguration *configuration =
         [SPKActionButtonConfiguration configurationForSource:context.source
                                                   topicTitle:context.settingsTitle ?: SPKActionButtonTopicTitleForSource(context.source)
                                             supportedActions:context.supportedActions ?: SPKActionButtonSupportedActionsForSource(context.source)
                                              defaultSections:SPKActionButtonDefaultSectionsForSource(context.source)];
-    __weak UIButton *weakButton = button;
-    NSArray<SPKActionMenuNode *> *nodes = SPKBuildActionMenuNodes(context, configuration, weakButton);
-    if (nodes.count == 0)
-        return;
-    [SPKActionMenu presentNodes:nodes fromView:button onDismiss:nil];
-}
-
-@interface SPKActionButtonSparkleMenuTrigger : NSObject
-@end
-
-@implementation SPKActionButtonSparkleMenuTrigger
-
-- (void)openFromButton:(UIButton *)button {
-    SPKPresentSparkleActionMenu(button);
-}
-
-- (void)openFromLongPress:(UILongPressGestureRecognizer *)recognizer {
-    if (recognizer.state != UIGestureRecognizerStateBegan)
-        return;
-    if ([recognizer.view isKindOfClass:[UIButton class]])
-        SPKPresentSparkleActionMenu((UIButton *)recognizer.view);
-}
-
-@end
-
-// Opens the menu by a tap or by a long press, like the iOS menu.
-static void SPKInstallSparkleMenuOnButton(UIButton *button, BOOL opensOnTap) {
-    button.menu = nil;
-    button.showsMenuAsPrimaryAction = NO;
-
-    SPKActionButtonSparkleMenuTrigger *trigger = objc_getAssociatedObject(button, kSPKActionButtonSparkleMenuAssocKey);
-    if (!trigger) {
-        trigger = [SPKActionButtonSparkleMenuTrigger new];
-        objc_setAssociatedObject(button, kSPKActionButtonSparkleMenuAssocKey, trigger, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UILongPressGestureRecognizer *longPress =
-            [[UILongPressGestureRecognizer alloc] initWithTarget:trigger action:@selector(openFromLongPress:)];
-        longPress.minimumPressDuration = 0.35;
-        [button addGestureRecognizer:longPress];
-    }
-
-    // Done each time, since the default action can change.
-    [button removeTarget:trigger action:@selector(openFromButton:) forControlEvents:UIControlEventTouchUpInside];
-    if (opensOnTap)
-        [button addTarget:trigger action:@selector(openFromButton:) forControlEvents:UIControlEventTouchUpInside];
+    return SPKBuildActionMenuNodes(context, configuration, button);
 }
 
 static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonContext *context,
@@ -4050,13 +3956,20 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
                                                                                             topicTitle:context.settingsTitle ?: SPKActionButtonTopicTitleForSource(context.source)
                                                                                       supportedActions:context.supportedActions ?: SPKActionButtonSupportedActionsForSource(context.source)
                                                                                        defaultSections:SPKActionButtonDefaultSectionsForSource(context.source)];
-    if (SPKActionButtonUsesSparkleMenu()) {
-        // This menu is built when it opens.
+    __weak UIButton *weakButton = button;
+    if ([SPKUtils getBoolPref:kSPKPrefSparkleAppearance]) {
         SPKInstallTapActionOnButton(button, shouldOpenMenuOnTap);
-        SPKInstallSparkleMenuOnButton(button, shouldOpenMenuOnTap);
+        button.menu = nil;
+        button.showsMenuAsPrimaryAction = NO;
+        [SPKActionMenu setNodes:^NSArray<SPKActionMenuNode *> * {
+            return SPKActionMenuNodesOfButton(weakButton);
+        }
+                       ofButton:button
+                     opensOnTap:shouldOpenMenuOnTap];
         objc_setAssociatedObject(button, kSPKActionButtonContextAssocKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
+    [SPKActionMenu setNodes:nil ofButton:button opensOnTap:NO];
     // Built when it opens, so nothing is counted now.
     BOOL defersMenu = context.source == SPKActionButtonSourceFeed || context.source == SPKActionButtonSourceInstants;
     NSUInteger bulkEntryCount = 0;
@@ -4072,7 +3985,6 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
         return;
     }
 
-    __weak UIButton *weakButton = button;
     // No vibration on touch, since the action has its own. Removes the one from a previous
     // setup.
     UIAction *oldHapticAction = objc_getAssociatedObject(button, kSPKActionButtonHapticActionAssocKey);

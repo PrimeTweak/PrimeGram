@@ -213,8 +213,8 @@ static void SPKConfirmDMRefresh(id self, id arg, void (^confirmBlock)(void)) {
             sSPKDMRefreshAlertVisible = NO;
             SPKDMEndRefreshIfNeeded(self, arg);
         }
-        title:@"Confirm inbox refresh"
-        message:@"Refreshing your inbox reloads direct messages from the server. Any unsent messages kept in chats will be lost."];
+        title:@"Refresh the inbox"
+        message:@"The messages load again from Instagram, and the unsent ones kept in your chats are lost."];
 }
 
 static void replaced_inboxPullToRefreshIfPossible(id self, SEL _cmd) {
@@ -253,8 +253,8 @@ static BOOL replaced_executePullToRefreshFull(id self, SEL _cmd, id params, BOOL
             sSPKDMRefreshAlertVisible = NO;
             SPKDMEndRefreshIfNeeded(self, nil);
         }
-        title:@"Confirm inbox refresh"
-        message:@"Refreshing your inbox reloads direct messages from the server. Any unsent messages kept in chats will be lost."];
+        title:@"Refresh the inbox"
+        message:@"The messages load again from Instagram, and the unsent ones kept in your chats are lost."];
 
     return NO;
 }

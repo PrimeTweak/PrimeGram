@@ -1130,6 +1130,13 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     }
 }
 
++ (NSArray<NSNumber *> *)allSources {
+    return @[
+        @(SPKGallerySourceFeed), @(SPKGallerySourceStories), @(SPKGallerySourceReels), @(SPKGallerySourceProfile), @(SPKGallerySourceDMs),
+        @(SPKGallerySourceThumbnail), @(SPKGallerySourceInstants), @(SPKGallerySourceAudioPage), @(SPKGallerySourceComments), @(SPKGallerySourceOther)
+    ];
+}
+
 + (NSString *)labelForSource:(SPKGallerySource)source {
     switch (source) {
     case SPKGallerySourceFeed:
@@ -1141,13 +1148,13 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     case SPKGallerySourceProfile:
         return @"Profile";
     case SPKGallerySourceDMs:
-        return @"DMs";
+        return @"Messages";
     case SPKGallerySourceThumbnail:
-        return @"Thumb";
+        return @"Thumbnails";
     case SPKGallerySourceInstants:
         return @"Instants";
     case SPKGallerySourceAudioPage:
-        return @"Audio page";
+        return @"Audio pages";
     case SPKGallerySourceComments:
         return @"Comments";
     case SPKGallerySourceOther:
@@ -1167,9 +1174,9 @@ NSString *SPKFileNameForMedia(NSURL *fileURL,
     case SPKGallerySourceProfile:
         return @"Profile";
     case SPKGallerySourceDMs:
-        return @"DMs";
+        return @"Messages";
     case SPKGallerySourceThumbnail:
-        return @"Thumb";
+        return @"Thumbnail";
     case SPKGallerySourceInstants:
         return @"Instant";
     case SPKGallerySourceAudioPage:

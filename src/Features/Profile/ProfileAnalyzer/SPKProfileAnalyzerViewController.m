@@ -1,43 +1,18 @@
-#import "../../../Shared/UI/SPKDialog.h"
 #import "SPKProfileAnalyzerViewController.h"
-#import "../../../AssetUtils.h"
-#import "../../../Shared/UI/SPKIGAlertPresenter.h"
+
+#import "../../../Settings/SPKSettingsHelpSheetViewController.h"
+#import "../../../Settings/SPKTopicSettingsSupport.h"
+#import "../../../Shared/Avatars/SPKAvatarView.h"
+#import "../../../Shared/UI/SPKDialog.h"
 #import "../../../Shared/UI/SPKMediaChrome.h"
 #import "../../../Shared/UI/SPKNotificationCenter.h"
 #import "../../../Shared/UI/SPKProgressPillButton.h"
-#import "../../../Shared/UI/SPKSwitch.h"
 #import "../../../Utils.h"
-#import "../../../Settings/SPKSettingsHelpSheetViewController.h"
-#import "../../../Settings/SPKSettingsViewController.h"
-#import "../../../Shared/Avatars/SPKAvatarView.h"
 #import "SPKProfileAnalyzerAutoRefresh.h"
 #import "SPKProfileAnalyzerListViewController.h"
 #import "SPKProfileAnalyzerModels.h"
 #import "SPKProfileAnalyzerService.h"
 #import "SPKProfileAnalyzerStorage.h"
-
-#pragma mark - Category descriptor
-
-typedef NS_ENUM(NSInteger, SPKPACategory) {
-    SPKPACategoryMutual,
-    SPKPACategoryNotFollowingBack,
-    SPKPACategoryDontFollowBack,
-    SPKPACategoryNewFollowers,
-    SPKPACategoryLostFollowers,
-    SPKPACategoryYouStartedFollowing,
-    SPKPACategoryYouUnfollowed,
-    SPKPACategoryProfileUpdates,
-};
-
-@interface SPKPACategoryRow : NSObject
-@property (nonatomic, assign) SPKPACategory category;
-@property (nonatomic, copy) NSString *title;
-@property (nonatomic, copy) NSString *iconName;
-@property (nonatomic, assign) NSInteger count;
-@property (nonatomic, assign) NSInteger unseenCount; // how many are new
-@end
-@implementation SPKPACategoryRow
-@end
 
 #pragma mark - Identity header
 
@@ -164,18 +139,14 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
 
 #pragma mark - Main VC
 
-@interface SPKProfileAnalyzerViewController () <UITableViewDataSource, UITableViewDelegate>
-@property (nonatomic, strong) UITableView *tableView;
+@interface SPKProfileAnalyzerViewController ()
 @property (nonatomic, strong) UIView *headerContainer;
 @property (nonatomic, strong) SPKPAIdentityHeader *header;
 @property (nonatomic, strong) SPKProfileAnalyzerReport *report;
 @property (nonatomic, strong) NSArray<SPKProfileAnalyzerVisit *> *visits;
 @property (nonatomic, copy) NSArray<SPKProfileAnalyzerChangeEvent *> *changeEvents; // latest first
 @property (nonatomic, strong, nullable) NSDate *lastScanDate; // the date of the last scan
-@property (nonatomic, copy) NSArray<SPKPACategoryRow *> *currentRows;               // the current lists
-@property (nonatomic, copy) NSArray<SPKPACategoryRow *> *changeRows;                // the changes
 @property (nonatomic, copy) NSString *selfPK;
-@property (nonatomic, assign) BOOL trackVisits;
 @property (nonatomic, copy, nullable) NSString *scanDateText; // "Last scanned…", nil if never
 @property (nonatomic, strong, nullable) NSTimer *buttonCycleTimer;
 @property (nonatomic, assign) BOOL buttonShowingDate;
@@ -198,31 +169,15 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
     [root presentViewController:nav animated:YES completion:nil];
 }
 
+- (instancetype)init {
+    return [super initWithTitle:@"Profile analyzer" sections:@[]];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = @"Profile analyzer";
-    self.view.backgroundColor = [SPKUtils SPKColor_InstagramGroupedBackground];
+    // Too few rows for a search.
+    self.navigationItem.searchController = nil;
     self.selfPK = [SPKUtils currentUserPK];
-
-    if (self.navigationController.viewControllers.firstObject == self) {
-        SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ SPKMediaChromeTopBarButtonItem(@"xmark", self, @selector(closeTapped)) ]);
-    }
-
-        // Same look as the settings.
-    self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleGrouped];
-    // No line between rows: gray bands separate the groups.
-    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    self.tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.tableView.dataSource = self;
-    self.tableView.delegate = self;
-    self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
-    self.tableView.tintColor = [SPKUtils SPKColor_InstagramBlue];
-    self.tableView.rowHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight = 56.0;
-    self.tableView.sectionHeaderTopPadding = 0;
-    [self.view addSubview:self.tableView];
-
     [self buildTableHeader];
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(dataChanged:) name:SPKProfileAnalyzerDataDidChangeNotification object:nil];
@@ -238,13 +193,8 @@ typedef NS_ENUM(NSInteger, SPKPACategory) {
     // The scan continues when the page closes.
 }
 
-- (void)closeTapped {
-    [self dismissViewControllerAnimated:YES completion:nil];
-}
-
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    self.trackVisits = [SPKUtils getBoolPref:@"profile_analyzer_track_visits"];
     [self loadCachedData];
     [self paintHeaderIdentity];
     [self syncRunningState];
@@ -394,85 +344,108 @@ static NSString *SPKPACompact(NSInteger n) {
     self.lastScanDate = cur.scanDate;
     self.visits = [SPKProfileAnalyzerStorage visitedProfilesForUserPK:self.selfPK];
     self.changeEvents = [SPKProfileAnalyzerStorage changeEventsForUserPK:self.selfPK];
-    [self rebuildRows];
-    [self.tableView reloadData];
+    [self replaceSections:[self analyzerSections]];
 }
 
-- (SPKPACategoryRow *)row:(SPKPACategory)cat title:(NSString *)title icon:(NSString *)icon count:(NSInteger)count {
-    SPKPACategoryRow *r = [SPKPACategoryRow new];
-    r.category = cat;
-    r.title = title;
-    r.iconName = icon;
-    r.count = count;
-    return r;
+#pragma mark - Rows
+
+- (SPKSetting *)rowWithTitle:(NSString *)title icon:(NSString *)iconName value:(NSString *)value action:(void (^)(void))action {
+    SPKSetting *row = [SPKSetting buttonCellWithTitle:title subtitle:nil icon:SPKSettingsIcon(iconName) action:action];
+    row.accessoryTextProvider = ^NSString * {
+        return value;
+    };
+    return row;
 }
 
-// The kind of changes of a row. NO for a current list.
-- (BOOL)changeType:(SPKPAChangeType *)outType forCategory:(SPKPACategory)cat {
-    switch (cat) {
-    case SPKPACategoryNewFollowers:
-        if (outType)
-            *outType = SPKPAChangeTypeNewFollower;
-        return YES;
-    case SPKPACategoryLostFollowers:
-        if (outType)
-            *outType = SPKPAChangeTypeLostFollower;
-        return YES;
-    case SPKPACategoryYouStartedFollowing:
-        if (outType)
-            *outType = SPKPAChangeTypeStartedFollowing;
-        return YES;
-    case SPKPACategoryYouUnfollowed:
-        if (outType)
-            *outType = SPKPAChangeTypeUnfollowed;
-        return YES;
-    case SPKPACategoryProfileUpdates:
-        if (outType)
-            *outType = SPKPAChangeTypeProfileUpdate;
-        return YES;
-    default:
-        return NO;
-    }
+// The people of the last scan.
+- (NSArray<SPKSetting *> *)scanRows {
+    __weak typeof(self) weakSelf = self;
+    SPKSetting * (^row)(NSString *, NSString *, NSArray<SPKProfileAnalyzerUser *> *, SPKPAListKind) = ^SPKSetting *(NSString *title, NSString *iconName, NSArray<SPKProfileAnalyzerUser *> *users, SPKPAListKind kind) {
+        return [self rowWithTitle:title icon:iconName value:[NSString stringWithFormat:@"%lu", (unsigned long)users.count] action:^{
+            [weakSelf.navigationController pushViewController:[[SPKProfileAnalyzerListViewController alloc] initWithTitle:title users:users kind:kind] animated:YES];
+        }];
+    };
+    return @[
+        row(@"Mutual followers", @"user_check", self.report.mutualFollowers, SPKPAListKindUnfollow),
+        row(@"Not following you back", @"user_unfollow", self.report.notFollowingYouBack, SPKPAListKindUnfollow),
+        row(@"You don't follow back", @"user_follow", self.report.youDontFollowBack, SPKPAListKindFollow)
+    ];
 }
 
-- (SPKPACategoryRow *)changeRow:(SPKPACategory)cat title:(NSString *)title icon:(NSString *)icon
-                          total:(NSDictionary<NSNumber *, NSNumber *> *)total
-                         unseen:(NSDictionary<NSNumber *, NSNumber *> *)unseen {
-    SPKPAChangeType type = SPKPAChangeTypeNewFollower;
-    [self changeType:&type forCategory:cat];
-    SPKPACategoryRow *r = [self row:cat title:title icon:icon count:total[@(type)].integerValue];
-    r.unseenCount = unseen[@(type)].integerValue;
-    return r;
+// Counted from the list of changes, which a new scan never erases. What was not opened yet is
+// new.
+- (NSArray<SPKSetting *> *)changeRows {
+    __weak typeof(self) weakSelf = self;
+    SPKSetting * (^row)(NSString *, NSString *, SPKPAChangeType) = ^SPKSetting *(NSString *title, NSString *iconName, SPKPAChangeType type) {
+        NSUInteger total = 0, unseen = 0;
+        for (SPKProfileAnalyzerChangeEvent *event in self.changeEvents) {
+            if (event.type != type)
+                continue;
+            total++;
+            if (!event.seen)
+                unseen++;
+        }
+        NSString *value = unseen > 0 ? [NSString stringWithFormat:@"%lu new", (unsigned long)unseen] : [NSString stringWithFormat:@"%lu", (unsigned long)total];
+        return [self rowWithTitle:title icon:iconName value:value action:^{
+            [weakSelf openChangeCategory:type title:title];
+        }];
+    };
+    return @[
+        row(@"New followers", @"face_happy", SPKPAChangeTypeNewFollower),
+        row(@"Lost followers", @"face_sad", SPKPAChangeTypeLostFollower),
+        row(@"You started following", @"user_follow", SPKPAChangeTypeStartedFollowing),
+        row(@"You unfollowed", @"user_unfollow", SPKPAChangeTypeUnfollowed),
+        row(@"Profile updates", @"edit", SPKPAChangeTypeProfileUpdate)
+    ];
 }
 
-- (void)rebuildRows {
-    SPKProfileAnalyzerReport *rep = self.report;
-    NSMutableArray *current = [NSMutableArray array];
-    NSMutableArray *changes = [NSMutableArray array];
-    if (rep.current) {
-        [current addObject:[self row:SPKPACategoryMutual title:@"Mutual followers" icon:@"user_check" count:rep.mutualFollowers.count]];
-        [current addObject:[self row:SPKPACategoryNotFollowingBack title:@"Not following you back" icon:@"user_unfollow" count:rep.notFollowingYouBack.count]];
-        [current addObject:[self row:SPKPACategoryDontFollowBack title:@"You don't follow back" icon:@"user_follow" count:rep.youDontFollowBack.count]];
-    }
+- (NSArray<SPKSetting *> *)trackingRows {
+    NSMutableArray<UICommand *> *intervals = [NSMutableArray array];
+    for (NSNumber *hours in [SPKProfileAnalyzerAutoRefresh intervalChoices])
+        [intervals addObject:SPKChoiceCommand([SPKProfileAnalyzerAutoRefresh titleForIntervalHours:hours.integerValue], nil, @"", hours.stringValue, NO)];
+    SPKSetting *autoRefresh = [SPKSetting menuCellWithTitle:@"Auto refresh" icon:SPKSettingsIcon(@"arrow_cw") menu:[UIMenu menuWithChildren:intervals]];
+    autoRefresh.helpText = @"Scans again when you open Instagram and the last scan is older than the interval. It needs one manual scan first and pauses in Low Power Mode.";
+    autoRefresh.menuValueProvider = ^NSString * {
+        return @([SPKProfileAnalyzerAutoRefresh intervalHours]).stringValue;
+    };
+    autoRefresh.menuChangeHandler = ^(NSString *value) {
+        [SPKProfileAnalyzerAutoRefresh setIntervalHours:value.integerValue];
+    };
 
-    // Counted from the list of changes, which a new scan never erases.
-    NSMutableDictionary<NSNumber *, NSNumber *> *total = [NSMutableDictionary dictionary];
-    NSMutableDictionary<NSNumber *, NSNumber *> *unseen = [NSMutableDictionary dictionary];
-    for (SPKProfileAnalyzerChangeEvent *e in self.changeEvents) {
-        NSNumber *k = @(e.type);
-        total[k] = @(total[k].integerValue + 1);
-        if (!e.seen)
-            unseen[k] = @(unseen[k].integerValue + 1);
+    SPKSetting *trackVisits = SPKSwitchSetting(@"Track visited profiles", @"eye", @"profile_analyzer_track_visits");
+    trackVisits.helpText = @"Remembers the profiles you open, so a scan can tell you who is new. The list stays on this device.";
+    SPKSettingApplyState(trackVisits, @"Remembers the profiles you open", nil);
+    __weak typeof(self) weakSelf = self;
+    SPKSetting *visited = [self rowWithTitle:@"Visited profiles" icon:@"history" value:[NSString stringWithFormat:@"%lu", (unsigned long)self.visits.count] action:^{
+        [weakSelf openVisitedList];
+    }];
+    SPKSettingsApplyCondition(@[ visited ], @"Turn on Track visited profiles", ^BOOL {
+        return [SPKUtils getBoolPref:@"profile_analyzer_track_visits"];
+    });
+    return @[ autoRefresh, trackVisits, visited ];
+}
+
+// Without a scan, the header is enough.
+- (NSArray<NSDictionary *> *)analyzerSections {
+    NSString *help = @"A scan saves your followers and following on this device and compares them with the scan before. The changes add up: a new scan never erases them, and the ones you have not opened yet are new.\n\n"
+                     @"It runs in the background and tells you when it is done. Instagram limits the requests, so an account with more than 13,000 followers and following cannot be scanned. Nothing is ever uploaded.";
+    NSMutableArray<NSDictionary *> *sections = [NSMutableArray array];
+    if (self.report.current) {
+        [sections addObject:SPKTopicSection(@"This scan", [self scanRows], help)];
+        if (self.changeEvents.count > 0)
+            [sections addObject:SPKTopicSection(@"Changes", [self changeRows], nil)];
     }
-    if (self.changeEvents.count > 0) {
-        [changes addObject:[self changeRow:SPKPACategoryNewFollowers title:@"New followers" icon:@"face_happy" total:total unseen:unseen]];
-        [changes addObject:[self changeRow:SPKPACategoryLostFollowers title:@"Lost followers" icon:@"face_sad" total:total unseen:unseen]];
-        [changes addObject:[self changeRow:SPKPACategoryYouStartedFollowing title:@"You started following" icon:@"user_follow" total:total unseen:unseen]];
-        [changes addObject:[self changeRow:SPKPACategoryYouUnfollowed title:@"You unfollowed" icon:@"user_unfollow" total:total unseen:unseen]];
-        [changes addObject:[self changeRow:SPKPACategoryProfileUpdates title:@"Profile updates" icon:@"edit" total:total unseen:unseen]];
-    }
-    self.currentRows = current;
-    self.changeRows = changes;
+    [sections addObject:SPKTopicSection(@"Tracking", [self trackingRows], sections.count > 0 ? nil : help)];
+
+    __weak typeof(self) weakSelf = self;
+    SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset data" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
+        [weakSelf confirmReset];
+    }];
+    reset.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+    reset.iconTintColor = reset.tintColor;
+    reset.userInfo = @{ @"hidesDisclosure" : @YES };
+    [sections addObject:SPKTopicSection(@"", @[ reset ], nil)];
+    return sections;
 }
 
 #pragma mark - Scan
@@ -513,7 +486,7 @@ static NSString *SPKPACompact(NSInteger n) {
                 if (error.code == SPKProfileAnalyzerErrorCancelled) {
                     [pill dismiss];
                 } else {
-                    [pill showErrorWithTitle:@"Analysis failed" subtitle:error.localizedDescription icon:nil];
+                    [pill showErrorWithTitle:@"Could not finish the scan" subtitle:error.localizedDescription icon:nil];
                     SPKNotificationTriggerHaptic(kSPKNotificationProfileAnalyzerComplete, SPKNotificationToneError);
                 }
                 return;
@@ -565,367 +538,7 @@ static NSString *SPKPACompact(NSInteger n) {
         [self.header.scanButton setText:status];
 }
 
-#pragma mark - Section model
-
-// The other rows.
-typedef NS_ENUM(NSInteger, SPKPAOptionRow) {
-    SPKPAOptionAutoRefresh,
-    SPKPAOptionTrackVisits,
-    SPKPAOptionVisitedProfiles,
-    SPKPAOptionAbout,
-};
-
-typedef NS_ENUM(NSInteger, SPKPASectionKind) {
-    SPKPASectionCurrent, // the current lists
-    SPKPASectionChanges, // the changes, after two scans
-    SPKPASectionOptions, // visits and options
-    SPKPASectionReset,   // deletes everything
-};
-
-- (NSArray<NSNumber *> *)activeSections {
-    NSMutableArray *s = [NSMutableArray array];
-    // Without a scan, the header is enough.
-    if (self.report.current) {
-        [s addObject:@(SPKPASectionCurrent)];
-        if (self.changeRows.count > 0)
-            [s addObject:@(SPKPASectionChanges)];
-    }
-    [s addObject:@(SPKPASectionOptions)];
-    [s addObject:@(SPKPASectionReset)];
-    return s;
-}
-
-// "Visited profiles" only while visits are recorded.
-- (NSArray<NSNumber *> *)optionRows {
-    NSMutableArray *rows = [NSMutableArray arrayWithObjects:@(SPKPAOptionAutoRefresh), @(SPKPAOptionTrackVisits), nil];
-    if (self.trackVisits)
-        [rows addObject:@(SPKPAOptionVisitedProfiles)];
-    return rows;
-}
-
-- (SPKPASectionKind)kindForSection:(NSInteger)section {
-    return (SPKPASectionKind)[[self activeSections][section] integerValue];
-}
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return [self activeSections].count;
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    switch ([self kindForSection:section]) {
-    case SPKPASectionCurrent:
-        return self.currentRows.count;
-    case SPKPASectionChanges:
-        return self.changeRows.count;
-    case SPKPASectionOptions:
-        return [self optionRows].count;
-    case SPKPASectionReset:
-        return 2;   // About, then the reset
-    }
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    switch ([self kindForSection:section]) {
-    case SPKPASectionCurrent:
-        return @"This scan";
-    case SPKPASectionChanges:
-        return @"Changes";
-    case SPKPASectionOptions:
-        return @"Tracking";
-    case SPKPASectionReset:
-        return nil;
-    }
-}
-
-// The title of the settings pages, with its ⓘ button.
-- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-    BOOL tracking = [self kindForSection:section] == SPKPASectionOptions;
-    return SPKSettingsSectionHeaderView([self tableView:tableView titleForHeaderInSection:section], section,
-                                        tracking ? self : nil,
-                                        tracking ? @selector(trackingHelpTapped:) : NULL);
-}
-
-- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return SPKSettingsSectionHeaderHeight([self tableView:tableView viewForHeaderInSection:section], section, tableView);
-}
-
-- (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
-    return SPKSettingsGroupBandHeight();
-}
-
-- (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section {
-    return SPKSettingsGroupBandView();
-}
-
-- (void)trackingHelpTapped:(UIButton *)sender {
-    SPKSetting *autoRefresh = [SPKSetting staticCellWithTitle:@"Auto refresh" subtitle:@"" icon:[SPKAssetUtils instagramIconNamed:@"arrow_cw" pointSize:24.0]];
-    autoRefresh.helpText = @"Scans again when you open Instagram and the last scan is older than the interval. It needs one manual scan first and pauses in Low Power Mode.";
-    SPKSetting *trackVisits = [SPKSetting staticCellWithTitle:@"Track visited profiles" subtitle:@"" icon:[SPKAssetUtils instagramIconNamed:@"eye" pointSize:24.0]];
-    trackVisits.helpText = @"Remembers the profiles you open, so a scan can tell you who is new. The list stays on this device.";
-    [SPKSettingsHelpSheetViewController presentForSectionTitle:@"Tracking" rows:@[ autoRefresh, trackVisits ] fromViewController:self];
-}
-
-// Same row height as the settings.
-- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    SPKPASectionKind kind = [self kindForSection:indexPath.section];
-    if (kind == SPKPASectionOptions || kind == SPKPASectionReset)
-        return 44.0;
-    return UITableViewAutomaticDimension;
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    SPKPASectionKind kind = [self kindForSection:indexPath.section];
-
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    UIListContentConfiguration *content = cell.defaultContentConfiguration;
-    // White rows, like the settings.
-    cell.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    cell.tintColor = [SPKUtils SPKColor_InstagramBlue];
-    UIView *selected = [UIView new];
-    selected.backgroundColor = [SPKUtils SPKColor_InstagramPressedBackground];
-    cell.selectedBackgroundView = selected;
-    content.textProperties.color = [SPKUtils SPKColor_InstagramPrimaryText];
-    content.secondaryTextProperties.color = [SPKUtils SPKColor_InstagramSecondaryText];
-
-    if (kind == SPKPASectionReset) {
-        if (indexPath.row == 0) {
-            content.text = @"About";
-            content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:@"info" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-            content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-            cell.contentConfiguration = content;
-            return cell;
-        }
-        content.text = @"Reset data";
-        content.textProperties.color = [SPKUtils SPKColor_InstagramDestructive];
-        content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:@"trash" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-        content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramDestructive];
-        cell.contentConfiguration = content;
-        return cell;
-    }
-
-    if (kind == SPKPASectionOptions) {
-        SPKPAOptionRow opt = (SPKPAOptionRow)[[self optionRows][indexPath.row] integerValue];
-        if (opt == SPKPAOptionAutoRefresh) {
-            content.text = @"Auto refresh";
-            content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:@"arrow_cw" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-            content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-            cell.accessoryView = [self autoRefreshMenuButton];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else if (opt == SPKPAOptionTrackVisits) {
-            content.text = @"Track visited profiles";
-            content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:@"eye" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-            content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-            SPKSwitch *toggle = [SPKSwitch new];
-            toggle.on = self.trackVisits;
-            [toggle addTarget:self action:@selector(trackVisitsToggled:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = toggle;
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        } else if (opt == SPKPAOptionVisitedProfiles) {
-            content.text = @"Visited profiles";
-            content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:@"history" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-            content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-            content.secondaryText = [NSString stringWithFormat:@"%lu", (unsigned long)self.visits.count];
-            content.prefersSideBySideTextAndSecondaryText = YES;
-            content.secondaryTextProperties.font = SPKSettingsValueFont();
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        } else { // About
-            content.text = @"About";
-            content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:@"info" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-            content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        }
-        cell.contentConfiguration = content;
-        return cell;
-    }
-
-    SPKPACategoryRow *r = (kind == SPKPASectionCurrent) ? self.currentRows[indexPath.row] : self.changeRows[indexPath.row];
-    content.text = r.title;
-    content.imageProperties.maximumSize = CGSizeMake(26.0, 26.0);
-            content.textProperties.font =
-                [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:[UIFont systemFontOfSize:17.0]];
-            content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(9.0, 15.0, 9.0, 16.0);
-            content.imageToTextPadding = 14.0;
-            content.image = [SPKAssetUtils instagramIconNamed:r.iconName pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-    content.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-
-    content.prefersSideBySideTextAndSecondaryText = YES;
-    content.secondaryTextProperties.font = SPKSettingsValueFont();
-
-    // New changes show in a blue badge until the category is opened.
-    if (r.unseenCount > 0) {
-        content.secondaryText = nil;
-        cell.accessoryType = UITableViewCellAccessoryNone;
-        cell.accessoryView = [self badgeAccessoryWithCount:r.unseenCount];
-    } else {
-        content.secondaryText = [NSString stringWithFormat:@"%ld", (long)r.count];
-        cell.accessoryView = nil;
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-    }
-
-    cell.contentConfiguration = content;
-    return cell;
-}
-
-// The badge, then an arrow.
-- (UIView *)badgeAccessoryWithCount:(NSInteger)count {
-    UILabel *pill = [UILabel new];
-    pill.text = [NSString stringWithFormat:@"%ld", (long)count];
-    pill.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-    pill.textColor = [UIColor whiteColor];
-    pill.textAlignment = NSTextAlignmentCenter;
-    pill.backgroundColor = [SPKUtils SPKColor_InstagramBlue] ?: [UIColor systemBlueColor];
-    pill.layer.cornerRadius = 11.0;
-    pill.layer.masksToBounds = YES;
-    CGFloat pillW = MAX(22.0, [pill sizeThatFits:CGSizeMake(CGFLOAT_MAX, 22.0)].width + 14.0);
-    pill.frame = CGRectMake(0.0, 0.0, pillW, 22.0);
-
-    UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
-    chevron.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
-    chevron.contentMode = UIViewContentModeScaleAspectFit;
-    chevron.frame = CGRectMake(pillW + 8.0, 3.0, 8.0, 16.0);
-
-    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, pillW + 8.0 + 8.0, 22.0)];
-    [container addSubview:pill];
-    [container addSubview:chevron];
-    return container;
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    SPKPASectionKind kind = [self kindForSection:indexPath.section];
-
-    if (kind == SPKPASectionReset) {
-        // About first, the reset second.
-        if (indexPath.row == 0)
-            [self showAbout];
-        else
-            [self confirmReset];
-        return;
-    }
-
-    if (kind == SPKPASectionOptions) {
-        SPKPAOptionRow opt = (SPKPAOptionRow)[[self optionRows][indexPath.row] integerValue];
-        if (opt == SPKPAOptionVisitedProfiles)
-            [self openVisitedList];
-        else if (opt == SPKPAOptionAbout)
-            [self showAbout];
-        return;
-    }
-
-    SPKPACategoryRow *r = (kind == SPKPASectionCurrent) ? self.currentRows[indexPath.row] : self.changeRows[indexPath.row];
-    [self openCategory:r.category title:r.title];
-}
-
-#pragma mark - Options actions
-
-- (UIButton *)autoRefreshMenuButton {
-    NSInteger selected = [SPKProfileAnalyzerAutoRefresh intervalHours];
-    NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
-    __weak typeof(self) weakSelf = self;
-    for (NSNumber *choice in [SPKProfileAnalyzerAutoRefresh intervalChoices]) {
-        NSInteger hours = choice.integerValue;
-        UIAction *action = [UIAction actionWithTitle:[SPKProfileAnalyzerAutoRefresh titleForIntervalHours:hours]
-                                               image:nil
-                                          identifier:nil
-                                             handler:^(__unused UIAction *a) {
-                                                 [weakSelf autoRefreshPicked:hours];
-                                             }];
-        action.state = (hours == selected) ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [actions addObject:action];
-    }
-
-    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
-    config.title = [SPKProfileAnalyzerAutoRefresh titleForIntervalHours:selected];
-    config.contentInsets = NSDirectionalEdgeInsetsMake(8, 8, 8, 8);
-    config.image = [UIImage systemImageNamed:@"chevron.up.chevron.down"];
-    config.imagePlacement = NSDirectionalRectEdgeTrailing;
-    config.imagePadding = 6.0;
-    config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:10.0 weight:UIImageSymbolWeightBold];
-    UIFont *font = SPKSettingsValueFont();
-    config.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *attributes) {
-        NSMutableDictionary *updated = [attributes mutableCopy];
-        updated[NSFontAttributeName] = font;
-        return updated;
-    };
-
-    UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
-    button.menu = [UIMenu menuWithTitle:@"" children:actions];
-    button.showsMenuAsPrimaryAction = YES;
-    button.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
-    [button sizeToFit];
-    return button;
-}
-
-- (void)autoRefreshPicked:(NSInteger)hours {
-    [SPKProfileAnalyzerAutoRefresh setIntervalHours:hours];
-    NSInteger optionsIndex = [[self activeSections] indexOfObject:@(SPKPASectionOptions)];
-    NSInteger row = [[self optionRows] indexOfObject:@(SPKPAOptionAutoRefresh)];
-    if (optionsIndex == NSNotFound || row == NSNotFound)
-        return;
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:optionsIndex]];
-    // Changed in place, or the page would jump.
-    cell.accessoryView = [self autoRefreshMenuButton];
-}
-
-- (void)trackVisitsToggled:(SPKSwitch *)toggle {
-    SPKPreferenceSetObject(@(toggle.isOn), @"profile_analyzer_track_visits");
-    self.trackVisits = toggle.isOn;
-    NSInteger optionsIndex = [[self activeSections] indexOfObject:@(SPKPASectionOptions)];
-    if (optionsIndex != NSNotFound) {
-        [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:optionsIndex] withRowAnimation:UITableViewRowAnimationAutomatic];
-    }
-}
-
-- (void)showAbout {
-    NSString *message =
-        @"Profile Analyzer fetches your full followers and following lists and stores them on-device. "
-        @"Each analysis is compared to the previous one to surface new and lost followers, who you started "
-        @"following or unfollowed, and profile changes. These changes accumulate into a history that isn't "
-        @"cleared by re-running. Anything you haven't looked at yet is badged and grouped under “Latest.”\n\n"
-        @"Because Instagram limits how many requests can be made in a short window, accounts with more than "
-        @"13,000 total connections (followers, following) can't be analyzed.\n\n"
-        @"Analysis runs in the background; you'll get a notification when it finishes.\n\n"
-        @"All data stays on your device and is never uploaded.";
-    [SPKDialog presentFromController:self
-                                                  title:@"About profile analyzer"
-                                                message:message
-                                                actions:@[
-                                                    [SPKDialogAction actionWithTitle:@"OK"
-                                                                                style:SPKDialogActionStyleCancel
-                                                                              handler:nil],
-                                                ]];
-}
+#pragma mark - Pages
 
 - (void)confirmReset {
     [SPKDialog presentFromController:self
@@ -975,40 +588,6 @@ typedef NS_ENUM(NSInteger, SPKPASectionKind) {
     case SPKPAChangeTypeProfileUpdate:
         return SPKPAListKindProfileUpdate;
     }
-}
-
-- (void)openCategory:(SPKPACategory)cat title:(NSString *)title {
-    SPKPAChangeType type = SPKPAChangeTypeNewFollower;
-    if ([self changeType:&type forCategory:cat]) {
-        [self openChangeCategory:type title:title];
-        return;
-    }
-
-    // From the last scan.
-    SPKProfileAnalyzerReport *r = self.report;
-    NSArray<SPKProfileAnalyzerUser *> *users = nil;
-    SPKPAListKind kind = SPKPAListKindPlain;
-    switch (cat) {
-    case SPKPACategoryMutual:
-        users = r.mutualFollowers;
-        kind = SPKPAListKindUnfollow;
-        break;
-    case SPKPACategoryNotFollowingBack:
-        users = r.notFollowingYouBack;
-        kind = SPKPAListKindUnfollow;
-        break;
-    case SPKPACategoryDontFollowBack:
-        users = r.youDontFollowBack;
-        kind = SPKPAListKindFollow;
-        break;
-    default:
-        return;
-    }
-    SPKProfileAnalyzerListViewController *vc =
-        [[SPKProfileAnalyzerListViewController alloc] initWithTitle:title
-                                                              users:users
-                                                               kind:kind];
-    [self.navigationController pushViewController:vc animated:YES];
 }
 
 // YES when the change comes from the last scan, seen or not.

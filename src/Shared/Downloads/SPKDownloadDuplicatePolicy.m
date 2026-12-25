@@ -8,7 +8,6 @@
 #import "../Gallery/SPKGalleryFile.h"
 #import "../Gallery/SPKGalleryHiddenSources.h"
 #import "../Gallery/SPKGallerySaveMetadata.h"
-#import "../UI/SPKIGAlertPresenter.h"
 
 static NSString *const kSPKPhotosSaveLedgerKey = @"general_detect_duplicate_photos_ledger_v2";
 static NSUInteger const kSPKPhotosSaveLedgerLimit = 2000;

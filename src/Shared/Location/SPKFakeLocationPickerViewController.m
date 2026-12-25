@@ -135,10 +135,8 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[
         SPKMediaChromeTopBarButtonItemWithTint(@"xmark", self, @selector(spk_cancel), nil, @"Cancel"),
     ]);
-    // The main button.
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[
-        SPKMediaChromeTopBarButtonItemWithStyle(@"check", self, @selector(spk_confirm), UIBarButtonItemStyleDone,
-                                                [SPKUtils SPKColor_InstagramBlue], @"Use this location"),
+        SPKMediaChromeTopBarButtonItemWithTint(@"check", self, @selector(spk_confirm), nil, @"Use this location"),
     ]);
 
     [self spk_buildMap];
@@ -178,7 +176,7 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
         platter.clipsToBounds = YES;
         MKUserTrackingButton *tracking = [MKUserTrackingButton userTrackingButtonWithMapView:map];
         tracking.translatesAutoresizingMaskIntoConstraints = NO;
-        tracking.tintColor = [SPKUtils SPKColor_InstagramBlue];
+        tracking.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
         [platter.contentView addSubview:tracking];
         [self.view addSubview:platter];
         [NSLayoutConstraint activateConstraints:@[
@@ -194,7 +192,8 @@ static const CGFloat kSPKFakeLocationTrackingPlatterSize = 44.0;
 // The pin stays still and the map moves, which is more precise.
 - (void)spk_buildPin {
     MKMarkerAnnotationView *pin = [[MKMarkerAnnotationView alloc] initWithAnnotation:nil reuseIdentifier:nil];
-    pin.markerTintColor = [SPKUtils SPKColor_InstagramBlue];
+    pin.markerTintColor = [SPKUtils SPKColor_InstagramPrimaryText];
+    pin.glyphTintColor = [SPKUtils SPKColor_InstagramBackground];
     pin.glyphImage = [SPKAssetUtils instagramIconNamed:@"location_filled" pointSize:16.0];
     pin.userInteractionEnabled = NO;
     pin.animatesWhenAdded = NO;

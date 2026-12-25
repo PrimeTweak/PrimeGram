@@ -3,7 +3,6 @@
 #import "../App/SPKStartupHooks.h"
 #import "../AssetUtils.h"
 #import "../Shared/ActionButton/ActionButtonCore.h"
-#import "../Shared/Avatars/SPKAvatarCache.h"
 #import "../Shared/UI/SPKMediaChrome.h"
 #import "../Shared/UI/SPKSwitch.h"
 #import "../App/SPKCore.h"
@@ -119,19 +118,8 @@ static CGFloat const SPKUI_StoragePartGap     = 2.0;
 @end
 
 static char rowStaticRef[] = "row";
-static CGFloat const kSPKSettingsRemoteImageSize = 45.0;
 
-static NSCache<NSString *, UIImage *> *SPKSettingsRemoteImageCache(void) {
-    static NSCache<NSString *, UIImage *> *cache;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        cache = [NSCache new];
-        cache.countLimit = 64;
-    });
-    return cache;
-}
-
-@interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, UITableViewDropDelegate, UISearchResultsUpdating, UITextFieldDelegate, SPKSettingsPictureDelegate, SPKSettingsPanelDelegate>
+@interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating, UITextFieldDelegate, SPKSettingsPictureDelegate, SPKSettingsPanelDelegate>
 
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) NSMutableArray *sections;
@@ -139,14 +127,12 @@ static NSCache<NSString *, UIImage *> *SPKSettingsRemoteImageCache(void) {
 @property (nonatomic, strong) UISearchController *searchController;
 @property (nonatomic, strong, nullable) SPKSettingsPictureView *picture;
 @property (nonatomic) BOOL didAttemptOnboarding;
-@property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIView *> *footerViewCache;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, UIView *> *headerViewCache;
 @property (nonatomic, strong) NSMapTable<NSNumber *, UIButton *> *helpButtons;
 @property (nonatomic, weak, nullable) SPKSettingsPanelViewController *panel;
 @property (nonatomic) BOOL asksForRestartAfterPanel;
 
 @end
-
-///
 
 // With a subtitle, the icon sits higher, beside the title: it is drawn in a taller empty image.
 static UIImage *SPKSettingsIconRaisedForSubtitle(UIImage *icon, CGFloat side, CGFloat rise) {
@@ -162,26 +148,6 @@ static UIImage *SPKSettingsIconRaisedForSubtitle(UIImage *icon, CGFloat side, CG
         [icon drawInRect:CGRectMake(0.0, 0.0, glyph.width, glyph.height)];
     }];
     return [raised imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-}
-
-static UIImage *SPKSettingsReorderCompositeImage(UIImage *iconImage, UIColor *tintColor) {
-    UIImageSymbolConfiguration *grabberConfig = [UIImageSymbolConfiguration configurationWithPointSize:12.0 weight:UIImageSymbolWeightSemibold];
-    UIImage *grabber = [[UIImage systemImageNamed:@"line.3.horizontal" withConfiguration:grabberConfig] imageWithTintColor:[SPKUtils SPKColor_InstagramTertiaryText] renderingMode:UIImageRenderingModeAlwaysOriginal];
-    if (!grabber || !iconImage)
-        return iconImage ?: grabber;
-
-    CGFloat spacing = 8.0;
-    CGSize size = CGSizeMake(grabber.size.width + spacing + iconImage.size.width,
-                             MAX(grabber.size.height, iconImage.size.height));
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *_Nonnull context) {
-        CGFloat grabberY = floor((size.height - grabber.size.height) / 2.0);
-        [grabber drawAtPoint:CGPointMake(0.0, grabberY)];
-
-        UIImage *renderedIcon = [iconImage imageWithTintColor:tintColor ?: [SPKUtils SPKColor_InstagramPrimaryText] renderingMode:UIImageRenderingModeAlwaysOriginal];
-        CGFloat iconY = floor((size.height - renderedIcon.size.height) / 2.0);
-        [renderedIcon drawAtPoint:CGPointMake(grabber.size.width + spacing, iconY)];
-    }];
 }
 
 static NSMutableArray *SPKMutableSectionsCopy(NSArray *sections) {
@@ -241,31 +207,6 @@ static BOOL SPKSectionHidesRows(NSDictionary *displayedSection, NSArray *origina
         return NO;
     }
     return NO;
-}
-
-static UIImage *SPKSettingsSizedRemoteImage(UIImage *image, BOOL circular) {
-    if (!image)
-        return nil;
-
-    CGSize targetSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
-    format.scale = UIScreen.mainScreen.scale;
-
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:targetSize format:format];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *_Nonnull context) {
-        CGRect bounds = (CGRect){.origin = CGPointZero, .size = targetSize};
-        if (circular) {
-            [[UIBezierPath bezierPathWithOvalInRect:bounds] addClip];
-        }
-
-        CGFloat scale = MAX(targetSize.width / image.size.width, targetSize.height / image.size.height);
-        CGSize drawSize = CGSizeMake(image.size.width * scale, image.size.height * scale);
-        CGRect drawRect = CGRectMake((targetSize.width - drawSize.width) / 2.0,
-                                     (targetSize.height - drawSize.height) / 2.0,
-                                     drawSize.width,
-                                     drawSize.height);
-        [image drawInRect:drawRect];
-    }];
 }
 
 static NSString *SPKSettingsNormalizedQuery(NSString *query) {
@@ -386,7 +327,7 @@ static void SPKSettingsCollectMenuSearchStrings(UIMenu *menu, NSMutableArray<NSS
     }
 }
 
-static NSString *SPKSettingsRowSearchHaystack(SPKSetting *row, NSString *path, NSString *sectionTitle, NSString *sectionFooter) {
+static NSString *SPKSettingsRowSearchHaystack(SPKSetting *row, NSString *path, NSString *sectionTitle, NSString *sectionHelp) {
     NSMutableArray<NSString *> *strings = [NSMutableArray array];
     SPKSettingsAppendSearchString(strings, row.title);
     SPKSettingsAppendSearchString(strings, row.subtitle);
@@ -396,7 +337,7 @@ static NSString *SPKSettingsRowSearchHaystack(SPKSetting *row, NSString *path, N
     SPKSettingsAppendSearchString(strings, row.searchKeywords);
     SPKSettingsAppendSearchString(strings, path);
     SPKSettingsAppendSearchString(strings, sectionTitle);
-    SPKSettingsAppendSearchString(strings, sectionFooter);
+    SPKSettingsAppendSearchString(strings, sectionHelp);
 
     NSString *accessoryText = [row.userInfo[@"accessoryText"] isKindOfClass:[NSString class]] ? row.userInfo[@"accessoryText"] : nil;
     SPKSettingsAppendSearchString(strings, accessoryText);
@@ -404,13 +345,13 @@ static NSString *SPKSettingsRowSearchHaystack(SPKSetting *row, NSString *path, N
     return SPKSettingsNormalizedQuery([strings componentsJoinedByString:@" "]);
 }
 
-static BOOL SPKSettingsRowMatchesTokens(SPKSetting *row, NSArray<NSString *> *tokens, NSString *path, NSString *sectionTitle, NSString *sectionFooter) {
+static BOOL SPKSettingsRowMatchesTokens(SPKSetting *row, NSArray<NSString *> *tokens, NSString *path, NSString *sectionTitle, NSString *sectionHelp) {
     if (![row isKindOfClass:[SPKSetting class]])
         return NO;
     if (tokens.count == 0)
         return YES;
 
-    NSString *haystack = SPKSettingsRowSearchHaystack(row, path, sectionTitle, sectionFooter);
+    NSString *haystack = SPKSettingsRowSearchHaystack(row, path, sectionTitle, sectionHelp);
     for (NSString *token in tokens) {
         if ([haystack rangeOfString:token].location == NSNotFound) {
             return NO;
@@ -582,7 +523,7 @@ UIFont *SPKSettingsValueFont(void) {
 - (void)setSections:(NSMutableArray *)sections {
     _sections = sections;
     // Kept by section number, so it is cleared when the sections change.
-    [_footerViewCache removeAllObjects];
+    [_headerViewCache removeAllObjects];
 }
 
 - (void)viewDidLoad {
@@ -600,13 +541,10 @@ UIFont *SPKSettingsValueFont(void) {
     self.tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.tableView.dataSource = self;
     self.tableView.delegate = self;
-    self.tableView.dragInteractionEnabled = [self pageAllowsReordering];
-    self.tableView.dragDelegate = self;
-    self.tableView.dropDelegate = self;
     self.tableView.backgroundColor = backgroundColor;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     self.tableView.separatorColor = [SPKUtils SPKColor_InstagramSeparator];
-    self.tableView.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    self.tableView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
 
     // The number keyboard has no return key, so a tap elsewhere closes it.
     UITapGestureRecognizer *dismissTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(spk_dismissKeyboard)];
@@ -618,7 +556,7 @@ UIFont *SPKSettingsValueFont(void) {
     self.tableView.estimatedSectionHeaderHeight = 0.0;
     self.tableView.estimatedSectionFooterHeight = 0.0;
 
-    self.footerViewCache = [NSMutableDictionary dictionary];
+    self.headerViewCache = [NSMutableDictionary dictionary];
     self.helpButtons = [NSMapTable strongToWeakObjectsMapTable];
     // No line between rows: the bands are enough.
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -761,11 +699,7 @@ UIFont *SPKSettingsValueFont(void) {
         return SPKUI_StorageHeight;
     if (SPKSettingsRowHasStateLine(row))
         return SPKUI_StateRowHeight;
-    BOOL needsAutomatic = SPKSettingsRowSubtitle(row).length > 0 ||
-                          row.avatarPK.length > 0 ||
-                          row.imageUrl != nil ||
-                          [row.userInfo[@"avatarIcon"] boolValue];
-    return needsAutomatic ? UITableViewAutomaticDimension : SPKUI_RowHeight;
+    return SPKSettingsRowSubtitle(row).length > 0 ? UITableViewAutomaticDimension : SPKUI_RowHeight;
 }
 
 // The icon, the title and the texts of a row.
@@ -823,45 +757,22 @@ UIFont *SPKSettingsValueFont(void) {
     UIImage *rowIcon = SPKSettingsRowIcon(row);
     if (rowIcon != nil) {
         content.image = rowIcon;
-        if ([row.userInfo[@"avatarIcon"] boolValue]) {
-            // A round picture keeps its own size.
-            content.imageProperties.tintColor = nil;
-            content.imageProperties.maximumSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-            content.imageProperties.reservedLayoutSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-            content.imageToTextPadding = 14;
-        } else {
-            content.imageProperties.tintColor = row.iconTintColor ?: [SPKUtils SPKColor_InstagramPrimaryText];
-            if (subtitle.length > 0) {
-                UIImage *raised = SPKSettingsIconRaisedForSubtitle(rowIcon, SPKUI_IconMax, SPKUI_SubtitleIconRise);
-                if (raised != rowIcon) {
-                    CGSize box = CGSizeMake(SPKUI_IconMax, SPKUI_IconMax + 2.0 * SPKUI_SubtitleIconRise);
-                    content.image = raised;
-                    content.imageProperties.maximumSize = box;       // already the right size
-                    content.imageProperties.reservedLayoutSize = box;
-                }
+        content.imageProperties.tintColor = row.iconTintColor ?: [SPKUtils SPKColor_InstagramPrimaryText];
+        if (subtitle.length > 0) {
+            UIImage *raised = SPKSettingsIconRaisedForSubtitle(rowIcon, SPKUI_IconMax, SPKUI_SubtitleIconRise);
+            if (raised != rowIcon) {
+                CGSize box = CGSizeMake(SPKUI_IconMax, SPKUI_IconMax + 2.0 * SPKUI_SubtitleIconRise);
+                content.image = raised;
+                content.imageProperties.maximumSize = box;       // already the right size
+                content.imageProperties.reservedLayoutSize = box;
             }
         }
-    }
-
-    if ([row.userInfo[@"showsReorderGrabber"] boolValue] && rowIcon != nil) {
-        UIColor *iconTintColor = row.iconTintColor ?: [SPKUtils SPKColor_InstagramPrimaryText];
-        UIImage *composite = SPKSettingsReorderCompositeImage(rowIcon, iconTintColor);
-        content.image = composite;
-        content.imageProperties.tintColor = nil;
-        // Wider than an icon, so only its height is limited.
-        content.imageProperties.maximumSize = CGSizeMake(composite.size.width, SPKUI_IconMax);
-        content.imageProperties.reservedLayoutSize = CGSizeMake(composite.size.width, SPKUI_IconMax);
-        content.imageToTextPadding = 12.0;
     }
 
     BOOL turnsPale = row.type != SPKTableCellStatic && row.type != SPKTableCellLink && row.type != SPKTableCellValue && row.type != SPKTableCellStorageBar;
     if (!rowEnabled && turnsPale) {
         content.textProperties.color = [SPKUtils SPKColor_InstagramSecondaryText];
         content.secondaryTextProperties.color = [SPKUtils SPKColor_InstagramTertiaryText];
-    }
-    if (row.type == SPKTableCellLink) {
-        content.textProperties.color = [SPKUtils SPKColor_InstagramBlue];
-        content.textProperties.font = [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightMedium];
     }
     // The storage bar fills its row.
     if (row.type == SPKTableCellStorageBar) {
@@ -885,53 +796,17 @@ UIFont *SPKSettingsValueFont(void) {
 
     // A reused row can still have its previous control.
     cell.accessoryView = nil;
-    cell.editingAccessoryView = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
 
     // A flat page uses the background of the screen.
     cell.backgroundColor = ([self preferredTableViewStyle] != UITableViewStyleInsetGrouped)
                                ? [SPKUtils SPKColor_InstagramBackground]
                                : [SPKUtils SPKColor_InstagramSecondaryBackground];
-    cell.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    cell.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     cell.selectedBackgroundView = [self selectionBackgroundView];
 
     UIListContentConfiguration *cellContentConfig = [self contentForRow:row];
     BOOL rowEnabled = SPKSettingsRowEnabled(row) && !SPKSettingsRowIsHidden(row);
-
-    // The picture of an account.
-    if (row.avatarPK.length > 0) {
-        UIImage *warm = [[SPKAvatarCache shared] cachedImageForPK:row.avatarPK];
-        if (warm) {
-            cellContentConfig.image = SPKSettingsSizedRemoteImage(warm, YES);
-            cellContentConfig.imageProperties.tintColor = nil;
-        } else {
-            // Shown until the picture arrives.
-            NSString *glyphName = row.avatarIsGroup ? @"group" : @"user_circle";
-            UIImage *placeholder = [SPKAssetUtils instagramIconNamed:glyphName pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate]
-                                       ?: [SPKAssetUtils instagramIconNamed:@"user_circle" pointSize:24.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-            cellContentConfig.image = placeholder;
-            cellContentConfig.imageProperties.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
-            [self loadAvatarForPK:row.avatarPK urlString:row.avatarURLString atIndexPath:indexPath forTableView:tableView];
-        }
-        cellContentConfig.imageProperties.maximumSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-        cellContentConfig.imageProperties.reservedLayoutSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-        cellContentConfig.imageToTextPadding = 14;
-    }
-
-    if (row.avatarPK.length == 0 && row.imageUrl != nil) {
-        BOOL circular = ![row.userInfo[@"remoteImageCircular"] isEqual:@NO];
-        NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", row.imageUrl.absoluteString, circular ? @"circle" : @"square"];
-        UIImage *cachedImage = [SPKSettingsRemoteImageCache() objectForKey:cacheKey];
-        if (cachedImage) {
-            cellContentConfig.image = cachedImage;
-            cellContentConfig.imageProperties.maximumSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-            cellContentConfig.imageProperties.reservedLayoutSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-        } else {
-            [self loadImageFromURL:row.imageUrl atIndexPath:indexPath forTableView:tableView circular:circular];
-        }
-
-        cellContentConfig.imageToTextPadding = 14;
-    }
 
     BOOL opensPanel = rowEnabled && SPKSettingsRowOpensPanel(row);
     cell.selectionStyle = opensPanel ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
@@ -942,9 +817,9 @@ UIFont *SPKSettingsValueFont(void) {
         break;
     case SPKTableCellLink: {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        UIImageView *imageView = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"compass" pointSize:20.0]];
-        imageView.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
-        cell.accessoryView = imageView;
+        UIImageView *leaves = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"external_link" pointSize:20.0]];
+        leaves.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
+        cell.accessoryView = leaves;
         break;
     }
     case SPKTableCellSwitch:
@@ -960,7 +835,6 @@ UIFont *SPKSettingsValueFont(void) {
         }
         BOOL hasRounds = row.type == SPKTableCellGroup || row.panelSectionsProvider != nil;
         cell.accessoryView = hasRounds ? [[SPKSettingsRowControl alloc] initWithRow:row toggle:toggle] : toggle;
-        cell.editingAccessoryView = cell.accessoryView;
         break;
     }
     case SPKTableCellMenu:
@@ -970,11 +844,14 @@ UIFont *SPKSettingsValueFont(void) {
         if (!rowEnabled)
             break;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        // No arrow on an account row.
-        if (row.type == SPKTableCellButton && (row.avatarPK.length > 0 || [row.userInfo[@"hidesDisclosure"] boolValue]))
+        if (row.type == SPKTableCellButton && [row.userInfo[@"hidesDisclosure"] boolValue])
             break;
         // ••• takes the place of the arrow on a row that opens a panel of choices.
-        if (row.hasMoreRound)
+        if (row.trailingIcon) {
+            UIImageView *icon = [[UIImageView alloc] initWithImage:row.trailingIcon];
+            icon.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+            cell.accessoryView = icon;
+        } else if (row.hasMoreRound)
             cell.accessoryView = [[SPKSettingsRowControl alloc] initWithRow:row toggle:nil];
         // With a subtitle, the value goes to the right with the arrow.
         else if (SPKSettingsRowShowsValue(row) && SPKSettingsRowSubtitle(row).length > 0)
@@ -1013,8 +890,6 @@ UIFont *SPKSettingsValueFont(void) {
     }
 
     cell.contentConfiguration = cellContentConfig;
-    cell.showsReorderControl = NO;
-    cell.shouldIndentWhileEditing = NO;
 
     return cell;
 }
@@ -1134,10 +1009,6 @@ UIFont *SPKSettingsValueFont(void) {
     return SPKSettingsSectionHeaderHeight(native, section, tableView);
 }
 
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return self.sections[section][@"footer"];
-}
-
 - (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section {
     // The gray band that ends a group.
     return SPKSettingsGroupBandView();
@@ -1159,7 +1030,7 @@ UIFont *SPKSettingsValueFont(void) {
     // given.
     NSNumber *cacheKey = @(section);
     if (forSizing) {
-        UIView *cached = self.footerViewCache[cacheKey];
+        UIView *cached = self.headerViewCache[cacheKey];
         if (cached) {
             return cached;
         }
@@ -1176,7 +1047,7 @@ UIFont *SPKSettingsValueFont(void) {
     UIView *container = SPKSettingsHeaderContainer(title, helpButton);
 
     if (forSizing) {
-        self.footerViewCache[cacheKey] = container;
+        self.headerViewCache[cacheKey] = container;
     }
     return container;
 }
@@ -1261,105 +1132,6 @@ UIFont *SPKSettingsValueFont(void) {
     [self switchChanged:toggle];
 }
 
-- (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
-    if ([self isSearching])
-        return NO;
-    return [self.sections[indexPath.section][@"allowsReordering"] boolValue];
-}
-
-- (NSIndexPath *)tableView:(UITableView *)tableView targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath toProposedIndexPath:(NSIndexPath *)proposedDestinationIndexPath {
-    if (sourceIndexPath.section != proposedDestinationIndexPath.section) {
-        NSInteger rowCount = [self.sections[sourceIndexPath.section][@"rows"] count];
-        NSInteger targetRow = MIN(MAX(0, proposedDestinationIndexPath.row), MAX(0, rowCount - 1));
-        return [NSIndexPath indexPathForRow:targetRow inSection:sourceIndexPath.section];
-    }
-    return proposedDestinationIndexPath;
-}
-
-- (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
-    NSMutableArray *rows = self.sections[sourceIndexPath.section][@"rows"];
-    if (![rows isKindOfClass:[NSMutableArray class]])
-        return;
-
-    SPKSetting *row = rows[sourceIndexPath.row];
-    [rows removeObjectAtIndex:sourceIndexPath.row];
-    [rows insertObject:row atIndex:destinationIndexPath.row];
-
-    NSString *reorderDefaultsKey = self.sections[sourceIndexPath.section][@"reorderDefaultsKey"];
-    if (reorderDefaultsKey.length > 0) {
-        NSMutableArray<NSString *> *order = [NSMutableArray array];
-        for (SPKSetting *candidate in rows) {
-            NSString *identifier = candidate.userInfo[@"actionIdentifier"];
-            if (identifier.length > 0)
-                [order addObject:identifier];
-        }
-        [[NSUserDefaults standardUserDefaults] setObject:[order copy] forKey:SPKEffectivePreferenceKey(reorderDefaultsKey)];
-    }
-    self.originalSections = [self.sections copy];
-}
-
-- (UITableViewCellEditingStyle)tableView:(UITableView *)tableView editingStyleForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return UITableViewCellEditingStyleNone;
-}
-
-- (NSArray<UIDragItem *> *)tableView:(UITableView *)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)indexPath {
-    if (![self tableView:tableView canMoveRowAtIndexPath:indexPath]) {
-        return @[];
-    }
-
-    SPKSetting *row = self.sections[indexPath.section][@"rows"][indexPath.row];
-    NSString *identifier = row.userInfo[@"actionIdentifier"] ?: row.title ?
-                                                                          : @"action";
-    NSItemProvider *provider = [[NSItemProvider alloc] initWithObject:identifier];
-    UIDragItem *item = [[UIDragItem alloc] initWithItemProvider:provider];
-    item.localObject = row;
-    return @[ item ];
-}
-
-- (BOOL)tableView:(UITableView *)tableView dragSessionAllowsMoveOperation:(id<UIDragSession>)session {
-    return YES;
-}
-
-- (BOOL)tableView:(UITableView *)tableView dragSessionIsRestrictedToDraggingApplication:(id<UIDragSession>)session {
-    return YES;
-}
-
-- (UITableViewDropProposal *)tableView:(UITableView *)tableView dropSessionDidUpdate:(id<UIDropSession>)session withDestinationIndexPath:(NSIndexPath *)destinationIndexPath {
-    if (session.localDragSession == nil || destinationIndexPath == nil) {
-        return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
-    }
-    if (![self.sections[destinationIndexPath.section][@"allowsReordering"] boolValue]) {
-        return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationCancel];
-    }
-    return [[UITableViewDropProposal alloc] initWithDropOperation:UIDropOperationMove intent:UITableViewDropIntentInsertAtDestinationIndexPath];
-}
-
-- (void)tableView:(UITableView *)tableView performDropWithCoordinator:(id<UITableViewDropCoordinator>)coordinator {
-    NSIndexPath *destinationIndexPath = coordinator.destinationIndexPath;
-    if (destinationIndexPath == nil)
-        return;
-
-    id<UITableViewDropItem> dropItem = coordinator.items.firstObject;
-    NSIndexPath *sourceIndexPath = dropItem.sourceIndexPath;
-    if (sourceIndexPath == nil || sourceIndexPath.section != destinationIndexPath.section)
-        return;
-    if (![self tableView:tableView canMoveRowAtIndexPath:sourceIndexPath])
-        return;
-
-    NSInteger rowCount = [self.sections[sourceIndexPath.section][@"rows"] count];
-    NSInteger destinationRow = MIN(MAX(0, destinationIndexPath.row), MAX(0, rowCount - 1));
-    NSIndexPath *clampedDestination = [NSIndexPath indexPathForRow:destinationRow inSection:destinationIndexPath.section];
-
-    [tableView
-        performBatchUpdates:^{
-            [self tableView:tableView moveRowAtIndexPath:sourceIndexPath toIndexPath:clampedDestination];
-            [tableView moveRowAtIndexPath:sourceIndexPath toIndexPath:clampedDestination];
-        }
-                 completion:nil];
-
-    [coordinator dropItem:dropItem.dragItem toRowAtIndexPath:clampedDestination];
-}
-
 // MARK: - Search
 
 - (BOOL)isSearching {
@@ -1375,7 +1147,6 @@ UIFont *SPKSettingsValueFont(void) {
     } else {
         self.sections = [self filterCurrentSettingsForQuery:query];
     }
-    self.tableView.dragInteractionEnabled = ![self isSearching] && [self pageAllowsReordering];
     if (self.picture) {
         // The search hides the picture, then brings it back up to date.
         [self.picture refreshAnimated:NO];
@@ -1391,18 +1162,17 @@ UIFont *SPKSettingsValueFont(void) {
         NSArray *rows = section[@"rows"];
         NSMutableArray *matchedRows = [NSMutableArray array];
         NSString *sectionTitle = section[@"header"];
-        NSString *sectionFooter = section[@"footer"];
+        NSString *sectionHelp = section[SPKTopicSectionHelpKey];
         for (SPKSetting *row in rows) {
             if (!SPKSettingsRowIsSearchable(row))
                 continue;
-            if (SPKSettingsRowMatchesTokens(row, tokens, self.title, sectionTitle, sectionFooter)) {
+            if (SPKSettingsRowMatchesTokens(row, tokens, self.title, sectionTitle, sectionHelp)) {
                 [matchedRows addObject:row];
             }
         }
         if (matchedRows.count > 0) {
             NSMutableDictionary *filteredSection = [section mutableCopy];
             filteredSection[@"rows"] = matchedRows;
-            filteredSection[@"allowsReordering"] = @NO;
             [filteredSections addObject:filteredSection];
         }
 
@@ -1410,7 +1180,7 @@ UIFont *SPKSettingsValueFont(void) {
         for (SPKSetting *row in rows) {
             NSMutableArray<SPKSetting *> *matchedOptions = [NSMutableArray array];
             for (SPKSetting *option in SPKSettingsPanelRows(row)) {
-                if (SPKSettingsRowIsSearchable(option) && SPKSettingsRowMatchesTokens(option, tokens, self.title, row.title, sectionFooter))
+                if (SPKSettingsRowIsSearchable(option) && SPKSettingsRowMatchesTokens(option, tokens, self.title, row.title, sectionHelp))
                     [matchedOptions addObject:option];
             }
             if (matchedOptions.count > 0)
@@ -1440,8 +1210,7 @@ UIFont *SPKSettingsValueFont(void) {
         [sections addObject:[@{
                       @"header" : path,
                       @"breadcrumbComponents" : componentsByPath[path] ?: @[],
-                      @"rows" : [rows mutableCopy],
-                      @"allowsReordering" : @NO
+                      @"rows" : [rows mutableCopy]
                   } mutableCopy]];
     }
     return sections;
@@ -1455,7 +1224,7 @@ UIFont *SPKSettingsValueFont(void) {
                          orderedPaths:(NSMutableArray<NSString *> *)orderedPaths {
     for (NSDictionary *section in sections) {
         NSString *sectionTitle = section[@"header"];
-        NSString *sectionFooter = section[@"footer"];
+        NSString *sectionHelp = section[SPKTopicSectionHelpKey];
         NSArray<NSString *> *sectionPathComponents = SPKSettingsPathComponentsByAppending(pathComponents, sectionTitle);
         for (SPKSetting *row in section[@"rows"]) {
             if (![row isKindOfClass:[SPKSetting class]])
@@ -1465,7 +1234,7 @@ UIFont *SPKSettingsValueFont(void) {
 
             NSArray<NSString *> *rowPathComponents = sectionPathComponents.count > 0 ? sectionPathComponents : SPKSettingsPathComponentsByAppending(pathComponents, row.title);
             NSString *rowPath = SPKSettingsBreadcrumbText(rowPathComponents);
-            if (SPKSettingsRowMatchesTokens(row, tokens, rowPath, sectionTitle, sectionFooter)) {
+            if (SPKSettingsRowMatchesTokens(row, tokens, rowPath, sectionTitle, sectionHelp)) {
                 NSString *resultPath = rowPath.length > 0 ? rowPath : (row.title ?: @"");
                 NSMutableArray *rows = rowsByPath[resultPath];
                 if (!rows) {
@@ -1823,75 +1592,7 @@ UIFont *SPKSettingsValueFont(void) {
         return;
     }
     self.sections = SPKVisibleSectionsCopy(self.originalSections);
-    self.tableView.dragInteractionEnabled = [self pageAllowsReordering];
     [self.tableView reloadData];
-}
-
-- (BOOL)pageAllowsReordering {
-    if ([self isSearching])
-        return NO;
-    for (NSDictionary *section in self.sections) {
-        if ([section[@"allowsReordering"] boolValue]) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-- (void)loadAvatarForPK:(NSString *)pk urlString:(NSString *)urlString atIndexPath:(NSIndexPath *)indexPath forTableView:(UITableView *)tableView {
-    if (pk.length == 0)
-        return;
-    // Tries the saved address, then asks for a new one when it has expired.
-    [[SPKAvatarCache shared] avatarForPK:pk
-                               urlString:urlString
-                              completion:^(UIImage *image) {
-                                  if (!image)
-                                      return;
-                                  UIImage *circular = SPKSettingsSizedRemoteImage(image, YES);
-                                  if (!circular)
-                                      return;
-
-                                  UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
-                                  if (![cell.contentConfiguration isKindOfClass:UIListContentConfiguration.class])
-                                      return;
-                                  UIListContentConfiguration *config = (UIListContentConfiguration *)cell.contentConfiguration;
-                                  config.image = circular;
-                                  config.imageProperties.tintColor = nil;
-                                  config.imageProperties.maximumSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-                                  config.imageProperties.reservedLayoutSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-                                  cell.contentConfiguration = config;
-                              }];
-}
-
-- (void)loadImageFromURL:(NSURL *)url atIndexPath:(NSIndexPath *)indexPath forTableView:(UITableView *)tableView circular:(BOOL)circular {
-    if (!url)
-        return;
-
-    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", url.absoluteString, circular ? @"circle" : @"square"];
-    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url
-                                                             completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-                                                                 if (!data || error)
-                                                                     return;
-
-                                                                 UIImage *image = SPKSettingsSizedRemoteImage([UIImage imageWithData:data], circular);
-                                                                 if (!image)
-                                                                     return;
-                                                                 [SPKSettingsRemoteImageCache() setObject:image forKey:cacheKey];
-
-                                                                 dispatch_async(dispatch_get_main_queue(), ^{
-                                                                     UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
-                                                                     if (!cell)
-                                                                         return;
-
-                                                                     UIListContentConfiguration *config = (UIListContentConfiguration *)cell.contentConfiguration;
-                                                                     config.image = image;
-                                                                     config.imageProperties.maximumSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-                                                                     config.imageProperties.reservedLayoutSize = CGSizeMake(kSPKSettingsRemoteImageSize, kSPKSettingsRemoteImageSize);
-                                                                     cell.contentConfiguration = config;
-                                                                 });
-                                                             }];
-
-    [task resume];
 }
 
 @end

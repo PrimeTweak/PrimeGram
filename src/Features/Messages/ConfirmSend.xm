@@ -142,11 +142,11 @@ static NSString *SPKGetShareTypeFromController(UIViewController *vc) {
     NSString *title = nil;
     NSString *message = nil;
     if (contentType) {
-        title = [NSString stringWithFormat:@"Confirm sending %@", [contentType capitalizedString]];
-        message = [NSString stringWithFormat:@"The %@ is sent as soon as you confirm.", contentType];
+        title = [NSString stringWithFormat:@"Send the %@", contentType];
+        message = [NSString stringWithFormat:@"The %@ leaves right away.", contentType];
     } else {
-        title = @"Confirm send";
-        message = @"The message is sent as soon as you confirm.";
+        title = @"Send the message";
+        message = @"The message leaves right away.";
     }
 
     [SPKUtils

@@ -120,15 +120,10 @@ static BOOL SPKLikeStateFromModel(id model, BOOL *resolved) {
     return NO;
 }
 
-static void SPKPresentLikeToggleConfirmation(BOOL isUnlike,
-                                             NSString *likeTitle,
-                                             NSString *likeMessage,
-                                             NSString *unlikeTitle,
-                                             NSString *unlikeMessage,
-                                             void (^handler)(void)) {
+static void SPKPresentLikeConfirmation(BOOL isUnlike, NSString *thing, void (^handler)(void)) {
     [SPKUtils showConfirmation:handler
-                         title:(isUnlike ? unlikeTitle : likeTitle)
-                         message:(isUnlike ? unlikeMessage : likeMessage)];
+                         title:[NSString stringWithFormat:@"%@ the %@", isUnlike ? @"Unlike" : @"Like", thing]
+                       message:isUnlike ? @"Your like is taken back." : @"The author sees your like."];
 }
 
 static id SPKLikeButtonFromContext(id context) {
@@ -273,108 +268,73 @@ static BOOL SPKCommentButtonIsDislike(id button) {
     return NO;
 }
 
-#define CONFIRMFEEDPOSTLIKE(context, button, orig)                                                       \
-    if (SPKBypassFeedPostLikeConfirm) {                                                                  \
-        return orig;                                                                                     \
-    }                                                                                                    \
-    if ([SPKUtils getBoolPref:@"feed_confirm_post_like"]) {                                              \
-        BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context));                                        \
- \
-        SPKPresentLikeToggleConfirmation(                                                                \
-            isUnlike,                                                                                    \
-            @"Confirm post like",                                                                        \
-            @"The like is sent as soon as you confirm.",                                                 \
-            @"Confirm post unlike",                                                                      \
-            @"The like is removed as soon as you confirm.",                                               \
-            ^{                                                                                           \
-                SPK_RUN_WITH_FEED_POST_LIKE_CONFIRM_BYPASS(orig);                                        \
-            });                                                                                          \
-    } else {                                                                                             \
-        return orig;                                                                                     \
+#define CONFIRMFEEDPOSTLIKE(context, button, orig)                \
+    if (SPKBypassFeedPostLikeConfirm) {                           \
+        return orig;                                              \
+    }                                                             \
+    if ([SPKUtils getBoolPref:@"feed_confirm_post_like"]) {       \
+        BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context)); \
+        SPKPresentLikeConfirmation(isUnlike, @"post", ^{          \
+            SPK_RUN_WITH_FEED_POST_LIKE_CONFIRM_BYPASS(orig);     \
+        });                                                       \
+    } else {                                                      \
+        return orig;                                              \
     }
 
-#define CONFIRMFEEDDOUBLETAPLIKE(context, orig)                                                                \
-    if ([SPKUtils getBoolPref:@"feed_confirm_double_tap_like"]) {                                              \
-        BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));                                                   \
- \
-        SPKPresentLikeToggleConfirmation(                                                                      \
-            isUnlike,                                                                                          \
-            @"Confirm post like",                                                                              \
-            @"The like is sent as soon as you confirm.",                                                       \
-            @"Confirm post unlike",                                                                            \
-            @"The like is removed as soon as you confirm.",                                                     \
-            ^{                                                                                                 \
-                SPK_RUN_WITH_FEED_POST_LIKE_CONFIRM_BYPASS(orig);                                              \
-            });                                                                                                \
-    } else {                                                                                                   \
-        SPK_RUN_WITH_FEED_POST_LIKE_CONFIRM_BYPASS(orig);                                                      \
+#define CONFIRMFEEDDOUBLETAPLIKE(context, orig)                   \
+    if ([SPKUtils getBoolPref:@"feed_confirm_double_tap_like"]) { \
+        BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));      \
+        SPKPresentLikeConfirmation(isUnlike, @"post", ^{          \
+            SPK_RUN_WITH_FEED_POST_LIKE_CONFIRM_BYPASS(orig);     \
+        });                                                       \
+    } else {                                                      \
+        SPK_RUN_WITH_FEED_POST_LIKE_CONFIRM_BYPASS(orig);         \
     }
 
-#define CONFIRMCOMMENTLIKE(context, button, orig)                                                      \
-    if (SPKBypassCommentLikeConfirm || SPKCommentButtonIsDislike(button)) {                            \
-        return orig;                                                                                   \
-    }                                                                                                  \
-    if ([SPKUtils getBoolPref:@"general_comments_confirm_like"]) {                                     \
-        BOOL isUnlike = SPKCommentLikeIsUnlike((button), (context));                                   \
- \
-        SPKPresentLikeToggleConfirmation(                                                              \
-            isUnlike,                                                                                  \
-            @"Confirm comment like",                                                                   \
-            @"The like is sent as soon as you confirm.",                                            \
-            @"Confirm comment unlike",                                                                 \
-            @"The like is removed as soon as you confirm.",                                          \
-            ^{                                                                                         \
-                SPK_RUN_WITH_COMMENT_LIKE_CONFIRM_BYPASS(orig);                                        \
-            });                                                                                        \
-    } else {                                                                                           \
-        return orig;                                                                                   \
+#define CONFIRMCOMMENTLIKE(context, button, orig)                           \
+    if (SPKBypassCommentLikeConfirm || SPKCommentButtonIsDislike(button)) { \
+        return orig;                                                        \
+    }                                                                       \
+    if ([SPKUtils getBoolPref:@"general_comments_confirm_like"]) {          \
+        BOOL isUnlike = SPKCommentLikeIsUnlike((button), (context));        \
+        SPKPresentLikeConfirmation(isUnlike, @"comment", ^{                 \
+            SPK_RUN_WITH_COMMENT_LIKE_CONFIRM_BYPASS(orig);                 \
+        });                                                                 \
+    } else {                                                                \
+        return orig;                                                        \
     }
 
 // These methods run for both buttons. A value here also means dislike.
 #define CONFIRMCOMMENTLIKEORDISLIKE(context, button, dislikeUpdate, orig) \
-    if ((dislikeUpdate) != 0) {                                          \
-        return orig;                                                     \
-    }                                                                    \
+    if ((dislikeUpdate) != 0) {                                           \
+        return orig;                                                      \
+    }                                                                     \
     CONFIRMCOMMENTLIKE(context, button, orig)
 
 // Same, for the heart of a reel.
 static BOOL SPKBypassReelsLikeConfirm = NO;
 
-#define CONFIRMREELSLIKE(context, button, orig)                                                      \
-    if (SPKBypassReelsLikeConfirm) {                                                                 \
-        return orig;                                                                                 \
-    }                                                                                                \
-    if ([SPKUtils getBoolPref:@"reels_confirm_like"]) {                                              \
-        BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context));                                    \
- \
-        SPKPresentLikeToggleConfirmation(                                                            \
-            isUnlike,                                                                                \
-            @"Confirm reel like",                                                                    \
-            @"The like is sent as soon as you confirm.",                                             \
-            @"Confirm reel unlike",                                                                  \
-            @"The like is removed as soon as you confirm.",                                           \
-            ^{                                                                                       \
-                orig;                                                                                \
-            });                                                                                      \
-    } else {                                                                                         \
-        return orig;                                                                                 \
+#define CONFIRMREELSLIKE(context, button, orig)                   \
+    if (SPKBypassReelsLikeConfirm) {                              \
+        return orig;                                              \
+    }                                                             \
+    if ([SPKUtils getBoolPref:@"reels_confirm_like"]) {           \
+        BOOL isUnlike = SPKFeedLikeIsUnlike((button), (context)); \
+        SPKPresentLikeConfirmation(isUnlike, @"reel", ^{          \
+            orig;                                                 \
+        });                                                       \
+    } else {                                                      \
+        return orig;                                              \
     }
 
-#define CONFIRMREELSDOUBLETAPLIKE(context, orig)                                                                \
-    if ([SPKUtils getBoolPref:@"reels_confirm_double_tap_like"]) {                                              \
-        BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));                                                    \
- \
-        SPKPresentLikeToggleConfirmation(                                                                       \
-            isUnlike,                                                                                           \
-            @"Confirm reel like",                                                                               \
-            @"The like is sent as soon as you confirm.",                                                        \
-            @"Confirm reel unlike",                                                                             \
-            @"The like is removed as soon as you confirm.",                                                      \
-            ^{                                                                                                  \
-                orig;                                                                                           \
-            });                                                                                                 \
-    } else {                                                                                                    \
-        return orig;                                                                                            \
+#define CONFIRMREELSDOUBLETAPLIKE(context, orig)                   \
+    if ([SPKUtils getBoolPref:@"reels_confirm_double_tap_like"]) { \
+        BOOL isUnlike = SPKFeedLikeIsUnlike(nil, (context));       \
+        SPKPresentLikeConfirmation(isUnlike, @"reel", ^{           \
+            orig;                                                  \
+        });                                                        \
+    } else {                                                       \
+        return orig;                                               \
     }
 
 // Liking posts
@@ -506,8 +466,8 @@ static void new_spkStoryLikeTap(id self, SEL _cmd, id button) {
                 SPKStoryMarkSeenForInteractionView((UIView *)button, @"stories_advance_on_like_seen");
             }
         }
-                   title:(isUnlike ? @"Confirm story unlike" : @"Confirm story like")
-                   message:(isUnlike ? @"The like is removed as soon as you confirm." : @"The like is sent as soon as you confirm.")];
+                   title:(isUnlike ? @"Unlike the story" : @"Like the story")
+                   message:(isUnlike ? @"Your like is taken back." : @"The author sees your like.")];
 
     if (btn) {
         [UIView performWithoutAnimation:^{
@@ -547,8 +507,8 @@ static void SPKHookedStoryFooterEmojiQuick(id self, SEL _cmd, id inputView, id b
                     orig_storyFooterEmojiQuick(self, _cmd, inputView, button);
                 SPKStoryReplySideEffects();
             }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
+                       title:@"Send the reaction"
+                     message:@"They see it right away."];
         return;
     }
     if (orig_storyFooterEmojiQuick)
@@ -565,8 +525,8 @@ static void SPKHookedStoryFooterEmojiReaction(id self, SEL _cmd, id inputView, i
                     orig_storyFooterEmojiReaction(self, _cmd, inputView, button);
                 SPKStoryReplySideEffects();
             }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
+                       title:@"Send the reaction"
+                     message:@"They see it right away."];
         return;
     }
     if (orig_storyFooterEmojiReaction)
@@ -583,8 +543,8 @@ static void SPKHookedStoryQuickReaction(id self, SEL _cmd, id view, id sourceBut
                     orig_storyQuickReaction(self, _cmd, view, sourceButton, emoji);
                 SPKStoryReplySideEffects();
             }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
+                       title:@"Send the reaction"
+                     message:@"They see it right away."];
         return;
     }
     if (orig_storyQuickReaction)
@@ -601,8 +561,8 @@ static void SPKHookedStoryPrivateEmojiQuick(id self, SEL _cmd, id button) {
                     orig_storyPrivateEmojiQuick(self, _cmd, button);
                 SPKStoryReplySideEffects();
             }
-                       title:@"Send reaction"
-                     message:@"The reaction is sent as soon as you confirm."];
+                       title:@"Send the reaction"
+                     message:@"They see it right away."];
         return;
     }
     if (orig_storyPrivateEmojiQuick)
@@ -640,8 +600,8 @@ static void SPKConfirmReelReplyReaction(void (^send)(void)) {
             send();
             sSPKReelReplyReactionConfirmed = NO;
         }
-                   title:@"Send reaction"
-                 message:@"The reaction is sent as soon as you confirm."];
+                   title:@"Send the reaction"
+                 message:@"They see it right away."];
 }
 
 static void (*orig_reelReplyReaction)(id, SEL, id);
@@ -779,8 +739,8 @@ static void spkReelsLikeButtonSendAction(UIControl *self, SEL _cmd, SEL action, 
         cancelHandler:^{
             SPKRunPendingReelLikeActions(NO);
         }
-        title:isUnlike ? @"Confirm reel unlike" : @"Confirm reel like"
-        message:isUnlike ? @"The like is removed as soon as you confirm." : @"The like is sent as soon as you confirm."];
+        title:isUnlike ? @"Unlike the reel" : @"Like the reel"
+        message:isUnlike ? @"Your like is taken back." : @"The author sees your like."];
 }
 
 static void SPKInstallReelsLikeButtonHook(void) {

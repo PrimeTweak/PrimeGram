@@ -313,8 +313,8 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
 
     // Everything else is a failure, so a missing file is never said to be saved.
     if (job.state != SPKDownloadStateSucceeded && job.state != SPKDownloadStateCancelled) {
-        NSString *message = job.items.firstObject.error.localizedDescription ?: @"Download failed";
-        [self.activePill showErrorWithTitle:job.state == SPKDownloadStatePartial ? @"Some downloads failed" : @"Download failed"
+        NSString *message = job.items.firstObject.error.localizedDescription ?: @"Could not download";
+        [self.activePill showErrorWithTitle:job.state == SPKDownloadStatePartial ? @"Could not download everything" : @"Could not download"
                                    subtitle:message
                                        icon:nil];
         self.activePill.onTapWhenCompleted = openHistory;
@@ -360,22 +360,22 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
         if (job.request.finalizeAsBatchClipboard) {
             NSUInteger count = [self completedItemCount:job];
             title = count > 1
-                        ? [NSString stringWithFormat:@"Copied %lu items to clipboard", (unsigned long)count]
-                        : @"Copied to clipboard";
+                        ? [NSString stringWithFormat:@"Copied %lu items", (unsigned long)count]
+                        : @"Copied";
         } else {
             SPKDownloadItem *first = job.items.firstObject;
             switch (first.mediaKind) {
             case SPKDownloadMediaKindVideo:
-                title = @"Copied video to clipboard";
+                title = @"Copied video";
                 break;
             case SPKDownloadMediaKindAudio:
-                title = @"Copied audio to clipboard";
+                title = @"Copied audio";
                 break;
             case SPKDownloadMediaKindImage:
-                title = @"Copied photo to clipboard";
+                title = @"Copied photo";
                 break;
             default:
-                title = @"Copied to clipboard";
+                title = @"Copied";
                 break;
             }
         }

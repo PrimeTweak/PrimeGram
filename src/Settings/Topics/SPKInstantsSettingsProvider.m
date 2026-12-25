@@ -59,6 +59,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
     SPKSetting *skipCamera = SPKSwitchSetting(@"Skip camera after viewing", @"camera", @"instants_skip_camera_after_viewing");
     skipCamera.helpText = @"Instagram opens its camera after you watch the last Instant you received. This skips it.";
     skipCamera.searchKeywords = @"skip camera after sending";
+    SPKSettingApplyState(skipCamera, @"The camera does not open", @"The camera opens after the last one");
 
     // The icon chosen under Menu icon.
     shown.cameraButton = [SPKSetting switchCellWithTitle:@"PrimeGram button"

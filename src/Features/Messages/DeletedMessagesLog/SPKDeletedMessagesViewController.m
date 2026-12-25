@@ -533,7 +533,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
                                                                               completionHandler(YES);
                                                                           }];
     pinAction.image = [SPKAssetUtils menuIconNamed:(group.isPinned ? @"pin_filled" : @"pin")];
-    pinAction.backgroundColor = [SPKUtils SPKColor_InstagramBlue];
+    pinAction.backgroundColor = [SPKUtils SPKColor_InstagramTertiaryText];
     pinAction.accessibilityLabel = group.isPinned ? @"Unpin" : @"Pin";
     UIContextualAction *blockAction = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
                                                                               title:nil

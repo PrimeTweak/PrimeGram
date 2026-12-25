@@ -93,14 +93,14 @@ static NSString *SPKStoryMentionsBadgeText(NSUInteger count) {
 }
 
 static void SPKApplyStoryMentionsBadgeDynamicRange(SPKChromeButton *button, UILabel *badge) {
-    UIColor *accent = [SPKUtils SPKColor_InstagramBlue];
+    UIColor *accent = [SPKUtils SPKColor_InstagramFavorite];
     UIColor *background = SPKStoryDynamicRangeAccentTint(button, accent);
     UIColor *text = button.iconTint ?: UIColor.whiteColor;
     if (![badge.backgroundColor isEqual:background])
         badge.backgroundColor = background;
     if (![badge.textColor isEqual:text])
         badge.textColor = text;
-    // The usual accent color outside of HDR.
+    // The usual color outside of HDR.
     if (background != accent) {
         SPKChromeEnableExtendedDynamicRangeContent(badge);
         SPKChromeEnableExtendedDynamicRangeContent(badge.superview);
@@ -138,7 +138,7 @@ static void SPKUpdateStoryMentionsBadge(UIButton *button, NSUInteger count) {
         badge.textAlignment = NSTextAlignmentCenter;
         badge.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightBold];
         badge.textColor = UIColor.whiteColor;
-        badge.backgroundColor = [SPKUtils SPKColor_InstagramBlue];
+        badge.backgroundColor = [SPKUtils SPKColor_InstagramFavorite];
         badge.layer.cornerRadius = kSPKStoryMentionsBadgeHeight / 2.0;
         badge.layer.masksToBounds = YES;
         badge.adjustsFontSizeToFitWidth = YES;

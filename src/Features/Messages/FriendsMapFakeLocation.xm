@@ -6,6 +6,7 @@
 #import "../../Shared/Location/SPKFakeLocationPickerViewController.h"
 #import "../../Shared/Location/SPKFakeLocationSettingsViewController.h"
 #import "../../Shared/UI/SPKChrome.h"
+#import "../../Shared/UI/SPKButtonMenu.h"
 #import "../../Utils.h"
 #import <objc/runtime.h>
 
@@ -189,15 +190,6 @@ static NSArray<UIMenuElement *> *SPKFakeLocationMapMenuElements(UIView *source) 
     return sections;
 }
 
-// Built each time it opens; replacing it from the layout would break its animation.
-static UIMenu *SPKFakeLocationMapMenu(UIView *source) {
-    __weak UIView *weakSource = source;
-    UIDeferredMenuElement *deferred = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
-        completion(SPKFakeLocationMapMenuElements(weakSource));
-    }];
-    return [UIMenu menuWithTitle:@"" children:@[ deferred ]];
-}
-
 // Same colors as Instagram's map buttons.
 static UIColor *SPKFakeLocationDynamicColor(CGFloat lightR, CGFloat lightG, CGFloat lightB, CGFloat darkR, CGFloat darkG, CGFloat darkB) {
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
@@ -224,8 +216,10 @@ static UIButton *SPKFakeLocationMakeMapButton(CGFloat diameter) {
     button.frame = CGRectMake(0.0, 0.0, diameter, diameter);
     button.adjustsImageWhenHighlighted = NO;
     button.accessibilityLabel = @"Fake location";
-    button.showsMenuAsPrimaryAction = YES;
-    button.menu = SPKFakeLocationMapMenu(button);
+    __weak UIButton *weakButton = button;
+    SPKSetButtonMenu(button, YES, ^NSArray<UIMenuElement *> * {
+        return SPKFakeLocationMapMenuElements(weakButton);
+    });
     button.backgroundColor = SPKFakeLocationMapButtonFill();
 
     CALayer *layer = button.layer;
@@ -265,7 +259,7 @@ static void SPKFakeLocationConfigureGlyph(UIButton *button) {
                                              pointSize:glyph
                                          renderingMode:UIImageRenderingModeAlwaysTemplate]
             forState:UIControlStateNormal];
-    button.tintColor = active ? [SPKUtils SPKColor_InstagramBlue] : SPKFakeLocationMapButtonGlyphColor();
+    button.tintColor = SPKFakeLocationMapButtonGlyphColor();
     button.accessibilityValue = active ? @"On" : @"Off";
     objc_setAssociatedObject(button, kSPKFakeLocationMapButtonSignatureKey, signature, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }

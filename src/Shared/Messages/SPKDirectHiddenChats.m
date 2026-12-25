@@ -571,10 +571,10 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context) {
     copy.promptTitle = @"Hide a chat";
     copy.promptMessage = @"Enter an Instagram username. Group chats can only be hidden from the inbox.";
     copy.confirmTitle = @"Hide this chat";
-    copy.errorTitle = @"Unable to hide chat";
+    copy.errorTitle = @"Could not hide this chat";
     copy.userNotFoundFormat = @"No account found for %@.";
     copy.noThreadFormat = @"You have no chat with %@ yet.";
-    copy.unresolvedUserText = @"Could not resolve that account's Instagram ID.";
+    copy.unresolvedUserText = @"Instagram did not find this account.";
 
     __weak __typeof(self) weakSelf = self;
     SPKDirectPresentAddThreadPrompt(self, copy, ^(NSDictionary *entry, NSString *username) {

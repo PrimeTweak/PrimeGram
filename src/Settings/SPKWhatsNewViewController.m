@@ -6,8 +6,18 @@
 // New features have an icon each; fixes share the same one.
 - (NSArray<SPKPagedSheetPage *> *)buildPages {
     return @[
-        [SPKPagedSheetPage pageWithTitle:@"New features"
+        [SPKPagedSheetPage pageWithTitle:@"New settings"
                                     body:[NSString stringWithFormat:@"What's new in %@", SPKVersionString]
+                                    rows:@[
+                                        @{ @"icon": @"feed", @"text": @"Every screen is drawn in its settings: tap what you want to hide" },
+                                        @{ @"icon": @"action", @"text": @"The action button has its own page, where you build its menu" },
+                                        @{ @"icon": @"home", @"text": @"The tabs are edited on the tab bar itself" },
+                                        @{ @"icon": @"filter", @"text": @"Filter and sort the Gallery from the bottom of the screen" },
+                                        @{ @"icon": @"trash", @"text": @"Delete Gallery files by type, source or person" },
+                                        @{ @"icon": @"list", @"text": @"The same menus on every button PrimeGram adds" },
+                                    ]],
+        [SPKPagedSheetPage pageWithTitle:@"New features"
+                                    body:@""
                                     rows:@[
                                         @{ @"icon": @"sparkle_gallery", @"text": @"Import media into the Gallery from Files or a Regram vault" },
                                         @{ @"icon": @"folder", @"text": @"Browse every Gallery file at once, without entering folders" },
@@ -17,7 +27,7 @@
                                         @{ @"icon": @"download", @"text": @"Auto-save stories, view-once messages and instants as you view them" },
                                         @{ @"icon": @"external_link", @"text": @"Profiles, posts and reels open as real Instagram pages" },
                                     ]],
-        [SPKPagedSheetPage pageWithTitle:@"More to Explore"
+        [SPKPagedSheetPage pageWithTitle:@"More to explore"
                                     body:@""
                                     rows:@[
                                         @{ @"icon": @"hd_check_filled", @"text": @"Refined photo quality tiers with 4K fetching" },
@@ -27,7 +37,7 @@
                                         @{ @"icon": @"story_preview", @"text": @"Hold a chat to read it without being seen" },
                                         @{ @"icon": @"sticker", @"text": @"Upload videos as story stickers from Photos or PrimeGram Gallery" },
                                         @{ @"icon": @"calendar", @"text": @"See a post's date in the action button menu" },
-                                        @{ @"icon": @"profile_analyzer", @"text": @"Swipe to delete a single change in Profile Analyzer" },
+                                        @{ @"icon": @"profile_analyzer", @"text": @"Swipe to delete a single change in Profile analyzer" },
                                         @{ @"icon": @"filter", @"text": @"Sort, filter and search the Gallery picker across folders" },
                                         @{ @"text": @"...and plenty more!" },
                                     ]],
@@ -40,7 +50,7 @@
                                         @{ @"icon": @"subtract", @"text": @"Story preview and inbox refresh work again on the latest Instagram" },
                                         @{ @"icon": @"subtract", @"text": @"Instants now download/auto-save in full resolution" },
                                         @{ @"icon": @"subtract", @"text": @"Poll vote counts now respect hide UI on capture" },
-                                        @{ @"icon": @"subtract", @"text": @"Safe Mode now explains itself, and offers to turn itself off" },
+                                        @{ @"icon": @"subtract", @"text": @"Safe mode now explains itself, and offers to turn itself off" },
                                         @{ @"icon": @"subtract", @"text": @"Other bug fixes & UI improvements" },
                                     ]],
     ];

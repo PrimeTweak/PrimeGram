@@ -60,9 +60,9 @@
 
         _selectedOverlay = [[UIView alloc] initWithFrame:self.contentView.bounds];
         _selectedOverlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        _selectedOverlay.backgroundColor = [[SPKUtils SPKColor_InstagramBlue] colorWithAlphaComponent:0.28];
+        _selectedOverlay.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.35];
         _selectedOverlay.layer.borderWidth = 2.0;
-        _selectedOverlay.layer.borderColor = [SPKUtils SPKColor_InstagramBlue].CGColor;
+        _selectedOverlay.layer.borderColor = [SPKUtils SPKColor_InstagramPrimaryText].CGColor;
         _selectedOverlay.layer.cornerRadius = 10.0;
         _selectedOverlay.layer.cornerCurve = kCACornerCurveContinuous;
         _selectedOverlay.hidden = YES;
@@ -112,13 +112,7 @@
 
 - (void)setItemSelected:(BOOL)selected {
     NSString *resource = selected ? @"circle_check_filled" : @"circle";
-    UIImage *badge = [SPKAssetUtils instagramIconNamed:resource pointSize:24.0];
-    if (selected) {
-        badge = [badge imageWithTintColor:[SPKUtils SPKColor_InstagramBlue] renderingMode:UIImageRenderingModeAlwaysOriginal];
-    } else {
-        badge = [badge imageWithTintColor:[UIColor whiteColor] renderingMode:UIImageRenderingModeAlwaysOriginal];
-    }
-    self.selectionBadge.image = badge;
+    self.selectionBadge.image = [[SPKAssetUtils instagramIconNamed:resource pointSize:24.0] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
     self.selectedOverlay.hidden = !selected;
 }
 

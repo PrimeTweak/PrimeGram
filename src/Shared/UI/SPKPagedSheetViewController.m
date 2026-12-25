@@ -173,7 +173,7 @@
     self.pageControl = [[UIPageControl alloc] init];
     self.pageControl.numberOfPages = (NSInteger)self.pages.count;
     self.pageControl.currentPage = 0;
-    self.pageControl.currentPageIndicatorTintColor = [SPKUtils SPKColor_InstagramBlue];
+    self.pageControl.currentPageIndicatorTintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     self.pageControl.pageIndicatorTintColor = [SPKUtils SPKColor_InstagramSeparator];
     self.pageControl.userInteractionEnabled = NO;
     self.pageControl.hidesForSinglePage = YES;
@@ -336,7 +336,7 @@
 
     if (glyph) {
         UIImageView *icon = [[UIImageView alloc] initWithImage:glyph];
-        icon.tintColor = [SPKUtils SPKColor_InstagramBlue];
+        icon.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
         icon.contentMode = UIViewContentModeScaleAspectFit;
         icon.translatesAutoresizingMaskIntoConstraints = NO;
         [icon.widthAnchor constraintEqualToConstant:kIconSize].active = YES;
@@ -356,7 +356,7 @@
         UIFont *base = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
         UIFontDescriptor *italicDescriptor = [base.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic];
         label.font = italicDescriptor ? [UIFont fontWithDescriptor:italicDescriptor size:16.0] : base;
-        label.textColor = [SPKUtils SPKColor_InstagramBlue];
+        label.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
     } else {
         label.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightMedium];
         label.textColor = [SPKUtils SPKColor_InstagramPrimaryText];

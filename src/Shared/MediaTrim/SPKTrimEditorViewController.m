@@ -166,7 +166,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         }
         self.doneMenuItem = doneItem;
     } else {
-        doneItem = SPKMediaChromeTopBarButtonItemWithStyle(@"check", self, @selector(doneTapped), UIBarButtonItemStyleDone, [SPKUtils SPKColor_InstagramBlue], @"Save");
+        doneItem = SPKMediaChromeTopBarButtonItemWithTint(@"check", self, @selector(doneTapped), nil, @"Save");
     }
     self.doneItem = doneItem;
     if (_configuration.mediaKind == SPKTrimMediaKindVideo && _configuration.allowsCrop) {
@@ -241,14 +241,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
         [self seedLockedAspectCropIfNeeded];
         return;
     }
-    // Colored while there is a crop.
-    UIColor *tint = self.pendingCrop ? [SPKUtils SPKColor_InstagramBlue]
-                                     : ([SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor]);
-    self.cropItem.tintColor = tint;
-    UIView *custom = self.cropItem.customView;
-    if ([custom isKindOfClass:[UIButton class]]) {
-        ((UIButton *)custom).tintColor = tint;
-    }
+    self.cropItem.selected = self.pendingCrop != nil;
     [self updateCropPreview];
 }
 
@@ -683,13 +676,12 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
                          ? [UIImage imageWithContentsOfFile:self.pendingEditedFrameURL.path]
                          : [self extractFrameAtSeconds:self.scrubber.frameTime];
     if (!frame) {
-        [self failWithMessage:@"Couldn't read this frame."];
+        [self failWithMessage:@"Could not read this frame."];
         return;
     }
     __weak typeof(self) weakSelf = self;
     // It is saved later, not there.
     SPKPhotoEditorConfiguration *configuration = [SPKPhotoEditorConfiguration freeformConfiguration];
-    configuration.intermediateConfirm = YES;
     [SPKPhotoEditorViewController presentWithSourceImage:frame
                                            configuration:configuration
                                                     from:self
@@ -930,7 +922,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 #pragma mark - Finish
 
 - (void)failWithMessage:(NSString *)message {
-    SPKNotify(@"spk.trim.editor", @"Trim failed", message, @"error_filled", SPKNotificationToneError);
+    SPKNotify(@"spk.trim.editor", @"Could not trim", message, @"error_filled", SPKNotificationToneError);
 }
 
 - (void)finishWithResult:(SPKTrimResult *)result {

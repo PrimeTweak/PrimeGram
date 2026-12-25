@@ -97,7 +97,7 @@ static BOOL SPKDownloadStatusIsServerSide(NSInteger status) {
     }
     if (status == 403 || status == 404 || status == 410) {
         if (error)
-            *error = SPKDownloadError(SPKDownloadErrorExpiredURL, @"The media URL expired. Refresh and try again.", nil);
+            *error = SPKDownloadError(SPKDownloadErrorExpiredURL, @"The link has expired: reload the page and try again.", nil);
         return NO;
     }
     if (error)

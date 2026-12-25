@@ -81,7 +81,7 @@ static void SPKAutoSaveFlushSummaryIfDrained(void) {
     if (failed > 0) {
         subtitle = failed == 1 ? @"1 item failed" : [NSString stringWithFormat:@"%lu items failed", (unsigned long)failed];
         if (saved == 0)
-            title = @"Auto-save failed";
+            title = @"Could not auto-save";
     }
 
     // Nothing was saved, so a tap does nothing.

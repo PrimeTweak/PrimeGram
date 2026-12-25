@@ -726,7 +726,7 @@ static void SPKAudioConvertToM4A(NSURL *sourceURL, NSString *basename,
                 completion(
                     nil,
                     avError
-                        ?: [SPKUtils errorWithDescription:@"Audio conversion failed"]);
+                        ?: [SPKUtils errorWithDescription:@"Could not convert the audio"]);
             return;
         }
         if (progress)
@@ -747,7 +747,7 @@ static void SPKAudioConvertToM4A(NSURL *sourceURL, NSString *basename,
                 }
                 if (completion)
                     completion(nil, ffmpegError ?: avError ?
-                                                           : [SPKUtils errorWithDescription:@"Audio conversion failed"]);
+                                                           : [SPKUtils errorWithDescription:@"Could not convert the audio"]);
             }
             cancelOut:nil];
     };
@@ -777,7 +777,7 @@ static void SPKAudioConvertToM4A(NSURL *sourceURL, NSString *basename,
             }
             NSError *error =
                 export.error
-                    ?: [SPKUtils errorWithDescription:@"Audio conversion failed"];
+                    ?: [SPKUtils errorWithDescription:@"Could not convert the audio"];
             runFFmpegFallback(error);
         });
     }];
@@ -881,9 +881,9 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
                     if (outputURL)
                         presentFile(outputURL);
                     else
-                        finishWithError(@"Audio conversion failed",
+                        finishWithError(@"Could not convert the audio",
                                         convertError.localizedDescription
-                                            ?: @"Unable to convert audio");
+                                            ?: @"Could not convert the audio");
                 });
             return;
         }
@@ -926,8 +926,8 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
               }
               dispatch_async(dispatch_get_main_queue(), ^{
                   if (error || !movedTempURL) {
-                      finishWithError(@"Audio download failed", error.localizedDescription ?: moveError.localizedDescription ?
-                                                                                                                             : @"Refresh the source and try again if the URL expired.");
+                      finishWithError(@"Could not download the audio", error.localizedDescription ?: moveError.localizedDescription ?
+                                                                                                                             : @"The link may have expired: reload the page and try again.");
                       return;
                   }
                   if (pill)
@@ -1022,7 +1022,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
             resumePlayback:(SPKMediaPreviewPlaybackBlock)resumePlayback {
     if (!item.url) {
         SPKNotify(SPKAudioNotificationIdentifier(notificationIdentifier, action),
-                  @"Could not find audio URL", nil, @"error_filled",
+                  @"Could not find the audio", nil, @"error_filled",
                   SPKNotificationToneError);
         return;
     }
@@ -1031,7 +1031,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
         SPKAudioNotificationIdentifier(notificationIdentifier, action);
     if (action == SPKAudioActionCopyURL) {
         UIPasteboard.generalPasteboard.string = item.url.absoluteString;
-        SPKNotify(identifier, @"Copied audio URL", nil, @"copy_filled",
+        SPKNotify(identifier, @"Copied audio link", nil, @"copy_filled",
                   SPKNotificationToneSuccess);
         return;
     }
@@ -1065,7 +1065,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
 
     NSString *scheme = item.url.scheme.lowercaseString;
     if (!item.url.isFileURL && ![@[ @"http", @"https" ] containsObject:scheme]) {
-        SPKNotify(identifier, @"Audio download failed",
+        SPKNotify(identifier, @"Could not download the audio",
                   @"Instagram exposed an unsupported audio URL. Refresh the thread "
                   @"and try again.",
                   @"error_filled", SPKNotificationToneError);

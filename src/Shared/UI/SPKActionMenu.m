@@ -1,5 +1,9 @@
 #import "SPKActionMenu.h"
 
+#import <objc/runtime.h>
+
+#import "SPKChrome.h"
+
 // The same width for every menu.
 static CGFloat const kSPKActionMenuMinWidth = 240.0;
 // The longest title fits; a longer one is cut.
@@ -14,6 +18,7 @@ static CGFloat const kSPKActionMenuContentPadding = 6.0;
 static CGFloat const kSPKActionMenuAnchorGap = 6.0;
 static CGFloat const kSPKActionMenuTitleSize = 16.0;
 static CGFloat const kSPKActionMenuChevronWidth = 18.0;
+static NSTimeInterval const kSPKActionMenuHoldDuration = 0.35;
 
 #pragma mark - Node
 
@@ -85,8 +90,8 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
             : [UIFont systemFontOfSize:kSPKActionMenuTitleSize];
         [self addSubview:_titleLabel];
 
-        if (kind != SPKActionMenuRowKindLeaf) {
-            NSString *symbol = (kind == SPKActionMenuRowKindHeader) ? @"chevron.down" : @"chevron.right";
+        if (kind != SPKActionMenuRowKindLeaf || node.checked) {
+            NSString *symbol = node.checked ? @"checkmark" : (kind == SPKActionMenuRowKindHeader) ? @"chevron.down" : @"chevron.right";
             UIImageSymbolConfiguration *config =
                 [UIImageSymbolConfiguration configurationWithPointSize:13.0 weight:UIImageSymbolWeightSemibold];
             _chevronView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol
@@ -106,7 +111,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
         self.isAccessibilityElement = YES;
         self.accessibilityLabel = node.title;
-        self.accessibilityTraits = UIAccessibilityTraitButton;
+        self.accessibilityTraits = UIAccessibilityTraitButton | (node.checked ? UIAccessibilityTraitSelected : 0);
     }
     return self;
 }
@@ -153,7 +158,6 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
 @interface SPKActionMenuOverlay : UIControl
 @property (nonatomic, strong, nullable) UIView *menuContainer;
-@property (nonatomic, copy, nullable) void (^onDismiss)(void);
 @property (nonatomic, copy, nullable) dispatch_block_t pendingAction;
 /// To go back up.
 @property (nonatomic, copy, nullable) NSArray<SPKActionMenuNode *> *rootNodes;
@@ -166,8 +170,6 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     UIView *container = self.menuContainer;
     void (^finished)(BOOL) = ^(BOOL done) {
         [self removeFromSuperview];
-        if (self.onDismiss)
-            self.onDismiss();
         // Once the menu is gone, so another window can open.
         if (self.pendingAction)
             self.pendingAction();
@@ -185,9 +187,57 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
 @end
 
+#pragma mark - Trigger
+
+@interface SPKActionMenu ()
++ (void)presentNodes:(NSArray<SPKActionMenuNode *> *)nodes fromView:(UIView *)anchorView;
+@end
+
+@interface SPKActionMenuTrigger : NSObject
+- (void)openNodes:(nullable NSArray<SPKActionMenuNode *> * (^)(void))nodes fromButton:(UIButton *)button onTap:(BOOL)onTap;
+@end
+
+@implementation SPKActionMenuTrigger {
+    NSArray<SPKActionMenuNode *> * (^_nodes)(void);
+    UILongPressGestureRecognizer *_hold;
+}
+
+- (void)openNodes:(NSArray<SPKActionMenuNode *> * (^)(void))nodes fromButton:(UIButton *)button onTap:(BOOL)onTap {
+    _nodes = [nodes copy];
+    if (!_hold) {
+        _hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(buttonHeld:)];
+        _hold.minimumPressDuration = kSPKActionMenuHoldDuration;
+        [button addGestureRecognizer:_hold];
+    }
+    _hold.enabled = nodes != nil;
+    [button removeTarget:self action:@selector(openFromButton:) forControlEvents:UIControlEventTouchUpInside];
+    if (nodes && onTap)
+        [button addTarget:self action:@selector(openFromButton:) forControlEvents:UIControlEventTouchUpInside];
+}
+
+- (void)buttonHeld:(UILongPressGestureRecognizer *)hold {
+    if (hold.state == UIGestureRecognizerStateBegan)
+        [self openFromButton:(UIButton *)hold.view];
+}
+
+- (void)openFromButton:(UIButton *)button {
+    // The vibration the button has with the menu of iOS.
+    if ([button isKindOfClass:[SPKChromeButton class]] && ((SPKChromeButton *)button).menuWillDisplayHandler)
+        ((SPKChromeButton *)button).menuWillDisplayHandler();
+    [SPKActionMenu presentNodes:_nodes() fromView:button];
+}
+
+@end
+
 #pragma mark - Presenter
 
 @implementation SPKActionMenu
+
+static __weak SPKActionMenuOverlay *openOverlay;
+
++ (BOOL)isOpen {
+    return openOverlay.window != nil;
+}
 
 + (CGFloat)widthForNodes:(NSArray<SPKActionMenuNode *> *)nodes available:(CGFloat)available {
     UIFont *font = [UIFont systemFontOfSize:kSPKActionMenuTitleSize];
@@ -206,9 +256,17 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     return MIN(MAX(capped, kSPKActionMenuMinWidth), available);
 }
 
-+ (void)presentNodes:(NSArray<SPKActionMenuNode *> *)nodes
-            fromView:(UIView *)anchorView
-           onDismiss:(void (^)(void))onDismiss {
++ (void)setNodes:(NSArray<SPKActionMenuNode *> * (^)(void))nodes ofButton:(UIButton *)button opensOnTap:(BOOL)opensOnTap {
+    static char triggerKey;
+    SPKActionMenuTrigger *trigger = objc_getAssociatedObject(button, &triggerKey);
+    if (!trigger && nodes) {
+        trigger = [SPKActionMenuTrigger new];
+        objc_setAssociatedObject(button, &triggerKey, trigger, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [trigger openNodes:nodes fromButton:button onTap:opensOnTap];
+}
+
++ (void)presentNodes:(NSArray<SPKActionMenuNode *> *)nodes fromView:(UIView *)anchorView {
     UIWindow *window = anchorView.window;
     if (window == nil || nodes.count == 0)
         return;
@@ -220,7 +278,6 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
     SPKActionMenuOverlay *overlay = [[SPKActionMenuOverlay alloc] initWithFrame:window.bounds];
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     overlay.backgroundColor = UIColor.clearColor;
-    overlay.onDismiss = onDismiss;
     overlay.rootNodes = nodes;
     [overlay addTarget:overlay action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
 
@@ -249,6 +306,7 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
     [overlay addSubview:container];
     [window addSubview:overlay];
+    openOverlay = overlay;
 
     [self fillMenu:blurView
           overlay:overlay
@@ -432,6 +490,5 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
         blurView.frame = glassTarget;
     }
 }
-
 
 @end

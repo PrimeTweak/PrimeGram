@@ -100,7 +100,7 @@ static void SPKReelsHandleRefresh(IGSundialFeedViewController *controller, IGRef
             [sSPKReelsDeferredRefreshCalls removeAllObjects];
             SPKReelsFinishRefresh(controller, control);
         }
-        title:@"Confirm Reels refresh"
+        title:@"Refresh Reels"
         message:@"The feed reloads and your place in it is lost."];
 }
 

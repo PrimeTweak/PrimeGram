@@ -38,7 +38,7 @@
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.tableView.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
-    self.tableView.sectionIndexColor = [SPKUtils SPKColor_InstagramBlue];
+    self.tableView.sectionIndexColor = [SPKUtils SPKColor_InstagramSecondaryText];
     self.tableView.sectionIndexBackgroundColor = [UIColor clearColor];
     [self.tableView registerClass:[UITableViewCell class] forCellReuseIdentifier:@"user"];
 
@@ -46,16 +46,16 @@
     self.searchController.obscuresBackgroundDuringPresentation = NO;
     self.searchController.searchResultsUpdater = self;
     self.searchController.searchBar.delegate = self;
-    self.searchController.searchBar.placeholder = @"Search users";
+    self.searchController.searchBar.placeholder = @"Search people";
     self.navigationItem.searchController = self.searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
 
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"check" pointSize:24.0]
-                                                             style:UIBarButtonItemStyleDone
+                                                             style:UIBarButtonItemStylePlain
                                                             target:self
                                                             action:@selector(dismissPicker)];
-    done.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    done.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     done.accessibilityLabel = @"Done";
     self.navigationItem.rightBarButtonItem = done;
 
@@ -161,7 +161,7 @@
 
 - (void)updateChrome {
     NSUInteger count = self.selected.count;
-    self.title = count > 0 ? [NSString stringWithFormat:@"%lu selected", (unsigned long)count] : @"Select users";
+    self.title = count > 0 ? [NSString stringWithFormat:@"%lu selected", (unsigned long)count] : @"People";
     // Gray when nothing is chosen.
     self.clearItem.enabled = count > 0;
 }
@@ -220,8 +220,7 @@
         cell.accessoryView = iconView;
     }
     iconView.image = [SPKAssetUtils instagramIconNamed:(selected ? @"circle_check_filled" : @"circle") pointSize:24.0];
-    // The same color, chosen or not.
-    iconView.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
+    iconView.tintColor = selected ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramTertiaryText];
 }
 
 #pragma mark - UITableViewDelegate

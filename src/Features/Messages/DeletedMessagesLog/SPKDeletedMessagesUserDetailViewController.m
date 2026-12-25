@@ -700,7 +700,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                               identifier:nil
                                                  handler:^(__unused UIAction *a) {
                                                      UIPasteboard.generalPasteboard.string = message.text ?: message.previewText;
-                                                     SPKNotify(kSPKNotificationUnsentMessage, @"Copied to clipboard", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                     SPKNotify(kSPKNotificationUnsentMessage, @"Copied", nil, @"circle_check_filled", SPKNotificationToneSuccess);
                                                  }];
         [children addObject:copyAction];
     }

@@ -82,6 +82,7 @@ or shows it, and its own page sets it:
 - **Unsent messages**: stay in the chat, with a mark
 - **Log deleted messages**, **Log removed reactions**: kept in **Deleted messages**
 - **Skip excluded chats**, **Notify in background**
+- **Storage**, in Deleted messages: how many there are, the space their media take, and what clears them
 - **Hidden chats**: leaves chats out of the inbox until its title is held. **Hide again**, **Notifications**, **Badge**, **Share sheet**, **Chat list**, **Passcode lock**
 - **Activity notifications**: when chosen people come online, go offline, start typing or read a message. **People**, **Notify in background**
 - **Fake location**: the place shown on the friends map. **Location**, **Saved places**, **Button on the map**
@@ -147,13 +148,13 @@ Each one is shown or hidden, everywhere at once or place by place.
 
 ## Interface
 
-- **Tab editor**: the layout, the order and the visible tabs, with **Saved** as a possible tab **(restart)**
+- **Tab editor** **(restart)**: the tab bar itself. A tap hides a tab or brings it back, and in the **Custom** layout holding one moves it. **Default**, **Custom** or **Classic** layout, **Saved** as a possible tab, **Launch tab**, **Swipe between tabs**, and **Tab bar** when Messages is the only tab left. The check at the top applies everything at once
 - **When scrolling** **(restart)**, **Swipe up to switch account**
 - **App font**: a font imported from Files
 - **Pure black dark mode**, **Pure black glass**, **Liquid Glass**, **Top bar edge** **(restart)**
 - **App icon**, **Hold logo**, **Haptics**
 - **Full screen viewer**: **Start muted**, **Media info**, **Select text**, **Picture in Picture**
-- **PrimeGram menu style**, **Menu icon**, **Show post date**
+- **PrimeGram menu style**: the look of the questions and of the menus on the buttons PrimeGram adds. **Menu icon**, **Show post date**
 - **Visible in screenshots**
 - **Banners**: style, position, duration, vibration, and what is shown. **Instagram banners** sets the sender, the text and the sound of Instagram's own banners
 
@@ -162,12 +163,16 @@ Each one is shown or hidden, everywhere at once or place by place.
 A private library for saved photos, videos and sounds, with folders, a search and filters.
 
 - **Open Gallery**, **Gallery shortcut**: by holding a tab
+- **Filter**: by type, by source, by person, or the favorites only
+- **Sort**: by date, name or size, and grouped by type
+- **Move to folder**: into any folder, or a new one
 - **Show favorites at top**, **Show files from subfolders**, **Pin folder bar**
-- **Pinch to resize grid**, **Labels**: on the grid and in full screen
+- **Pinch to resize grid**: 2, 3 or 4 columns. **Labels**: on the grid and in full screen
 - **Current account only**, **Sources**, **Passcode lock**
 - **Import media**: from Files, or from a Regram backup
 - **Ask to replace original**: when a file is edited
-- **Back up Gallery**, **Delete files**
+- **Back up Gallery**
+- **Delete files**: by type, by source, by person, or everything, with the space each one takes
 - **Trim & save**: cuts and crops a video, or keeps one image or only its sound
 - **Edit & save**: crops, turns and flips a photo
 

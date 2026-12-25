@@ -9,8 +9,8 @@
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Confirm sticker interaction"
-                     message:@"The author sees that you interacted."];
+                       title:@"Answer the sticker"
+                     message:@"The author sees your answer."];
     } else {
         return %orig;
     }

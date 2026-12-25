@@ -9,11 +9,13 @@
 #import "../../Shared/Gallery/SPKGallerySaveMetadata.h"
 #import "../../Shared/MediaDownload/SPKDashParser.h"
 #import "../../Shared/UI/SPKChrome.h"
+#import "../../Shared/UI/SPKButtonMenu.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 
 static NSInteger const kSPKAudioPageDownloadButtonTag = 1351;
 static const void *kSPKAudioPageButtonKey = &kSPKAudioPageButtonKey;
+static const void *kSPKAudioPageMenuActionKey = &kSPKAudioPageMenuActionKey;
 static NSString *const kSPKAudioPageDefaultActionKey = @"downloads_audio_page_default_action";
 static NSString *const kSPKAudioPageActionFiles = @"files";
 static NSString *const kSPKAudioPageActionShare = @"share";
@@ -184,7 +186,7 @@ static NSDictionary *SPKAudioPageResolvedPayload(UIView *sourceView) {
                                                                                              : SPKAudioPageReadIvar(vc, "_originalAudio");
     NSURL *url = SPKAudioPageResolveAudioURL(asset);
     if (!url) {
-        SPKNotify(kSPKNotificationDownloadShare, @"Could not find audio URL", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDownloadShare, @"Could not find the audio", nil, @"error_filled", SPKNotificationToneError);
         return nil;
     }
 
@@ -223,25 +225,26 @@ static UIAction *SPKAudioPageMenuAction(NSString *title, NSString *action, NSStr
                              }];
 }
 
-static UIMenu *SPKAudioPageMenuForButton(UIButton *button) {
-    return [UIMenu menuWithTitle:@""
-                           image:nil
-                      identifier:nil
-                         options:0
-                        children:@[
-                            SPKAudioPageMenuAction(@"Save audio to Files", kSPKAudioPageActionFiles, kSPKActionDownloadAudio, @"audio_download", button),
-                            SPKAudioPageMenuAction(@"Share audio", kSPKAudioPageActionShare, kSPKActionDownloadAudioShare, @"share", button),
-                            SPKAudioPageMenuAction(@"Save audio to Gallery", kSPKAudioPageActionGallery, kSPKActionDownloadAudioGallery, @"sparkle_gallery", button),
-                            SPKAudioPageMenuAction(@"Play audio", kSPKAudioPageActionPlay, kSPKActionPlayAudio, @"play", button),
-                            SPKAudioPageMenuAction(@"Copy audio URL", kSPKAudioPageActionCopyURL, kSPKActionCopyAudioURL, @"link", button)
-                        ]];
+static NSArray<UIMenuElement *> *SPKAudioPageMenuElements(UIButton *button) {
+    return @[
+        SPKAudioPageMenuAction(@"Save to Files", kSPKAudioPageActionFiles, kSPKActionDownloadAudio, @"audio_download", button),
+        SPKAudioPageMenuAction(@"Save to Gallery", kSPKAudioPageActionGallery, kSPKActionDownloadAudioGallery, @"sparkle_gallery", button),
+        SPKAudioPageMenuAction(@"Share", kSPKAudioPageActionShare, kSPKActionDownloadAudioShare, @"share", button),
+        SPKAudioPageMenuAction(@"Play", kSPKAudioPageActionPlay, kSPKActionPlayAudio, @"play", button),
+        SPKAudioPageMenuAction(@"Copy link", kSPKAudioPageActionCopyURL, kSPKActionCopyAudioURL, @"link", button)
+    ];
+}
+
+// "none" opens the menu instead.
+static NSString *SPKAudioPageDefaultAction(void) {
+    NSString *action = [SPKUtils getStringPref:kSPKAudioPageDefaultActionKey];
+    return action.length > 0 ? action : kSPKAudioPageActionShare;
 }
 
 static void SPKAudioPageRunDefaultAction(UIView *sourceView) {
-    NSString *action = [SPKUtils getStringPref:kSPKAudioPageDefaultActionKey];
-    if (action.length == 0)
-        action = kSPKAudioPageActionShare;
-
+    NSString *action = SPKAudioPageDefaultAction();
+    if ([action isEqualToString:@"none"])
+        return;
     NSDictionary *payload = SPKAudioPageResolvedPayload(sourceView);
     NSURL *url = payload[@"url"];
     SPKGallerySaveMetadata *metadata = payload[@"metadata"];
@@ -310,7 +313,6 @@ static void SPKAudioPageInstallButton(UIView *bar) {
 
         // Held by a view that disappears from screenshots, when that option is on.
         button = [UIButton buttonWithType:UIButtonTypeSystem];
-        button.showsMenuAsPrimaryAction = NO;
         button.adjustsImageWhenHighlighted = YES;
         [button addTarget:bar action:@selector(spk_audioPageDownloadTapped:) forControlEvents:UIControlEventTouchUpInside];
         [canvas.contentContainer addSubview:button];
@@ -325,9 +327,7 @@ static void SPKAudioPageInstallButton(UIView *bar) {
         return;
     }
 
-    NSString *defaultAction = [SPKUtils getStringPref:kSPKAudioPageDefaultActionKey];
-    if (defaultAction.length == 0)
-        defaultAction = kSPKAudioPageActionShare;
+    NSString *defaultAction = SPKAudioPageDefaultAction();
 
     CGFloat side = MAX(28.0, CGRectGetHeight(anchor.frame));
 
@@ -339,11 +339,14 @@ static void SPKAudioPageInstallButton(UIView *bar) {
     button.backgroundColor = SPKAudioPageBackgroundColorFromAnchor(anchor);
     button.layer.cornerRadius = side / 2.0;
     button.clipsToBounds = YES;
-    if (!button.menu) {
-        button.menu = SPKAudioPageMenuForButton(button);
+    // Only when it changes, or an open menu would close.
+    if (![objc_getAssociatedObject(button, kSPKAudioPageMenuActionKey) isEqual:defaultAction]) {
+        objc_setAssociatedObject(button, kSPKAudioPageMenuActionKey, defaultAction, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        __weak UIButton *weakButton = button;
+        SPKSetButtonMenu(button, [defaultAction isEqualToString:@"none"], ^NSArray<UIMenuElement *> * {
+            return SPKAudioPageMenuElements(weakButton);
+        });
     }
-    BOOL isNone = [defaultAction isEqualToString:@"none"];
-    button.showsMenuAsPrimaryAction = isNone;
 
     host.frame = CGRectMake(CGRectGetMinX(anchor.frame) - side - 8.0, CGRectGetMidY(anchor.frame) - side / 2.0, side, side);
     button.hidden = NO;
@@ -355,8 +358,6 @@ static void SPKAudioPageInstallButton(UIView *bar) {
 
 %hook UIView
 %new - (void)spk_audioPageDownloadTapped:(UIButton *)sender {
-if (sender.showsMenuAsPrimaryAction)
-    return;
 SPKAudioPageRunDefaultAction(sender ?: (UIView *)self);
 }
 %end

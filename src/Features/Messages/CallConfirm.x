@@ -17,8 +17,8 @@ static BOOL SPKShouldConfirmCall(NSString *key) {
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Start audio call"
-                     message:@"The call starts as soon as you confirm."];
+                       title:@"Start an audio call"
+                     message:@"The other phone rings right away."];
     } else {
         return %orig;
     }
@@ -31,8 +31,8 @@ static BOOL SPKShouldConfirmCall(NSString *key) {
             showConfirmation:^(void) {
                 %orig;
             }
-                       title:@"Start video call"
-                     message:@"The call starts as soon as you confirm."];
+                       title:@"Start a video call"
+                     message:@"The other phone rings right away."];
     } else {
         return %orig;
     }

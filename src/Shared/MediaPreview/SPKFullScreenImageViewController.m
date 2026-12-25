@@ -321,7 +321,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 
     [UIPasteboard generalPasteboard].string = transcript;
     SPKNotify(kSPKNotificationMediaPreviewCopy,
-              @"Text copied", nil, @"copy_filled",
+              @"Copied text", nil, @"copy_filled",
               SPKNotificationToneForIconResource(@"copy_filled"));
 }
 
@@ -341,19 +341,21 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 
     if (SPKLiveTextGlassAvailable()) {
         // Its color is set before its look, or it would flash.
-        UIColor *tint = selected ? [SPKUtils SPKColor_InstagramBlue] : nil;
+        UIColor *tint = selected ? UIColor.whiteColor : nil;
         button.tintColor = tint;
         config.baseBackgroundColor = tint;
+        if (selected)
+            config.baseForegroundColor = UIColor.blackColor;
         button.configuration = config;
         return;
     }
 
-    config.baseForegroundColor = [UIColor whiteColor];
+    config.baseForegroundColor = selected ? UIColor.blackColor : UIColor.whiteColor;
     button.configuration = config;
-    button.tintColor = [UIColor whiteColor];
+    button.tintColor = config.baseForegroundColor;
     button.layer.cornerRadius = kLiveTextButtonSize / 2.0;
     button.clipsToBounds = YES;
-    SPKLiveTextSetFallbackFill(button, selected ? [SPKUtils SPKColor_InstagramBlue]
+    SPKLiveTextSetFallbackFill(button, selected ? UIColor.whiteColor
                                                 : [UIColor colorWithWhite:0.0 alpha:0.55]);
 }
 
@@ -537,7 +539,7 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
                                                         return;
                                                     }
                                                     if (strongSelf.isViewLoaded) {
-                                                        [strongSelf showError:error.localizedDescription.length > 0 ? error.localizedDescription : @"Failed to load image"];
+                                                        [strongSelf showError:error.localizedDescription.length > 0 ? error.localizedDescription : @"Could not load the image"];
                                                     }
                                                 }];
 }

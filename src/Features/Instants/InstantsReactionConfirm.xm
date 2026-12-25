@@ -62,8 +62,8 @@ static BOOL SPKInstantsLooksLikeEmojiText(NSString *text) {
         showConfirmation:^{
             %orig;
         }
-                   title:@"Confirm Instant reaction"
-                 message:@"The reaction is sent as soon as you confirm."];
+                   title:@"Send the reaction"
+                 message:@"They see it right away."];
 }
 %end
 

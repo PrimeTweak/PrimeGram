@@ -87,7 +87,6 @@ SPK_NOTIF_CONST(kSPKNotificationMediaPreviewSaveGallery, "media_preview_save_gal
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewShare, "media_preview_share");
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewCopy, "media_preview_copy");
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewDeleteGallery, "media_preview_delete_gallery");
-SPK_NOTIF_CONST(kSPKNotificationMediaPreviewOpenGallery, "media_preview_open_gallery");
 
 SPK_NOTIF_CONST(kSPKNotificationGalleryOpenOriginal, "gallery_open_original");
 SPK_NOTIF_CONST(kSPKNotificationGalleryOpenProfile, "gallery_open_profile");
@@ -287,7 +286,6 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
               kSPKNotificationMediaPreviewShare,
               kSPKNotificationMediaPreviewCopy,
               kSPKNotificationMediaPreviewDeleteGallery,
-              kSPKNotificationMediaPreviewOpenGallery,
               kSPKNotificationMediaEncodingLogs,
           ]},
         @{@"title" : @"Gallery",

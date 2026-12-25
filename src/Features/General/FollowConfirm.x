@@ -4,18 +4,16 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#define CONFIRMFOLLOW(orig)                                                     \
-    if ([SPKUtils getBoolPref:@"profile_confirm_follow"]) {                     \
-              \
-                                                                                \
-        [SPKUtils                                                               \
-            showConfirmation:^(void) {                                          \
-                orig;                                                           \
-            }                                                                   \
-                       title:@"Follow account"                                  \
+#define CONFIRMFOLLOW(orig)                                         \
+    if ([SPKUtils getBoolPref:@"profile_confirm_follow"]) {         \
+        [SPKUtils                                                   \
+            showConfirmation:^(void) {                              \
+                orig;                                               \
+            }                                                       \
+                       title:@"Follow this account"                 \
                      message:@"You start following this account."]; \
-    } else {                                                                    \
-        return orig;                                                            \
+    } else {                                                        \
+        return orig;                                                \
     }
 
 // Whether the account is followed. -1 when unknown, and then nothing is asked.
@@ -44,7 +42,7 @@ static void SPKConfirmUnfollowElseRestore(void (^perform)(void), void (^restore)
             spk_unfollowConfirmed = NO;
         }
            cancelHandler:restore
-                   title:@"Unfollow account"
+                   title:@"Unfollow this account"
                  message:@"You stop following this account."];
 }
 
@@ -65,7 +63,7 @@ static void SPKConfirmFollowToggle(BOOL isFollowing, void (^perform)(void)) {
     }
 
     [SPKUtils showConfirmation:perform
-                         title:@"Follow account"
+                         title:@"Follow this account"
                        message:@"You start following this account."];
 }
 
@@ -118,20 +116,19 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
 }
 
 // Asked at the tap, because Instagram's own unfollow method cannot be watched.
-#define CONFIRMFOLLOWTAP(orig)                                                              \
-    {                                                                                       \
-        NSInteger status = SPKFollowControllerStatus(self);                                 \
-                                                                                            \
-        if (status == 2) {                                                                  \
-            CONFIRMFOLLOW(orig);                                                            \
-        } else if (status >= 0 && !SPKFollowControllerOpensRelationshipSheet(self) &&       \
-                   !SPKFollowControllerTapOpensMessage(self)) {                             \
-            SPKConfirmUnfollow(^(void) {                                                    \
-                orig;                                                                       \
-            });                                                                             \
-        } else {                                                                            \
-            return orig;                                                                    \
-        }                                                                                   \
+#define CONFIRMFOLLOWTAP(orig)                                                        \
+    {                                                                                 \
+        NSInteger status = SPKFollowControllerStatus(self);                           \
+        if (status == 2) {                                                            \
+            CONFIRMFOLLOW(orig);                                                      \
+        } else if (status >= 0 && !SPKFollowControllerOpensRelationshipSheet(self) && \
+                   !SPKFollowControllerTapOpensMessage(self)) {                       \
+            SPKConfirmUnfollow(^(void) {                                              \
+                orig;                                                                 \
+            });                                                                       \
+        } else {                                                                      \
+            return orig;                                                              \
+        }                                                                             \
     }
 
 // In suggested accounts

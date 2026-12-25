@@ -49,12 +49,6 @@
     UIColor *baseColor = [SPKUtils SPKColor_InstagramPrimaryText];
     UIColor *textColor = [SPKUtils SPKColor_InstagramBackground];
 
-    // Blue, like the other main buttons.
-    if (_isGlass) {
-        self.tintColor = [SPKUtils SPKColor_InstagramBlue];
-        return;
-    }
-
     self.tintColor = baseColor;
 
     if (self.configuration) {

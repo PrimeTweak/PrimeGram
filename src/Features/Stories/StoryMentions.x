@@ -380,11 +380,11 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     };
     if (!unfollowing && [SPKUtils getBoolPref:@"profile_confirm_follow"]) {
         [SPKUtils showConfirmation:doIt
-                             title:@"Follow account"
+                             title:@"Follow this account"
                            message:@"You start following this account."];
     } else if (unfollowing && [SPKUtils getBoolPref:@"profile_confirm_unfollow"]) {
         [SPKUtils showConfirmation:doIt
-                             title:@"Unfollow account"
+                             title:@"Unfollow this account"
                            message:@"You stop following this account."];
     } else {
         doIt();
@@ -415,7 +415,7 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
     }
 
     UIPasteboard.generalPasteboard.string = username;
-    SPKNotify(kSPKNotificationStoryMentionsCopyUsername, @"Username copied", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationStoryMentionsCopyUsername, @"Copied username", nil, @"circle_check_filled", SPKNotificationToneSuccess);
 }
 
 #pragma mark - UITableViewDelegate (row tap → profile)
@@ -482,6 +482,5 @@ void SPKPresentStoryMentionsSheet(UIView *overlayView) {
     sheet.widthFollowsPreferredContentSizeWhenEdgeAttached = YES;
     sheet.prefersGrabberVisible = YES;
 
-    SPKNotify(kSPKNotificationStoryMentionsSheet, @"Opened story mentions", nil, @"mention", SPKNotificationToneForIconResource(@"mention"));
     [presenter presentViewController:nav animated:YES completion:nil];
 }

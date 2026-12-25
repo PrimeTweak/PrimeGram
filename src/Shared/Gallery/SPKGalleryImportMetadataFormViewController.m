@@ -157,11 +157,11 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
                                                    pointSize:22.0
                                                renderingMode:UIImageRenderingModeAlwaysTemplate];
     cell.imageView.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-    cell.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    cell.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     // The tweak's own checkmark.
     if (src == self.selectedSource) {
         UIImageView *checkmark = [[UIImageView alloc] initWithImage:[SPKAssetUtils instagramIconNamed:@"circle_check_filled"]];
-        checkmark.tintColor = [SPKUtils SPKColor_InstagramBlue];
+        checkmark.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
         cell.accessoryView = checkmark;
     } else {
         cell.accessoryView = nil;
@@ -618,7 +618,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 - (UITableViewCell *)chromeCell {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
-    cell.tintColor = [SPKUtils SPKColor_InstagramBlue];
+    cell.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     UIView *sel = [[UIView alloc] init];
     sel.backgroundColor = [SPKUtils SPKColor_ListRowPressedOverlay];
@@ -672,7 +672,9 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     UIListContentConfiguration *cfg = cell.defaultContentConfiguration;
     cfg.text = @"Paste link to autofill";
-    cfg.textProperties.color = [SPKUtils SPKColor_InstagramBlue];
+    cfg.textProperties.color = [SPKUtils SPKColor_InstagramPrimaryText];
+    cfg.image = [SPKAssetUtils instagramIconNamed:@"link" pointSize:24.0];
+    cfg.imageProperties.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
     cell.contentConfiguration = cfg;
     return cell;
 }
@@ -825,7 +827,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
         UINotificationFeedbackGenerator *h = [[UINotificationFeedbackGenerator alloc] init];
         [h notificationOccurred:UINotificationFeedbackTypeSuccess];
     } else {
-        SPKNotify(kSPKNotificationGalleryImport, @"Couldn’t read that link",
+        SPKNotify(kSPKNotificationGalleryImport, @"Could not read this link",
                   @"Paste a post, reel, story, or profile link.", @"error_filled", SPKNotificationToneError);
     }
 }

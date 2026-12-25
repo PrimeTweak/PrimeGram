@@ -226,7 +226,7 @@
         if (completion)
             completion(nil, nil,
                        SPKDownloadError(SPKDownloadErrorSharePresentationFailed,
-                                        @"Could not present share sheet.", nil));
+                                        @"The share sheet did not open.", nil));
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -290,7 +290,7 @@
         if (completion)
             completion(nil, nil,
                        SPKDownloadError(SPKDownloadErrorFileMoveFailed,
-                                        @"Could not read file for clipboard.", nil));
+                                        @"Could not read the file to copy.", nil));
         return;
     }
     [UIPasteboard generalPasteboard].items = @[ @{uti : data} ];

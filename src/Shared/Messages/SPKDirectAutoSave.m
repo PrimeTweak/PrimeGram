@@ -9,7 +9,6 @@
 #import "../Downloads/SPKDownloadTypes.h"
 #import "../Gallery/SPKGalleryFile.h"
 #import "../Gallery/SPKGallerySaveMetadata.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
 #import "../UI/SPKUserListViewController.h"
 #import "SPKDirectAddThreadPrompt.h"
@@ -281,12 +280,12 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
 - (void)didTapAdd {
     SPKDirectAddThreadPromptCopy *copy = [SPKDirectAddThreadPromptCopy new];
     copy.promptTitle = @"Add chat";
-    copy.promptMessage = @"Enter the Instagram username for a 1:1 DM thread. Group chats can be added from the viewer's action menu.";
+    copy.promptMessage = @"The username of someone you already have a chat with. A group is added from the action button of its photos.";
     copy.confirmTitle = @"Auto-save this chat";
-    copy.errorTitle = @"Unable to add chat";
+    copy.errorTitle = @"Could not add this chat";
     copy.userNotFoundFormat = @"User '%@' was not found.";
-    copy.noThreadFormat = @"No 1:1 DM thread was found with @%@.";
-    copy.unresolvedUserText = @"Could not resolve this user's Instagram ID.";
+    copy.noThreadFormat = @"You have no chat with @%@.";
+    copy.unresolvedUserText = @"Instagram did not find this account.";
 
     __weak typeof(self) weakSelf = self;
     SPKDirectPresentAddThreadPrompt(self, copy, ^(NSDictionary *entry, NSString *username) {

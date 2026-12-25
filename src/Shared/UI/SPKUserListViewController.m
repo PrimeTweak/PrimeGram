@@ -3,7 +3,6 @@
 #import "../../AssetUtils.h"
 #import "../../Utils.h"
 #import "../Avatars/SPKAvatarView.h"
-#import "SPKIGAlertPresenter.h"
 #import "SPKMediaChrome.h"
 
 static CGFloat const kSPKUserListAvatarSize = 52.0;

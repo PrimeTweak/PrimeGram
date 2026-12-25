@@ -2,6 +2,8 @@
 
 #import "../../AssetUtils.h"
 #import "../../Utils.h"
+#import "../UI/SPKActionMenu.h"
+#import "../UI/SPKButtonMenu.h"
 #import "../UI/SPKChipGlass.h"
 
 static CGFloat const kSPKPlaybackPanelWidth = 288.0;
@@ -299,7 +301,6 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     UIButton *_skipBackButton;
     UIButton *_skipForwardButton;
     double _renderedSpeed;
-    NSInteger _renderedScope;
     NSInteger _renderedPlaying;
     BOOL _seekInFlight;
     BOOL _hasPendingSeek;
@@ -325,7 +326,6 @@ static NSString *SPKPlaybackTimeString(double seconds) {
     _target = target;
     _style = SPKPlaybackPanelCurrentStyle();
     _renderedSpeed = -1.0;
-    _renderedScope = -1;
     _renderedPlaying = -1;
     _selectionFeedback = [UISelectionFeedbackGenerator new];
 
@@ -409,7 +409,10 @@ static NSString *SPKPlaybackTimeString(double seconds) {
 
     // A button that iOS can animate with its menu.
     _speedButton = [SPKPlaybackMenuButton buttonWithType:UIButtonTypeSystem];
-    _speedButton.showsMenuAsPrimaryAction = YES;
+    __weak __typeof(self) weakPanel = self;
+    SPKSetButtonMenu(_speedButton, YES, ^NSArray<UIMenuElement *> * {
+        return [weakPanel speedMenuElements] ?: @[];
+    });
     _speedButton.tintColor = primary;
     _speedButton.accessibilityLabel = @"Playback speed";
     _speedButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -497,7 +500,7 @@ static NSString *SPKPlaybackTimeString(double seconds) {
 
 - (BOOL)menuActive {
     // The tap that closes a menu can arrive a little later.
-    return _menuVisible || CACurrentMediaTime() - _menuClosedAt < 0.4;
+    return _menuVisible || CACurrentMediaTime() - _menuClosedAt < 0.4 || [SPKActionMenu isOpen];
 }
 
 - (CGFloat)widestSpeedButtonWidth {
@@ -859,13 +862,6 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
         _speedButton.accessibilityValue = label;
         _slowerButton.enabled = speed > SPKPlaybackSpeedMinimum + 0.001;
         _fasterButton.enabled = speed < SPKPlaybackSpeedMaximum - 0.001;
-        _renderedScope = -1;
-    }
-
-    SPKPlaybackSpeedScope scope = SPKPlaybackSpeedCurrentScope(self.surface);
-    if (scope != _renderedScope) {
-        _renderedScope = scope;
-        _speedButton.menu = [self speedMenuForSpeed:speed];
     }
 
     BOOL playing = self.target.isPlaying ? self.target.isPlaying() : NO;
@@ -899,7 +895,8 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
 
 // MARK: Menus
 
-- (UIMenu *)speedMenuForSpeed:(double)speed {
+- (NSArray<UIMenuElement *> *)speedMenuElements {
+    double speed = [self currentSpeed];
     NSMutableArray<UIMenuElement *> *presets = [NSMutableArray array];
     __weak __typeof(self) weakSelf = self;
     // The fastest first.
@@ -936,7 +933,7 @@ static UIViewPropertyAnimator *SPKPlaybackSpringAnimator(NSTimeInterval duration
     scopeMenu.subtitle = SPKPlaybackSpeedScopeTitle(scope);
 
     UIMenu *presetSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:presets];
-    return [UIMenu menuWithTitle:@"Playback speed" children:@[ presetSection, scopeMenu ]];
+    return @[ presetSection, scopeMenu ];
 }
 
 // MARK: Actions

@@ -418,7 +418,7 @@ static void SPKPanelTapFeedback(void) {
         BOOL hasControl = _toggle || _stepper || _field;
         [self addSubview:_stack];
         [NSLayoutConstraint activateConstraints:@[
-            [_stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:kSPKPanelSide],
+            [_stack.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:kSPKPanelSide + row.indentation],
             [_stack.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:-kSPKPanelSide],
             [_stack.topAnchor constraintEqualToAnchor:self.topAnchor],
             [_stack.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
@@ -965,19 +965,25 @@ static NSString *SPKPanelRowSignature(SPKSetting *row) {
     SPKSetting *row = sender.row;
     SPKPanelTapFeedback();
     [self.delegate panel:self setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
-    if (!row.closesPanel)
-        return;
+    if (row.closesPanel)
+        [self closeAfterPick];
+}
+
+- (void)choiceTapped:(SPKPanelRow *)sender {
+    SPKSetting *row = sender.row;
+    if (!SPKSettingsCommandIsPicked(row, sender.command)) {
+        SPKPanelTapFeedback();
+        [self.delegate panel:self pickCommand:sender.command ofRow:row];
+    }
+    if (row.closesPanel)
+        [self closeAfterPick];
+}
+
+- (void)closeAfterPick {
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKPanelPickedDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [weakSelf closeThen:nil];
     });
-}
-
-- (void)choiceTapped:(SPKPanelRow *)sender {
-    if (SPKSettingsCommandIsPicked(sender.row, sender.command))
-        return;
-    SPKPanelTapFeedback();
-    [self.delegate panel:self pickCommand:sender.command ofRow:sender.row];
 }
 
 static SPKPanelRow *SPKPanelRowAround(UIView *view) {
@@ -1020,6 +1026,10 @@ static SPKPanelRow *SPKPanelRowAround(UIView *view) {
 // The page behind opens the next screen, so the panel closes first.
 - (void)openRow:(SPKSetting *)row {
     id<SPKSettingsPanelDelegate> delegate = self.delegate;
+    if (row.keepsPanel) {
+        [delegate panel:self openRow:row];
+        return;
+    }
     [self closeThen:^{
         [delegate panel:self openRow:row];
     }];

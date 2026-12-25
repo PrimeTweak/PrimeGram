@@ -16,11 +16,6 @@ UIBarButtonItem *SPKMediaChromeTopBarButtonItem(NSString *resourceName, id targe
 UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithTint(NSString *resourceName, id target, SEL action,
                                                         UIColor *_Nullable tintColor,
                                                         NSString *_Nullable accessibilityLabel);
-/// Same, with a style. "Done" makes it stand out.
-UIBarButtonItem *SPKMediaChromeTopBarButtonItemWithStyle(NSString *resourceName, id target, SEL action,
-                                                         UIBarButtonItemStyle style,
-                                                         UIColor *_Nullable tintColor,
-                                                         NSString *_Nullable accessibilityLabel);
 // A button that opens a menu.
 UIBarButtonItem *SPKMediaChromeTopBarMenuButtonItem(NSString *resourceName, UIMenu *menu, NSString *_Nullable accessibilityLabel);
 /// Same, with a color.

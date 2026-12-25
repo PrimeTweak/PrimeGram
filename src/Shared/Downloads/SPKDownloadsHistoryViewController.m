@@ -9,7 +9,6 @@
 #import "../MediaPreview/SPKFullScreenMediaPlayer.h"
 #import "../MediaPreview/SPKMediaItem.h"
 #import "../UI/SPKChipBar.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKMediaChrome.h"
 #import "SPKDownloadService.h"
 #import "SPKDownloadTypes.h"
@@ -750,7 +749,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     case SPKDownloadStateRunning:
     case SPKDownloadStateFinalizing:
         icon = @"play_filled";
-        color = [SPKUtils SPKColor_InstagramBlue];
+        color = [SPKUtils SPKColor_InstagramPrimaryText];
         break;
     case SPKDownloadStateQueued:
     case SPKDownloadStatePending:
@@ -901,7 +900,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
     case SPKDownloadStateRunning:
     case SPKDownloadStateFinalizing:
         statusIcon = @"play_filled";
-        statusColor = [SPKUtils SPKColor_InstagramBlue];
+        statusColor = [SPKUtils SPKColor_InstagramPrimaryText];
         break;
     case SPKDownloadStateQueued:
     case SPKDownloadStatePending:
@@ -998,7 +997,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
 
     // Failed: offers to try again
     if (item.state == SPKDownloadStateFailed || item.state == SPKDownloadStateInterrupted) {
-        NSString *title = item.state == SPKDownloadStateFailed ? @"Download failed" : @"Download interrupted";
+        NSString *title = item.state == SPKDownloadStateFailed ? @"Could not download" : @"Download interrupted";
         NSString *message = item.error.localizedDescription ?: item.detail ?
                                                                            : @"An unknown error occurred.";
         NSString *jobID = row.job.jobID;
@@ -1090,7 +1089,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
                                                                               done(YES);
                                                                           }];
         retry.image = [SPKAssetUtils menuIconNamed:@"arrow_cw"];
-        retry.backgroundColor = [SPKUtils SPKColor_InstagramBlue];
+        retry.backgroundColor = [SPKUtils SPKColor_InstagramTertiaryText];
         retry.accessibilityLabel = @"Retry";
         [actions addObject:retry];
     }

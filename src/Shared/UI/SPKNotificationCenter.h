@@ -66,7 +66,6 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewSaveGallery;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewShare;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewCopy;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewDeleteGallery;
-FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewOpenGallery;
 
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryOpenOriginal;
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryOpenProfile;

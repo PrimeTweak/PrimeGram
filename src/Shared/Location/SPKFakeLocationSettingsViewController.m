@@ -45,8 +45,11 @@ static SPKSetting *SPKFakeLocationSavedPlaceRow(SPKFakeLocationPlace *place) {
                                                action:^{
                                                    [SPKFakeLocation applyPlace:place enable:YES];
                                                }];
-    if (current)
-        SPKSettingApplyIconTint(row, [SPKUtils SPKColor_InstagramBlue]);
+    if (current) {
+        row.accessoryTextProvider = ^NSString * {
+            return @"In use";
+        };
+    }
     row.userInfo = @{kSPKFakeLocationRowPlaceIDKey : place.identifier};
     return row;
 }
@@ -97,6 +100,7 @@ static SPKSetting *SPKFakeLocationMapButtonRow(void) {
     SPKSetting *mapButton = SPKSwitchSetting(@"Button on the map", @"map", kSPKFakeLocationMapButtonKey);
     mapButton.helpText = @"Adds a button to the friends map to turn the fake location on or off and change it.";
     mapButton.searchKeywords = @"show button on map";
+    SPKSettingApplyState(mapButton, @"On the friends map", nil);
     mapButton.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKFakeLocationDidChangeNotification object:nil];
     };
@@ -268,7 +272,7 @@ static NSArray *SPKFakeLocationSavedPlacesSections(void) {
     delete.backgroundColor = [SPKUtils SPKColor_InstagramDestructive];
     delete.accessibilityLabel = @"Delete";
     rename.image = [SPKAssetUtils menuIconNamed:@"edit"];
-    rename.backgroundColor = [SPKUtils SPKColor_InstagramBlue];
+    rename.backgroundColor = [SPKUtils SPKColor_InstagramTertiaryText];
     rename.accessibilityLabel = @"Rename";
     return [UISwipeActionsConfiguration configurationWithActions:@[ delete, rename ]];
 }

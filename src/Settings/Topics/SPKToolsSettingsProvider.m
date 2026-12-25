@@ -114,6 +114,7 @@ static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
     SPKSetting *openAtLaunch = SPKSwitchSetting(@"Open settings at launch", @"settings", @"tools_open_settings_on_launch");
     openAtLaunch.helpText = @"Opens PrimeGram settings each time Instagram starts.";
     openAtLaunch.searchKeywords = @"startup launch open automatically";
+    SPKSettingApplyState(openAtLaunch, @"Each time Instagram starts", nil);
 
     return @[ shortcut, openAtLaunch, SPKSettingsLockSetting(), SPKPerAccountSetting() ];
 }
@@ -186,6 +187,7 @@ static SPKSetting *SPKSafeModeSetting(void) {
 static NSArray<SPKSetting *> *SPKToolsInstagramRows(void) {
     SPKSetting *fixDuplicates = SPKSwitchSetting(@"Fix duplicate notifications", @"notification", @"tools_fix_duplicate_notifications");
     fixDuplicates.helpText = @"Drops the second notification that Instagram shows for the same message on sideloaded installs.";
+    SPKSettingApplyState(fixDuplicates, @"The second one is dropped", @"The same one can come twice");
     NSMutableArray<SPKSetting *> *rows = [@[ fixDuplicates, SPKFlexSetting(), SPKSafeModeSetting() ] mutableCopy];
 #if SPK_DEV
     // Always on in a release. A test build can turn it off.

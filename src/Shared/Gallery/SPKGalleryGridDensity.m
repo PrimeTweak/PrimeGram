@@ -14,10 +14,10 @@ BOOL SPKGalleryFolderBarPinned(void) {
 
 NSInteger const kSPKGalleryGridColumnsDefault = 3;
 NSInteger const kSPKGalleryGridColumnsMin = 2;
-NSInteger const kSPKGalleryGridColumnsMax = 5;
+NSInteger const kSPKGalleryGridColumnsMax = 4;
 
 // The sizes offered.
-static NSInteger const kColumnChoices[] = {2, 3, 5};
+static NSInteger const kColumnChoices[] = {2, 3, 4};
 static NSUInteger const kColumnChoicesCount = sizeof(kColumnChoices) / sizeof(kColumnChoices[0]);
 
 static NSInteger SPKClampColumns(NSInteger columns) {

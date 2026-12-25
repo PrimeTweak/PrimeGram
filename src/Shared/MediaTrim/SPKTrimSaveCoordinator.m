@@ -7,7 +7,6 @@
 #import "../Gallery/SPKGalleryFile.h"
 #import "../Gallery/SPKGallerySaveMetadata.h"
 #import "../Gallery/SPKGalleryViewController.h"
-#import "../UI/SPKIGAlertPresenter.h"
 #import "../UI/SPKNotificationCenter.h"
 #import "SPKTrimRenderer.h"
 #import "SPKTrimResult.h"
@@ -180,7 +179,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
              completion:(void (^)(BOOL))completion {
     NSURL *tempURL = [self writeEditedImageToTemp:image];
     if (!tempURL) {
-        SPKNotify(@"spk.photoedit.save", @"Couldn't save",
+        SPKNotify(@"spk.photoedit.save", @"Could not save",
                   @"The edited image could not be encoded.", @"error_filled",
                   SPKNotificationToneError);
         if (completion)
@@ -208,7 +207,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
               completion:(void (^)(BOOL))completion {
     NSURL *tempURL = [self writeEditedImageToTemp:image];
     if (!tempURL) {
-        SPKNotify(@"spk.photoedit.save", @"Couldn't save",
+        SPKNotify(@"spk.photoedit.save", @"Could not save",
                   @"The edited image could not be encoded.", @"error_filled",
                   SPKNotificationToneError);
         if (completion)
@@ -278,7 +277,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                 NSData *data = [NSData dataWithContentsOfURL:rendered options:NSDataReadingMappedIfSafe error:nil];
                 if (data) {
                     [UIPasteboard generalPasteboard].items = @[ @{UTTypeMovie.identifier : data} ];
-                    done(YES, @"Copied clip to clipboard");
+                    done(YES, @"Copied clip");
                 } else {
                     done(NO, @"Could not copy the clip.");
                 }
@@ -286,7 +285,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                 NSData *data = [NSData dataWithContentsOfURL:rendered options:NSDataReadingMappedIfSafe error:nil];
                 if (data) {
                     [UIPasteboard generalPasteboard].items = @[ @{UTTypeAudio.identifier : data} ];
-                    done(YES, @"Copied audio to clipboard");
+                    done(YES, @"Copied audio");
                 } else {
                     done(NO, @"Could not copy the audio.");
                 }
@@ -294,7 +293,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                 UIImage *image = [UIImage imageWithContentsOfFile:rendered.path];
                 if (image) {
                     [[UIPasteboard generalPasteboard] setImage:image];
-                    done(YES, @"Copied frame to clipboard");
+                    done(YES, @"Copied frame");
                 } else {
                     done(NO, @"Could not copy the frame.");
                 }
@@ -304,7 +303,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         store = ^(NSURL *rendered, SPKTrimStoreCompletion done) {
             UIViewController *host = presenter ?: topMostController();
             if (!host) {
-                done(NO, @"Could not present the Files picker.");
+                done(NO, @"Files did not open.");
                 return;
             }
             SPKTrimFilesExporter *exporter = [SPKTrimFilesExporter new];
@@ -328,7 +327,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         store = ^(NSURL *rendered, SPKTrimStoreCompletion done) {
             UIViewController *host = presenter ?: topMostController();
             if (!host) {
-                done(NO, @"Could not present share sheet.");
+                done(NO, @"The share sheet did not open.");
                 return;
             }
             UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:@[ rendered ]
@@ -438,7 +437,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         }
         if (!renderedURL) {
             // What failed first, the reason below.
-            [pill showErrorWithTitle:@"Trim failed" subtitle:error.localizedDescription icon:nil];
+            [pill showErrorWithTitle:@"Could not trim" subtitle:error.localizedDescription icon:nil];
             if (completion)
                 completion(NO);
             return;
@@ -450,7 +449,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
                 if (onSuccessTap)
                     pill.onTapWhenCompleted = onSuccessTap;
             } else {
-                [pill showError:message ?: @"Save failed"];
+                [pill showError:message ?: @"Could not save"];
             }
             if (completion)
                 completion(ok);

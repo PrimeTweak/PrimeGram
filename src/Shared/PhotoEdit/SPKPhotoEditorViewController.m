@@ -166,13 +166,7 @@ static UIImage *SPKPhotoEditorFlipped(UIImage *image) {
         doneItem = SPKMediaChromeTopBarMenuButtonItem(
             @"check", [self buildDoneMenu], self.configuration.confirmButtonTitle ?: @"Done");
     } else {
-        // A simple button when another editor continues.
-        BOOL intermediate = self.configuration.intermediateConfirm;
-        doneItem = SPKMediaChromeTopBarButtonItemWithStyle(
-            @"check", self, @selector(confirmTapped),
-            intermediate ? UIBarButtonItemStylePlain : UIBarButtonItemStyleDone,
-            intermediate ? nil : [SPKUtils SPKColor_InstagramBlue],
-            self.configuration.confirmButtonTitle ?: @"Done");
+        doneItem = SPKMediaChromeTopBarButtonItemWithTint(@"check", self, @selector(confirmTapped), nil, self.configuration.confirmButtonTitle ?: @"Done");
     }
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, @[ cancelItem ]);
     SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ doneItem ]);

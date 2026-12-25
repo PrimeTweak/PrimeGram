@@ -123,7 +123,7 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
                                     NSDictionary *user = [resp[@"user"] isKindOfClass:[NSDictionary class]] ? resp[@"user"] : nil;
                                     if (!user) {
                                         [strongSelf finishWithSnapshot:nil
-                                                                 error:[strongSelf errorWithCode:SPKProfileAnalyzerErrorNetwork message:@"Couldn't fetch profile information"]
+                                                                 error:[strongSelf errorWithCode:SPKProfileAnalyzerErrorNetwork message:@"Could not load the profile"]
                                                             completion:completion];
                                         return;
                                     }
@@ -186,7 +186,7 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
             if (![self stageCount:users.count plausibleForExpected:snap.followerCount]) {
                 [self finishWithSnapshot:nil
                                    error:[self errorWithCode:SPKProfileAnalyzerErrorNetwork
-                                                     message:@"Couldn't fetch the full followers list (Instagram rate limit). Try again in a few minutes."]
+                                                     message:@"Could not load every follower: Instagram limits the requests. Try again in a few minutes."]
                               completion:completion];
                 return;
             }
@@ -216,7 +216,7 @@ NSNotificationName const SPKProfileAnalyzerProgressDidChangeNotification = @"SPK
             if (![self stageCount:users.count plausibleForExpected:snap.followingCount]) {
                 [self finishWithSnapshot:nil
                                    error:[self errorWithCode:SPKProfileAnalyzerErrorNetwork
-                                                     message:@"Couldn't fetch the full following list (Instagram rate limit). Try again in a few minutes."]
+                                                     message:@"Could not load everyone you follow: Instagram limits the requests. Try again in a few minutes."]
                               completion:completion];
                 return;
             }

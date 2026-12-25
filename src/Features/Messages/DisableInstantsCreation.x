@@ -232,8 +232,8 @@ static void SPKQuickSnapPresentVideoConfirmation(void (^completion)(void), NSUIn
                 return;
             SPKQuickSnapRearmCaptureControl(weakControlView);
         }
-        title:@"Send Instant"
-        message:@"The recorded video is sent once you confirm."];
+        title:@"Send the Instant"
+        message:@"The recording leaves right away."];
 }
 
 void SPKInstantsVideoConfirmationHandleLongPress(UIView *captureButton, UIGestureRecognizer *gesture) {

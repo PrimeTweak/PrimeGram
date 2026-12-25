@@ -418,14 +418,14 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
 
 + (void)openProfileForGalleryFile:(SPKGalleryFile *)file
                fromViewController:(UIViewController *)presentingVC
-                       completion:(void (^)(BOOL success, BOOL didLink))completion {
+                       completion:(void (^)(BOOL success))completion {
     [self spk_openProfileForGalleryFile:file fromViewController:presentingVC completion:completion];
 }
 
 // Returns YES when it started; `completion` says how it ended.
 + (BOOL)spk_openProfileForGalleryFile:(SPKGalleryFile *)file
                    fromViewController:(UIViewController *)presentingVC
-                           completion:(void (^)(BOOL success, BOOL didLink))completion {
+                           completion:(void (^)(BOOL success))completion {
     NSString *cleanUsername = [SPKUtils sanitizedInstagramUsername:file.sourceUsername];
 
     // A number only. Otherwise, the username is used.
@@ -441,9 +441,7 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
     if (cleanUsername.length > 0 && file.sourceUserPK.length == 0) {
         [SPKUtils resolvePKForUsername:cleanUsername
                             completion:^(NSString *resolvedPK, NSString *currentName) {
-                                BOOL didLink = NO;
                                 if (resolvedPK.length > 0 && file.sourceUserPK.length == 0) {
-                                    didLink = YES;
                                     file.sourceUserPK = resolvedPK;
                                     [[SPKGalleryCoreDataStack shared] saveContext];
 
@@ -461,7 +459,7 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
                                                                           username:cleanUsername
                                                                 fromViewController:presentingVC];
                                 if (completion)
-                                    completion(opened, didLink);
+                                    completion(opened);
                             }];
         return YES;
     }
@@ -469,14 +467,14 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
     if (cleanUsername.length > 0) {
         if ([SPKUtils openInstagramProfileForUser:nil pk:file.sourceUserPK username:cleanUsername fromViewController:presentingVC]) {
             if (completion)
-                completion(YES, NO);
+                completion(YES);
             return YES;
         }
     }
     if (file.sourceUserPK.length > 0) {
         if ([SPKUtils openInstagramProfileForUser:nil pk:file.sourceUserPK username:nil fromViewController:presentingVC]) {
             if (completion)
-                completion(YES, NO);
+                completion(YES);
             return YES;
         }
     }
@@ -494,13 +492,13 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
             if (extracted.length > 0) {
                 BOOL opened = [SPKUtils openInstagramProfileForUsername:extracted fromViewController:presentingVC];
                 if (completion)
-                    completion(opened, NO);
+                    completion(opened);
                 return opened;
             }
         }
     }
     if (completion)
-        completion(NO, NO);
+        completion(NO);
     return NO;
 }
 

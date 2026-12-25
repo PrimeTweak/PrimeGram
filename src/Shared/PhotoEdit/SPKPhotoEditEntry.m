@@ -54,7 +54,7 @@
     if (photoURL.isFileURL) {
         UIImage *image = displayedImage ?: [UIImage imageWithContentsOfFile:photoURL.path];
         if (!image) {
-            SPKNotify(@"spk.photoedit.entry", @"Cannot edit",
+            SPKNotify(@"spk.photoedit.entry", @"Could not edit",
                       @"The image is unavailable.", @"error_filled", SPKNotificationToneError);
             [entry finish];
             return;
