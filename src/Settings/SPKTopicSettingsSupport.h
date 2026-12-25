@@ -37,9 +37,10 @@ SPKSetting *SPKSettingApplySelectedMenuIcon(SPKSetting *setting, UIImage *_Nulla
 SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFloat iconSize, NSArray *sections);
 
 SPKSetting *SPKSwitchSetting(NSString *title, NSString *iconName, NSString *key);
-/// The gray line of a switch: what happens while it is on, then while it is off. One text can
-/// serve for both.
+/// What the banner says when the switch is turned on, then off. Nil says only that it is off.
 SPKSetting *SPKSettingApplyState(SPKSetting *setting, NSString *on, NSString *_Nullable off);
+/// Shows that banner. A switch that waits, for a passcode or a place, says nothing yet.
+void SPKSettingsAnnounceSwitch(SPKSetting *row, BOOL on);
 
 /// Adds a panel to a row. `rounds` are the rows of the panel shown before the switch, and `more`
 /// adds •••.
@@ -48,7 +49,7 @@ SPKSetting *SPKSettingApplyPanel(SPKSetting *setting, NSArray<SPKSetting *> *_Nu
 /// These rows only show while `applies` says so. The search names what to change first.
 void SPKSettingsApplyCondition(NSArray<SPKSetting *> *rows, NSString *requirement, BOOL (^applies)(void));
 
-/// What the gray line of a group says: "Hidden in Reels", "Asks for 3 actions"…
+/// How a group names what its switch does: "All shown", "Always asks"…
 typedef NS_ENUM(NSInteger, SPKGroupWording) {
     SPKGroupWordingPlaces,
     SPKGroupWordingThings,
@@ -63,8 +64,8 @@ SPKSetting *SPKConfirmationsSetting(NSArray<SPKSetting *> *choices);
 
 /// The switch of the action button, drawn on the picture of its page.
 SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey);
-/// The row that opens the page of the action button. It says whether one of its switches is on.
-SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSArray<SPKSetting *> *switches);
+/// The row that opens the page of the action button.
+SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source);
 
 /// One choice of a menu row. `iconName` is for a row that shows the icon of its choice.
 UICommand *SPKChoiceCommand(NSString *title, NSString *_Nullable iconName, NSString *defaultsKey, NSString *value, BOOL requiresRestart);

@@ -151,10 +151,10 @@ static NSString *SPKTabEditorSwipeTitle(NSString *mode) {
         [rows addObject:row];
     };
     explain(@"How it works", SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular),
-            @"Tap a tab to hide it, and tap it again to bring it back. The dot is the tab Instagram opens on. Nothing changes until you tap the check at the top, which restarts Instagram.");
+            @"Nothing changes until you tap the check. The dot is the tab Instagram opens on.");
     explain(@"Default", SPKSettingsIcon(@"app"), @"Instagram decides the order.");
-    explain(@"Custom", SPKSettingsIcon(@"edit"), @"Your own order: hold a tab to move it. Only this layout can have Saved, which takes the place of a hidden tab.");
-    explain(@"Classic", SPKSettingsIcon(@"history"), @"The old layout of Instagram: Messages at the top of the feed, and Create as a tab, which opens the camera.");
+    explain(@"Custom", SPKSettingsIcon(@"edit"), @"Your own order. Only this one can have Saved, in the place of a hidden tab.");
+    explain(@"Classic", SPKSettingsIcon(@"history"), @"Messages at the top of the feed, and Create as a tab.");
     [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:rows fromViewController:self];
 }
 
@@ -391,9 +391,9 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 // Only offered when Messages is the one tab left.
 - (SPKSetting *)spk_showTabBarRow {
     SPKSetting *row = SPKSwitchSetting(@"Tab bar", @"interface", @"");
-    row.helpText = @"Only Messages is left, so the tab bar can go. PrimeGram stays one tap away, from the \u2726 button at the top of Messages.";
+    row.helpText = @"PrimeGram opens from the \u2726 button in Messages.";
     row.searchKeywords = @"hide tab bar";
-    SPKSettingApplyState(row, @"Shown under Messages", @"Hidden");
+    SPKSettingApplyState(row, @"Shown under Messages", @"Hidden once you tap the check");
     __weak typeof(self) weakSelf = self;
     row.switchValueProvider = ^BOOL {
         return !weakSelf.hidesTabBarWhenSingle;

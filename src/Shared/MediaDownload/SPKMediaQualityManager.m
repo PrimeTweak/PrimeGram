@@ -1559,7 +1559,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     SPKSetting *row = [SPKSetting switchCellWithTitle:@"Advanced encoding"
                                                  icon:SPKSettingsIcon(@"slider")
                                           defaultsKey:@"downloads_adv_encoding"];
-    row.helpText = @"Only used when merging HD downloads, trimming, or cropping. Replaces Encoding speed with manual controls.";
+    row.helpText = @"Only for HD videos, trims and crops.";
     return SPKSettingApplyState(row, @"Every option is yours", @"One choice of speed");
 }
 
@@ -1568,7 +1568,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                            subtitle:nil
                                                icon:SPKSettingsIcon(@"speed")
                                                menu:[self speedMenu]];
-    row.helpText = @"Slower looks sharper at the same file size. Medium is balanced and recommended.";
+    row.helpText = @"Slower looks sharper at the same size.";
     return row;
 }
 
@@ -1579,20 +1579,20 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     } : nil;
 
     SPKSetting *codec = [SPKSetting menuCellWithTitle:@"Video codec" subtitle:nil icon:SPKSettingsIcon(@"video") menu:[self codecMenu]];
-    codec.helpText = @"Software (libx264) gives the best quality for the file size and uses every option. "
-                     @"Hardware (VideoToolbox) is much faster but needs about twice the bitrate.";
+    codec.helpText = @"Software looks best for its size. Hardware is much faster.";
+    codec.searchKeywords = @"libx264 videotoolbox encoder";
     SPKSetting *preset = [SPKSetting menuCellWithTitle:@"Preset" subtitle:nil icon:SPKSettingsIcon(@"speed") menu:[self presetMenu]];
-    preset.helpText = @"Slower makes smaller files at the same quality. Medium is balanced.";
+    preset.helpText = @"Slower makes smaller files.";
     SPKSetting *profile = [SPKSetting menuCellWithTitle:@"H.264 profile" subtitle:nil icon:SPKSettingsIcon(@"device_mixed") menu:[self profileMenu]];
-    profile.helpText = @"Leave on High unless an old device cannot play the file. Main makes slightly larger files, Baseline the largest.";
+    profile.helpText = @"Leave on High unless an old device can't play it.";
     SPKSetting *level = [SPKSetting menuCellWithTitle:@"H.264 level" subtitle:nil icon:SPKSettingsIcon(@"size_info") menu:[self levelMenu]];
-    level.helpText = @"Leave on Auto unless a device refuses the file. 3.1 allows up to 720p only.";
+    level.helpText = @"Leave on Auto unless a device refuses the file.";
     SPKSetting *crf = [SPKSetting textFieldCellWithTitle:@"CRF"
                                              placeholder:@"Auto"
                                             keyboardType:UIKeyboardTypeNumberPad
                                              defaultsKey:@"downloads_encoding_crf"];
     crf.icon = SPKSettingsIcon(@"target");
-    crf.helpText = @"Lower means better quality and bigger files; 18 to 28 is the useful range. Overrides Video bitrate.";
+    crf.helpText = @"Lower is sharper and bigger. 18 to 28 is useful.";
     preset.hiddenProvider = notLibx264;
     profile.hiddenProvider = notLibx264;
     level.hiddenProvider = notLibx264;
@@ -1603,17 +1603,17 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                                      keyboardType:UIKeyboardTypeNumberPad
                                                       defaultsKey:@"downloads_encoding_vid_bitrate_kbps"];
     videoBitrate.icon = SPKSettingsIcon(@"insights");
-    videoBitrate.helpText = @"In kbps, used when CRF is empty. Leave empty to match the original.";
+    videoBitrate.helpText = @"In kbps, when CRF is empty. Empty matches the original.";
     SPKSetting *maxResolution = [SPKSetting menuCellWithTitle:@"Max resolution" subtitle:nil icon:SPKSettingsIcon(@"hd") menu:[self maxResMenu]];
-    maxResolution.helpText = @"Limits the shorter side. Never enlarges.";
+    maxResolution.helpText = @"Never enlarges.";
     SPKSetting *audioBitrate = [SPKSetting textFieldCellWithTitle:@"Audio bitrate"
                                                       placeholder:@"128"
                                                      keyboardType:UIKeyboardTypeNumberPad
                                                       defaultsKey:@"downloads_encoding_audio_bitrate_kbps"];
     audioBitrate.icon = SPKSettingsIcon(@"audio");
-    audioBitrate.helpText = @"Only used when audio is re-encoded, such as in trims. Merged downloads keep the original audio.";
+    audioBitrate.helpText = @"Only when the sound is encoded again, as in trims.";
     SPKSetting *channels = [SPKSetting menuCellWithTitle:@"Audio channels" subtitle:nil icon:SPKSettingsIcon(@"volume") menu:[self audioChannelsMenu]];
-    channels.helpText = @"Original keeps the source layout. Mono is one channel, for voice.";
+    channels.helpText = @"Mono is for voice.";
 
     return @[
         SPKTopicSection(@"Video", @[ codec, preset, profile, level ], nil),

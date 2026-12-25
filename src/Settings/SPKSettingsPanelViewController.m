@@ -993,7 +993,10 @@ static SPKPanelRow *SPKPanelRowAround(UIView *view) {
 }
 
 - (void)toggleChanged:(UISwitch *)sender {
-    [self.delegate panel:self setSwitchRow:SPKPanelRowAround(sender).row on:sender.isOn];
+    SPKSetting *row = SPKPanelRowAround(sender).row;
+    [self.delegate panel:self setSwitchRow:row on:sender.isOn];
+    if ([self.delegate respondsToSelector:@selector(panel:didToggleRow:on:)])
+        [self.delegate panel:self didToggleRow:row on:sender.isOn];
 }
 
 - (void)stepperChanged:(UIStepper *)sender {

@@ -47,9 +47,16 @@ NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSett
 SPKSetting *SPKSettingApplyState(SPKSetting *setting, NSString *on, NSString *off) {
     __weak SPKSetting *weakSetting = setting;
     setting.stateTextProvider = ^NSString * {
-        return SPKSettingsSwitchRowIsOn(weakSetting) ? on : off ?: on;
+        return SPKSettingsSwitchRowIsOn(weakSetting) ? on : off;
     };
     return setting;
+}
+
+void SPKSettingsAnnounceSwitch(SPKSetting *row, BOOL on) {
+    if (SPKSettingsSwitchRowIsOn(row) != on)
+        return;
+    NSString *title = [NSString stringWithFormat:@"%@ %@", row.title, on ? @"on" : @"off"];
+    SPKNotifySettingChange(title, row.stateTextProvider ? row.stateTextProvider() : nil, SPKSettingsRowIcon(row));
 }
 
 SPKSetting *SPKSettingApplyPanel(SPKSetting *setting, NSArray<SPKSetting *> *rounds, BOOL more, NSArray * (^sections)(void)) {
@@ -70,40 +77,30 @@ void SPKSettingsApplyCondition(NSArray<SPKSetting *> *rows, NSString *requiremen
 
 #pragma mark - Groups
 
-// The names when they are short, a number otherwise.
-static NSString *SPKGroupNames(NSArray<SPKSetting *> *choices, NSString *fallback) {
-    NSString *names = [[choices valueForKey:@"title"] componentsJoinedByString:@", "];
-    return names.length < 17 ? names : fallback;
-}
-
 static NSString *SPKGroupStateText(SPKSetting *group, SPKGroupWording wording) {
-    NSMutableArray<SPKSetting *> *on = [NSMutableArray array];
-    NSMutableArray<SPKSetting *> *off = [NSMutableArray array];
-    for (SPKSetting *choice in SPKSettingsVisibleRows(group.choices))
-        [SPKSettingsSwitchRowIsOn(choice) ? on : off addObject:choice];
-    BOOL all = off.count == 0, none = on.count == 0;
-    NSString *(^partOf)(NSArray *) = ^NSString *(NSArray *part) {
-        return SPKGroupNames(part, [NSString stringWithFormat:@"%lu of %lu", (unsigned long)part.count, (unsigned long)(on.count + off.count)]);
-    };
-    NSString *(^numberOf)(NSArray *, NSString *) = ^NSString *(NSArray *part, NSString *noun) {
-        return SPKGroupNames(part, [NSString stringWithFormat:@"%lu %@%@", (unsigned long)part.count, noun, part.count > 1 ? @"s" : @""]);
-    };
+    NSArray<SPKSetting *> *choices = SPKSettingsVisibleRows(group.choices);
+    NSUInteger on = 0;
+    for (SPKSetting *choice in choices)
+        on += SPKSettingsSwitchRowIsOn(choice);
+    // Some choices can be unavailable.
+    if (on > 0 && on < choices.count)
+        return [NSString stringWithFormat:@"%lu of %lu", (unsigned long)on, (unsigned long)choices.count];
 
     switch (wording) {
     case SPKGroupWordingPlaces:
-        return all ? @"Shown everywhere" : none ? @"Hidden everywhere" : [@"Hidden in " stringByAppendingString:numberOf(off, @"place")];
+        return on ? @"Shown everywhere" : @"Hidden everywhere";
     case SPKGroupWordingThings:
-        return all ? @"All shown" : none ? @"All hidden" : [@"Hidden: " stringByAppendingString:partOf(off)];
+        return on ? @"All shown" : @"All hidden";
     case SPKGroupWordingBanners:
-        return all ? @"Shown for everything" : none ? @"All hidden" : [@"Hidden for " stringByAppendingString:numberOf(off, @"kind")];
+        return on ? @"Shown for everything" : @"All hidden";
     case SPKGroupWordingConfirmations:
-        return all ? @"Always asks" : none ? @"Never asks" : [@"Asks for " stringByAppendingString:numberOf(on, @"action")];
+        return on ? @"Always asks" : @"Never asks";
     case SPKGroupWordingTools:
-        return all ? @"All added" : none ? @"None added" : [@"Added: " stringByAppendingString:partOf(on)];
+        return on ? @"All added" : @"None added";
+    // These have no switch.
     case SPKGroupWordingOpenings:
-        return all ? @"Opens with everything" : none ? @"Opens from here only" : [@"Opens with " stringByAppendingString:partOf(on)];
     case SPKGroupWordingContents:
-        return all ? @"Everything" : none ? @"Nothing" : [@"Without " stringByAppendingString:partOf(off)];
+        return nil;
     }
     return nil;
 }
@@ -241,21 +238,14 @@ SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFlo
 
 SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey) {
     SPKSetting *row = SPKSwitchSetting(@"Action button", @"action", enabledKey);
-    row.helpText = @"One touch runs the action you chose, and holding the button opens its menu. Both are set in Action button, further down.";
+    row.helpText = @"PrimeGram's button to save, share or copy. Its row below sets it up.";
     row.searchKeywords = @"show hide action button shortcut long press";
     return row;
 }
 
-SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSArray<SPKSetting *> *switches) {
+SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source) {
     SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Action button" subtitle:nil icon:SPKSettingsIcon(@"action") viewController:nil];
     row.searchKeywords = @"configure menu submenu bulk tap hold shortcut long press";
-    row.stateTextProvider = ^NSString * {
-        for (SPKSetting *shown in switches) {
-            if (SPKSettingsSwitchRowIsOn(shown))
-                return @"Shown";
-        }
-        return @"Hidden";
-    };
     row.navViewControllerProvider = ^UIViewController * {
         return [[SPKActionButtonViewController alloc] initWithSource:source];
     };

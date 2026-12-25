@@ -404,7 +404,7 @@ static NSString *SPKPACompact(NSInteger n) {
     for (NSNumber *hours in [SPKProfileAnalyzerAutoRefresh intervalChoices])
         [intervals addObject:SPKChoiceCommand([SPKProfileAnalyzerAutoRefresh titleForIntervalHours:hours.integerValue], nil, @"", hours.stringValue, NO)];
     SPKSetting *autoRefresh = [SPKSetting menuCellWithTitle:@"Auto refresh" icon:SPKSettingsIcon(@"arrow_cw") menu:[UIMenu menuWithChildren:intervals]];
-    autoRefresh.helpText = @"Scans again when you open Instagram and the last scan is older than the interval. It needs one manual scan first and pauses in Low Power Mode.";
+    autoRefresh.helpText = @"When Instagram opens. Needs one manual scan first.";
     autoRefresh.menuValueProvider = ^NSString * {
         return @([SPKProfileAnalyzerAutoRefresh intervalHours]).stringValue;
     };
@@ -413,7 +413,7 @@ static NSString *SPKPACompact(NSInteger n) {
     };
 
     SPKSetting *trackVisits = SPKSwitchSetting(@"Track visited profiles", @"eye", @"profile_analyzer_track_visits");
-    trackVisits.helpText = @"Remembers the profiles you open, so a scan can tell you who is new. The list stays on this device.";
+    trackVisits.helpText = @"Tells you who is new. The list stays on this device.";
     SPKSettingApplyState(trackVisits, @"Remembers the profiles you open", nil);
     __weak typeof(self) weakSelf = self;
     SPKSetting *visited = [self rowWithTitle:@"Visited profiles" icon:@"history" value:[NSString stringWithFormat:@"%lu", (unsigned long)self.visits.count] action:^{
@@ -427,8 +427,7 @@ static NSString *SPKPACompact(NSInteger n) {
 
 // Without a scan, the header is enough.
 - (NSArray<NSDictionary *> *)analyzerSections {
-    NSString *help = @"A scan saves your followers and following on this device and compares them with the scan before. The changes add up: a new scan never erases them, and the ones you have not opened yet are new.\n\n"
-                     @"It runs in the background and tells you when it is done. Instagram limits the requests, so an account with more than 13,000 followers and following cannot be scanned. Nothing is ever uploaded.";
+    NSString *help = @"Compares your followers with the scan before, on this device only. Over 13,000 followers and following, an account can't be scanned.";
     NSMutableArray<NSDictionary *> *sections = [NSMutableArray array];
     if (self.report.current) {
         [sections addObject:SPKTopicSection(@"This scan", [self scanRows], help)];

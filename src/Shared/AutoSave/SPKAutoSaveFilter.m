@@ -160,13 +160,9 @@ void SPKAutoSaveFilterRemoveIdentity(SPKAutoSaveFilterConfig *config, NSString *
 }
 
 NSString *SPKAutoSaveFilterSummary(SPKAutoSaveFilterConfig *config) {
-    if (!SPKAutoSaveFilterEnabled(config))
-        return @"Off";
     NSUInteger count = SPKAutoSaveFilterList(config).count;
-    if (SPKAutoSaveFilterAllMode(config)) {
-        return count == 0 ? [NSString stringWithFormat:@"All %@", config.subjectPlural]
-                          : [NSString stringWithFormat:@"All · %lu excluded", (unsigned long)count];
-    }
+    if (SPKAutoSaveFilterAllMode(config))
+        return [NSString stringWithFormat:@"All · %lu excluded", (unsigned long)count];
     return count == 0 ? @"None selected" : [NSString stringWithFormat:@"%lu selected", (unsigned long)count];
 }
 

@@ -83,8 +83,8 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, copy, nullable) NSString * (^textValueProvider)(void);
 @property (nonatomic, copy, nullable) void (^textChangeHandler)(NSString *text);
 
-/// The gray line under the title. It says what happens now, so it is read again after each
-/// change.
+/// What the banner says once the switch is changed. It is read after the change, and nil says
+/// only on or off.
 @property (nonatomic, copy, nullable) NSString * (^stateTextProvider)(void);
 
 /// Group rows only: one question with several answers, each a switch. Their icons are drawn in

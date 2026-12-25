@@ -14,6 +14,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Called once the panel is closed, for a row that leads elsewhere.
 - (void)panel:(SPKSettingsPanelViewController *)panel openRow:(SPKSetting *)row;
 - (void)panelDidClose:(SPKSettingsPanelViewController *)panel;
+@optional
+/// Called after a switch has changed. A circle shows its state by itself, so it is left out.
+- (void)panel:(SPKSettingsPanelViewController *)panel didToggleRow:(SPKSetting *)row on:(BOOL)on;
 @end
 
 /// The settings behind one row, in a sheet as tall as they are. Every change applies right

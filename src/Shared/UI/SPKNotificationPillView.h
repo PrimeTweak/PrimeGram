@@ -14,6 +14,12 @@ typedef NS_ENUM(NSUInteger, SPKNotificationTone) {
                               icon:(nullable UIImage *)icon
                               tone:(SPKNotificationTone)tone;
 
+/// Shows another message in the same banner.
+- (void)configureForToastModeWithTitle:(NSString *)title
+                              subtitle:(nullable NSString *)subtitle
+                                  icon:(nullable UIImage *)icon
+                                  tone:(SPKNotificationTone)tone;
+
 - (void)setPresentationTopConstraint:(NSLayoutConstraint *)constraint;
 /// How much it moved up for the keyboard.
 @property (nonatomic, assign) CGFloat presentationBottomLift;

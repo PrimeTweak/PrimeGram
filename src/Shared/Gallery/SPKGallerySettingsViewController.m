@@ -149,7 +149,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     };
 
     SPKSetting *shortcut = [SPKSetting menuCellWithTitle:@"Gallery shortcut" icon:SPKSettingsIcon(@"hand") menu:SPKGalleryShortcutTargetMenu()];
-    shortcut.helpText = @"Hold this tab to open the Gallery. If Settings shortcut, in Tools, already uses it, the Gallery takes the next tab.";
+    shortcut.helpText = @"Hold that tab. If Settings shortcut uses it, the Gallery takes the next one.";
     shortcut.searchKeywords = @"quick gallery access long press tab";
     return @[ openGallery, shortcut, SPKAutoSaveRowSetting() ];
 }
@@ -163,14 +163,13 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     };
 
     SPKSetting *flatBrowsing = SPKSwitchSetting(@"Show files from subfolders", @"folder", kSPKGalleryFlatBrowsingKey);
-    flatBrowsing.helpText = @"Show files from every folder, not only the one you're in.";
     SPKSettingApplyState(flatBrowsing, @"Every folder at once", @"Only the folder you are in");
     flatBrowsing.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryBrowsingScopeChangedNotification object:nil];
     };
 
     SPKSetting *pinFolders = SPKGalleryControlSwitch(@"Pin folder bar", @"pin", kSPKGalleryFolderBarPinDisabledKey);
-    pinFolders.helpText = @"Keep the subfolder bar pinned to the top while scrolling.";
+    pinFolders.searchKeywords = @"subfolder bar";
     SPKSettingApplyState(pinFolders, @"Stays at the top as you scroll", @"Scrolls with the files");
 
     SPKSetting *pinch = SPKGalleryControlSwitch(@"Pinch to resize grid", @"pinch", kSPKGalleryGridPinchDisabledKey);
@@ -178,10 +177,10 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     SPKSettingApplyState(pinch, @"2, 3 or 4 columns", @"The columns stay the same");
 
     SPKSetting *onGrid = SPKGalleryControlSwitch(@"On the grid", @"username", kSPKGalleryGridShowSourceUsernameDisabledKey);
-    onGrid.helpText = @"The icon of the source and the username on each item of the grid; the username shows when the grid has fewer columns.";
+    onGrid.helpText = @"Where it comes from. The username shows when there are fewer columns.";
     onGrid.searchKeywords = @"show source and username";
     SPKSetting *fullScreen = SPKSwitchSetting(@"In full screen", @"info", @"gallery_preview_show_metadata");
-    fullScreen.helpText = @"Who posted it and when, over an item opened full screen.";
+    fullScreen.helpText = @"Who posted it, and when.";
     fullScreen.searchKeywords = @"show media info author date";
     SPKSetting *labels = SPKGroupSetting(@"Labels", @"tag", SPKGroupWordingThings, @[ onGrid, fullScreen ]);
 
@@ -203,7 +202,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
         [rows addObject:row];
     }
     SPKSetting *sources = SPKGroupSetting(@"Sources", @"grid", SPKGroupWordingThings, rows);
-    sources.helpText = @"Keeps what comes from a place out of the grid. Nothing is deleted: the files still count for maintenance, export and duplicate detection.";
+    sources.helpText = @"Hides what comes from a place. Nothing is deleted.";
     sources.searchKeywords = @"hidden sources hide";
     return sources;
 }
@@ -212,7 +211,6 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
 - (NSArray<SPKSetting *> *)privacyRows {
     __weak typeof(self) weakSelf = self;
     SPKSetting *accountFilter = SPKSwitchSetting(@"Current account only", @"user_circle", @"gallery_filter_current_account");
-    accountFilter.helpText = @"Show only media saved while logged into the current account.";
     accountFilter.searchKeywords = @"this account only";
     SPKSettingApplyState(accountFilter, @"Only what this account saved", @"The files of every account");
     accountFilter.action = ^{
@@ -239,10 +237,11 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     lockSwitch.switchValueProvider = ^BOOL {
         return [SPKGalleryManager sharedManager].isLockEnabled;
     };
+    __weak SPKSetting *weakLockSwitch = lockSwitch;
     lockSwitch.switchChangeHandler = ^(BOOL isOn) {
-        [weakSelf handleLockToggleEnabled:isOn];
+        [weakSelf setLockRow:weakLockSwitch enabled:isOn];
     };
-    SPKSettingApplyState(lockSwitch, @"Asks for a code to open", nil);
+    SPKSettingApplyState(lockSwitch, @"Asks for a code to open", @"Opens without a code");
     SPKSettingApplyPanel(lockSwitch, @[ changePasscode ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ changePasscode ], nil) ];
     });
@@ -253,7 +252,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
 // What happens to the files. Deleting is last.
 - (NSArray<SPKSetting *> *)fileRows {
     SPKSetting *replaceOriginal = SPKSwitchSetting(@"Ask to replace original", @"left_right", @"trim_gallery_prompt_replace");
-    replaceOriginal.helpText = @"When you edit an item, ask whether to replace the original. Off always keeps it.";
+    replaceOriginal.helpText = @"When you edit a file.";
     SPKSettingApplyState(replaceOriginal, @"When you edit a file", @"The original is always kept");
 
     __weak typeof(self) weakSelf = self;
@@ -264,7 +263,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
                                                       SPKGalleryImportViewController *vc = [[SPKGalleryImportViewController alloc] initWithDestinationFolderPath:weakSelf.importDestinationFolderPath];
                                                       [[weakSelf spk_navigation] pushViewController:vc animated:YES];
                                                   }];
-    import.helpText = @"Import from the Files app with editable metadata, including a Regram export or MediaVault.zip.";
+    import.helpText = @"Regram exports and MediaVault.zip work too.";
 
     SPKSetting *delete = [SPKSetting buttonCellWithTitle:@"Delete files"
                                                 subtitle:nil
@@ -337,7 +336,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
                                                 ]];
 }
 
-- (void)handleLockToggleEnabled:(BOOL)enabled {
+- (void)setLockRow:(SPKSetting *)row enabled:(BOOL)enabled {
     SPKGalleryManager *mgr = [SPKGalleryManager sharedManager];
     if (enabled && !mgr.isLockEnabled) {
         __weak typeof(self) weakSelf = self;
@@ -345,6 +344,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
                                fromViewController:[self spk_presenter]
                                        completion:^(BOOL success) {
                                            [weakSelf rebuildSections];
+                                           SPKSettingsAnnounceSwitch(row, YES);
                                        }];
         return;
     }
@@ -373,6 +373,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
                                                                               handler:^{
                                                                                   [mgr removePasscode];
                                                                                   [self rebuildSections];
+                                                                                  SPKSettingsAnnounceSwitch(row, NO);
                                                                               }],
                                                 ]];
 }

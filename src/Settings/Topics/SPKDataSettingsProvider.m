@@ -95,7 +95,6 @@ SPKSetting *SPKGalleryBackupSetting(void) {
 
     SPKSetting *backup = [SPKSetting buttonCellWithTitle:@"Back up Gallery" subtitle:nil icon:SPKSettingsIcon(@"arrow_up") action:^{
     }];
-    backup.helpText = @"Exports the Gallery to a file you can keep or restore on another install. Settings and other data can be added before exporting.";
     return SPKSettingApplyPanel(backup, nil, NO, ^NSArray * {
         return @[ SPKPanelCircles(@"Include", rows), SPKTopicSection(@"", @[ start ], nil) ];
     });
@@ -129,7 +128,7 @@ static SPKSetting *SPKClearProfilePicturesSetting(void (^didClear)(void)) {
                                                  }];
     clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     clear.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clear.helpText = @"Profile pictures are kept once for all of PrimeGram. Clearing them frees space; they download again when needed.";
+    clear.helpText = @"They download again when needed.";
     return clear;
 }
 
@@ -187,14 +186,13 @@ static SPKSetting *SPKClearCacheSetting(void) {
 
 static NSArray *SPKDataSections(NSDictionary<NSString *, NSNumber *> *breakdown, void (^didClear)(void)) {
     SPKSetting *autoClearCache = [SPKSetting menuCellWithTitle:@"Auto clear cache" icon:SPKSettingsIcon(@"clock") menu:SPKCacheAutoClearMenu()];
-    autoClearCache.helpText = @"Checked each time you open Instagram.";
+    autoClearCache.helpText = @"Checked each time Instagram opens.";
     autoClearCache.searchKeywords = @"foreground launch active schedule";
 
     SPKSetting *exportBackup = SPKBackupSetting(@"Export backup", @"arrow_up", @"Export", NO);
-    exportBackup.helpText = @"Saves everything you pick to one file.";
     exportBackup.searchKeywords = @"export settings save file";
     SPKSetting *importBackup = SPKBackupSetting(@"Import backup", @"arrow_down", @"Choose a file", YES);
-    importBackup.helpText = @"Settings replace your current ones. The Gallery, deleted messages and Profile analyzer data are added to yours: nothing is deleted. A restart is asked only when a setting changes.";
+    importBackup.helpText = @"Replaces your settings. The rest is added to yours.";
     importBackup.searchKeywords = @"import settings restore file";
 
     SPKSetting *resetAllSettings = [SPKSetting buttonCellWithTitle:@"Reset all settings"

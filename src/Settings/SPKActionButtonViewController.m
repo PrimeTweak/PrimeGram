@@ -147,13 +147,7 @@ static UIMenu *SPKCopyInfoTapMenu(void) {
 static SPKSetting *SPKCopyInfoRow(void) {
     SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Copy info" subtitle:nil icon:SPKSettingsIcon(SPKActionDescriptorIconName(kSPKActionProfileCopyInfo)) viewController:nil];
     row.searchKeywords = @"what copy info default copies username name bio link id";
-    row.helpText = @"Included is what Copy info offers in the menu. Tap copies is what it copies when a tap on the button runs it.";
-    row.stateTextProvider = ^NSString * {
-        NSMutableArray<NSString *> *names = [NSMutableArray array];
-        for (NSString *identifier in SPKProfileConfiguredCopyInfoActions())
-            [names addObject:[SPKActionDescriptorDisplayTitle(identifier, nil) stringByReplacingOccurrencesOfString:@"Copy " withString:@""]];
-        return [names componentsJoinedByString:@", "];
-    };
+    row.helpText = @"Included goes in the menu. Tap copies is for one touch.";
     NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:SPKProfileConfiguredCopyInfoActions()];
     [all addObjectsFromArray:SPKProfileCopyInfoSupportedActions()];
     NSMutableArray<NSString *> *order = [all.array mutableCopy];
@@ -229,8 +223,8 @@ static SPKSetting *SPKCopyInfoRow(void) {
     reset.iconTintColor = reset.tintColor;
     reset.userInfo = @{ @"hidesDisclosure" : @YES };
     return @[
-        SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"What one touch on the button does in Instagram. Open menu shows the same menu as holding it."),
-        SPKTopicSection(@"Hold", holdRows, @"Holding the button in Instagram opens this menu. Tap a line to choose what is in it, and hold it to move it. A submenu with a single action shows that action instead."),
+        SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"What one touch does."),
+        SPKTopicSection(@"Hold", holdRows, @"The menu. Tap a line to choose its actions, hold it to move it."),
         SPKTopicSection(@"", @[ reset ], nil)
     ];
 }
@@ -335,7 +329,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
     __block BOOL offersOthers = adding;
     __weak typeof(self) weakSelf = self;
     [self openPanelTitled:[self.configuration sectionWithIdentifier:submenuIdentifier].title
-                     help:@"Tap a circle to take an action out of the submenu, and again to put it back. Hold one to move it. Add shows the other actions and where they are: a tap brings one here."
+                     help:@"Tap to add or remove. Hold to move."
                  sections:^NSArray<NSDictionary *> * {
                      return [weakSelf sectionsOfSubmenu:submenuIdentifier order:order offersOthers:offersOthers offerOthers:^{
                          offersOthers = YES;

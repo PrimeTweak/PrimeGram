@@ -6,8 +6,8 @@
 
 @implementation SPKNotificationSettingsProvider
 
-// One switch per group of notifications.
-+ (NSArray<SPKSetting *> *)spk_sectionRows {
+// One switch per group of notifications. `alone` picks those that have a row of their own.
++ (NSArray<SPKSetting *> *)spk_sectionRowsAlone:(BOOL)alone {
     NSDictionary<NSString *, NSString *> *icons = @{
         @"Action Buttons" : @"action",
         @"Auto-Save" : @"download",
@@ -19,6 +19,7 @@
         @"Media" : @"zoom",
         @"Gallery" : @"sparkle_gallery",
         @"Settings & Tools" : @"settings",
+        @"Setting changes" : @"sliders",
     };
     // Only the label changes: the setting is named after the original title.
     NSDictionary<NSString *, NSString *> *displayTitles = @{
@@ -28,8 +29,15 @@
         @"Settings & Tools" : @"Settings & tools",
     };
 
+    NSDictionary<NSString *, NSString *> *helpTexts = @{
+        @"Action Buttons" : @"Downloads and copies.",
+        @"Setting changes" : @"Says what a switch of these settings does now.",
+    };
+
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (NSDictionary *section in SPKNotificationPreferenceSections()) {
+        if ([section[@"alone"] boolValue] != alone)
+            continue;
         NSString *title = section[@"title"] ?: @"";
         NSString *sentenceCased = title.length > 1
             ? [[[title substringToIndex:1] uppercaseString]
@@ -42,6 +50,7 @@
                                               defaultsKey:SPKPrefNotificationSectionKey(SPKNotificationSectionIdentifier(title))];
         row.userInfo = @{@"defaultValue" : @YES};
         row.searchKeywords = displayTitles[title] ? title.lowercaseString : nil;
+        row.helpText = helpTexts[title];
         [rows addObject:row];
     }
     return [rows copy];
@@ -87,20 +96,19 @@
     };
     // One setting for both looks: a glow on the tweak's banner, a tint on Instagram's.
     SPKSetting *glow = SPKSwitchSetting(@"Glow effect", @"aura", kSPKNotificationPillGlowEnabledKey);
-    glow.helpText = @"Draws a soft halo so a banner stands out on a busy screen.";
+    glow.searchKeywords = @"halo banner";
     SPKSetting *liquidGlass = SPKSwitchSetting(@"Glass material", @"mirror", kSPKNotificationPillLiquidGlassEnabledKey);
-    liquidGlass.helpText = @"Draws the pill in the Liquid Glass material of iOS 26.";
     liquidGlass.searchKeywords = @"liquid glass ios 26";
     SPKSettingsApplyCondition(@[ glow, liquidGlass ], @"Set Style to PrimeGram pill", usesPill);
 
     SPKSetting *tint = SPKSwitchSetting(@"Tint by result", @"aura", kSPKNotificationPillGlowEnabledKey);
-    tint.helpText = @"Tints the toast in the result's color: green for success, red for errors.";
+    tint.helpText = @"Green for success, red for errors.";
+    SPKSettingApplyState(tint, @"Green or red", @"No color");
     SPKSettingsApplyCondition(@[ tint ], @"Set Style to Instagram", ^BOOL {
         return !usesPill();
     });
 
     SPKSetting *style = [SPKSetting menuCellWithTitle:@"Style" icon:SPKSettingsIcon(@"palette") menu:SPKNotificationStyleMenu()];
-    style.helpText = @"PrimeGram pill is PrimeGram's own banner; Instagram uses the toast Instagram shows for its own confirmations. Both appear over every screen.";
     style.searchKeywords = @"toast pill banner instagram style";
     return SPKSettingApplyPanel(style, nil, NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ glow, liquidGlass, tint ], nil) ];
@@ -109,24 +117,26 @@
 
 + (SPKSetting *)instagramBannersSetting {
     SPKSetting *senderName = SPKVisibleSwitchSetting(@"Sender name", @"user", @"notifs_ig_hide_sender", @"hide sender name picture message notification privacy");
-    senderName.helpText = @"Off, the banner of a new message says Instagram instead of who wrote, with no picture.";
+    senderName.helpText = @"Off, it says Instagram, without a picture.";
 
     SPKSetting *messageText = SPKVisibleSwitchSetting(@"Message text", @"comment", @"notifs_ig_hide_text", @"hide message text preview notification privacy");
-    messageText.helpText = @"Off, the banner says New message instead of what was written.";
+    messageText.helpText = @"Off, it says New message.";
 
     SPKSetting *sound = SPKVisibleSwitchSetting(@"Sound", @"volume", @"notifs_ig_mute_sound", @"mute sound silent in-app notification");
-    sound.helpText = @"Off silences every banner Instagram shows while it is open.";
 
     SPKSetting *banners = SPKGroupSetting(@"Instagram banners", @"app", SPKGroupWordingThings, @[ senderName, messageText, sound ]);
-    banners.helpText = @"The banners Instagram drops from the top while you use it. Notifications on the lock screen come from iOS and don't change.";
+    banners.helpText = @"Only inside Instagram. The lock screen doesn't change.";
     banners.searchKeywords = @"from instagram notifications";
     return banners;
 }
 
 + (NSArray *)sections {
-    SPKSetting *primeGramBanners = SPKGroupSetting(@"PrimeGram banners", @"notification", SPKGroupWordingBanners, [self spk_sectionRows]);
-    primeGramBanners.helpText = @"Each one covers every banner of its kind. Action buttons are the ones a download or a copy raises; Auto-save covers those of a running save.";
+    SPKSetting *primeGramBanners = SPKGroupSetting(@"PrimeGram banners", @"notification", SPKGroupWordingBanners, [self spk_sectionRowsAlone:NO]);
     primeGramBanners.searchKeywords = @"show for notifications toast";
+
+    SPKSetting *settingChanges = [self spk_sectionRowsAlone:YES].firstObject;
+    settingChanges.searchKeywords = @"toggle switch pop-up popup message on off";
+    SPKSettingApplyState(settingChanges, @"Like this one, after each switch", nil);
 
     SPKSetting *position = [SPKSetting menuCellWithTitle:@"Position" icon:SPKSettingsIcon(@"pin") menu:SPKNotificationPillPositionMenu()];
     position.searchKeywords = @"banner position top bottom";
@@ -137,12 +147,12 @@
     duration.searchKeywords = @"dismiss after seconds banner";
 
     SPKSetting *progress = [SPKSetting menuCellWithTitle:@"Progress details" icon:SPKSettingsIcon(@"download") menu:SPKNotificationProgressSubtitleStyleMenu()];
-    progress.helpText = @"What a download banner shows under its title: the percentage, the size downloaded, or both. Off keeps the banner without them.";
+    progress.helpText = @"What shows under a download.";
     progress.searchKeywords = @"download progress percent bytes size";
 
     SPKSetting *haptics = SPKSwitchSetting(@"Haptics with banners", @"haptics", kSPKNotificationHapticsEnabledKey);
     haptics.icon = SPKSettingsHapticsIcon();
-    haptics.helpText = @"Covers the banners only. Haptics, in Interface, turns every vibration off.";
+    haptics.searchKeywords = @"vibration vibrate feedback";
     SPKSettingApplyState(haptics, @"A vibration with each banner", @"Banners never vibrate");
 
     SPKSetting *test = [SPKSetting buttonCellWithTitle:@"Test banner"
@@ -154,7 +164,7 @@
     test.searchKeywords = @"test notification preview";
 
     return @[
-        SPKTopicSection(@"Show", @[ primeGramBanners, [self instagramBannersSetting] ], nil),
+        SPKTopicSection(@"Show", @[ primeGramBanners, [self instagramBannersSetting], settingChanges ], nil),
         SPKTopicSection(@"Appearance", @[ [self styleSetting], position, duration, progress, haptics ], nil),
         SPKTopicSection(@"", @[ test ], nil)
     ];

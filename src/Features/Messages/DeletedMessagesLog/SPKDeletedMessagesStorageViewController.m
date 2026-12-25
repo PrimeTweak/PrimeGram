@@ -122,14 +122,14 @@ static NSString *SPKDMStorageOwnerPK(void) {
     SPKSetting *media = [self spaceRowWithTitle:@"Saved media"
                                            icon:@"media"
                                           bytes:[SPKDeletedMessagesStorage mediaSizeBytesForOwnerPK:self.ownerPK]
-                                           help:@"The photos, videos and sounds of the deleted messages. Without them, the messages stay in the log."
+                                           help:@"The messages stay in the log."
                                          action:^{
                                              [weakSelf confirmDeleteMedia];
                                          }];
     SPKSetting *recovery = [self spaceRowWithTitle:@"Recovery cache"
                                               icon:@"clock"
                                              bytes:[SPKDeletedMessagesStorage stagedMediaSizeBytesForOwnerPK:self.ownerPK]
-                                              help:@"View-once and view-twice media, GIFs and stickers, kept before anyone deletes them so they can still be recovered. An export leaves them out until the message is deleted. Without them, a message deleted later may only keep its details."
+                                              help:@"Kept so a message deleted later can be recovered."
                                             action:^{
                                                 [weakSelf confirmDeleteRecoveryCache];
                                             }];
@@ -137,7 +137,7 @@ static NSString *SPKDMStorageOwnerPK(void) {
     SPKSetting *clear = [SPKSetting buttonCellWithTitle:@"Clear the log" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
         [weakSelf confirmClearLog];
     }];
-    clear.helpText = @"Deletes the messages of this account and their media. The recovery cache stays.";
+    clear.helpText = @"The recovery cache stays.";
     clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     clear.iconTintColor = clear.tintColor;
     clear.userInfo = @{ @"hidesDisclosure" : @YES };

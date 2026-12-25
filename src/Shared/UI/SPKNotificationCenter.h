@@ -74,6 +74,7 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryDeleteSelected;
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryBulkDelete;
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryImport;
 
+FOUNDATION_EXPORT NSString *const kSPKNotificationSettingChange;
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingsExport;
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingsImport;
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingsClearCache;
@@ -123,7 +124,10 @@ void SPKNotify(NSString *identifier,
                NSString *_Nullable iconResource,
                SPKNotificationTone tone);
 
-// Same, with what a tap does.
+// What a switch of the settings does now, with the icon of its row.
+void SPKNotifySettingChange(NSString *title, NSString *_Nullable subtitle, UIImage *_Nullable icon);
+
+// Same as SPKNotify, with what a tap does.
 void SPKNotifyTappable(NSString *identifier,
                        NSString *title,
                        NSString *_Nullable subtitle,

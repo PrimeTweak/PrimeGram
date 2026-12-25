@@ -19,8 +19,7 @@
 #pragma mark - Layout metrics (measured; one line per setting)
 // The sizes of Instagram's own settings.
 static CGFloat const SPKUI_RowHeight          = 44.0;  // row height
-static CGFloat const SPKUI_StateRowHeight     = 59.0;  // with a gray line under the title
-static CGFloat const SPKUI_StateFontSize      = 13.5;  // that gray line
+static CGFloat const SPKUI_LegendFontSize     = 13.5;  // under the storage bar
 static CGFloat const SPKUI_RowVMargin         = 9.0;   // space above and below the text
 static CGFloat const SPKUI_RowLeading         = 15.0;  // left margin of the icon
 static CGFloat const SPKUI_RowTrailing        = 16.0;
@@ -82,7 +81,7 @@ static CGFloat const SPKUI_StoragePartGap     = 2.0;
 
         UILabel *legend = [[UILabel alloc] initWithFrame:CGRectMake(0.0, 57.0, width, 17.0)];
         legend.text = row.barLegend;
-        legend.font = [UIFont systemFontOfSize:SPKUI_StateFontSize];
+        legend.font = [UIFont systemFontOfSize:SPKUI_LegendFontSize];
         legend.textColor = [SPKUtils SPKColor_InstagramSecondaryText];
         legend.adjustsFontSizeToFitWidth = YES;
         legend.minimumScaleFactor = 0.8;
@@ -228,11 +227,6 @@ static BOOL SPKSettingsRowShowsValue(SPKSetting *row) {
     BOOL canHaveValue = row.type == SPKTableCellMenu || row.type == SPKTableCellStepper ||
                         row.type == SPKTableCellButton || row.type == SPKTableCellNavigation;
     return canHaveValue && SPKSettingsRowValue(row).length > 0;
-}
-
-// The gray line. A subtitle takes its place.
-static BOOL SPKSettingsRowHasStateLine(SPKSetting *row) {
-    return row.stateTextProvider && SPKSettingsRowSubtitle(row).length == 0;
 }
 
 // A hidden row is found when it says what to turn on and the phone supports it.
@@ -697,8 +691,6 @@ UIFont *SPKSettingsValueFont(void) {
 
     if (row.type == SPKTableCellStorageBar)
         return SPKUI_StorageHeight;
-    if (SPKSettingsRowHasStateLine(row))
-        return SPKUI_StateRowHeight;
     return SPKSettingsRowSubtitle(row).length > 0 ? UITableViewAutomaticDimension : SPKUI_RowHeight;
 }
 
@@ -736,14 +728,6 @@ UIFont *SPKSettingsValueFont(void) {
     if (subtitle.length > 0) {
         content.secondaryText = subtitle;
         content.textToSecondaryTextVerticalPadding = 4.5;
-    } else if (SPKSettingsRowHasStateLine(row)) {
-        content.secondaryText = row.stateTextProvider();
-        content.textToSecondaryTextVerticalPadding = 2.0;
-        content.textProperties.numberOfLines = 1;
-        content.secondaryTextProperties.numberOfLines = 1;
-        content.secondaryTextProperties.lineBreakMode = NSLineBreakByTruncatingTail;
-        content.secondaryTextProperties.font =
-            [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline] scaledFontForFont:[UIFont systemFontOfSize:SPKUI_StateFontSize]];
     } else if (row.type == SPKTableCellValue || (rowEnabled && SPKSettingsRowShowsValue(row))) {
         content.secondaryText = row.type == SPKTableCellValue ? row.subtitle : SPKSettingsRowValue(row);
         content.prefersSideBySideTextAndSecondaryText = YES;
@@ -1271,8 +1255,10 @@ UIFont *SPKSettingsValueFont(void) {
 
 - (void)switchChanged:(UISwitch *)sender {
     SPKSetting *row = [self settingForSender:sender];
-    if (row)
-        [self setSwitchRow:row on:sender.isOn];
+    if (!row)
+        return;
+    [self setSwitchRow:row on:sender.isOn];
+    SPKSettingsAnnounceSwitch(row, sender.isOn);
 }
 
 - (void)setSwitchRow:(SPKSetting *)row on:(BOOL)on {
@@ -1398,6 +1384,10 @@ UIFont *SPKSettingsValueFont(void) {
     [self setSwitchRow:row on:on];
 }
 
+- (void)panel:(SPKSettingsPanelViewController *)panel didToggleRow:(SPKSetting *)row on:(BOOL)on {
+    SPKSettingsAnnounceSwitch(row, on);
+}
+
 - (void)panel:(SPKSettingsPanelViewController *)panel pickCommand:(UICommand *)command ofRow:(SPKSetting *)row {
     [self applyChangeWaitingForRestart:[command.propertyList[@"requiresRestart"] boolValue]
                                 change:^{
@@ -1475,7 +1465,7 @@ UIFont *SPKSettingsValueFont(void) {
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"Tap an element to hide it, and tap it again to bring it back. ••• means it has options: hold it to open them. Whatever is hidden turns pale, and its sign stands out.";
+    howItWorks.helpText = @"Tap to hide or show. Hold ••• for options. Pale means hidden.";
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (SPKPictureElement *element in picture.elements)
         [rows addObjectsFromArray:element.rows];
@@ -1545,7 +1535,7 @@ UIFont *SPKSettingsValueFont(void) {
 // Reads the settings again without reloading, so a switch keeps its animation.
 - (void)refreshRow:(SPKSetting *)row inCell:(UITableViewCell *)cell {
     BOOL followsSettings = row.type == SPKTableCellSwitch || row.type == SPKTableCellGroup || row.type == SPKTableCellMenu ||
-                           row.type == SPKTableCellStepper || row.stateTextProvider || row.accessoryTextProvider;
+                           row.type == SPKTableCellStepper || row.accessoryTextProvider;
     if (!followsSettings)
         return;
 

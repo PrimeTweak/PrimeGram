@@ -95,6 +95,7 @@ SPK_NOTIF_CONST(kSPKNotificationGalleryDeleteSelected, "gallery_delete_selected"
 SPK_NOTIF_CONST(kSPKNotificationGalleryBulkDelete, "gallery_bulk_delete");
 SPK_NOTIF_CONST(kSPKNotificationGalleryImport, "gallery_import");
 
+SPK_NOTIF_CONST(kSPKNotificationSettingChange, "setting_change");
 SPK_NOTIF_CONST(kSPKNotificationSettingsExport, "settings_export");
 SPK_NOTIF_CONST(kSPKNotificationSettingsImport, "settings_import");
 SPK_NOTIF_CONST(kSPKNotificationSettingsClearCache, "settings_clear_cache");
@@ -310,6 +311,10 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
               kSPKNotificationClipboardUsername,
               kSPKNotificationFlexUnavailable,
           ]},
+        // Its switch is on a row of its own.
+        @{@"title" : @"Setting changes",
+          @"items" : @[ kSPKNotificationSettingChange ],
+          @"alone" : @YES},
     ];
 }
 
@@ -916,6 +921,23 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     }];
 }
 
+// Changes can come fast, so they all use the same banner.
+- (void)notifySettingChange:(NSString *)title subtitle:(NSString *)subtitle icon:(UIImage *)icon {
+    if (!SPKNotificationIsEnabled(kSPKNotificationSettingChange))
+        return;
+    SPKNotificationTriggerHaptic(kSPKNotificationSettingChange, SPKNotificationToneInfo);
+    for (SPKNotificationSlot *slot in self.visible) {
+        if (![slot.identifier isEqualToString:kSPKNotificationSettingChange] || !slot.pill.superview || slot.pill.isDismissing)
+            continue;
+        [slot.pill configureForToastModeWithTitle:title subtitle:subtitle icon:icon tone:SPKNotificationToneInfo];
+        [slot restartDismissTimer];
+        [self relayoutAnimated:YES];
+        return;
+    }
+    SPKNotificationPillView *pill = [SPKNotificationPillView toastPillWithTitle:title subtitle:subtitle icon:icon tone:SPKNotificationToneInfo];
+    [self insertPill:pill identifier:kSPKNotificationSettingChange progress:NO];
+}
+
 - (SPKNotificationPillView *)beginProgressForIdentifier:(NSString *)identifier
                                                   title:(NSString *)title
                                                onCancel:(void (^)(void))onCancel {
@@ -1027,6 +1049,10 @@ void SPKNotifyTappable(NSString *identifier,
                        SPKNotificationTone tone,
                        void (^onTap)(void)) {
     [[SPKNotificationCenter shared] notifyIdentifier:identifier title:title subtitle:subtitle iconResource:iconResource tone:tone triggerHaptic:YES onTap:onTap];
+}
+
+void SPKNotifySettingChange(NSString *title, NSString *subtitle, UIImage *icon) {
+    [[SPKNotificationCenter shared] notifySettingChange:title subtitle:subtitle icon:icon];
 }
 
 SPKNotificationPillView *SPKNotifyProgress(NSString *identifier, NSString *title, void (^onCancel)(void)) {

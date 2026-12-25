@@ -54,28 +54,35 @@ static SPKSetting *SPKFakeLocationSavedPlaceRow(SPKFakeLocationPlace *place) {
     return row;
 }
 
-// Opens the map to choose a place, then uses it.
-static void SPKFakeLocationChoosePlace(BOOL enable) {
+// Opens the map to choose a place, then uses it. A switch that waits for the place turns on.
+static void SPKFakeLocationChoosePlace(SPKSetting *_Nullable waitingSwitch) {
     [SPKFakeLocationPickerViewController presentFromViewController:SPKSettingsTopPresenter()
                                                       initialPlace:[SPKFakeLocation currentPlace]
                                                              title:@"Choose location"
                                                         completion:^(SPKFakeLocationPlace *place) {
-                                                            [SPKFakeLocation applyPlace:place enable:enable];
+                                                            [SPKFakeLocation applyPlace:place enable:waitingSwitch != nil];
                                                             SPKSettingsRefreshOpenPages();
+                                                            if (waitingSwitch)
+                                                                SPKSettingsAnnounceSwitch(waitingSwitch, YES);
                                                         }];
 }
 
 static SPKSetting *SPKFakeLocationSwitchRow(NSString *title) {
     SPKSetting *enabled = SPKSwitchSetting(title, @"location", @"");
-    enabled.helpText = @"Friends see a place you choose on the friends map instead of where you are. Instagram's other location features use it too. Instagram still needs location access for friends to see it.";
+    enabled.helpText = @"Friends see the place you choose on the map. Instagram needs location access.";
+    enabled.stateTextProvider = ^NSString * {
+        NSString *name = [SPKFakeLocation isActive] ? [SPKFakeLocation currentPlace].name : @"where you are";
+        return [@"Friends see " stringByAppendingString:name.length > 0 ? name : @"the place you chose"];
+    };
     enabled.searchKeywords = @"spoof gps position place map use fake location";
     enabled.switchValueProvider = ^BOOL {
         return [SPKFakeLocation isActive];
     };
+    __weak SPKSetting *weakEnabled = enabled;
     enabled.switchChangeHandler = ^(BOOL isOn) {
         // Without a place, the map opens and the switch waits.
         if (![SPKFakeLocation setEnabled:isOn])
-            SPKFakeLocationChoosePlace(YES);
+            SPKFakeLocationChoosePlace(weakEnabled);
     };
     return enabled;
 }
@@ -85,20 +92,19 @@ static SPKSetting *SPKFakeLocationPlaceRow(void) {
                                                   subtitle:nil
                                                       icon:SPKSettingsIcon(@"map_pin")
                                                     action:^{
-                                                        SPKFakeLocationChoosePlace(NO);
+                                                        SPKFakeLocationChoosePlace(nil);
                                                     }];
     location.accessoryTextProvider = ^NSString * {
         SPKFakeLocationPlace *place = [SPKFakeLocation currentPlace];
         return place.name.length > 0 ? place.name : place ? [place displaySubtitle] : @"Choose";
     };
-    location.helpText = @"Choose the location on a map or search for a place.";
     location.searchKeywords = @"choose fake location place";
     return location;
 }
 
 static SPKSetting *SPKFakeLocationMapButtonRow(void) {
     SPKSetting *mapButton = SPKSwitchSetting(@"Button on the map", @"map", kSPKFakeLocationMapButtonKey);
-    mapButton.helpText = @"Adds a button to the friends map to turn the fake location on or off and change it.";
+    mapButton.helpText = @"Turns it on or off from the friends map.";
     mapButton.searchKeywords = @"show button on map";
     SPKSettingApplyState(mapButton, @"On the friends map", nil);
     mapButton.action = ^{
@@ -115,15 +121,11 @@ SPKSetting *SPKFakeLocationSetting(void) {
     savedPlaces.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)[SPKFakeLocation savedPlaces].count];
     };
-    savedPlaces.helpText = @"Places to use again in one tap. They are shared by all accounts.";
+    savedPlaces.helpText = @"Shared by all accounts.";
 
     SPKSetting *location = SPKFakeLocationPlaceRow();
     SPKSetting *mapButton = SPKFakeLocationMapButtonRow();
     SPKSetting *fakeLocation = SPKFakeLocationSwitchRow(@"Fake location");
-    fakeLocation.stateTextProvider = ^NSString * {
-        NSString *name = [SPKFakeLocation isActive] ? [SPKFakeLocation currentPlace].name : nil;
-        return [@"Friends see " stringByAppendingString:name.length > 0 ? name : @"another place"];
-    };
     // The panel stays available while it is off, since the button on the map can turn it on.
     return SPKSettingApplyPanel(fakeLocation, @[ mapButton, savedPlaces ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ location, savedPlaces, mapButton ], nil) ];
@@ -143,7 +145,7 @@ static NSArray *SPKFakeLocationSavedPlacesSections(void) {
                                                                                                                 SPKFakeLocationPromptToSavePlace(SPKSettingsTopPresenter(), place);
                                                                                                             }];
                                                     }];
-    addPlace.helpText = @"Tap a saved place to use it, or swipe left on it to rename or delete it. Saved places are shared by all accounts.";
+    addPlace.helpText = @"Swipe a place left to rename or delete it.";
     [savedActions addObject:addPlace];
 
     if ([SPKFakeLocation currentPlace] && !SPKFakeLocationCurrentIsSaved()) {

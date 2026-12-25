@@ -504,7 +504,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
 
     NSMutableArray *sections = [NSMutableArray array];
     [sections addObject:SPKTopicSection(@"Font", fontRows,
-                                        @"Replaces the font across Instagram and PrimeGram. The Instagram logo, the text tool of stories and the numbers that line up in columns keep theirs.")];
+                                        @"The logo, the text tool of stories and aligned numbers keep their font.")];
 
     if (self.fileGroups.count > 0) {
         NSMutableArray<SPKSetting *> *fileRows = [NSMutableArray array];
@@ -538,7 +538,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
             }
         }
         [sections addObject:SPKTopicSection(@"Imported files", fileRows,
-                                            @"Tap a family to see its files, and swipe a file to delete it. A family needs all its files for its weights to work. Uninstalling Instagram removes them.")];
+                                            @"Swipe a file to delete it. Uninstalling Instagram removes them.")];
     }
 
     [self replaceSections:sections];

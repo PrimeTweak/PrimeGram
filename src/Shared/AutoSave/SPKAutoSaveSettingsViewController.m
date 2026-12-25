@@ -19,8 +19,10 @@ static SPKSetting *SPKAutoSaveSourceSetting(NSString *title, NSString *iconName,
     source.searchKeywords = @"auto save automatically";
     // Says who is left out, or who is picked, once there is a list.
     source.stateTextProvider = ^NSString * {
+        if (!SPKAutoSaveFilterEnabled(filter))
+            return @"Nothing is saved by itself";
         BOOL everyone = SPKAutoSaveFilterAllMode(filter) && SPKAutoSaveFilterList(filter).count == 0;
-        return SPKAutoSaveFilterEnabled(filter) && !everyone ? SPKAutoSaveFilterSummary(filter) : stateText;
+        return everyone ? stateText : SPKAutoSaveFilterSummary(filter);
     };
 
     // Each mode has a list of its own, so the row of the list is made again with the mode.
@@ -46,17 +48,17 @@ static SPKSetting *SPKAutoSaveSourceSetting(NSString *title, NSString *iconName,
 static NSArray<SPKSetting *> *SPKAutoSaveSourceRows(void) {
     return @[
         SPKAutoSaveSourceSetting(@"Stories", @"story", @"As you watch them",
-                                 @"Stories you already have are skipped, so watching again never saves twice. A person can also be added from the menu of their story.",
+                                 @"Skips those you already have.",
                                  SPKStoryAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKStoryAutoSaveListViewController();
                                  }),
         SPKAutoSaveSourceSetting(@"Messages", @"messages", @"View-once media, as you open it",
-                                 @"Photos and videos that open once or twice. Those you already have are skipped, so replaying never saves twice. A chat can also be added from the viewer's action menu and eye button menu.",
+                                 @"Photos and videos that open once or twice. Skips those you already have.",
                                  SPKDirectAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKDirectAutoSaveListViewController();
                                  }),
         SPKAutoSaveSourceSetting(@"Instants", @"instants", @"As you view them",
-                                 @"Includes each one you tap through. Instants you already have are skipped.",
+                                 @"Every one you tap through.",
                                  SPKInstantsAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKInstantsAutoSaveListViewController();
                                  })
@@ -71,8 +73,7 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
     destination.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKAutoSaveDestination() == SPKDownloadDestinationPhotos ? @"photo_gallery" : @"sparkle_gallery");
     };
-    destination.helpText = @"PrimeGram Gallery keeps auto-saved media inside the tweak. Photos app saves it to your photo library, which iOS asks permission for the first time. "
-                           @"Each destination is tracked separately, so switching saves items the other one already has.";
+    destination.helpText = @"Changing it saves again what the other place already has.";
 
     SPKSetting *photoQuality = [SPKSetting menuCellWithTitle:@"Photo quality" icon:SPKSettingsIcon(@"photo") menu:SPKAutoSavePhotoQualityMenu()];
 
@@ -82,10 +83,9 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
                                                         icon:SPKSettingsIcon(@"video")
                                                         menu:SPKAutoSaveVideoQualityMenu()];
     videoQuality.userInfo = @{@"enabled" : @(ffmpegAvailable)};
-    videoQuality.helpText = @"Standard takes Instagram's ready-to-play file, which is fastest and re-encodes nothing. High merges video and audio for the best quality, which takes longer for every item. Auto-save never asks, so there is no Always ask.";
+    videoQuality.helpText = @"Standard is the fastest. High takes longer for each video.";
 
     SPKSetting *keepHistory = SPKSwitchSetting(@"Keep in download history", @"history", kSPKAutoSaveKeepHistoryKey);
-    keepHistory.helpText = @"Auto-saves leave the download history once saved; this keeps them listed. Their banners are in Interface › Banners, under Auto-save.";
     SPKSettingApplyState(keepHistory, @"Saved files stay listed", @"They leave the list once saved");
     return @[ destination, photoQuality, videoQuality, keepHistory ];
 }
