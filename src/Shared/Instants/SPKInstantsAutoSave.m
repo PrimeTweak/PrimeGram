@@ -348,7 +348,7 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
     SPKNotify(kSPKNotificationInstantsAutoSaveUserRule,
               [NSString stringWithFormat:@"Added @%@", username],
               SPKInstantsAutoSaveListTitle(),
-              @"circle_check_filled",
+              @"user_follow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }

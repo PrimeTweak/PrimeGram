@@ -1195,11 +1195,11 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
                 [self updateImportButton];
                 [pill showSuccessWithTitle:@"Media Vault ready"
                                   subtitle:[NSString stringWithFormat:@"%lu item%@ added to the queue", (unsigned long)newItems.count, newItems.count == 1 ? @"" : @"s"]
-                                      icon:nil];
+                                      icon:SPKNotificationIconNamed(@"arrow_down")];
             } else if (vaults > 0) {
-                [pill showErrorWithTitle:@"Nothing to import" subtitle:@"The Regram vault had no media." icon:nil];
+                [pill showInfoWithTitle:@"Nothing to import" subtitle:@"The Regram vault had no media." icon:nil];
             } else {
-                [pill showErrorWithTitle:@"Not a Regram vault" subtitle:@"Pick a Regram export folder or MediaVault.zip." icon:nil];
+                [pill showErrorWithTitle:@"Not a Regram vault" subtitle:@"Pick a Regram export folder or MediaVault.zip."];
             }
         });
     });
@@ -1256,7 +1256,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
 
     if (![fm fileExistsAtPath:tempPath]) {
         NSString *reason = (coordError ?: copyError).localizedDescription ?: @"Could not read the file";
-        SPKNotify(kSPKNotificationGalleryImport, @"Could not add the file", reason, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationGalleryImport, @"Could not add the file", reason, @"error", SPKNotificationToneError);
         return;
     }
 
@@ -1411,7 +1411,7 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
         NSString *subtitle = imported
                                  ? [NSString stringWithFormat:@"%lu imported before cancel", (unsigned long)imported]
                                  : @"No files imported";
-        [pill showErrorWithTitle:@"Import cancelled" subtitle:subtitle icon:nil];
+        [pill showInfoWithTitle:@"Import cancelled" subtitle:subtitle icon:nil];
         return;
     }
 
@@ -1419,13 +1419,13 @@ static const NSInteger kSPKImportThumbnailMaxAttempts = 2;
         NSString *subtitle = lastError.length
                                  ? [NSString stringWithFormat:@"%lu couldn’t be saved · %@", (unsigned long)failures, lastError]
                                  : [NSString stringWithFormat:@"%lu couldn’t be saved", (unsigned long)failures];
-        [pill showErrorWithTitle:@"Import incomplete" subtitle:subtitle icon:nil];
+        [pill showErrorWithTitle:@"Import incomplete" subtitle:subtitle];
         return;
     }
 
     NSString *subtitle = imported == 1 ? @"1 file saved to your gallery"
                                        : [NSString stringWithFormat:@"%lu files saved to your gallery", (unsigned long)imported];
-    [pill showSuccessWithTitle:@"Imported" subtitle:subtitle icon:nil];
+    [pill showSuccessWithTitle:@"Imported" subtitle:subtitle icon:SPKNotificationIconNamed(@"sparkle_gallery")];
     if (self.queuedFiles.count == 0) {
         [self.navigationController popViewControllerAnimated:YES];
     }

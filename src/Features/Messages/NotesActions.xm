@@ -168,7 +168,7 @@ static void SPKNotesCopyText(NSString *text) {
     if (!text.length)
         return;
     [UIPasteboard generalPasteboard].string = text;
-    SPKNotify(kSPKNotificationCopyNoteText, @"Copied note text", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationCopyNoteText, @"Copied note text", nil, @"copy", SPKNotificationToneSuccess);
 }
 
 static void SPKNotesPresentAudioActions(NSArray *audioCandidates, id noteModel,
@@ -185,7 +185,7 @@ static void SPKNotesPresentAudioActions(NSArray *audioCandidates, id noteModel,
         SPKNotify(kSPKNotificationDownloadShare,
                   @"Could not find the audio",
                   @"The link may have expired: reload the notes and retry.",
-                  @"error_filled",
+                  @"error",
                   SPKNotificationToneError);
         return;
     }

@@ -166,7 +166,7 @@
 }
 @end
 
-// Instagram's own banner, drawn by PrimeGram for the "Instagram" notification style.
+// Instagram's own banner, used for every message of PrimeGram.
 @interface IGActionableConfirmationToastView : UIView
 - (void)configureWithViewModel:(id)model;
 @end

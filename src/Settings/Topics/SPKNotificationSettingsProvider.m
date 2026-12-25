@@ -1,5 +1,7 @@
 #import "SPKNotificationSettingsProvider.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
+#import "../../AssetUtils.h"
+#import "../../Shared/Avatars/SPKAvatarCache.h"
 #import "../../Utils.h"
 #import "../SPKPreferences.h"
 #import "../SPKTopicSettingsSupport.h"
@@ -31,6 +33,7 @@
 
     NSDictionary<NSString *, NSString *> *helpTexts = @{
         @"Action Buttons" : @"Downloads and copies.",
+        @"Media" : @"Trims and photo edits too.",
         @"Setting changes" : @"Says what a switch of these settings does now.",
     };
 
@@ -56,63 +59,50 @@
     return [rows copy];
 }
 
-+ (void)spk_showNextNotificationPreview {
-    static NSUInteger toneIndex = 0;
-
-    NSArray<NSDictionary *> *configs = @[
-        @{
-            @"title" : @"Saved to Gallery",
-            @"subtitle" : @"Banner preview: success tone.",
-            @"iconResource" : @"circle_check_filled",
-            @"tone" : @(SPKNotificationToneSuccess)
-        },
-        @{
-            @"title" : @"Something went wrong",
-            @"subtitle" : @"Banner preview: error tone.",
-            @"iconResource" : @"error_filled",
-            @"tone" : @(SPKNotificationToneError)
-        },
-        @{
-            @"title" : @"Heads up",
-            @"subtitle" : @"Banner preview: info tone.",
-            @"iconResource" : @"info_filled",
-            @"tone" : @(SPKNotificationToneInfo)
-        }
-    ];
-
-    NSDictionary *config = configs[toneIndex % configs.count];
-    toneIndex++;
-
-    SPKNotify(kSPKNotificationSettingsClearCache,
-              config[@"title"],
-              config[@"subtitle"],
-              config[@"iconResource"],
-              [config[@"tone"] unsignedIntegerValue]);
+static UIImage *SPKNotificationPreviewPicture(void) {
+    CGRect frame = CGRectMake(0.0, 0.0, 36.0, 36.0);
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:frame.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[SPKUtils SPKColor_InstagramSecondaryBackground] setFill];
+        [context fillRect:frame];
+        [[SPKAssetUtils instagramIconNamed:@"photo" pointSize:20.0] drawInRect:CGRectInset(frame, 8.0, 8.0)];
+    }];
 }
 
-+ (SPKSetting *)styleSetting {
-    BOOL (^usesPill)(void) = ^BOOL {
-        return !SPKNotificationUsesInstagramStyle();
+// Shows each kind of banner in turn, whatever is turned off above.
++ (void)spk_showNextNotificationPreview {
+    static NSUInteger kind = 0;
+    void (^nothing)(void) = ^{
     };
-    // One setting for both looks: a glow on the tweak's banner, a tint on Instagram's.
-    SPKSetting *glow = SPKSwitchSetting(@"Glow effect", @"aura", kSPKNotificationPillGlowEnabledKey);
-    glow.searchKeywords = @"halo banner";
-    SPKSetting *liquidGlass = SPKSwitchSetting(@"Glass material", @"mirror", kSPKNotificationPillLiquidGlassEnabledKey);
-    liquidGlass.searchKeywords = @"liquid glass ios 26";
-    SPKSettingsApplyCondition(@[ glow, liquidGlass ], @"Set Style to PrimeGram pill", usesPill);
+    SPKNotificationPillView *(^message)(NSString *, NSString *, NSString *) = ^(NSString *title, NSString *subtitle, NSString *icon) {
+        return [SPKNotificationPillView messagePillWithTitle:title subtitle:subtitle icon:SPKNotificationIconNamed(icon)];
+    };
 
-    SPKSetting *tint = SPKSwitchSetting(@"Tint by result", @"aura", kSPKNotificationPillGlowEnabledKey);
-    tint.helpText = @"Green for success, red for errors.";
-    SPKSettingApplyState(tint, @"Green or red", @"No color");
-    SPKSettingsApplyCondition(@[ tint ], @"Set Style to Instagram", ^BOOL {
-        return !usesPill();
-    });
-
-    SPKSetting *style = [SPKSetting menuCellWithTitle:@"Style" icon:SPKSettingsIcon(@"palette") menu:SPKNotificationStyleMenu()];
-    style.searchKeywords = @"toast pill banner instagram style";
-    return SPKSettingApplyPanel(style, nil, NO, ^NSArray * {
-        return @[ SPKTopicSection(@"", @[ glow, liquidGlass, tint ], nil) ];
-    });
+    SPKNotificationPillView *pill = nil;
+    switch (kind++ % 5) {
+    case 0:
+        pill = message(@"Copied link", nil, @"link");
+        break;
+    case 1:
+        pill = message(@"Home tab refresh off", @"Tapping Home only scrolls up", @"arrow_cw");
+        break;
+    case 2:
+        pill = message(@"Could not download", @"The connection was lost.", @"error");
+        [pill setActionTitle:@"Retry" handler:nothing];
+        break;
+    case 3:
+        pill = message(@"Saved to Photos", nil, @"photo");
+        [pill setPicture:SPKNotificationPreviewPicture() round:NO];
+        [pill setActionTitle:@"View" handler:nothing];
+        break;
+    default: {
+        NSString *pk = [SPKUtils currentUserPK];
+        pill = message(@"Someone is online", nil, @"user");
+        [pill setPicture:pk ? [[SPKAvatarCache shared] cachedImageForPK:pk] : nil round:YES];
+        [pill setActionTitle:@"Open" handler:nothing];
+        break;
+    }
+    }
+    [[SPKNotificationCenter shared] showPill:pill];
 }
 
 + (SPKSetting *)instagramBannersSetting {
@@ -139,9 +129,9 @@
     SPKSettingApplyState(settingChanges, @"Like this one, after each switch", nil);
 
     SPKSetting *position = [SPKSetting menuCellWithTitle:@"Position" icon:SPKSettingsIcon(@"pin") menu:SPKNotificationPillPositionMenu()];
-    position.searchKeywords = @"banner position top bottom";
+    position.searchKeywords = @"banner style position top bottom toast";
     // The arrow shows where the banner comes from.
-    SPKSettingApplySelectedMenuIcon(position, SPKSettingsIcon(@"arrow_up"));
+    SPKSettingApplySelectedMenuIcon(position, SPKSettingsIcon(@"arrow_down"));
 
     SPKSetting *duration = [SPKSetting stepperCellWithTitle:@"Duration" icon:SPKSettingsIcon(@"clock") defaultsKey:kSPKNotificationPillDurationKey min:0.5 max:5.0 step:0.25 unit:@" s"];
     duration.searchKeywords = @"dismiss after seconds banner";
@@ -165,7 +155,7 @@
 
     return @[
         SPKTopicSection(@"Show", @[ primeGramBanners, [self instagramBannersSetting], settingChanges ], nil),
-        SPKTopicSection(@"Appearance", @[ [self styleSetting], position, duration, progress, haptics ], nil),
+        SPKTopicSection(@"Appearance", @[ position, duration, progress, haptics ], nil),
         SPKTopicSection(@"", @[ test ], nil)
     ];
 }

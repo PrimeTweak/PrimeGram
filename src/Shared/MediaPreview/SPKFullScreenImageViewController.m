@@ -321,8 +321,8 @@ static void SPKLiveTextPositionButton(UIButton *button, CGRect frame) {
 
     [UIPasteboard generalPasteboard].string = transcript;
     SPKNotify(kSPKNotificationMediaPreviewCopy,
-              @"Copied text", nil, @"copy_filled",
-              SPKNotificationToneForIconResource(@"copy_filled"));
+              @"Copied text", nil, @"copy",
+              SPKNotificationToneSuccess);
 }
 
 - (void)applyLiveTextButtonStyle {

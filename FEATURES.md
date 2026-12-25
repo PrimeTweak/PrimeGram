@@ -156,7 +156,7 @@ Each one is shown or hidden, everywhere at once or place by place.
 - **Full screen viewer**: **Start muted**, **Media info**, **Select text**, **Picture in Picture**
 - **PrimeGram menu style**: the look of the questions and of the menus on the buttons PrimeGram adds. **Menu icon**, **Show post date**
 - **Visible in screenshots**
-- **Banners**: style, position, duration, vibration, and what is shown. **Instagram banners** sets the sender, the text and the sound of Instagram's own banners
+- **Banners**: Instagram's own look, with a button to view, retry or cancel. Position, duration, vibration, and what is shown. **Instagram banners** sets the sender, the text and the sound of Instagram's own banners
 - **Setting changes**, in Banners: a banner says what a switch does as you turn it on or off
 
 ## Gallery

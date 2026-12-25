@@ -112,7 +112,7 @@
                             if (self.onSelect)
                                 self.onSelect(identifier);
                             [self refreshSelectionHighlight];
-                            SPKNotify(@"settings_app_icon", @"App icon changed", appIcon.displayName, @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
+                            SPKNotify(kSPKNotificationAppIcon, @"App icon changed", appIcon.displayName, @"app", SPKNotificationToneSuccess);
                             [self.navigationController popViewControllerAnimated:YES];
                         }];
 }

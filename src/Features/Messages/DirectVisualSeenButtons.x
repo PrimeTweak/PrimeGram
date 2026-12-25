@@ -269,7 +269,7 @@ static void SPKMarkDirectVisualMessageAsSeen(UIViewController *controller) {
 
     id message = SPKDirectCurrentMessageFromController(controller);
     if (!message) {
-        SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Message not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Message not found", nil, @"error", SPKNotificationToneError);
         return;
     }
 
@@ -308,7 +308,7 @@ static void SPKMarkDirectVisualMessageAsSeen(UIViewController *controller) {
         SPKPendingDirectVisualMessageToMarkSeen = nil;
     }
     if (!dispatched) {
-        SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Could not mark it as seen", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Could not mark it as seen", nil, @"error", SPKNotificationToneError);
         return;
     }
 
@@ -319,7 +319,7 @@ static void SPKMarkDirectVisualMessageAsSeen(UIViewController *controller) {
         });
     }
 
-    SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Marked as seen", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Marked as seen", nil, @"eye", SPKNotificationToneSuccess);
 }
 
 static void SPKInstallDirectSeenButton(UIViewController *controller) {

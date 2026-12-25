@@ -323,10 +323,10 @@ static NSArray<UIMenuElement *> *SPKDirectSeenButtonMenuChildren(id source) {
                                                        NSString *title = nil;
                                                        NSString *subtitle = nil;
                                                        if (!SPKDirectToggleCurrentThreadRule(context, &title, &subtitle)) {
-                                                           SPKNotify(kSPKNotificationDirectThreadSeenRule, @"Chat not found", nil, @"error_filled", SPKNotificationToneError);
+                                                           SPKNotify(kSPKNotificationDirectThreadSeenRule, @"Chat not found", nil, @"error", SPKNotificationToneError);
                                                            return;
                                                        }
-                                                       SPKNotify(kSPKNotificationDirectThreadSeenRule, title, subtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                       SPKNotify(kSPKNotificationDirectThreadSeenRule, title, subtitle, @"eye", SPKNotificationToneSuccess);
                                                        dispatch_async(dispatch_get_main_queue(), ^{
                                                            if ([source respondsToSelector:@selector(refreshRightBarButtonItems)]) {
                                                                [source refreshRightBarButtonItems];
@@ -460,10 +460,10 @@ static void SPKInstallDirectInboxSeenContextMenuHook(void) {
                                                        NSString *notificationTitle = nil;
                                                        NSString *notificationSubtitle = nil;
                                                        if (!SPKDirectToggleCurrentThreadRule(context, &notificationTitle, &notificationSubtitle)) {
-                                                           SPKNotify(kSPKNotificationDirectThreadSeenRule, @"Chat not found", nil, @"error_filled", SPKNotificationToneError);
+                                                           SPKNotify(kSPKNotificationDirectThreadSeenRule, @"Chat not found", nil, @"error", SPKNotificationToneError);
                                                            return;
                                                        }
-                                                       SPKNotify(kSPKNotificationDirectThreadSeenRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                       SPKNotify(kSPKNotificationDirectThreadSeenRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
                                                    }];
         return @[ toggleAction ];
     });
@@ -996,9 +996,9 @@ SPKPlayButtonTappedHaptic();
 UIViewController *nearestVC = [SPKUtils nearestViewControllerForView:self];
 if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
     if (SPKMarkDirectThreadMessagesAsSeen(nearestVC)) {
-        SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Marked messages as seen", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+        SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Marked messages as seen", nil, @"eye", SPKNotificationToneSuccess);
     } else {
-        SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Could not mark the messages as seen", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Could not mark the messages as seen", nil, @"error", SPKNotificationToneError);
     }
 }
 }
@@ -1054,9 +1054,9 @@ if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
 %new - (void)spk_didTapThreadSeenBubble:(UIButton *)sender {
 SPKPlayButtonTappedHaptic();
 if (SPKMarkDirectThreadMessagesAsSeen(self)) {
-    SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Marked messages as seen", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Marked messages as seen", nil, @"eye", SPKNotificationToneSuccess);
 } else {
-    SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Could not mark the messages as seen", nil, @"error_filled", SPKNotificationToneError);
+    SPKNotify(kSPKNotificationThreadMessagesMarkSeen, @"Could not mark the messages as seen", nil, @"error", SPKNotificationToneError);
 }
 // Stays in place after a tap.
 }

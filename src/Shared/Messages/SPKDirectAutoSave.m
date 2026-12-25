@@ -183,7 +183,7 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
     NSString *title = SPKDirectAutoSaveCurrentThreadConfirmationTitle(context);
     NSString *message = SPKDirectAutoSaveCurrentThreadConfirmationMessage(context);
     if (title.length == 0 || message.length == 0) {
-        SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, @"Chat not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, @"Chat not found", nil, @"error", SPKNotificationToneError);
         return;
     }
 
@@ -192,10 +192,10 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
             NSString *notificationTitle = nil;
             NSString *notificationSubtitle = nil;
             if (!SPKDirectToggleAutoSaveCurrentThread(context, &notificationTitle, &notificationSubtitle)) {
-                SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, @"Chat not found", nil, @"error_filled", SPKNotificationToneError);
+                SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, @"Chat not found", nil, @"error", SPKNotificationToneError);
                 return;
             }
-            SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, notificationTitle, notificationSubtitle, @"circle_check_filled",
+            SPKNotify(kSPKNotificationDirectAutoSaveThreadRule, notificationTitle, notificationSubtitle, @"download",
                       SPKNotificationToneSuccess);
             // Starts with the next photo.
         }
@@ -300,7 +300,7 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
     SPKNotify(kSPKNotificationDirectAutoSaveThreadRule,
               [NSString stringWithFormat:@"Added @%@", username],
               SPKDirectAutoSaveListTitle(),
-              @"circle_check_filled",
+              @"user_follow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }

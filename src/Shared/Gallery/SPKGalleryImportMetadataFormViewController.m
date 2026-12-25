@@ -813,7 +813,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
 - (void)pasteFromClipboard {
     NSString *clip = [UIPasteboard generalPasteboard].string;
     if (clip.length == 0) {
-        SPKNotify(kSPKNotificationGalleryImport, @"Nothing to paste", @"The clipboard is empty.", @"info_filled", SPKNotificationToneInfo);
+        SPKNotify(kSPKNotificationGalleryImport, @"Nothing to paste", @"The clipboard is empty.", @"info", SPKNotificationToneInfo);
         return;
     }
     [self applyPastedLink:clip];
@@ -828,7 +828,7 @@ static BOOL SPKParseInstagramLink(NSString *raw, SPKGallerySaveMetadata *m) {
         [h notificationOccurred:UINotificationFeedbackTypeSuccess];
     } else {
         SPKNotify(kSPKNotificationGalleryImport, @"Could not read this link",
-                  @"Paste a post, reel, story, or profile link.", @"error_filled", SPKNotificationToneError);
+                  @"Paste a post, reel, story, or profile link.", @"error", SPKNotificationToneError);
     }
 }
 

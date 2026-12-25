@@ -285,7 +285,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if ([self isLinkRowAtIndexPath:indexPath]) {
         UIPasteboard.generalPasteboard.string = self.originalLink.absoluteString;
-        SPKNotify(kSPKNotificationCopyLink, @"Copied link", nil, @"copy_filled",
+        SPKNotify(kSPKNotificationCopyLink, @"Copied link", nil, @"link",
                   SPKNotificationToneSuccess);
         return;
     }

@@ -62,7 +62,7 @@ static void SPKMediaDMNotify(NSString *title, NSString *message, BOOL success) {
     SPKNotify(kSPKNotificationDownloadShare,
               title,
               message,
-              success ? @"checkmark_circle" : @"error_filled",
+              success ? @"messages" : @"error",
               success ? SPKNotificationToneSuccess : SPKNotificationToneError);
 }
 

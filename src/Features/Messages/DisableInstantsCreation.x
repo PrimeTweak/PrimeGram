@@ -91,7 +91,7 @@ static void SPKQuickSnapNotifyBlocked(void) {
     SPKNotify(kSPKNotificationInstantsCaptureBlocked,
               @"Instant capture blocked",
               nil,
-              @"lock_filled",
+              @"lock",
               SPKNotificationToneInfo);
 }
 

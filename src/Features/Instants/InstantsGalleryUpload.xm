@@ -253,8 +253,7 @@ static void SPKInstantsImportPickedVideoAsync(NSURL *sourceURL, void (^completio
                 [pill dismiss];
             } else {
                 [pill showErrorWithTitle:@"Could not open the video"
-                                subtitle:@"The picked file could not be read."
-                                    icon:nil];
+                                subtitle:@"The picked file could not be read."];
             }
             completion(localURL);
         });

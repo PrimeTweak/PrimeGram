@@ -844,7 +844,7 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
     SPKNotify(kSPKNotificationStorySeenUserRule,
               [NSString stringWithFormat:@"Removed @%@", username],
               SPKStoryManualSeenListTitle(self.manualSeenEnabled),
-              @"circle_check_filled",
+              @"user_unfollow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }
@@ -940,7 +940,7 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
     SPKNotify(kSPKNotificationStorySeenUserRule,
               [NSString stringWithFormat:@"Added @%@", username],
               SPKStoryManualSeenListTitle(self.manualSeenEnabled),
-              @"circle_check_filled",
+              @"user_follow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }

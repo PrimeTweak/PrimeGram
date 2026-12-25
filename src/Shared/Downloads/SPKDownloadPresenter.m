@@ -2,6 +2,7 @@
 #import "SPKDownloadService.h"
 
 #import "../../Utils.h"
+#import "../Gallery/SPKGalleryFile.h"
 #import "../Gallery/SPKGalleryViewController.h"
 #import "../UI/SPKNotificationCenter.h"
 #import "SPKDownloadJob.h"
@@ -239,18 +240,7 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
             [self.activePill updateProgressTitle:title subtitle:subtitle];
 
             float progress = [self displayProgressForJob:focusedJob];
-            SPKDownloadItem *primary = focusedJob.items.firstObject;
-            if (primary.totalBytesExpected > 0 && primary.bytesWritten > 0) {
-                [self.activePill setProgress:progress
-                                bytesWritten:primary.bytesWritten
-                          totalBytesExpected:primary.totalBytesExpected
-                                    animated:YES];
-            } else {
-                [self.activePill setProgress:progress
-                                bytesWritten:0
-                          totalBytesExpected:0
-                                    animated:YES];
-            }
+            [self.activePill setProgress:progress animated:YES];
         }
     } else {
         // The end of a very short download can arrive before its start.
@@ -294,110 +284,116 @@ static NSArray<NSURL *> *SPKDownloadSucceededFileURLsForJob(SPKDownloadJob *job)
         UIPasteboard.generalPasteboard.items = items;
 }
 
+// The first file that was saved, in place of the icon.
+- (void)showThumbnailOfJob:(SPKDownloadJob *)job {
+    NSURL *fileURL = SPKDownloadSucceededFileURLsForJob(job).firstObject;
+    if (!fileURL)
+        return;
+    SPKGalleryMediaType type = [SPKGalleryFile inferMediaTypeFromFileURL:fileURL];
+    if (type == SPKGalleryMediaTypeAudio)
+        return;
+    __weak SPKNotificationPillView *weakPill = self.activePill;
+    [SPKGalleryFile generateThumbnailForURL:fileURL
+                                  mediaType:type
+                                       size:CGSizeMake(120.0, 120.0)
+                                 completion:^(UIImage *thumbnail) {
+                                     if (thumbnail && !weakPill.running)
+                                         [weakPill setPicture:thumbnail round:NO];
+                                 }];
+}
+
 - (void)showTerminalOnActivePillForJob:(SPKDownloadJob *)job {
     if (!self.activePill)
         return;
     __weak typeof(self) weakSelf = self;
-    NSString *title = nil;
-    NSString *subtitle = nil;
     void (^openHistory)(void) = ^{
         if (weakSelf.openHistoryForJobID)
             weakSelf.openHistoryForJobID(nil);
     };
 
-    if (job.request.finalizeAsBatchShare && job.state == SPKDownloadStateSucceeded) {
-        [self presentBatchShareForJob:job];
-    } else if (job.request.finalizeAsBatchClipboard && job.state == SPKDownloadStateSucceeded) {
-        [self copyBatchToClipboardForJob:job];
-    }
-
     // Everything else is a failure, so a missing file is never said to be saved.
-    if (job.state != SPKDownloadStateSucceeded && job.state != SPKDownloadStateCancelled) {
-        NSString *message = job.items.firstObject.error.localizedDescription ?: @"Could not download";
-        [self.activePill showErrorWithTitle:job.state == SPKDownloadStatePartial ? @"Could not download everything" : @"Could not download"
-                                   subtitle:message
-                                       icon:nil];
-        self.activePill.onTapWhenCompleted = openHistory;
+    if (job.state == SPKDownloadStateCancelled) {
+        [self.activePill showInfoWithTitle:@"Download cancelled" subtitle:nil icon:SPKNotificationIconNamed(@"download_off")];
+        [self.activePill setActionTitle:@"View" handler:openHistory];
         return;
     }
-    if (job.state == SPKDownloadStateCancelled) {
-        [self.activePill showInfoWithTitle:@"Download cancelled" subtitle:@"Tap to open Download history" icon:nil];
-        self.activePill.onTapWhenCompleted = openHistory;
+    if (job.state != SPKDownloadStateSucceeded) {
+        NSString *jobID = job.jobID;
+        [self.activePill showErrorWithTitle:job.state == SPKDownloadStatePartial ? @"Could not download everything" : @"Could not download"
+                                   subtitle:job.items.firstObject.error.localizedDescription];
+        [self.activePill setActionTitle:@"Retry"
+                                handler:^{
+                                    [[SPKDownloadService shared] retryJobID:jobID];
+                                }];
+        self.activePill.onTap = openHistory;
         return;
     }
 
-    // The final text depends on the destination.
+    if (job.request.finalizeAsBatchShare)
+        [self presentBatchShareForJob:job];
+    else if (job.request.finalizeAsBatchClipboard)
+        [self copyBatchToClipboardForJob:job];
+
+    // The text, the icon and the button depend on the destination.
+    NSString *title = nil;
+    NSString *icon = @"download";
+    void (^view)(void) = openHistory;
+    NSUInteger count = [self completedItemCount:job];
     switch (job.request.destination) {
     case SPKDownloadDestinationPhotos:
         title = @"Saved to Photos";
-        subtitle = @"Tap to open Photos";
-        self.activePill.onTapWhenCompleted = ^{
+        icon = @"photo";
+        view = ^{
             [SPKUtils openPhotosApp];
         };
         break;
     case SPKDownloadDestinationGallery:
         title = @"Saved to Gallery";
-        subtitle = @"Tap to open Gallery";
-        self.activePill.onTapWhenCompleted = ^{
+        icon = @"sparkle_gallery";
+        view = ^{
             [SPKGalleryViewController presentGallery];
         };
         break;
     case SPKDownloadDestinationShare:
+        icon = @"share";
         if (job.request.finalizeAsBatchShare) {
-            NSUInteger count = [self completedItemCount:job];
-            title = count > 1
-                        ? [NSString stringWithFormat:@"Shared %lu items", (unsigned long)count]
-                        : @"Shared";
-            subtitle = @"Tap to open Download history";
-            self.activePill.onTapWhenCompleted = openHistory;
+            title = count > 1 ? [NSString stringWithFormat:@"Shared %lu items", (unsigned long)count] : @"Shared";
         } else {
             title = @"Ready to share";
-            subtitle = nil;
-            self.activePill.onTapWhenCompleted = nil;
+            view = nil;
         }
         break;
     case SPKDownloadDestinationClipboard:
+        icon = @"copy";
+        view = nil;
         if (job.request.finalizeAsBatchClipboard) {
-            NSUInteger count = [self completedItemCount:job];
-            title = count > 1
-                        ? [NSString stringWithFormat:@"Copied %lu items", (unsigned long)count]
-                        : @"Copied";
-        } else {
-            SPKDownloadItem *first = job.items.firstObject;
-            switch (first.mediaKind) {
-            case SPKDownloadMediaKindVideo:
-                title = @"Copied video";
-                break;
-            case SPKDownloadMediaKindAudio:
-                title = @"Copied audio";
-                break;
-            case SPKDownloadMediaKindImage:
-                title = @"Copied photo";
-                break;
-            default:
-                title = @"Copied";
-                break;
-            }
+            title = count > 1 ? [NSString stringWithFormat:@"Copied %lu items", (unsigned long)count] : @"Copied";
+            break;
         }
-        subtitle = nil;
-        self.activePill.onTapWhenCompleted = nil;
+        switch (job.items.firstObject.mediaKind) {
+        case SPKDownloadMediaKindVideo:
+            title = @"Copied video";
+            break;
+        case SPKDownloadMediaKindAudio:
+            title = @"Copied audio";
+            break;
+        case SPKDownloadMediaKindImage:
+            title = @"Copied photo";
+            break;
+        default:
+            title = @"Copied";
+            break;
+        }
         break;
     case SPKDownloadDestinationCacheOnly:
     default:
-        if (job.items.count > 1) {
-            NSUInteger count = [self completedItemCount:job];
-            title = [NSString stringWithFormat:@"%lu items saved", (unsigned long)count];
-            subtitle = @"Tap to open Download history";
-            self.activePill.onTapWhenCompleted = openHistory;
-        } else {
-            title = @"Download complete";
-            subtitle = @"Tap to open Download history";
-            self.activePill.onTapWhenCompleted = openHistory;
-        }
+        title = job.items.count > 1 ? [NSString stringWithFormat:@"%lu items saved", (unsigned long)count] : @"Download complete";
         break;
     }
 
-    [self.activePill showSuccessWithTitle:title subtitle:subtitle icon:nil];
+    [self.activePill showSuccessWithTitle:title subtitle:nil icon:SPKNotificationIconNamed(icon)];
+    [self.activePill setActionTitle:@"View" handler:view];
+    [self showThumbnailOfJob:job];
 }
 
 - (void)dismissProgress {

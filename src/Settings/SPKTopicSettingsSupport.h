@@ -82,7 +82,6 @@ UIMenu *SPKPlaybackSpeedScopeMenu(NSString *defaultsKey);
 UIMenu *SPKCacheAutoClearMenu(void);
 UIMenu *SPKLinkOpeningModeMenu(void);
 UIMenu *SPKNotificationProgressSubtitleStyleMenu(void);
-UIMenu *SPKNotificationStyleMenu(void);
 UIMenu *SPKNotificationPillPositionMenu(void);
 UIMenu *SPKMediaVideoQualityMenu(void);
 UIMenu *SPKMediaPhotoQualityMenu(void);

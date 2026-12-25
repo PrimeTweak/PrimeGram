@@ -236,7 +236,7 @@ static void SPKHiddenChatsMuteThreadId(NSString *threadId) {
                                                      SPKNotify(kSPKNotificationDirectHiddenChat,
                                                                @"Could not mute this chat",
                                                                @"It is hidden, but its notifications still arrive",
-                                                               @"error_filled",
+                                                               @"error",
                                                                SPKNotificationToneError);
                                                      return;
                                                  }

@@ -181,7 +181,7 @@
     [self reloadRows];
     if (self.onDidDelete)
         self.onDidDelete();
-    SPKNotify(kSPKNotificationGalleryBulkDelete, [NSString stringWithFormat:@"Deleted %lu file%@", (unsigned long)files.count, files.count == 1 ? @"" : @"s"], nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationGalleryBulkDelete, [NSString stringWithFormat:@"Deleted %lu file%@", (unsigned long)files.count, files.count == 1 ? @"" : @"s"], nil, @"trash", SPKNotificationToneSuccess);
 }
 
 @end

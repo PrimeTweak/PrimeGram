@@ -100,7 +100,7 @@
                                                                           videoURL:videoURL
                                                                    qualityOverride:nil];
     if (!plan) {
-        SPKNotify(@"spk.trim.entry", @"No video to trim", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationTrim, @"No video to trim", nil, @"info", SPKNotificationToneInfo);
         [entry finish];
         return;
     }
@@ -234,7 +234,7 @@
         BOOL gotFile = self.downloadedURLs.count > 0 &&
                        [[NSFileManager defaultManager] fileExistsAtPath:self.downloadedURLs.lastObject.path];
         if (error || !gotFile) {
-            [self.prepPill showError:error.localizedDescription ?: @"Could not download the video."];
+            [self.prepPill showErrorWithTitle:@"Could not download the video" subtitle:error.localizedDescription];
             self.prepPill = nil;
             [self cleanupAndFinish];
             return;

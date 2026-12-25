@@ -198,7 +198,7 @@ static void SPKDMRunAudioAction(id viewModel, SPKAudioAction action, NSString *n
         SPKNotify(kSPKNotificationDownloadShare,
                   @"Could not find the audio",
                   @"The link may have expired: open the chat again and retry.",
-                  @"error_filled",
+                  @"error",
                   SPKNotificationToneError);
         return;
     }
@@ -225,7 +225,7 @@ static void SPKDMPresentDownloadAudioActionsForViewModel(id viewModel) {
         SPKNotify(kSPKNotificationDownloadShare,
                   @"Could not find the audio",
                   @"The link may have expired: open the chat again and retry.",
-                  @"error_filled",
+                  @"error",
                   SPKNotificationToneError);
         return;
     }

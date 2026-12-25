@@ -7,6 +7,7 @@
 #import "../Account/SPKAccountManager.h"
 #import "../ActionButton/ActionButtonLookupUtils.h"
 #import "../AutoSave/SPKAutoSaveFilter.h"
+#import "../Avatars/SPKAvatarCache.h"
 #import "../UI/SPKDialog.h"
 #import "../UI/SPKNotificationCenter.h"
 #import "SPKDirectHiddenChats.h"
@@ -66,18 +67,23 @@ static BOOL SPKPresenceToggleUser(NSDictionary *user) {
     });
 }
 
+static NSDictionary *SPKPresenceEntry(NSString *pk) {
+    for (NSDictionary *entry in SPKAutoSaveFilterList(SPKPresenceFilterConfig())) {
+        if ([SPKStringFromValue(entry[@"pk"]) isEqualToString:pk])
+            return entry;
+    }
+    return nil;
+}
+
+static NSString *SPKPresenceUsername(NSString *pk) {
+    NSString *username = SPKStringFromValue(SPKPresenceEntry(pk)[@"username"]);
+    return username.length > 0 ? username : spkDirectUserResolverUsernameForPK(pk);
+}
+
 // "@name", or the full name when it is preferred.
 static NSString *SPKPresenceName(NSString *pk, BOOL prefersFullName) {
-    NSString *username = nil, *fullName = nil;
-    for (NSDictionary *entry in SPKAutoSaveFilterList(SPKPresenceFilterConfig())) {
-        if ([SPKStringFromValue(entry[@"pk"]) isEqualToString:pk]) {
-            username = SPKStringFromValue(entry[@"username"]);
-            fullName = SPKStringFromValue(entry[@"fullName"]);
-            break;
-        }
-    }
-    if (username.length == 0)
-        username = spkDirectUserResolverUsernameForPK(pk);
+    NSString *username = SPKPresenceUsername(pk);
+    NSString *fullName = SPKStringFromValue(SPKPresenceEntry(pk)[@"fullName"]);
     NSString *handle = username.length > 0 ? [@"@" stringByAppendingString:username] : nil;
     fullName = fullName.length > 0 ? fullName : nil;
     return (prefersFullName ? fullName ?: handle : handle ?: fullName) ?: @"Someone";
@@ -119,7 +125,21 @@ static void SPKPresenceAnnounce(NSString *identifier, NSString *icon, NSString *
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *groupName = SPKPresenceGroupName(threadID);
         if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-            SPKNotify(identifier, [NSString stringWithFormat:@"%@ %@", SPKPresenceName(pk, NO), event], groupName, icon, SPKNotificationToneInfo);
+            NSString *title = [NSString stringWithFormat:@"%@ %@", SPKPresenceName(pk, NO), event];
+            __block BOOL announced = NO;
+            void (^announce)(UIImage *) = ^(UIImage *picture) {
+                if (announced)
+                    return;
+                announced = YES;
+                SPKNotifyWithAction(identifier, title, groupName, icon, picture, SPKNotificationToneInfo, @"Open", ^{
+                    [SPKUtils openInstagramProfileForUser:nil pk:pk username:SPKPresenceUsername(pk) fromViewController:topMostController()];
+                });
+            };
+            // Their picture, unless it takes too long to load.
+            [[SPKAvatarCache shared] avatarForPK:pk urlString:SPKPresenceEntry(pk)[@"profilePicUrl"] completion:announce];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                announce(nil);
+            });
         } else if ([SPKUtils getBoolPref:@"msgs_presence_background_notification"]) {
             NSString *body = [[event substringToIndex:1].uppercaseString stringByAppendingString:[event substringFromIndex:1]];
             SPKBackgroundNotificationPost(SPKPresenceName(pk, YES), groupName, body, groupName ? threadID : nil);
@@ -205,7 +225,7 @@ void SPKPresenceHandleUpdate(NSString *pk, BOOL isActive, NSNumber *shownBefore)
             return;
         sAnnounced[pk] = @(isActive);
         if (isActive)
-            SPKPresenceAnnounce(kSPKNotificationPresenceOnline, @"circle_check_filled", pk, @"is online", nil);
+            SPKPresenceAnnounce(kSPKNotificationPresenceOnline, @"circle_check", pk, @"is online", nil);
         else
             SPKPresenceAnnounce(kSPKNotificationPresenceOffline, @"circle_xmark", pk, @"went offline", nil);
     });
@@ -375,7 +395,7 @@ void SPKPresenceToggleChat(SPKDirectThreadContext *context) {
     SPKNotify(kSPKNotificationPresenceUserRule,
               added ? @"Activity notifications on" : @"Activity notifications off",
               SPKDirectHandleNameForThreadContext(context),
-              @"circle_check_filled",
+              @"user_check",
               SPKNotificationToneSuccess);
 }
 
@@ -474,7 +494,7 @@ void SPKPresenceToggleChat(SPKDirectThreadContext *context) {
                                      SPKNotify(kSPKNotificationPresenceUserRule,
                                                [NSString stringWithFormat:@"Added @%@", foundName],
                                                @"Activity notifications",
-                                               @"circle_check_filled",
+                                               @"user_follow",
                                                SPKNotificationToneSuccess);
                                      [weakSelf reloadItems];
                                  }];

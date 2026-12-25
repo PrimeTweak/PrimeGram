@@ -35,8 +35,6 @@ SPK_NOTIF_CONST(kSPKNotificationDownloadAllShare, "download_all_share");
 SPK_NOTIF_CONST(kSPKNotificationDownloadAllGallery, "download_all_gallery");
 SPK_NOTIF_CONST(kSPKNotificationDownloadAllClipboard, "download_all_clipboard");
 SPK_NOTIF_CONST(kSPKNotificationDownloadAllLinks, "download_all_links");
-SPK_NOTIF_CONST(kSPKNotificationDownloadQueueFinished, "download_queue_finished");
-SPK_NOTIF_CONST(kSPKNotificationQueuedDownloadFailed, "queued_download_failed");
 SPK_NOTIF_CONST(kSPKNotificationExpand, "expand");
 SPK_NOTIF_CONST(kSPKNotificationViewThumbnail, "view_thumbnail");
 SPK_NOTIF_CONST(kSPKNotificationCopyCaption, "copy_caption");
@@ -87,6 +85,8 @@ SPK_NOTIF_CONST(kSPKNotificationMediaPreviewSaveGallery, "media_preview_save_gal
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewShare, "media_preview_share");
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewCopy, "media_preview_copy");
 SPK_NOTIF_CONST(kSPKNotificationMediaPreviewDeleteGallery, "media_preview_delete_gallery");
+SPK_NOTIF_CONST(kSPKNotificationTrim, "trim_save");
+SPK_NOTIF_CONST(kSPKNotificationPhotoEdit, "edit_save");
 
 SPK_NOTIF_CONST(kSPKNotificationGalleryOpenOriginal, "gallery_open_original");
 SPK_NOTIF_CONST(kSPKNotificationGalleryOpenProfile, "gallery_open_profile");
@@ -96,6 +96,7 @@ SPK_NOTIF_CONST(kSPKNotificationGalleryBulkDelete, "gallery_bulk_delete");
 SPK_NOTIF_CONST(kSPKNotificationGalleryImport, "gallery_import");
 
 SPK_NOTIF_CONST(kSPKNotificationSettingChange, "setting_change");
+SPK_NOTIF_CONST(kSPKNotificationAppIcon, "app_icon");
 SPK_NOTIF_CONST(kSPKNotificationSettingsExport, "settings_export");
 SPK_NOTIF_CONST(kSPKNotificationSettingsImport, "settings_import");
 SPK_NOTIF_CONST(kSPKNotificationSettingsClearCache, "settings_clear_cache");
@@ -115,54 +116,67 @@ SPK_NOTIF_CONST(kSPKNotificationFlexUnavailable, "flex_unavailable");
 #undef SPK_NOTIF_CONST
 
 NSString *const kSPKNotificationPillDurationKey = @"notifs_pill_duration";
-NSString *const kSPKNotificationPillGlowEnabledKey = @"notifs_pill_glow";
 // The vibration of messages only.
 NSString *const kSPKNotificationHapticsEnabledKey = @"notifs_haptics";
-NSString *const kSPKNotificationPillLiquidGlassEnabledKey = @"notifs_pill_liquid_glass";
 NSString *const kSPKNotificationProgressSubtitleStyleKey = @"notifs_progress_subtitle_style";
 NSString *const kSPKNotificationPillPositionKey = @"notifs_pill_position";
-NSString *const kSPKNotificationStyleKey = @"notifs_style";
 
 static CGFloat const kSPKNotificationStackSpacing = 8.0;
 static CGFloat const kSPKNotificationTopMargin = 8.0;
-// Above Instagram's tab bar.
-static CGFloat const kSPKNotificationBottomMargin = 60.0;
-// Where Instagram shows its own.
-static CGFloat const kSPKNotificationInstagramBottomMargin = 57.0;
-static NSTimeInterval const kSPKNotificationInsertDuration = 0.55;
-static NSTimeInterval const kSPKNotificationInstagramFadeInDuration = 0.15;
+// Where Instagram shows its own, above its tab bar.
+static CGFloat const kSPKNotificationBottomMargin = 57.0;
 static NSTimeInterval const kSPKNotificationDefaultPillDuration = 1.5;
 static NSTimeInterval const kSPKNotificationMinPillDuration = 0.5;
 static NSTimeInterval const kSPKNotificationMaxPillDuration = 5.0;
-static NSUInteger const kSPKNotificationMaxQueuedToasts = 3;
-// Closer when the keyboard is open.
-static CGFloat const kSPKNotificationKeyboardMargin = 12.0;
+// Enough time to reach a button.
+static NSTimeInterval const kSPKNotificationMinButtonDuration = 3.0;
+// What a banner keeps when another one waits.
+static NSTimeInterval const kSPKNotificationMinWaitedDuration = 0.8;
+// Above the keyboard or a sheet.
+static CGFloat const kSPKNotificationObstacleMargin = 12.0;
+static CGFloat const kSPKNotificationMinRoomAboveSheet = 90.0;
 
 // Where the keyboard is, known from the start.
 static CGRect sSPKNotificationKeyboardScreenFrame = {{INFINITY, INFINITY}, {0, 0}};
 
 @interface SPKNotificationSlot : NSObject
 @property (nonatomic, strong) SPKNotificationPillView *pill;
-@property (nonatomic, strong) NSLayoutConstraint *topConstraint;
 @property (nonatomic, copy) NSString *identifier;
-@property (nonatomic, assign) BOOL progress;
 @property (nonatomic, strong) NSTimer *timer;
+@property (nonatomic, assign) CFTimeInterval shownAt;
 // The same message is not shown twice.
 @property (nonatomic, copy) NSString *contentKey;
+// The banner of some work, even once it is over.
+@property (nonatomic, assign) BOOL followsWork;
 @end
 
 @implementation SPKNotificationSlot
 
 // Starts again when the message is shown again.
 - (void)restartDismissTimer {
+    self.shownAt = CACurrentMediaTime();
+    [self dismissAfter:SPKNotificationPillDuration() atLeast:kSPKNotificationMinButtonDuration];
+}
+
+// Another message waits for the place.
+- (void)makeRoom {
+    NSTimeInterval left = kSPKNotificationMinWaitedDuration - (CACurrentMediaTime() - self.shownAt);
+    [self dismissAfter:MAX(0.0, left) atLeast:0.0];
+}
+
+// The button may come after the message, so it is looked for at the end.
+- (void)dismissAfter:(NSTimeInterval)delay atLeast:(NSTimeInterval)buttonDuration {
     [self.timer invalidate];
     __weak typeof(self) weakSelf = self;
-    self.timer = [NSTimer scheduledTimerWithTimeInterval:SPKNotificationPillDuration()
+    self.timer = [NSTimer scheduledTimerWithTimeInterval:delay
                                                  repeats:NO
                                                    block:^(__unused NSTimer *timer) {
-                                                       SPKNotificationPillView *pill = weakSelf.pill;
-                                                       if (pill.superview)
-                                                           [pill dismiss];
+                                                       SPKNotificationSlot *slot = weakSelf;
+                                                       NSTimeInterval left = buttonDuration - (CACurrentMediaTime() - slot.shownAt);
+                                                       if (slot.pill.hasButton && left > 0.05)
+                                                           [slot dismissAfter:left atLeast:0.0];
+                                                       else
+                                                           [slot.pill dismiss];
                                                    }];
 }
 
@@ -287,6 +301,8 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
               kSPKNotificationMediaPreviewShare,
               kSPKNotificationMediaPreviewCopy,
               kSPKNotificationMediaPreviewDeleteGallery,
+              kSPKNotificationTrim,
+              kSPKNotificationPhotoEdit,
               kSPKNotificationMediaEncodingLogs,
           ]},
         @{@"title" : @"Gallery",
@@ -303,6 +319,7 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
               kSPKNotificationSettingsExport,
               kSPKNotificationSettingsImport,
               kSPKNotificationSettingsClearCache,
+              kSPKNotificationAppIcon,
               kSPKNotificationCopyDescription,
               kSPKNotificationCopyNoteText,
               kSPKNotificationStoryMentionsCopyUsername,
@@ -320,12 +337,9 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void) {
 
 NSDictionary<NSString *, id> *SPKNotificationDefaultPreferences(void) {
     NSMutableDictionary *defaults = [@{
-        kSPKNotificationPillGlowEnabledKey : @YES,
-        kSPKNotificationPillLiquidGlassEnabledKey : @NO,
         kSPKNotificationPillDurationKey : @(kSPKNotificationDefaultPillDuration),
         kSPKNotificationProgressSubtitleStyleKey : @"both",
-        kSPKNotificationPillPositionKey : @"top",
-        kSPKNotificationStyleKey : @"pill",
+        kSPKNotificationPillPositionKey : @"bottom",
         kSPKNotificationHapticsEnabledKey : @YES,
     } mutableCopy];
 
@@ -367,10 +381,10 @@ static NSString *SPKNotificationSectionForIdentifier(NSString *identifier) {
     return map[identifier ?: @""];
 }
 
-// One switch for the group.
+// One switch for the group. A message without a group always shows.
 BOOL SPKNotificationIsEnabled(NSString *identifier) {
     NSString *section = SPKNotificationSectionForIdentifier(identifier);
-    return section && [SPKUtils getBoolPref:SPKPrefNotificationSectionKey(section)];
+    return !section || [SPKUtils getBoolPref:SPKPrefNotificationSectionKey(section)];
 }
 
 NSTimeInterval SPKNotificationPillDuration(void) {
@@ -381,104 +395,38 @@ NSTimeInterval SPKNotificationPillDuration(void) {
     return MIN(kSPKNotificationMaxPillDuration, MAX(kSPKNotificationMinPillDuration, duration));
 }
 
-BOOL SPKNotificationUsesInstagramStyle(void) {
-    return [[SPKUtils getStringPref:kSPKNotificationStyleKey] isEqualToString:@"instagram"];
+BOOL SPKNotificationShowsAtBottom(void) {
+    return ![[SPKUtils getStringPref:kSPKNotificationPillPositionKey] isEqualToString:@"top"];
 }
 
-UIImage *SPKNotificationIconNamed(NSString *iconResource, BOOL instagramStyle) {
-    if (iconResource.length == 0)
+UIImage *SPKNotificationIconNamed(NSString *name) {
+    if (name.length == 0)
         return nil;
-    NSString *name = iconResource;
-    if (instagramStyle) {
-        NSString *base = [name hasSuffix:@"_filled"] ? [name substringToIndex:name.length - @"_filled".length] : name;
-        NSString *outline = [base stringByAppendingString:@"_outline"];
-        if ([SPKAssetUtils resolvedInstagramIconNameForName:outline].length > 0)
-            name = outline;
-        else if (base.length < name.length && [SPKAssetUtils resolvedInstagramIconNameForName:base].length > 0)
-            name = base;
-    }
     return [SPKAssetUtils instagramIconNamed:name
-                                   pointSize:instagramStyle ? kSPKNotificationInstagramIconSize : 16.0
+                                   pointSize:kSPKNotificationIconSize
                                renderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
-void SPKNotificationTriggerHaptic(NSString *identifier, SPKNotificationTone tone) {
-    if (!SPKNotificationSectionForIdentifier(identifier))
+// Two options turn it off: one for the whole tweak, one for the banners.
+static void SPKNotificationPlayHaptic(SPKNotificationTone tone) {
+    if ([SPKUtils getBoolPref:@"general_disable_haptics"] || ![SPKUtils getBoolPref:kSPKNotificationHapticsEnabledKey])
         return;
-    // Two options: one for the whole tweak, one for messages.
-    if ([SPKUtils getBoolPref:@"general_disable_haptics"])
-        return;
-    if (![SPKUtils getBoolPref:kSPKNotificationHapticsEnabledKey])
-        return;
-    if (!SPKNotificationIsEnabled(identifier))
-        return;
-
-    dispatch_block_t trigger = ^{
-        switch (tone) {
-        case SPKNotificationToneSuccess: {
-            UINotificationFeedbackGenerator *haptic = [[UINotificationFeedbackGenerator alloc] init];
-            [haptic notificationOccurred:UINotificationFeedbackTypeSuccess];
-            break;
-        }
-        case SPKNotificationToneError: {
-            UINotificationFeedbackGenerator *haptic = [[UINotificationFeedbackGenerator alloc] init];
-            [haptic notificationOccurred:UINotificationFeedbackTypeError];
-            break;
-        }
-        case SPKNotificationToneInfo:
-        default: {
-            UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
-            [haptic impactOccurred];
-            break;
-        }
-        }
-    };
-
-    if (NSThread.isMainThread)
-        trigger();
+    if (tone == SPKNotificationToneInfo)
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
     else
-        dispatch_async(dispatch_get_main_queue(), trigger);
-}
-
-SPKNotificationTone SPKNotificationToneForIconResource(NSString *iconResource) {
-    if ([iconResource isEqualToString:@"error_filled"] ||
-        [iconResource isEqualToString:@"error_circle_filled"])
-        return SPKNotificationToneError;
-    if ([iconResource isEqualToString:@"circle_check_filled"] ||
-        [iconResource isEqualToString:@"copy_filled"]) {
-        return SPKNotificationToneSuccess;
-    }
-    return SPKNotificationToneInfo;
-}
-
-static NSString *SPKNotificationIconResourceForTone(NSString *iconResource, SPKNotificationTone tone) {
-    switch (tone) {
-    case SPKNotificationToneSuccess:
-        return @"circle_check_filled";
-    case SPKNotificationToneError:
-        return @"error_filled";
-    case SPKNotificationToneInfo:
-    default:
-        return iconResource.length ? iconResource : @"info_filled";
-    }
+        [[UINotificationFeedbackGenerator new] notificationOccurred:tone == SPKNotificationToneError ? UINotificationFeedbackTypeError
+                                                                                                     : UINotificationFeedbackTypeSuccess];
 }
 
 @interface SPKNotificationCenter ()
 @property (nonatomic, strong) NSMutableArray<SPKNotificationSlot *> *visible;
-@property (nonatomic, strong) NSMutableArray<NSDictionary *> *queue;
+@property (nonatomic, strong) NSMutableArray<SPKNotificationSlot *> *queue;
 @property (nonatomic, strong) SPKNotificationPassthroughWindow *overlayWindow;
 @property (nonatomic, strong) SPKNotificationOverlayRootViewController *overlayRoot;
+// Where the banners are.
+@property (nonatomic, weak) UIView *host;
 // The message shown before a download.
 @property (nonatomic, weak) SPKNotificationPillView *transientProgressPill;
-// The one that is closing.
-@property (nonatomic, weak) SPKNotificationPillView *departingTransientPill;
-- (void)notifyIdentifier:(NSString *)identifier
-                   title:(NSString *)title
-                subtitle:(NSString *)subtitle
-            iconResource:(NSString *)iconResource
-                    tone:(SPKNotificationTone)tone
-           triggerHaptic:(BOOL)triggerHaptic
-                   onTap:(void (^)(void))onTap;
 @end
 
 // YES when the settings are open, so no message offers to open them.
@@ -503,7 +451,7 @@ static BOOL SPKNotifTreeHasClass(UIViewController *vc, Class cls, NSMutableSet *
     return NO;
 }
 
-static BOOL SPKManualSeenSettingsUIVisible(void) {
+static BOOL SPKSettingsAreOpen(void) {
     Class cls = NSClassFromString(@"SPKSettingsViewController");
     if (!cls)
         return NO;
@@ -547,7 +495,7 @@ static BOOL SPKManualSeenSettingsUIVisible(void) {
                           delay:0
                         options:(UIViewAnimationOptions)curve << 16 | UIViewAnimationOptionBeginFromCurrentState
                      animations:^{
-                         [center.overlayRoot.view layoutIfNeeded];
+                         [center.host layoutIfNeeded];
                      }
                      completion:nil];
 }
@@ -642,90 +590,88 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
         dispatch_async(dispatch_get_main_queue(), block);
 }
 
-// The height of the keyboard.
-- (CGFloat)keyboardLift {
-    UIView *host = self.overlayRoot.view;
-    UIScreen *screen = host.window.screen;
-    if (!host.window || !screen || CGRectIsNull(sSPKNotificationKeyboardScreenFrame) || CGRectIsEmpty(sSPKNotificationKeyboardScreenFrame))
-        return 0.0;
-    CGRect keyboard = [host convertRect:sSPKNotificationKeyboardScreenFrame fromCoordinateSpace:screen.coordinateSpace];
-    if (CGRectGetWidth(keyboard) < CGRectGetWidth(host.bounds) - 1.0 || CGRectGetMinY(keyboard) >= CGRectGetMaxY(host.bounds))
-        return 0.0;
-    CGFloat safeBottom = CGRectGetMaxY(host.bounds) - host.safeAreaInsets.bottom;
-    return MAX(0.0, safeBottom - CGRectGetMinY(keyboard));
+// The keyboard, when it is open.
+- (CGRect)keyboardFrame {
+    UIScreen *screen = self.host.window.screen;
+    if (!screen || CGRectIsNull(sSPKNotificationKeyboardScreenFrame) || CGRectIsEmpty(sSPKNotificationKeyboardScreenFrame))
+        return CGRectNull;
+    CGRect frame = [self.host convertRect:sSPKNotificationKeyboardScreenFrame fromCoordinateSpace:screen.coordinateSpace];
+    return CGRectGetWidth(frame) < CGRectGetWidth(self.host.bounds) - 1.0 ? CGRectNull : frame;
 }
 
-- (CGFloat)baseBottomMargin {
-    return SPKNotificationUsesInstagramStyle() ? kSPKNotificationInstagramBottomMargin : kSPKNotificationBottomMargin;
+// A sheet that leaves enough room above it.
+- (CGRect)sheetFrame {
+    UIViewController *top = topMostController();
+    if (!top.presentingViewController || top.isBeingDismissed)
+        return CGRectNull;
+    UIView *sheet = top.sheetPresentationController.presentedView;
+    UIScreen *screen = self.host.window.screen;
+    if (!sheet.window || !screen)
+        return CGRectNull;
+    CGRect frame = [self.host convertRect:[sheet convertRect:sheet.bounds toCoordinateSpace:screen.coordinateSpace]
+                      fromCoordinateSpace:screen.coordinateSpace];
+    CGFloat room = CGRectGetMinY(frame) - self.host.safeAreaInsets.top;
+    return room < kSPKNotificationMinRoomAboveSheet ? CGRectNull : frame;
 }
 
-// How much the messages moved up.
-- (CGFloat)bottomStackLift {
-    CGFloat lift = [self keyboardLift];
-    return lift > 0.0 ? MAX(0.0, lift + kSPKNotificationKeyboardMargin - [self baseBottomMargin]) : 0.0;
-}
-
-- (CGFloat)offsetForIndex:(NSUInteger)index {
-    BOOL isBottom = [[SPKUtils getStringPref:kSPKNotificationPillPositionKey] isEqualToString:@"bottom"];
-    CGFloat offset = isBottom ? [self baseBottomMargin] : kSPKNotificationTopMargin;
-    if (isBottom)
-        offset += [self bottomStackLift];
-    for (NSUInteger i = 0; i < index && i < self.visible.count; i++) {
-        SPKNotificationPillView *pill = self.visible[i].pill;
-        CGFloat height = CGRectGetHeight(pill.bounds);
-        if (height < 1.0)
-            height = 52.0;
-        offset += height + kSPKNotificationStackSpacing;
+// How far above the safe area the keyboard or a sheet goes. Instagram's own messages avoid
+// them too.
+- (CGFloat)obstacleHeight {
+    CGFloat safeBottom = CGRectGetMaxY(self.host.bounds) - self.host.safeAreaInsets.bottom;
+    CGFloat top = safeBottom;
+    for (NSValue *frame in @[ @([self keyboardFrame]), @([self sheetFrame]) ]) {
+        if (!CGRectIsNull(frame.CGRectValue))
+            top = MIN(top, CGRectGetMinY(frame.CGRectValue));
     }
-    return offset;
+    return safeBottom - top;
 }
 
 - (void)relayout {
-    BOOL isBottom = [[SPKUtils getStringPref:kSPKNotificationPillPositionKey] isEqualToString:@"bottom"];
-    CGFloat bottomLift = isBottom ? [self bottomStackLift] : 0.0;
-    for (NSUInteger i = 0; i < self.visible.count; i++) {
-        CGFloat offset = [self offsetForIndex:i];
-        self.visible[i].topConstraint.constant = isBottom ? -offset : offset;
-        self.visible[i].pill.presentationBottomLift = bottomLift;
+    BOOL atBottom = SPKNotificationShowsAtBottom();
+    CGFloat obstacle = atBottom ? [self obstacleHeight] : 0.0;
+    CGFloat offset = atBottom ? MAX(kSPKNotificationBottomMargin, obstacle > 0.0 ? obstacle + kSPKNotificationObstacleMargin : 0.0)
+                              : kSPKNotificationTopMargin;
+    UIEdgeInsets safeArea = self.host.window.safeAreaInsets;
+    for (SPKNotificationSlot *slot in self.visible) {
+        SPKNotificationPillView *pill = slot.pill;
+        pill.edgeInset = !atBottom ? safeArea.top : obstacle > 0.0 ? -obstacle : safeArea.bottom;
+        if (pill.isDismissing)
+            continue;
+        pill.positionConstraint.constant = atBottom ? -offset : offset;
+        offset += pill.contentHeight + kSPKNotificationStackSpacing;
     }
 }
 
-- (void)relayoutAnimated:(BOOL)animated {
-    UIView *host = self.overlayRoot.view;
+// The same movement as Instagram's own messages.
+- (void)relayoutAnimated {
     [self relayout];
-    void (^layout)(void) = ^{
-        [host layoutIfNeeded];
-    };
-    if (animated) {
-        [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0.5 options:UIViewAnimationOptionCurveEaseOut animations:layout completion:nil];
-    } else {
-        layout();
-    }
+    [UIView animateWithDuration:kSPKNotificationMotionDuration
+                          delay:0.0
+         usingSpringWithDamping:kSPKNotificationMotionDamping
+          initialSpringVelocity:0.0
+                        options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+                         for (SPKNotificationSlot *slot in self.visible) {
+                             if (!slot.pill.isDismissing)
+                                 slot.pill.alpha = 1.0;
+                         }
+                         [self.host layoutIfNeeded];
+                     }
+                     completion:nil];
 }
 
-- (void)insertPill:(SPKNotificationPillView *)pill identifier:(NSString *)identifier progress:(BOOL)progress {
+- (void)insertSlot:(SPKNotificationSlot *)slot {
     UIView *host = [self hostView];
-    [host addSubview:pill];
-    BOOL isBottom = [[SPKUtils getStringPref:kSPKNotificationPillPositionKey] isEqualToString:@"bottom"];
-    NSLayoutConstraint *anchor;
-    if (isBottom) {
-        // It comes from behind the keyboard.
-        CGFloat lift = [self bottomStackLift];
-        anchor = [pill.bottomAnchor constraintEqualToAnchor:host.safeAreaLayoutGuide.bottomAnchor constant:90.0 - lift];
-    } else {
-        anchor = [pill.topAnchor constraintEqualToAnchor:host.safeAreaLayoutGuide.topAnchor constant:-90.0];
-    }
-    [pill setPresentationTopConstraint:anchor];
+    self.host = host;
+    SPKNotificationPillView *pill = slot.pill;
+    [host insertSubview:pill atIndex:0];
+    pill.positionConstraint = SPKNotificationShowsAtBottom()
+                                  ? [pill.bottomAnchor constraintEqualToAnchor:host.safeAreaLayoutGuide.bottomAnchor]
+                                  : [pill.topAnchor constraintEqualToAnchor:host.safeAreaLayoutGuide.topAnchor];
     [NSLayoutConstraint activateConstraints:@[
-        anchor,
+        pill.positionConstraint,
         [pill.centerXAnchor constraintEqualToAnchor:host.centerXAnchor],
     ]];
-
-    SPKNotificationSlot *slot = [SPKNotificationSlot new];
-    slot.pill = pill;
-    slot.topConstraint = anchor;
-    slot.identifier = identifier ?: @"";
-    slot.progress = progress;
     [self.visible addObject:slot];
 
     __weak typeof(self) weakSelf = self;
@@ -735,189 +681,132 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
         SPKNotificationSlot *strongSlot = weakSlot;
         if (!self || !strongSlot)
             return;
-        [strongSlot.timer invalidate];
+        [strongSlot cancelDismissTimer];
         [self.visible removeObject:strongSlot];
-        [self relayoutAnimated:YES];
-        [self drainQueue];
+        [self showNextMessage];
+        [self relayoutAnimated];
         [self cleanupIfEmpty];
     };
 
-    [host layoutIfNeeded];
-    pill.alpha = 0.0;
-    CGFloat entranceY = isBottom ? 24.0 : -24.0;
-    pill.transform = CGAffineTransformConcat(CGAffineTransformMakeTranslation(0.0, entranceY), CGAffineTransformMakeScale(0.88, 0.88));
-    anchor.constant = isBottom ? -[self offsetForIndex:self.visible.count - 1] : [self offsetForIndex:self.visible.count - 1];
-    // Fast, so the final color shows at once.
-    if (pill.instagramSkin) {
-        [UIView animateWithDuration:kSPKNotificationInstagramFadeInDuration
-                              delay:0
-                            options:UIViewAnimationOptionCurveEaseOut
-                         animations:^{
-                             pill.alpha = 1.0;
-                         }
-                         completion:nil];
-    }
-    [UIView animateWithDuration:kSPKNotificationInsertDuration
-                          delay:0
-         usingSpringWithDamping:0.78
-          initialSpringVelocity:0.85
-                        options:UIViewAnimationOptionCurveEaseOut
-                     animations:^{
-                         if (!pill.instagramSkin)
-                             pill.alpha = 1.0;
-                         pill.transform = CGAffineTransformIdentity;
-                         [self relayoutAnimated:NO];
-                     }
-                     completion:nil];
-
-    if (!progress)
+    [self relayout];
+    pill.positionConstraint.constant = pill.hiddenOffset;
+    pill.alpha = pill.hiddenAlpha;
+    [UIView performWithoutAnimation:^{
+        [host layoutIfNeeded];
+    }];
+    [self relayoutAnimated];
+    if (!pill.running)
         [slot restartDismissTimer];
 }
 
-- (SPKNotificationSlot *)slotForPill:(SPKNotificationPillView *)pill {
+// One message at a time. A download in progress stays beside it.
+- (void)showNextMessage {
+    BOOL waiting = NO;
     for (SPKNotificationSlot *slot in self.visible) {
-        if (slot.pill == pill)
-            return slot;
+        if (slot.pill.running)
+            continue;
+        if (!slot.pill.isDismissing && self.queue.count > 0)
+            [slot makeRoom];
+        waiting = YES;
     }
-    return nil;
+    if (waiting || self.queue.count == 0)
+        return;
+    SPKNotificationSlot *next = self.queue.firstObject;
+    [self.queue removeObjectAtIndex:0];
+    [self insertSlot:next];
 }
 
-- (void)drainQueue {
-    while (self.queue.count > 0) {
-        NSUInteger visibleToasts = 0;
-        for (SPKNotificationSlot *slot in self.visible) {
-            if (!slot.progress)
-                visibleToasts++;
-        }
-        if (visibleToasts >= kSPKNotificationMaxQueuedToasts)
-            return;
-        NSDictionary *next = self.queue.firstObject;
-        [self.queue removeObjectAtIndex:0];
-        [self notifyIdentifier:next[@"identifier"]
-                         title:next[@"title"]
-                      subtitle:next[@"subtitle"]
-                  iconResource:next[@"icon"]
-                          tone:[next[@"tone"] unsignedIntegerValue]
-                 triggerHaptic:NO
-                         onTap:next[@"onTap"]];
+- (void)showMessagePill:(SPKNotificationPillView *)pill identifier:(NSString *)identifier contentKey:(NSString *)contentKey {
+    SPKNotificationSlot *slot = [SPKNotificationSlot new];
+    slot.pill = pill;
+    slot.identifier = identifier;
+    slot.contentKey = contentKey;
+    [self.queue addObject:slot];
+    [self showNextMessage];
+}
+
+- (void)updatePosition {
+    if (self.visible.count > 0)
+        [self relayoutAnimated];
+}
+
+- (void)showPill:(SPKNotificationPillView *)pill {
+    [self showMessagePill:pill identifier:nil contentKey:nil];
+}
+
+// Opens the list a message is about, or nil when there is none.
+static void (^SPKNotificationListOpener(NSString *identifier))(void) {
+    NSString *key = identifier;
+    UIViewController * (^list)(void) = nil;
+    if ([identifier isEqualToString:kSPKNotificationStorySeenUserRule] || [identifier isEqualToString:kSPKNotificationProfileStorySeenUserRule]) {
+        key = @"story_manual_seen";
+        list = ^{
+            return SPKStoryManualSeenListViewController();
+        };
+    } else if ([identifier isEqualToString:kSPKNotificationDirectThreadSeenRule] || [identifier isEqualToString:kSPKNotificationProfileMessagesSeenUserRule]) {
+        key = @"direct_manual_seen";
+        list = ^{
+            return SPKDirectManualSeenListViewController();
+        };
+    } else if ([identifier isEqualToString:kSPKNotificationDirectHiddenChat]) {
+        key = @"direct_hidden_chats";
+        list = ^{
+            return SPKDirectHiddenChatsListViewController();
+        };
+    } else if (SPKAutoSaveListViewControllerForRuleIdentifier(identifier)) {
+        // Found at the tap, since the mode can have changed.
+        list = ^{
+            return SPKAutoSaveListViewControllerForRuleIdentifier(identifier);
+        };
     }
+    if (!list)
+        return nil;
+    return ^{
+        UIViewController *controller = list();
+        if (controller)
+            [SPKUtils presentViewControllerInSheet:controller revealKey:[@"list." stringByAppendingString:key]];
+    };
 }
 
 - (void)notifyIdentifier:(NSString *)identifier
                    title:(NSString *)title
                 subtitle:(NSString *)subtitle
-            iconResource:(NSString *)iconResource
-                    tone:(SPKNotificationTone)tone {
-    [self notifyIdentifier:identifier title:title subtitle:subtitle iconResource:iconResource tone:tone triggerHaptic:YES onTap:nil];
-}
-
-- (void)notifyIdentifier:(NSString *)identifier
-                   title:(NSString *)title
-                subtitle:(NSString *)subtitle
-            iconResource:(NSString *)iconResource
+                    icon:(NSString *)icon
+                 picture:(UIImage *)picture
                     tone:(SPKNotificationTone)tone
-           triggerHaptic:(BOOL)triggerHaptic
-                   onTap:(void (^)(void))onTap {
-    if (triggerHaptic) {
-        SPKNotificationTriggerHaptic(identifier, tone);
-    }
+                  action:(NSString *)action
+                 handler:(void (^)(void))handler {
     if (!SPKNotificationIsEnabled(identifier))
         return;
     [self onMain:^{
+        SPKNotificationPlayHaptic(tone);
         // The same message stays longer instead of showing twice.
-        NSString *contentKey = [NSString stringWithFormat:@"%@\x1f%@\x1f%@\x1f%ld", identifier ?: @"", title ?: @"",
-                                                          subtitle ?: @"", (long)tone];
+        NSString *contentKey = [NSString stringWithFormat:@"%@\x1f%@\x1f%@", identifier, title, subtitle];
         for (SPKNotificationSlot *slot in self.visible) {
-            if (slot.progress || ![slot.contentKey isEqualToString:contentKey] || !slot.pill.superview || slot.pill.isDismissing)
+            if (![slot.contentKey isEqualToString:contentKey] || slot.pill.isDismissing)
                 continue;
             [slot restartDismissTimer];
-            [slot.pill animateIconPulse];
-            if (onTap)
-                slot.pill.onTapWhenCompleted = onTap;
+            [slot.pill animatePulse];
+            if (handler)
+                [slot.pill setActionTitle:action handler:handler];
             return;
         }
-        for (NSDictionary *queued in self.queue) {
-            if ([queued[@"contentKey"] isEqualToString:contentKey])
+        for (SPKNotificationSlot *slot in self.queue) {
+            if ([slot.contentKey isEqualToString:contentKey])
                 return;
         }
-        NSUInteger visibleToasts = 0;
-        for (SPKNotificationSlot *slot in self.visible) {
-            if (!slot.progress)
-                visibleToasts++;
-        }
-        if (visibleToasts >= kSPKNotificationMaxQueuedToasts) {
-            NSMutableDictionary *queued = [@{
-                @"identifier" : identifier ?: @"",
-                @"title" : title ?: @"",
-                @"subtitle" : subtitle ?: @"",
-                @"icon" : SPKNotificationIconResourceForTone(iconResource, tone) ?: @"",
-                @"tone" : @(tone),
-                @"contentKey" : contentKey,
-            } mutableCopy];
-            if (onTap)
-                queued[@"onTap"] = [onTap copy];
-            [self.queue addObject:queued];
-            return;
-        }
-        // Already in the settings: nothing to open.
-        BOOL suppressSeenListTap = SPKManualSeenSettingsUIVisible();
-        // This message also opens its list.
-        BOOL offersListTap = (tone == SPKNotificationToneSuccess ||
-                              [identifier isEqualToString:kSPKNotificationDirectHiddenChat]) &&
-                             !suppressSeenListTap;
-        NSString *resolvedSubtitle = subtitle;
-        if (offersListTap) {
-            if ([identifier isEqualToString:kSPKNotificationStorySeenUserRule] ||
-                [identifier isEqualToString:kSPKNotificationProfileStorySeenUserRule]) {
-                BOOL manualSeenEnabled = SPKStoryManualSeenEnabled();
-                resolvedSubtitle = [NSString stringWithFormat:@"Tap to open %@", manualSeenEnabled ? @"excluded list" : @"included list"];
-            } else if ([identifier isEqualToString:kSPKNotificationDirectThreadSeenRule] ||
-                       [identifier isEqualToString:kSPKNotificationProfileMessagesSeenUserRule]) {
-                BOOL manualSeenEnabled = [SPKUtils getBoolPref:@"msgs_manual_seen"];
-                resolvedSubtitle = [NSString stringWithFormat:@"Tap to open %@", manualSeenEnabled ? @"excluded list" : @"included list"];
-            } else if ([identifier isEqualToString:kSPKNotificationDirectHiddenChat]) {
-                // Its own text comes first.
-                if (resolvedSubtitle.length == 0)
-                    resolvedSubtitle = @"Tap to open hidden chats";
-            } else if (SPKAutoSaveListViewControllerForRuleIdentifier(identifier)) {
-                resolvedSubtitle = @"Tap to open auto-save list";
-            }
-        }
 
-        NSString *resolvedIconResource = SPKNotificationIconResourceForTone(iconResource, tone);
-        UIImage *icon = SPKNotificationIconNamed(resolvedIconResource, SPKNotificationUsesInstagramStyle());
-        SPKNotificationPillView *pill = [SPKNotificationPillView toastPillWithTitle:title subtitle:resolvedSubtitle icon:icon tone:tone];
-
-        if (offersListTap) {
-            if ([identifier isEqualToString:kSPKNotificationStorySeenUserRule] ||
-                [identifier isEqualToString:kSPKNotificationProfileStorySeenUserRule]) {
-                pill.onTapWhenCompleted = ^{
-                    [SPKUtils presentViewControllerInSheet:SPKStoryManualSeenListViewController() revealKey:@"list.story_manual_seen"];
-                };
-            } else if ([identifier isEqualToString:kSPKNotificationDirectThreadSeenRule] ||
-                       [identifier isEqualToString:kSPKNotificationProfileMessagesSeenUserRule]) {
-                pill.onTapWhenCompleted = ^{
-                    [SPKUtils presentViewControllerInSheet:SPKDirectManualSeenListViewController() revealKey:@"list.direct_manual_seen"];
-                };
-            } else if ([identifier isEqualToString:kSPKNotificationDirectHiddenChat]) {
-                pill.onTapWhenCompleted = ^{
-                    [SPKUtils presentViewControllerInSheet:SPKDirectHiddenChatsListViewController() revealKey:@"list.direct_hidden_chats"];
-                };
-            } else if (SPKAutoSaveListViewControllerForRuleIdentifier(identifier)) {
-                pill.onTapWhenCompleted = ^{
-                    // Found at the tap, since the mode can have changed.
-                    UIViewController *list = SPKAutoSaveListViewControllerForRuleIdentifier(identifier);
-                    if (list)
-                        [SPKUtils presentViewControllerInSheet:list revealKey:[@"list." stringByAppendingString:identifier]];
-                };
-            }
-        }
-        // A given action comes first.
-        if (onTap)
-            pill.onTapWhenCompleted = onTap;
-
-        [self insertPill:pill identifier:identifier progress:NO];
-        [self slotForPill:pill].contentKey = contentKey;
+        SPKNotificationPillView *pill = [SPKNotificationPillView messagePillWithTitle:title subtitle:subtitle icon:SPKNotificationIconNamed(icon)];
+        if (picture)
+            [pill setPicture:picture round:YES];
+        // Nothing to open from the settings, or after an error.
+        BOOL opensList = !SPKSettingsAreOpen() &&
+                         (tone != SPKNotificationToneError || [identifier isEqualToString:kSPKNotificationDirectHiddenChat]);
+        if (handler)
+            [pill setActionTitle:action handler:handler];
+        else if (opensList)
+            [pill setActionTitle:@"Open" handler:SPKNotificationListOpener(identifier)];
+        [self showMessagePill:pill identifier:identifier contentKey:contentKey];
     }];
 }
 
@@ -925,17 +814,20 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
 - (void)notifySettingChange:(NSString *)title subtitle:(NSString *)subtitle icon:(UIImage *)icon {
     if (!SPKNotificationIsEnabled(kSPKNotificationSettingChange))
         return;
-    SPKNotificationTriggerHaptic(kSPKNotificationSettingChange, SPKNotificationToneInfo);
-    for (SPKNotificationSlot *slot in self.visible) {
-        if (![slot.identifier isEqualToString:kSPKNotificationSettingChange] || !slot.pill.superview || slot.pill.isDismissing)
+    SPKNotificationPlayHaptic(SPKNotificationToneInfo);
+    for (SPKNotificationSlot *slot in [self.visible arrayByAddingObjectsFromArray:self.queue]) {
+        if (![slot.identifier isEqualToString:kSPKNotificationSettingChange] || slot.pill.isDismissing)
             continue;
-        [slot.pill configureForToastModeWithTitle:title subtitle:subtitle icon:icon tone:SPKNotificationToneInfo];
-        [slot restartDismissTimer];
-        [self relayoutAnimated:YES];
+        [slot.pill showMessageWithTitle:title subtitle:subtitle icon:icon];
+        if ([self.visible containsObject:slot]) {
+            [slot restartDismissTimer];
+            [self relayoutAnimated];
+        }
         return;
     }
-    SPKNotificationPillView *pill = [SPKNotificationPillView toastPillWithTitle:title subtitle:subtitle icon:icon tone:SPKNotificationToneInfo];
-    [self insertPill:pill identifier:kSPKNotificationSettingChange progress:NO];
+    [self showMessagePill:[SPKNotificationPillView messagePillWithTitle:title subtitle:subtitle icon:icon]
+               identifier:kSPKNotificationSettingChange
+               contentKey:nil];
 }
 
 - (SPKNotificationPillView *)beginProgressForIdentifier:(NSString *)identifier
@@ -957,17 +849,10 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
 }
 
 - (void)dismissTransientProgressPill {
-    dispatch_block_t dismiss = ^{
-        SPKNotificationPillView *pill = self.transientProgressPill;
+    [self onMain:^{
+        [self.transientProgressPill dismiss];
         self.transientProgressPill = nil;
-        self.departingTransientPill = pill;
-        if (pill && pill.superview)
-            [pill dismiss];
-    };
-    if (NSThread.isMainThread)
-        dismiss();
-    else
-        dispatch_async(dispatch_get_main_queue(), dismiss);
+    }];
 }
 
 - (SPKNotificationPillView *)beginUnmanagedProgressWithTitle:(NSString *)title
@@ -976,54 +861,44 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
     __block SPKNotificationPillView *pill = nil;
     dispatch_block_t create = ^{
         for (SPKNotificationSlot *slot in self.visible) {
-            // This one is closing: a new one is made.
-            if (slot.pill && slot.pill == self.departingTransientPill)
+            if (!slot.followsWork || slot.pill.isDismissing)
                 continue;
-            if (slot.progress && slot.pill && slot.pill.superview && !slot.pill.isDismissing) {
-                pill = slot.pill;
-                // It shows progress again.
-                [slot cancelDismissTimer];
-                if (title.length > 0) {
-                    [pill updateProgressTitle:title subtitle:nil];
-                }
-                if (onCancel) {
-                    pill.onCancel = onCancel;
-                }
-                pill.cancellable = YES;
-                // It now belongs to the download.
-                self.transientProgressPill = nil;
-                return;
-            }
+            // The same banner follows the next work.
+            pill = slot.pill;
+            [pill updateProgressTitle:title subtitle:nil];
+            if (onCancel)
+                pill.onCancel = onCancel;
+            pill.cancellable = YES;
+            self.transientProgressPill = nil;
+            return;
         }
         pill = [SPKNotificationPillView progressPill];
-        [pill updateProgressTitle:title ?: @"Downloading..." subtitle:nil];
+        [pill updateProgressTitle:title subtitle:nil];
         pill.onCancel = onCancel;
-        __weak SPKNotificationPillView *weakPillRef = pill;
-        pill.onTonePresented = ^(SPKNotificationTone tone) {
-            if (![SPKUtils getBoolPref:@"general_disable_haptics"]) {
-                UINotificationFeedbackGenerator *haptic = [[UINotificationFeedbackGenerator alloc] init];
-                if (tone == SPKNotificationToneError)
-                    [haptic notificationOccurred:UINotificationFeedbackTypeError];
-                else if (tone == SPKNotificationToneSuccess)
-                    [haptic notificationOccurred:UINotificationFeedbackTypeSuccess];
-                else
-                    [haptic notificationOccurred:UINotificationFeedbackTypeWarning];
-            }
-            // Closes at the end.
-            SPKNotificationPillView *p = weakPillRef;
-            if (p)
-                [[self slotForPill:p] restartDismissTimer];
-        };
-        pill.onReturnedToProgress = ^{
-            SPKNotificationPillView *p = weakPillRef;
-            if (p)
-                [[self slotForPill:p] cancelDismissTimer];
-        };
-        self.transientProgressPill = transient ? pill : nil;
         // No percentage for this.
         if (transient)
             [pill setProgressIndeterminate:YES];
-        [self insertPill:pill identifier:@"download_queue_aggregate" progress:YES];
+        self.transientProgressPill = transient ? pill : nil;
+
+        SPKNotificationSlot *slot = [SPKNotificationSlot new];
+        slot.pill = pill;
+        slot.followsWork = YES;
+        __weak typeof(self) weakSelf = self;
+        __weak SPKNotificationSlot *weakSlot = slot;
+        pill.onTonePresented = ^(SPKNotificationTone tone) {
+            SPKNotificationPlayHaptic(tone);
+            // The result is now the message: an older one leaves.
+            for (SPKNotificationSlot *other in weakSelf.visible) {
+                if (other != weakSlot && !other.pill.running && !other.pill.isDismissing)
+                    [other makeRoom];
+            }
+            [weakSlot restartDismissTimer];
+            [weakSelf relayoutAnimated];
+        };
+        pill.onReturnedToProgress = ^{
+            [weakSlot cancelDismissTimer];
+        };
+        [self insertSlot:slot];
     };
     if (NSThread.isMainThread)
         create();
@@ -1034,21 +909,19 @@ static SPKNotificationCenter *sSPKNotificationSharedCenter;
 
 @end
 
-void SPKNotify(NSString *identifier,
-               NSString *title,
-               NSString *subtitle,
-               NSString *iconResource,
-               SPKNotificationTone tone) {
-    [[SPKNotificationCenter shared] notifyIdentifier:identifier title:title subtitle:subtitle iconResource:iconResource tone:tone];
+void SPKNotify(NSString *identifier, NSString *title, NSString *subtitle, NSString *icon, SPKNotificationTone tone) {
+    SPKNotifyWithAction(identifier, title, subtitle, icon, nil, tone, nil, nil);
 }
 
-void SPKNotifyTappable(NSString *identifier,
-                       NSString *title,
-                       NSString *subtitle,
-                       NSString *iconResource,
-                       SPKNotificationTone tone,
-                       void (^onTap)(void)) {
-    [[SPKNotificationCenter shared] notifyIdentifier:identifier title:title subtitle:subtitle iconResource:iconResource tone:tone triggerHaptic:YES onTap:onTap];
+void SPKNotifyWithAction(NSString *identifier,
+                         NSString *title,
+                         NSString *subtitle,
+                         NSString *icon,
+                         UIImage *picture,
+                         SPKNotificationTone tone,
+                         NSString *action,
+                         void (^handler)(void)) {
+    [[SPKNotificationCenter shared] notifyIdentifier:identifier title:title subtitle:subtitle icon:icon picture:picture tone:tone action:action handler:handler];
 }
 
 void SPKNotifySettingChange(NSString *title, NSString *subtitle, UIImage *icon) {

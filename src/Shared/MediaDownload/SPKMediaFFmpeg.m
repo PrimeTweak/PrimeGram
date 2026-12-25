@@ -1328,11 +1328,11 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
 
 - (void)copyTapped {
     if (_textView.text.length == 0) {
-        SPKNotify(kSPKNotificationMediaEncodingLogs, @"Nothing to copy", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationMediaEncodingLogs, @"Nothing to copy", nil, @"info", SPKNotificationToneInfo);
         return;
     }
     [UIPasteboard generalPasteboard].string = _textView.text;
-    SPKNotify(kSPKNotificationMediaEncodingLogs, @"Copied log", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationMediaEncodingLogs, @"Copied log", nil, @"copy", SPKNotificationToneSuccess);
 }
 
 - (void)shareTapped {
@@ -1436,7 +1436,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
 - (void)shareAllTapped {
     NSString *exportPath = SPKFFmpegExportLogsFile();
     if (exportPath.length == 0) {
-        SPKNotify(kSPKNotificationMediaEncodingLogs, @"No encoding logs", @"FFmpeg runs will appear here after merge attempts.", @"info_filled", SPKNotificationToneInfo);
+        SPKNotify(kSPKNotificationMediaEncodingLogs, @"No encoding logs", @"FFmpeg runs will appear here after merge attempts.", @"info", SPKNotificationToneInfo);
         return;
     }
     [SPKUtils showShareVC:[NSURL fileURLWithPath:exportPath]];
@@ -1449,7 +1449,7 @@ static void SPKFFmpegRunMergeAttempts(NSArray<NSDictionary<NSString *, id> *> *a
         [fileManager removeItemAtPath:path error:nil];
     }
     [self reloadFiles];
-    SPKNotify(kSPKNotificationMediaEncodingLogs, @"Logs cleared", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationMediaEncodingLogs, @"Logs cleared", nil, @"trash", SPKNotificationToneSuccess);
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {

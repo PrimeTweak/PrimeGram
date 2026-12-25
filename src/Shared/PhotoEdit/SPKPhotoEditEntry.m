@@ -40,8 +40,8 @@
     if (!presenter)
         return;
     if (!photoURL) {
-        SPKNotify(@"spk.photoedit.entry", @"No photo to edit", nil, @"error_filled",
-                  SPKNotificationToneError);
+        SPKNotify(kSPKNotificationPhotoEdit, @"No photo to edit", nil, @"info",
+                  SPKNotificationToneInfo);
         return;
     }
 
@@ -54,8 +54,8 @@
     if (photoURL.isFileURL) {
         UIImage *image = displayedImage ?: [UIImage imageWithContentsOfFile:photoURL.path];
         if (!image) {
-            SPKNotify(@"spk.photoedit.entry", @"Could not edit",
-                      @"The image is unavailable.", @"error_filled", SPKNotificationToneError);
+            SPKNotify(kSPKNotificationPhotoEdit, @"Could not edit",
+                      @"The image is unavailable.", @"error", SPKNotificationToneError);
             [entry finish];
             return;
         }
@@ -135,7 +135,7 @@
             return;
         UIImage *image = self.tempPath ? [UIImage imageWithContentsOfFile:self.tempPath] : nil;
         if (error || !image) {
-            [self.prepPill showError:error.localizedDescription ?: @"Could not download the photo."];
+            [self.prepPill showErrorWithTitle:@"Could not download the photo" subtitle:error.localizedDescription];
             self.prepPill = nil;
             [self cleanupAndFinish];
             return;

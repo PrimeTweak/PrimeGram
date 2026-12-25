@@ -179,8 +179,8 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
              completion:(void (^)(BOOL))completion {
     NSURL *tempURL = [self writeEditedImageToTemp:image];
     if (!tempURL) {
-        SPKNotify(@"spk.photoedit.save", @"Could not save",
-                  @"The edited image could not be encoded.", @"error_filled",
+        SPKNotify(kSPKNotificationPhotoEdit, @"Could not save",
+                  @"The edited image could not be encoded.", @"error",
                   SPKNotificationToneError);
         if (completion)
             completion(NO);
@@ -207,8 +207,8 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
               completion:(void (^)(BOOL))completion {
     NSURL *tempURL = [self writeEditedImageToTemp:image];
     if (!tempURL) {
-        SPKNotify(@"spk.photoedit.save", @"Could not save",
-                  @"The edited image could not be encoded.", @"error_filled",
+        SPKNotify(kSPKNotificationPhotoEdit, @"Could not save",
+                  @"The edited image could not be encoded.", @"error",
                   SPKNotificationToneError);
         if (completion)
             completion(NO);
@@ -437,7 +437,7 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         }
         if (!renderedURL) {
             // What failed first, the reason below.
-            [pill showErrorWithTitle:@"Could not trim" subtitle:error.localizedDescription icon:nil];
+            [pill showErrorWithTitle:@"Could not trim" subtitle:error.localizedDescription];
             if (completion)
                 completion(NO);
             return;
@@ -445,11 +445,10 @@ static void SPKRecordTrimSaveToHistory(NSURL *_Nullable rendered,
         store(renderedURL, ^(BOOL ok, NSString *message) {
             [[NSFileManager defaultManager] removeItemAtURL:renderedURL error:nil];
             if (ok) {
-                [pill showSuccessWithTitle:message subtitle:(onSuccessTap ? @"Tap to view" : nil)icon:nil];
-                if (onSuccessTap)
-                    pill.onTapWhenCompleted = onSuccessTap;
+                [pill showSuccessWithTitle:message subtitle:nil icon:nil];
+                [pill setActionTitle:@"View" handler:onSuccessTap];
             } else {
-                [pill showError:message ?: @"Could not save"];
+                [pill showErrorWithTitle:message ?: @"Could not save" subtitle:nil];
             }
             if (completion)
                 completion(ok);

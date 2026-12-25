@@ -485,17 +485,16 @@ static NSString *SPKPACompact(NSInteger n) {
                 if (error.code == SPKProfileAnalyzerErrorCancelled) {
                     [pill dismiss];
                 } else {
-                    [pill showErrorWithTitle:@"Could not finish the scan" subtitle:error.localizedDescription icon:nil];
-                    SPKNotificationTriggerHaptic(kSPKNotificationProfileAnalyzerComplete, SPKNotificationToneError);
+                    [pill showErrorWithTitle:@"Could not finish the scan" subtitle:error.localizedDescription];
                 }
                 return;
             }
             [pill setProgress:1.0f animated:YES];
-            [pill showSuccessWithTitle:@"Analysis complete" subtitle:@"Tap to view results" icon:nil];
-            pill.onTapWhenCompleted = ^{
-                [SPKProfileAnalyzerViewController presentFromTop];
-            };
-            SPKNotificationTriggerHaptic(kSPKNotificationProfileAnalyzerComplete, SPKNotificationToneSuccess);
+            [pill showSuccessWithTitle:@"Analysis complete" subtitle:nil icon:SPKNotificationIconNamed(@"profile_analyzer")];
+            [pill setActionTitle:@"View"
+                         handler:^{
+                             [SPKProfileAnalyzerViewController presentFromTop];
+                         }];
             [weakSelf loadCachedData];
             [weakSelf paintHeaderIdentity];
         }];

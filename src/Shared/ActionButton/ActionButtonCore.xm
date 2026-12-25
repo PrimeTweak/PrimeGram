@@ -856,17 +856,17 @@ static BOOL SPKIsProfileCopyActionIdentifier(NSString *identifier) {
 static BOOL SPKExecuteProfileCopyAction(NSString *identifier, SPKActionButtonContext *context) {
     id user = SPKResolveMediaForContext(context);
     if (!user) {
-        SPKNotify(kSPKActionProfileCopyInfo, @"Profile unavailable", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKActionProfileCopyInfo, @"Profile unavailable", nil, @"error", SPKNotificationToneError);
         return YES;
     }
     NSString *copyIdentifier = [identifier isEqualToString:kSPKActionProfileCopyInfo] ? SPKProfileDefaultCopyInfoIdentifier() : identifier;
     NSString *value = SPKProfileCopyValueForIdentifier(user, copyIdentifier);
     if (value.length == 0) {
-        SPKNotify(kSPKActionProfileCopyInfo, @"Nothing to copy", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKActionProfileCopyInfo, @"Nothing to copy", nil, @"info", SPKNotificationToneInfo);
         return YES;
     }
     UIPasteboard.generalPasteboard.string = value;
-    SPKNotify(kSPKActionProfileCopyInfo, SPKProfileCopySuccessTitleForIdentifier(copyIdentifier), nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKActionProfileCopyInfo, SPKProfileCopySuccessTitleForIdentifier(copyIdentifier), nil, @"copy", SPKNotificationToneSuccess);
     return YES;
 }
 
@@ -2472,7 +2472,6 @@ void SPKArmPendingRepostFeedback(SPKActionButtonContext *context) {
     NSString *sourceValue = [NSString stringWithFormat:@"%ld", (long)context.source];
     SPKPendingRepostFeedback = @{
         @"title" : @"Tapped repost button",
-        @"iconResource" : @"ig_icon_reshare_outline_24",
         @"source" : sourceValue
     };
 }
@@ -2506,7 +2505,7 @@ static SPKGallerySaveMetadata *SPKThumbnailMetadataFromEntryMetadata(SPKGalleryS
 
 static void SPKShowExtractedVideoCover(NSURL *videoURL, SPKGallerySaveMetadata *metadata, SPKActionButtonContext *context) {
     if (!videoURL) {
-        SPKNotify(kSPKNotificationViewThumbnail, @"Cover unavailable", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationViewThumbnail, @"Cover unavailable", nil, @"error", SPKNotificationToneError);
         return;
     }
 
@@ -2520,7 +2519,7 @@ static void SPKShowExtractedVideoCover(NSURL *videoURL, SPKGallerySaveMetadata *
         CGImageRef imageRef = [generator copyCGImageAtTime:CMTimeMakeWithSeconds(0.0, 600) actualTime:NULL error:&error];
         if (!imageRef) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                SPKNotify(kSPKNotificationViewThumbnail, @"Cover unavailable", error.localizedDescription ?: @"", @"error_filled", SPKNotificationToneError);
+                SPKNotify(kSPKNotificationViewThumbnail, @"Cover unavailable", error.localizedDescription ?: @"", @"error", SPKNotificationToneError);
             });
             return;
         }
@@ -2558,11 +2557,11 @@ static void SPKPerformBatchDownloadWithQualityPrompt(NSArray<SPKResolvedMediaEnt
                 [[SPKNotificationCenter shared] dismissTransientProgressPill];
                 NSArray<NSString *> *links = SPKBulkDownloadLinksFromEntries(selectedEntries, media, qualityOverride);
                 if (links.count == 0) {
-                    SPKNotify(identifier, @"No links available", nil, @"error_filled", SPKNotificationToneError);
+                    SPKNotify(identifier, @"No links available", nil, @"info", SPKNotificationToneInfo);
                     return;
                 }
                 [UIPasteboard generalPasteboard].string = [links componentsJoinedByString:@"\n"];
-                SPKNotify(identifier, links.count > 1 ? @"Copied download links" : @"Copied download link", links.count > 1 ? [NSString stringWithFormat:@"%lu items", (unsigned long)links.count] : nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+                SPKNotify(identifier, links.count > 1 ? @"Copied download links" : @"Copied download link", links.count > 1 ? [NSString stringWithFormat:@"%lu items", (unsigned long)links.count] : nil, @"link", SPKNotificationToneSuccess);
                 return;
             }
             NSArray<SPKDownloadItemRequest *> *bulkItems = SPKBulkDownloadItemsFromEntries(selectedEntries, source, username, media, qualityOverride, destination);
@@ -2630,7 +2629,7 @@ static BOOL SPKExecuteBulkChildAction(NSString *identifier,
                                       id media) {
     NSArray<SPKResolvedMediaEntry *> *downloadableEntries = SPKDownloadableEntries(entries);
     if (downloadableEntries.count < 2) {
-        SPKNotify(identifier, @"No bulk media available", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(identifier, @"No bulk media available", nil, @"info", SPKNotificationToneInfo);
         return YES;
     }
 
@@ -2709,7 +2708,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                                                            allowVideoFallback:YES];
         }
         if (!audioItem) {
-            SPKNotify(identifier, @"No audio available", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"No audio available", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
         if (audioItem.artist.length == 0)
@@ -2746,7 +2745,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                                                                        source:SPKAudioSourceForActionSource(context.source)];
         }
         if (!audioItem) {
-            SPKNotify(identifier, @"No audio available", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"No audio available", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
         if (audioItem.artist.length == 0)
@@ -2792,7 +2791,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         [identifier isEqualToString:kSPKActionDownloadShare] ||
         [identifier isEqualToString:kSPKActionDownloadGallery]) {
         if (!currentURL) {
-            SPKNotify(identifier, @"No downloadable media", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"No downloadable media", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
 
@@ -2843,11 +2842,11 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
                                                        completion:^(NSURL *url) {
                                                            NSURL *bestURL = url ?: SPKBestDownloadURLForMediaObject(mediaForCopy);
                                                            if (!bestURL) {
-                                                               SPKNotify(identifier, @"No link available", nil, @"error_filled", SPKNotificationToneError);
+                                                               SPKNotify(identifier, @"No link available", nil, @"info", SPKNotificationToneInfo);
                                                                return;
                                                            }
                                                            [UIPasteboard generalPasteboard].string = bestURL.absoluteString ?: @"";
-                                                           SPKNotify(identifier, @"Copied download link", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+                                                           SPKNotify(identifier, @"Copied download link", nil, @"link", SPKNotificationToneSuccess);
                                                        }];
         return YES;
     }
@@ -2869,7 +2868,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         }
 
         if (!currentURL && !currentEntry.photoURL) {
-            SPKNotify(identifier, @"Nothing to copy", nil, @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
+            SPKNotify(identifier, @"Nothing to copy", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
 
@@ -2878,7 +2877,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
             UIImage *image = imageData ? [UIImage imageWithData:imageData] : nil;
             if (image) {
                 [[UIPasteboard generalPasteboard] setImage:image];
-                SPKNotify(identifier, @"Copied photo", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+                SPKNotify(identifier, @"Copied photo", nil, @"copy", SPKNotificationToneSuccess);
             }
             return YES;
         }
@@ -2886,9 +2885,9 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         NSData *data = [NSData dataWithContentsOfURL:currentURL];
         if (data) {
             [[UIPasteboard generalPasteboard] setData:data forPasteboardType:@"public.mpeg-4"];
-            SPKNotify(identifier, @"Copied video", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+            SPKNotify(identifier, @"Copied video", nil, @"copy", SPKNotificationToneSuccess);
         } else {
-            SPKNotify(identifier, @"Nothing to copy", nil, @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
+            SPKNotify(identifier, @"Nothing to copy", nil, @"info", SPKNotificationToneInfo);
         }
         return YES;
     }
@@ -2902,7 +2901,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         }
         NSArray<SPKMediaItem *> *playerItems = SPKPlayerItemsFromEntries(previewEntries, context.source, username, media);
         if (playerItems.count == 0) {
-            SPKNotify(identifier, @"No media to expand", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"No media to expand", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
 
@@ -2925,7 +2924,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
             isVideo = ![currentEntry.videoURL isEqual:currentEntry.photoURL];
         }
         if (!isVideo) {
-            SPKNotify(identifier, @"Thumbnail is only available for videos", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"Thumbnail is only available for videos", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
 
@@ -2959,12 +2958,12 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
     if ([identifier isEqualToString:kSPKActionCopyCaption]) {
         NSString *caption = context.captionResolver ? context.captionResolver(context, media, entries, resolvedIndex) : nil;
         if (caption.length == 0) {
-            SPKNotify(identifier, @"No caption available", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"No caption available", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
 
         [UIPasteboard generalPasteboard].string = caption;
-        SPKNotify(identifier, @"Copied caption", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+        SPKNotify(identifier, @"Copied caption", nil, @"copy", SPKNotificationToneSuccess);
         return YES;
     }
 
@@ -2974,19 +2973,19 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
         NSString *linkString = meta.sourceMediaURLString;
         NSURL *link = linkString.length > 0 ? [NSURL URLWithString:linkString] : nil;
         if (!link) {
-            SPKNotify(identifier, @"No link available", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"No link available", nil, @"info", SPKNotificationToneInfo);
             return YES;
         }
 
         [UIPasteboard generalPasteboard].string = link.absoluteString;
-        SPKNotify(identifier, @"Copied story link", nil, @"copy_filled", SPKNotificationToneForIconResource(@"copy_filled"));
+        SPKNotify(identifier, @"Copied story link", nil, @"link", SPKNotificationToneSuccess);
         return YES;
     }
 
     if ([identifier isEqualToString:kSPKActionOpenTopicSettings]) {
         NSString *settingsTitle = SPKResolvedSettingsTitleForContext(context);
         if (settingsTitle.length == 0) {
-            SPKNotify(identifier, @"Settings unavailable", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"Settings unavailable", nil, @"error", SPKNotificationToneError);
             return YES;
         }
 
@@ -3003,7 +3002,7 @@ static BOOL SPKExecuteCommonAction(NSString *identifier,
             SPKConsumePendingRepostFeedback(context.source);
         }
         if (!handled) {
-            SPKNotify(identifier, @"Repost unavailable", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"Repost unavailable", nil, @"error", SPKNotificationToneError);
         }
         return YES;
     }
@@ -3016,7 +3015,7 @@ static BOOL SPKExecuteToggleStoryAutoSaveUserRuleAction(SPKActionButtonContext *
     NSString *title = SPKStoryAutoSaveCurrentUserConfirmationTitle(storyContext);
     NSString *message = SPKStoryAutoSaveCurrentUserConfirmationMessage(storyContext);
     if (title.length == 0 || message.length == 0) {
-        SPKNotify(kSPKNotificationStoryAutoSaveUserRule, @"Story user not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStoryAutoSaveUserRule, @"Story user not found", nil, @"error", SPKNotificationToneError);
         return YES;
     }
 
@@ -3025,10 +3024,10 @@ static BOOL SPKExecuteToggleStoryAutoSaveUserRuleAction(SPKActionButtonContext *
             NSString *notificationTitle = nil;
             NSString *notificationSubtitle = nil;
             if (!SPKStoryToggleAutoSaveCurrentUser(storyContext, &notificationTitle, &notificationSubtitle)) {
-                SPKNotify(kSPKNotificationStoryAutoSaveUserRule, @"Story user not found", nil, @"error_filled", SPKNotificationToneError);
+                SPKNotify(kSPKNotificationStoryAutoSaveUserRule, @"Story user not found", nil, @"error", SPKNotificationToneError);
                 return;
             }
-            SPKNotify(kSPKNotificationStoryAutoSaveUserRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+            SPKNotify(kSPKNotificationStoryAutoSaveUserRule, notificationTitle, notificationSubtitle, @"download", SPKNotificationToneSuccess);
             [storyContext.overlayView setNeedsLayout];
         }
                    title:title
@@ -3056,12 +3055,12 @@ static NSString *SPKInstantsMarkSeenMediaPKForContext(SPKActionButtonContext *co
 static BOOL SPKExecuteInstantsMarkSeenAction(SPKActionButtonContext *context) {
     NSString *pk = SPKInstantsMarkSeenMediaPKForContext(context);
     if (pk.length == 0) {
-        SPKNotify(kSPKNotificationInstantsMarkSeen, @"Could not identify this Instant", nil, @"error_filled",
+        SPKNotify(kSPKNotificationInstantsMarkSeen, @"Could not identify this Instant", nil, @"error",
                   SPKNotificationToneError);
         return YES;
     }
     SPKInstantsManualSeenMarkMediaPK(pk);
-    SPKNotify(kSPKNotificationInstantsMarkSeen, @"Marked as seen", nil, @"circle_check_filled",
+    SPKNotify(kSPKNotificationInstantsMarkSeen, @"Marked as seen", nil, @"eye",
               SPKNotificationToneSuccess);
     // Saved at once, so the viewer can go on.
     if ([SPKUtils getBoolPref:@"instants_advance_on_manual_seen"])
@@ -3074,7 +3073,7 @@ static BOOL SPKExecuteToggleInstantsAutoSaveUserRuleAction(SPKActionButtonContex
     NSString *title = SPKInstantsAutoSaveConfirmationTitleForUsername(username);
     NSString *message = SPKInstantsAutoSaveConfirmationMessageForUsername(username);
     if (title.length == 0 || message.length == 0) {
-        SPKNotify(kSPKNotificationInstantsAutoSaveUserRule, @"Instant author not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationInstantsAutoSaveUserRule, @"Instant author not found", nil, @"error", SPKNotificationToneError);
         return YES;
     }
 
@@ -3084,10 +3083,10 @@ static BOOL SPKExecuteToggleInstantsAutoSaveUserRuleAction(SPKActionButtonContex
             NSString *notificationTitle = nil;
             NSString *notificationSubtitle = nil;
             if (!SPKInstantsToggleAutoSaveForUsername(username, &notificationTitle, &notificationSubtitle)) {
-                SPKNotify(kSPKNotificationInstantsAutoSaveUserRule, @"Instant author not found", nil, @"error_filled", SPKNotificationToneError);
+                SPKNotify(kSPKNotificationInstantsAutoSaveUserRule, @"Instant author not found", nil, @"error", SPKNotificationToneError);
                 return;
             }
-            SPKNotify(kSPKNotificationInstantsAutoSaveUserRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+            SPKNotify(kSPKNotificationInstantsAutoSaveUserRule, notificationTitle, notificationSubtitle, @"download", SPKNotificationToneSuccess);
             UIView *view = weakView;
             if (!view)
                 return;
@@ -3109,7 +3108,7 @@ static BOOL SPKExecuteToggleStorySeenUserRuleAction(SPKActionButtonContext *cont
     NSString *title = SPKStoryCurrentUserRuleConfirmationTitle(storyContext);
     NSString *message = SPKStoryCurrentUserRuleConfirmationMessage(storyContext);
     if (title.length == 0 || message.length == 0) {
-        SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error", SPKNotificationToneError);
         return YES;
     }
 
@@ -3118,10 +3117,10 @@ static BOOL SPKExecuteToggleStorySeenUserRuleAction(SPKActionButtonContext *cont
             NSString *notificationTitle = nil;
             NSString *notificationSubtitle = nil;
             if (!SPKStoryToggleCurrentUserRule(storyContext, &notificationTitle, &notificationSubtitle)) {
-                SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error_filled", SPKNotificationToneError);
+                SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error", SPKNotificationToneError);
                 return;
             }
-            SPKNotify(kSPKNotificationStorySeenUserRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+            SPKNotify(kSPKNotificationStorySeenUserRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
             [storyContext.overlayView setNeedsLayout];
         }
                    title:title
@@ -3136,7 +3135,7 @@ static BOOL SPKExecuteToggleProfileStorySeenUserRuleAction(SPKActionButtonContex
     NSString *fullName = user ? SPKProfileFullName(user) : nil;
     NSString *profilePicUrl = user ? spkDirectUserResolverProfilePicURLStringFromUser(user) : nil;
     if (pk.length == 0 || username.length == 0) {
-        SPKNotify(kSPKNotificationProfileStorySeenUserRule, @"User not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationProfileStorySeenUserRule, @"User not found", nil, @"error", SPKNotificationToneError);
         return YES;
     }
 
@@ -3155,7 +3154,7 @@ static BOOL SPKExecuteToggleProfileStorySeenUserRuleAction(SPKActionButtonContex
             NSString *notificationTitle = applies
                                               ? [NSString stringWithFormat:@"Stories seen on for @%@", username]
                                               : [NSString stringWithFormat:@"Stories seen off for @%@", username];
-            SPKNotify(kSPKNotificationProfileStorySeenUserRule, notificationTitle, nil, @"circle_check_filled", SPKNotificationToneSuccess);
+            SPKNotify(kSPKNotificationProfileStorySeenUserRule, notificationTitle, nil, @"eye", SPKNotificationToneSuccess);
             [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
         }
                    title:title
@@ -3170,7 +3169,7 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
     NSString *fullName = user ? SPKProfileFullName(user) : nil;
     NSString *profilePicUrl = user ? spkDirectUserResolverProfilePicURLStringFromUser(user) : nil;
     if (pk.length == 0 || username.length == 0) {
-        SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, @"User not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, @"User not found", nil, @"error", SPKNotificationToneError);
         return YES;
     }
 
@@ -3190,7 +3189,7 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
                 SPKDirectRemoveManualSeenThreadId(threadId, manualSeenEnabled);
                 NSString *notificationTitle = [NSString stringWithFormat:@"Messages seen off for %@", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])];
                 NSString *notificationSubtitle = SPKDirectManualSeenListTitle(manualSeenEnabled);
-                SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+                SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
                 [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
             } else {
                 NSString *encodedRecipients = [[NSString stringWithFormat:@"[%@]", pk] stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet];
@@ -3202,7 +3201,7 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
                                                 NSString *threadId = SPKStringFromValue(thread[@"thread_id"] ?: thread[@"threadId"]);
                                                 if (threadId.length == 0 || threadError) {
                                                     dispatch_async(dispatch_get_main_queue(), ^{
-                                                        SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, @"No 1:1 chat thread found", @"Make sure you have an active chat with this user.", @"error_filled", SPKNotificationToneError);
+                                                        SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, @"No 1:1 chat thread found", @"Make sure you have an active chat with this user.", @"info", SPKNotificationToneInfo);
                                                     });
                                                     return;
                                                 }
@@ -3224,7 +3223,7 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
 
                                                     NSString *notificationTitle = [NSString stringWithFormat:@"Messages seen on for %@", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])];
                                                     NSString *notificationSubtitle = SPKDirectManualSeenListTitle(manualSeenEnabled);
-                                                    SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                    SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
                                                     [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
                                                 });
                                             }];
@@ -3237,13 +3236,13 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
 
 static BOOL SPKExecuteStoryMentionsSheetAction(SPKActionButtonContext *context) {
     if (context.source != SPKActionButtonSourceStories || !context.view) {
-        SPKNotify(kSPKNotificationStoryMentionsSheet, @"Story mentions unavailable", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStoryMentionsSheet, @"Story mentions unavailable", nil, @"error", SPKNotificationToneError);
         return YES;
     }
 
     id media = SPKResolveMediaForContext(context);
     if (!SPKStoryMediaHasMentions(media)) {
-        SPKNotify(kSPKNotificationStoryMentionsSheet, @"No mentions found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStoryMentionsSheet, @"No mentions found", nil, @"info", SPKNotificationToneInfo);
         return YES;
     }
 
@@ -3303,7 +3302,7 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
     if ([identifier isEqualToString:kSPKActionOpenTopicSettings]) {
         NSString *settingsTitle = SPKResolvedSettingsTitleForContext(context);
         if (settingsTitle.length == 0) {
-            SPKNotify(identifier, @"Settings unavailable", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(identifier, @"Settings unavailable", nil, @"error", SPKNotificationToneError);
             return YES;
         }
         [SPKUtils showSettingsForTopicTitle:settingsTitle];
@@ -3368,7 +3367,7 @@ BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *co
     }
     if (entries.count == 0) {
         [[SPKNotificationCenter shared] dismissTransientProgressPill];
-        SPKNotify(identifier, @"Media not found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(identifier, @"Media not found", nil, @"error", SPKNotificationToneError);
         return NO;
     }
 

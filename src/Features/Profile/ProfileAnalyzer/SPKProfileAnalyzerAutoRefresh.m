@@ -124,14 +124,10 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
 
 + (void)runForPK:(NSString *)pk {
     [self recordAttemptForPK:pk];
-    SPKNotifyTappable(kSPKNotificationProfileAnalyzerComplete,
-                      @"Refreshing profile analyzer...",
-                      nil,
-                      @"info_filled",
-                      SPKNotificationToneInfo,
-                      ^{
-                          [SPKProfileAnalyzerViewController presentFromTop];
-                      });
+    SPKNotifyWithAction(kSPKNotificationProfileAnalyzerComplete, @"Refreshing profile analyzer...", nil, @"arrow_cw", nil,
+                        SPKNotificationToneInfo, @"View", ^{
+                            [SPKProfileAnalyzerViewController presentFromTop];
+                        });
 
     // Gives the scan a moment if the app leaves the screen.
     __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
@@ -173,14 +169,10 @@ static const NSTimeInterval kSPKPARetryInterval = 60.0 * 60.0;
     if (!parts.count)
         return;
 
-    SPKNotifyTappable(kSPKNotificationProfileAnalyzerComplete,
-                      @"Profile analyzer found changes",
-                      [parts componentsJoinedByString:@" · "],
-                      @"circle_check_filled",
-                      SPKNotificationToneSuccess,
-                      ^{
-                          [SPKProfileAnalyzerViewController presentFromTop];
-                      });
+    SPKNotifyWithAction(kSPKNotificationProfileAnalyzerComplete, @"Profile analyzer found changes", [parts componentsJoinedByString:@" · "],
+                        @"profile_analyzer", nil, SPKNotificationToneSuccess, @"View", ^{
+                            [SPKProfileAnalyzerViewController presentFromTop];
+                        });
 }
 
 @end

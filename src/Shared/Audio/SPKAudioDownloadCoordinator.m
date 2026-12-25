@@ -807,7 +807,7 @@ static void SPKAudioPresentSaveToFiles(NSURL *fileURL,
         return;
     UIViewController *controller = presenter ?: topMostController();
     if (!controller) {
-        SPKNotify(identifier, @"Could not open Files", nil, @"error_filled",
+        SPKNotify(identifier, @"Could not open Files", nil, @"error",
                   SPKNotificationToneError);
         return;
     }
@@ -844,15 +844,9 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
             if (cancelled)
                 return;
             if (pill) {
-                [pill showErrorWithTitle:title subtitle:subtitle icon:nil];
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                             (int64_t)(SPKNotificationPillDuration() *
-                                                       NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{
-                                   [pill dismiss];
-                               });
+                [pill showErrorWithTitle:title subtitle:subtitle];
             } else {
-                SPKNotify(identifier, title, subtitle, @"error_filled",
+                SPKNotify(identifier, title, subtitle, @"error",
                           SPKNotificationToneError);
             }
         };
@@ -1022,7 +1016,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
             resumePlayback:(SPKMediaPreviewPlaybackBlock)resumePlayback {
     if (!item.url) {
         SPKNotify(SPKAudioNotificationIdentifier(notificationIdentifier, action),
-                  @"Could not find the audio", nil, @"error_filled",
+                  @"Could not find the audio", nil, @"error",
                   SPKNotificationToneError);
         return;
     }
@@ -1031,7 +1025,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
         SPKAudioNotificationIdentifier(notificationIdentifier, action);
     if (action == SPKAudioActionCopyURL) {
         UIPasteboard.generalPasteboard.string = item.url.absoluteString;
-        SPKNotify(identifier, @"Copied audio link", nil, @"copy_filled",
+        SPKNotify(identifier, @"Copied audio link", nil, @"link",
                   SPKNotificationToneSuccess);
         return;
     }
@@ -1068,7 +1062,7 @@ static void SPKAudioDownloadForSaveToFiles(SPKAudioItem *item, BOOL convert,
         SPKNotify(identifier, @"Could not download the audio",
                   @"Instagram exposed an unsupported audio URL. Refresh the thread "
                   @"and try again.",
-                  @"error_filled", SPKNotificationToneError);
+                  @"error", SPKNotificationToneError);
         return;
     }
 

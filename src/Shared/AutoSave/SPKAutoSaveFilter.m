@@ -218,7 +218,7 @@ BOOL SPKAutoSaveFilterListUIVisible(void) {
     SPKNotify(self.config.ruleNotificationIdentifier,
               name.length > 0 ? [NSString stringWithFormat:@"Removed %@", name] : @"Removed entry",
               SPKAutoSaveFilterListTitle(self.config),
-              @"circle_check_filled",
+              @"user_unfollow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }

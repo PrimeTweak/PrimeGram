@@ -700,7 +700,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                               identifier:nil
                                                  handler:^(__unused UIAction *a) {
                                                      UIPasteboard.generalPasteboard.string = message.text ?: message.previewText;
-                                                     SPKNotify(kSPKNotificationUnsentMessage, @"Copied", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                     SPKNotify(kSPKNotificationUnsentMessage, @"Copied", nil, @"copy", SPKNotificationToneSuccess);
                                                  }];
         [children addObject:copyAction];
     }
@@ -722,7 +722,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                                       identifier:nil
                                                          handler:^(__unused UIAction *a) {
                                                              UIPasteboard.generalPasteboard.string = mediaURL.absoluteString;
-                                                             SPKNotify(kSPKNotificationUnsentMessage, @"Copied link", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                             SPKNotify(kSPKNotificationUnsentMessage, @"Copied link", nil, @"link", SPKNotificationToneSuccess);
                                                          }];
             [children addObject:copyLinkAction];
         }

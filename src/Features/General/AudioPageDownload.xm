@@ -131,7 +131,7 @@ static SPKAudioItem *SPKAudioPageItem(NSURL *url, SPKGallerySaveMetadata *metada
 
 static void SPKAudioPageRunAction(NSString *action, NSURL *url, UIView *sourceView, SPKGallerySaveMetadata *metadata) {
     if (![SPKUtils getBoolPref:@"downloads_audio_enabled"] && ![action isEqualToString:kSPKAudioPageActionPlay]) {
-        SPKNotify(kSPKNotificationDownloadShare, @"Audio downloads disabled", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDownloadShare, @"Audio downloads disabled", nil, @"info", SPKNotificationToneInfo);
         return;
     }
     SPKAudioItem *item = SPKAudioPageItem(url, metadata);
@@ -186,7 +186,7 @@ static NSDictionary *SPKAudioPageResolvedPayload(UIView *sourceView) {
                                                                                              : SPKAudioPageReadIvar(vc, "_originalAudio");
     NSURL *url = SPKAudioPageResolveAudioURL(asset);
     if (!url) {
-        SPKNotify(kSPKNotificationDownloadShare, @"Could not find the audio", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationDownloadShare, @"Could not find the audio", nil, @"error", SPKNotificationToneError);
         return nil;
     }
 

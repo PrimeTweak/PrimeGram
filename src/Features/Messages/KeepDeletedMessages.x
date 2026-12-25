@@ -887,7 +887,7 @@ static NSString *spkSenderSummary(NSArray<NSString *> *senders) {
 // Groups what happens in a short time into one banner. A single event keeps its own text.
 @interface SPKUnsentToastBatcher : NSObject
 @property (nonatomic, copy) NSString *identifier;
-@property (nonatomic, copy) NSString *iconResource;
+@property (nonatomic, copy) NSString *icon;
 // The title and text of the grouped banner.
 @property (nonatomic, copy) NSDictionary * (^summaryBuilder)(NSArray<NSString *> *senders, NSUInteger count);
 // What a tap on it does: opens the whole log.
@@ -953,7 +953,7 @@ static NSString *spkSenderSummary(NSArray<NSString *> *senders) {
     if (batch.count == 1) {
         NSDictionary *entry = batch.firstObject;
         NSString *subtitle = [entry[@"subtitle"] length] ? entry[@"subtitle"] : nil;
-        SPKNotifyTappable(self.identifier, entry[@"title"], subtitle, self.iconResource, SPKNotificationToneInfo, entry[@"onTap"]);
+        SPKNotifyWithAction(self.identifier, entry[@"title"], subtitle, self.icon, nil, SPKNotificationToneInfo, @"View", entry[@"onTap"]);
         return;
     }
 
@@ -965,7 +965,7 @@ static NSString *spkSenderSummary(NSArray<NSString *> *senders) {
     }
     NSDictionary *summary = self.summaryBuilder(senders, batch.count);
     NSString *subtitle = [summary[@"subtitle"] length] ? summary[@"subtitle"] : nil;
-    SPKNotifyTappable(self.identifier, summary[@"title"], subtitle, self.iconResource, SPKNotificationToneInfo, self.summaryOnTap);
+    SPKNotifyWithAction(self.identifier, summary[@"title"], subtitle, self.icon, nil, SPKNotificationToneInfo, @"View", self.summaryOnTap);
 }
 
 @end
@@ -976,7 +976,7 @@ static SPKUnsentToastBatcher *spkUnsentMessageBatcher(void) {
     dispatch_once(&once, ^{
         batcher = [SPKUnsentToastBatcher new];
         batcher.identifier = kSPKNotificationUnsentMessage;
-        batcher.iconResource = @"undo_filled";
+        batcher.icon = @"undo_circle";
         batcher.summaryOnTap = ^{
             [SPKDeletedMessagesViewController presentFromViewController:nil];
         };
@@ -999,7 +999,7 @@ static SPKUnsentToastBatcher *spkUnsentReactionBatcher(void) {
     dispatch_once(&once, ^{
         batcher = [SPKUnsentToastBatcher new];
         batcher.identifier = kSPKNotificationUnsentReaction;
-        batcher.iconResource = @"reactions";
+        batcher.icon = @"reactions";
         batcher.summaryBuilder = ^NSDictionary *(NSArray<NSString *> *senders, NSUInteger count) {
             if (senders.count == 1) {
                 return @{@"title" : [NSString stringWithFormat:@"%@ removed %lu reactions", senders[0], (unsigned long)count]};

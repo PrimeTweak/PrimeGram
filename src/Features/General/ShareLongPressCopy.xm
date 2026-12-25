@@ -424,11 +424,11 @@ static void SPKCopyShareURLForView(UIView *view) {
         url = sanitized ?: url;
     }
     if (url.absoluteString.length == 0) {
-        SPKNotify(kSPKNotificationShareLongPressCopyLink, @"No link found", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationShareLongPressCopyLink, @"No link found", nil, @"info", SPKNotificationToneInfo);
         return;
     }
     UIPasteboard.generalPasteboard.string = url.absoluteString;
-    SPKNotify(kSPKNotificationShareLongPressCopyLink, SPKCopiedShareLinkTitleForURL(url), nil, @"copy_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationShareLongPressCopyLink, SPKCopiedShareLinkTitleForURL(url), nil, @"link", SPKNotificationToneSuccess);
 }
 
 static void SPKUpdateShareLongPressRecognizerStates(void) {

@@ -103,7 +103,7 @@ static void SPKFakeLocationPresentPicker(UIView *source, NSString *title, void (
 }
 
 static void SPKFakeLocationNotifyApplied(SPKFakeLocationPlace *place) {
-    SPKNotify(kSPKNotificationFakeLocation, @"Location updated", place.name, @"location_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationFakeLocation, @"Location updated", place.name, @"location", SPKNotificationToneSuccess);
 }
 
 static NSArray<UIMenuElement *> *SPKFakeLocationMapMenuElements(UIView *source) {
@@ -117,11 +117,11 @@ static NSArray<UIMenuElement *> *SPKFakeLocationMapMenuElements(UIView *source) 
                                          handler:^(__unused UIAction *action) {
                                              if (active) {
                                                  [SPKFakeLocation setEnabled:NO];
-                                                 SPKNotify(kSPKNotificationFakeLocation, @"Fake location off", nil, @"location_filled", SPKNotificationToneInfo);
+                                                 SPKNotify(kSPKNotificationFakeLocation, @"Fake location off", nil, @"location", SPKNotificationToneInfo);
                                                  return;
                                              }
                                              if ([SPKFakeLocation setEnabled:YES]) {
-                                                 SPKNotify(kSPKNotificationFakeLocation, @"Fake location on", [SPKFakeLocation currentPlace].name, @"location_filled", SPKNotificationToneSuccess);
+                                                 SPKNotify(kSPKNotificationFakeLocation, @"Fake location on", [SPKFakeLocation currentPlace].name, @"location", SPKNotificationToneSuccess);
                                                  return;
                                              }
                                              SPKFakeLocationPresentPicker(weakSource, @"Choose location", ^(SPKFakeLocationPlace *place) {

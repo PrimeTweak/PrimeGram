@@ -177,8 +177,25 @@ UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolW
     return [normalized imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
+// Instagram's phone with a wave on each side, as large and as dark as the other icons.
 UIImage *SPKSettingsHapticsIcon(void) {
-    return SPKSettingsSystemIcon(@"iphone.radiowaves.left.and.right", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
+    CGFloat side = SPKSettingsCellIconPointSize;
+    UIImage *phone = [SPKAssetUtils instagramIconNamed:@"interface" pointSize:side];
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
+    UIImage *icon = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+        CGFloat inset = side * 0.09;
+        [phone drawInRect:CGRectMake(inset, inset, side - 2.0 * inset, side - 2.0 * inset)];
+        UIBezierPath *waves = [UIBezierPath bezierPath];
+        [waves moveToPoint:CGPointMake(side * 0.11, side * 0.34)];
+        [waves addQuadCurveToPoint:CGPointMake(side * 0.11, side * 0.66) controlPoint:CGPointMake(side * 0.02, side * 0.5)];
+        [waves moveToPoint:CGPointMake(side * 0.89, side * 0.34)];
+        [waves addQuadCurveToPoint:CGPointMake(side * 0.89, side * 0.66) controlPoint:CGPointMake(side * 0.98, side * 0.5)];
+        waves.lineWidth = side * 0.07;
+        waves.lineCapStyle = kCGLineCapRound;
+        [UIColor.blackColor setStroke];
+        [waves stroke];
+    }];
+    return [icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 SPKSetting *SPKSettingApplyIconTint(SPKSetting *setting, UIColor *tintColor) {
@@ -403,13 +420,6 @@ UIMenu *SPKNotificationProgressSubtitleStyleMenu(void) {
         SPKChoiceCommand(@"Percent", nil, kSPKNotificationProgressSubtitleStyleKey, @"percent", NO),
         SPKChoiceCommand(@"Size", nil, kSPKNotificationProgressSubtitleStyleKey, @"bytes", NO),
         SPKChoiceCommand(@"Off", nil, kSPKNotificationProgressSubtitleStyleKey, @"off", NO)
-    ]];
-}
-
-UIMenu *SPKNotificationStyleMenu(void) {
-    return [UIMenu menuWithChildren:@[
-        SPKChoiceCommand(@"PrimeGram pill", nil, kSPKNotificationStyleKey, @"pill", NO),
-        SPKChoiceCommand(@"Instagram", nil, kSPKNotificationStyleKey, @"instagram", NO)
     ]];
 }
 

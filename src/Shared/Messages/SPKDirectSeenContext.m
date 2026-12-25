@@ -1088,7 +1088,7 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
     SPKNotify(kSPKNotificationDirectThreadSeenRule,
               [NSString stringWithFormat:@"Removed %@", threadName],
               SPKDirectManualSeenListTitle(self.manualSeenEnabled),
-              @"circle_check_filled",
+              @"user_unfollow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }
@@ -1195,7 +1195,7 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
                                                                                                                   SPKNotify(kSPKNotificationDirectThreadSeenRule,
                                                                                                                             [NSString stringWithFormat:@"Added %@", threadName],
                                                                                                                             SPKDirectManualSeenListTitle(innerSelf.manualSeenEnabled),
-                                                                                                                            @"circle_check_filled",
+                                                                                                                            @"user_follow",
                                                                                                                             SPKNotificationToneSuccess);
                                                                                                                   [innerSelf reloadItems];
                                                                                                               }],

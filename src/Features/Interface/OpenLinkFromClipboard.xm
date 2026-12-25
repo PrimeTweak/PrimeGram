@@ -274,8 +274,8 @@ static BOOL SPKHandleExploreLongPressClipboard(void) {
                             SPKNotify(kSPKNotificationClipboardUsername,
                                       @"No account found",
                                       [@"@" stringByAppendingString:username],
-                                      @"error_filled",
-                                      SPKNotificationToneError);
+                                      @"info",
+                                      SPKNotificationToneInfo);
                             SPKReplayedLongPressGesture *replay = [[SPKReplayedLongPressGesture alloc] initWithTarget:nil action:NULL];
                             replay.spk_original = originalGesture;
                             replay.spk_state = UIGestureRecognizerStateBegan;

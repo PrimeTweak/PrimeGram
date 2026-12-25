@@ -1300,7 +1300,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 }
 
 - (void)showGalleryOpenFailureMessage:(NSString *)title actionIdentifier:(NSString *)actionIdentifier {
-    SPKNotify(actionIdentifier, title, @"The original content may no longer exist.", @"error_filled", SPKNotificationToneError);
+    SPKNotify(actionIdentifier, title, @"The original content may no longer exist.", @"error", SPKNotificationToneError);
 }
 
 - (void)dismissGalleryForOriginOpen {
@@ -1585,10 +1585,10 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                                                       }
                                                                                   }
                                                                                   if (firstError) {
-                                                                                      SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Could not delete", firstError.localizedDescription, @"error_filled", SPKNotificationToneError);
+                                                                                      SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Could not delete", firstError.localizedDescription, @"error", SPKNotificationToneError);
                                                                                       return;
                                                                                   }
-                                                                                  SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Deleted selected files", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                                                  SPKNotify(kSPKNotificationGalleryDeleteSelected, @"Deleted selected files", nil, @"trash", SPKNotificationToneSuccess);
                                                                                   [self pruneStaleUsernameFilters];
                                                                                   [self exitSelectionMode];
                                                                               }],
@@ -1708,9 +1708,9 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                                                                                                                                  NSError *err;
                                                                                                                                  [file removeWithError:&err];
                                                                                                                                  if (err) {
-                                                                                                                                     SPKNotify(kSPKNotificationGalleryDeleteFile, @"Could not delete", err.localizedDescription, @"error_filled", SPKNotificationToneError);
+                                                                                                                                     SPKNotify(kSPKNotificationGalleryDeleteFile, @"Could not delete", err.localizedDescription, @"error", SPKNotificationToneError);
                                                                                                                                  } else {
-                                                                                                                                     SPKNotify(kSPKNotificationGalleryDeleteFile, @"Deleted from Gallery", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+                                                                                                                                     SPKNotify(kSPKNotificationGalleryDeleteFile, @"Deleted from Gallery", nil, @"trash", SPKNotificationToneSuccess);
                                                                                                                                  }
                                                                                                                              }],
                                                                                                ]];
@@ -1993,7 +1993,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
 - (void)trimFile:(SPKGalleryFile *)file {
     NSURL *url = [file fileURL];
     if (!url || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
-        SPKNotify(@"spk.trim.gallery", @"Could not trim", @"The original file is missing.", @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationTrim, @"Could not trim", @"The original file is missing.", @"error", SPKNotificationToneError);
         return;
     }
     SPKTrimConfiguration *config = (file.mediaType == SPKGalleryMediaTypeAudio)
@@ -2015,7 +2015,7 @@ typedef NS_ENUM(NSInteger, SPKGalleryViewMode) {
                           ? [UIImage imageWithContentsOfFile:url.path]
                           : nil;
     if (!source) {
-        SPKNotify(@"spk.photoedit.gallery", @"Could not edit", @"The original file is missing.", @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationPhotoEdit, @"Could not edit", @"The original file is missing.", @"error", SPKNotificationToneError);
         return;
     }
     __weak typeof(self) weakSelf = self;

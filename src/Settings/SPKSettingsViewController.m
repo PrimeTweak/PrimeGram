@@ -1067,15 +1067,13 @@ UIFont *SPKSettingsValueFont(void) {
 
     if (SPKSettingsRowOpensPanel(row))
         [self openPanelOfRow:row];
-    else if (row.type == SPKTableCellSwitch)
-        [self flipSwitchOfCell:[tableView cellForRowAtIndexPath:indexPath]];
     else
         [self openRow:row];
 
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
 }
 
-// A link, a page or an action.
+// A link, a page or an action. A switch only answers to a tap on the switch itself.
 - (void)openRow:(SPKSetting *)row {
     if (row.type == SPKTableCellLink) {
         [[UIApplication sharedApplication] openURL:row.url options:@{} completionHandler:nil];
@@ -1104,16 +1102,6 @@ UIFont *SPKSettingsValueFont(void) {
         row.navigationGate(push);
     else
         push();
-}
-
-// The whole row works its switch.
-- (void)flipSwitchOfCell:(UITableViewCell *)cell {
-    UIView *control = cell.accessoryView;
-    UISwitch *toggle = [control isKindOfClass:[SPKSettingsRowControl class]] ? ((SPKSettingsRowControl *)control).toggle : (UISwitch *)control;
-    if (![toggle isKindOfClass:[UISwitch class]] || !toggle.isEnabled)
-        return;
-    [toggle setOn:!toggle.isOn animated:YES];
-    [self switchChanged:toggle];
 }
 
 // MARK: - Search

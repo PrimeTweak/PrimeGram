@@ -410,12 +410,12 @@ static const void *kSPKMentionButtonStateKey = &kSPKMentionButtonStateKey;
 
     NSString *username = self.mentions[indexPath.row].username;
     if (username.length == 0) {
-        SPKNotify(kSPKNotificationStoryMentionsCopyUsername, @"Nothing to copy", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStoryMentionsCopyUsername, @"Nothing to copy", nil, @"info", SPKNotificationToneInfo);
         return;
     }
 
     UIPasteboard.generalPasteboard.string = username;
-    SPKNotify(kSPKNotificationStoryMentionsCopyUsername, @"Copied username", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationStoryMentionsCopyUsername, @"Copied username", nil, @"copy", SPKNotificationToneSuccess);
 }
 
 #pragma mark - UITableViewDelegate (row tap → profile)

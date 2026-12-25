@@ -165,7 +165,7 @@ static SPKSetting *SPKClearCacheSetting(void) {
                                                               NSString *subtitle = freedBytes > 0
                                                                                        ? [NSString stringWithFormat:@"Freed %@", [NSByteCountFormatter stringFromByteCount:(long long)freedBytes countStyle:NSByteCountFormatterCountStyleFile]]
                                                                                        : @"Cache was already empty";
-                                                              [pill showSuccessWithTitle:@"Cache cleared" subtitle:subtitle icon:nil];
+                                                              [pill showSuccessWithTitle:@"Cache cleared" subtitle:subtitle icon:SPKNotificationIconNamed(@"trash")];
                                                           }];
                                                           if (!started)
                                                               return;

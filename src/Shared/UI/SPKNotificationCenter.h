@@ -14,8 +14,6 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationDownloadAllShare;
 FOUNDATION_EXPORT NSString *const kSPKNotificationDownloadAllGallery;
 FOUNDATION_EXPORT NSString *const kSPKNotificationDownloadAllClipboard;
 FOUNDATION_EXPORT NSString *const kSPKNotificationDownloadAllLinks;
-FOUNDATION_EXPORT NSString *const kSPKNotificationDownloadQueueFinished;
-FOUNDATION_EXPORT NSString *const kSPKNotificationQueuedDownloadFailed;
 FOUNDATION_EXPORT NSString *const kSPKNotificationExpand;
 FOUNDATION_EXPORT NSString *const kSPKNotificationViewThumbnail;
 FOUNDATION_EXPORT NSString *const kSPKNotificationCopyCaption;
@@ -66,6 +64,8 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewSaveGallery;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewShare;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewCopy;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaPreviewDeleteGallery;
+FOUNDATION_EXPORT NSString *const kSPKNotificationTrim;
+FOUNDATION_EXPORT NSString *const kSPKNotificationPhotoEdit;
 
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryOpenOriginal;
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryOpenProfile;
@@ -75,6 +75,7 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryBulkDelete;
 FOUNDATION_EXPORT NSString *const kSPKNotificationGalleryImport;
 
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingChange;
+FOUNDATION_EXPORT NSString *const kSPKNotificationAppIcon;
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingsExport;
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingsImport;
 FOUNDATION_EXPORT NSString *const kSPKNotificationSettingsClearCache;
@@ -92,12 +93,14 @@ FOUNDATION_EXPORT NSString *const kSPKNotificationCopyGIFTitle;
 FOUNDATION_EXPORT NSString *const kSPKNotificationMediaEncodingLogs;
 FOUNDATION_EXPORT NSString *const kSPKNotificationFlexUnavailable;
 FOUNDATION_EXPORT NSString *const kSPKNotificationPillDurationKey;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPillGlowEnabledKey;
 FOUNDATION_EXPORT NSString *const kSPKNotificationHapticsEnabledKey;
-FOUNDATION_EXPORT NSString *const kSPKNotificationPillLiquidGlassEnabledKey;
 FOUNDATION_EXPORT NSString *const kSPKNotificationProgressSubtitleStyleKey;
 FOUNDATION_EXPORT NSString *const kSPKNotificationPillPositionKey;
-FOUNDATION_EXPORT NSString *const kSPKNotificationStyleKey;
+
+// The movement and the icon size of Instagram's own messages.
+static NSTimeInterval const kSPKNotificationMotionDuration = 0.3;
+static CGFloat const kSPKNotificationMotionDamping = 0.75;
+static CGFloat const kSPKNotificationIconSize = 24.0;
 
 #ifdef __cplusplus
 extern "C" {
@@ -109,31 +112,27 @@ NSArray<NSDictionary *> *SPKNotificationPreferenceSections(void);
 NSDictionary<NSString *, id> *SPKNotificationDefaultPreferences(void);
 BOOL SPKNotificationIsEnabled(NSString *identifier);
 NSTimeInterval SPKNotificationPillDuration(void);
-// YES for Instagram's own style.
-BOOL SPKNotificationUsesInstagramStyle(void);
-// A larger icon in that style.
-static CGFloat const kSPKNotificationInstagramIconSize = 24.0;
-// A filled icon in the tweak's style, an outlined one in Instagram's.
-UIImage *_Nullable SPKNotificationIconNamed(NSString *_Nullable iconResource, BOOL instagramStyle);
-void SPKNotificationTriggerHaptic(NSString *identifier, SPKNotificationTone tone);
-SPKNotificationTone SPKNotificationToneForIconResource(NSString *_Nullable iconResource);
+BOOL SPKNotificationShowsAtBottom(void);
+UIImage *_Nullable SPKNotificationIconNamed(NSString *_Nullable name);
 
 void SPKNotify(NSString *identifier,
                NSString *title,
                NSString *_Nullable subtitle,
-               NSString *_Nullable iconResource,
+               NSString *_Nullable icon,
                SPKNotificationTone tone);
+
+// Same, with a button on the right. `picture` is a person's, in place of the icon.
+void SPKNotifyWithAction(NSString *identifier,
+                         NSString *title,
+                         NSString *_Nullable subtitle,
+                         NSString *_Nullable icon,
+                         UIImage *_Nullable picture,
+                         SPKNotificationTone tone,
+                         NSString *_Nullable action,
+                         void (^_Nullable handler)(void));
 
 // What a switch of the settings does now, with the icon of its row.
 void SPKNotifySettingChange(NSString *title, NSString *_Nullable subtitle, UIImage *_Nullable icon);
-
-// Same as SPKNotify, with what a tap does.
-void SPKNotifyTappable(NSString *identifier,
-                       NSString *title,
-                       NSString *_Nullable subtitle,
-                       NSString *_Nullable iconResource,
-                       SPKNotificationTone tone,
-                       void (^_Nullable onTap)(void));
 
 SPKNotificationPillView *_Nullable SPKNotifyProgress(NSString *identifier,
                                                      NSString *_Nullable title,
@@ -145,11 +144,10 @@ SPKNotificationPillView *_Nullable SPKNotifyProgress(NSString *identifier,
 
 @interface SPKNotificationCenter : NSObject
 + (instancetype)shared;
-- (void)notifyIdentifier:(NSString *)identifier
-                   title:(NSString *)title
-                subtitle:(nullable NSString *)subtitle
-            iconResource:(nullable NSString *)iconResource
-                    tone:(SPKNotificationTone)tone;
+// Shows a banner made elsewhere, after the ones that wait.
+- (void)showPill:(SPKNotificationPillView *)pill;
+// Moves the banners when a sheet opens or closes.
+- (void)updatePosition;
 - (nullable SPKNotificationPillView *)beginProgressForIdentifier:(NSString *)identifier
                                                            title:(nullable NSString *)title
                                                         onCancel:(nullable void (^)(void))onCancel;

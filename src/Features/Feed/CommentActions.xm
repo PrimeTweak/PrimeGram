@@ -168,7 +168,7 @@ static UIAction *SPKCommentAction(NSString *title, NSString *iconName, void (^ha
 static UIAction *SPKCommentGIFTitleAction(SPKGiphyMetadata *metadata) {
     UIAction *action = SPKCommentAction(metadata.title, @"info", ^{
         UIPasteboard.generalPasteboard.string = metadata.title;
-        SPKNotify(kSPKNotificationCopyGIFTitle, @"Copied GIF title", nil, @"copy_filled", SPKNotificationToneSuccess);
+        SPKNotify(kSPKNotificationCopyGIFTitle, @"Copied GIF title", nil, @"copy", SPKNotificationToneSuccess);
     });
     if (metadata.author.length > 0)
         action.subtitle = [@"by " stringByAppendingString:metadata.author];
@@ -228,7 +228,7 @@ static NSArray<UIMenuElement *> *SPKCommentMediaActionItems(id comment, NSURL *u
     if (linkURLString.length > 0) {
         [actions addObject:SPKCommentAction(copyLinkTitle, @"link", ^{
                      UIPasteboard.generalPasteboard.string = linkURLString;
-                     SPKNotify(kSPKNotificationCopyGIFLink, copyLinkToastMessage, nil, @"copy_filled", SPKNotificationToneSuccess);
+                     SPKNotify(kSPKNotificationCopyGIFLink, copyLinkToastMessage, nil, @"link", SPKNotificationToneSuccess);
                  })];
     }
 
@@ -281,7 +281,7 @@ static id SPKCommentContextMenu(id self, SEL _cmd, id collectionView, id indexPa
         if (offersCopyText) {
             [extraActions addObject:SPKCommentAction(@"Copy comment", @"copy", ^{
                               UIPasteboard.generalPasteboard.string = text;
-                              SPKNotify(kSPKNotificationCopyComment, @"Copied comment", nil, @"copy_filled", SPKNotificationToneSuccess);
+                              SPKNotify(kSPKNotificationCopyComment, @"Copied comment", nil, @"copy", SPKNotificationToneSuccess);
                           })];
         }
 

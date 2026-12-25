@@ -15,6 +15,7 @@
                                         @{ @"icon": @"filter", @"text": @"Filter and sort the Gallery from the bottom of the screen" },
                                         @{ @"icon": @"trash", @"text": @"Delete Gallery files by type, source or person" },
                                         @{ @"icon": @"list", @"text": @"The same menus on every button PrimeGram adds" },
+                                        @{ @"icon": @"notification", @"text": @"Banners look like Instagram's own, with a button to view, retry or cancel" },
                                         @{ @"icon": @"sliders", @"text": @"A banner says what a switch does as you turn it on or off" },
                                     ]],
         [SPKPagedSheetPage pageWithTitle:@"New features"

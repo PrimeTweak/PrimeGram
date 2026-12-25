@@ -400,7 +400,7 @@ static void SPKShareSheetTogglePin(SPKShareSheetPinTarget *target, IGDirectRecip
     SPKNotify(kSPKNotificationShareSheetPin,
               pinned ? @"Pinned to top" : @"Unpinned",
               target.displayName,
-              pinned ? @"pin_filled" : @"pin_off",
+              pinned ? @"pin" : @"pin_off",
               SPKNotificationToneInfo);
     SPKShareSheetReloadList(controller);
 }

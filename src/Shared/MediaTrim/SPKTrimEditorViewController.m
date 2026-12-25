@@ -922,7 +922,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
 #pragma mark - Finish
 
 - (void)failWithMessage:(NSString *)message {
-    SPKNotify(@"spk.trim.editor", @"Could not trim", message, @"error_filled", SPKNotificationToneError);
+    SPKNotify(kSPKNotificationTrim, @"Could not trim", message, @"error", SPKNotificationToneError);
 }
 
 - (void)finishWithResult:(SPKTrimResult *)result {

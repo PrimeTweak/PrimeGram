@@ -256,7 +256,7 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
     SPKNotify(kSPKNotificationDownloadShare,
               title,
               message,
-              success ? @"checkmark_circle" : @"error_filled",
+              success ? @"messages" : @"error",
               success ? SPKNotificationToneSuccess : SPKNotificationToneError);
 }
 
@@ -423,11 +423,8 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
     if (self.progressView) {
         [self.progressView showSuccessWithTitle:@"Audio sent"
                                        subtitle:@"Uploaded the selected file as a voice note."
-                                           icon:nil];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SPKNotificationPillDuration() * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self.progressView dismiss];
-            self.progressView = nil;
-        });
+                                           icon:SPKNotificationIconNamed(@"messages")];
+        self.progressView = nil;
     } else {
         SPKAudioDMNotify(@"Audio sent", @"Uploaded the selected file as a voice note.", YES);
     }
@@ -435,11 +432,8 @@ static void SPKAudioDMNotify(NSString *title, NSString *message, BOOL success) {
 
 - (void)finishUploadProgressWithErrorTitle:(NSString *)title subtitle:(NSString *)subtitle {
     if (self.progressView) {
-        [self.progressView showErrorWithTitle:title ?: @"Could not send the audio" subtitle:subtitle icon:nil];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SPKNotificationPillDuration() * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [self.progressView dismiss];
-            self.progressView = nil;
-        });
+        [self.progressView showErrorWithTitle:title ?: @"Could not send the audio" subtitle:subtitle];
+        self.progressView = nil;
     } else {
         SPKAudioDMNotify(title ?: @"Could not send the audio", subtitle, NO);
     }

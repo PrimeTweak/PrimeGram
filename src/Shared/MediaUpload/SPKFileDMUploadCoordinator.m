@@ -66,7 +66,7 @@ static SPKFileDMUploadCoordinator *sSPKActiveFileDMUpload;
 }
 
 + (void)notifyFailure:(NSString *)reason {
-    SPKNotify(kSPKNotificationDownloadShare, @"Could not send the file", reason, @"error_filled", SPKNotificationToneError);
+    SPKNotify(kSPKNotificationDownloadShare, @"Could not send the file", reason, @"error", SPKNotificationToneError);
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {

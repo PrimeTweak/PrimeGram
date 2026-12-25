@@ -189,7 +189,7 @@ static void SPKFlexShowMissingPill(void) {
             subtitle = sSPKFlexLoadError;
         }
 
-        SPKNotify(kSPKNotificationFlexUnavailable, @"FLEX unavailable", subtitle, @"info_filled", SPKNotificationToneInfo);
+        SPKNotify(kSPKNotificationFlexUnavailable, @"FLEX unavailable", subtitle, @"info", SPKNotificationToneInfo);
     });
 }
 

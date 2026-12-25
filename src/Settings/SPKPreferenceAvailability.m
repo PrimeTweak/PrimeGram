@@ -25,10 +25,6 @@ BOOL SPKPrefIsAvailable(NSString *key) {
         return SPKIsIOSVersionAtLeast(@"26.0");
     }
 
-    if ([key isEqualToString:@"notifs_pill_liquid_glass"]) {
-        return SPKIsIOSVersionAtLeast(@"26.0");
-    }
-
     // iOS 26 only.
     if ([key isEqualToString:@"interface_oled_black_glass"]) {
         return SPKIsIOSVersionAtLeast(@"26.0");

@@ -77,17 +77,17 @@ static void SPKAutoSaveFlushSummaryIfDrained(void) {
 
     NSString *title = saved == 1 ? @"Auto-saved 1 item"
                                  : [NSString stringWithFormat:@"Auto-saved %lu items", (unsigned long)saved];
-    NSString *subtitle = toPhotos ? @"Tap to open Photos" : @"Tap to open Gallery";
+    NSString *subtitle = nil;
     if (failed > 0) {
         subtitle = failed == 1 ? @"1 item failed" : [NSString stringWithFormat:@"%lu items failed", (unsigned long)failed];
         if (saved == 0)
             title = @"Could not auto-save";
     }
 
-    // Nothing was saved, so a tap does nothing.
-    void (^onTap)(void) = nil;
+    // Nothing was saved, so there is nothing to view.
+    void (^view)(void) = nil;
     if (saved > 0) {
-        onTap = toPhotos ? ^{
+        view = toPhotos ? ^{
             [SPKUtils openPhotosApp];
         }
                          : ^{
@@ -96,8 +96,8 @@ static void SPKAutoSaveFlushSummaryIfDrained(void) {
                            };
     }
 
-    SPKNotifyTappable(kSPKNotificationAutoSaveSummary, title, subtitle, toPhotos ? @"photo" : @"sparkle_gallery",
-                      saved > 0 ? SPKNotificationToneSuccess : SPKNotificationToneError, onTap);
+    SPKNotifyWithAction(kSPKNotificationAutoSaveSummary, title, subtitle, saved == 0 ? @"error" : toPhotos ? @"photo" : @"sparkle_gallery", nil,
+                        saved > 0 ? SPKNotificationToneSuccess : SPKNotificationToneError, @"View", view);
 }
 
 static void SPKAutoSaveNoteSubmission(NSString *notificationIdentifier, SPKDownloadDestination destination) {
@@ -113,7 +113,7 @@ static void SPKAutoSaveNoteSubmission(NSString *notificationIdentifier, SPKDownl
 
     SPKNotify(notificationIdentifier, @"Auto-save started",
               [NSString stringWithFormat:@"Saving to %@", SPKDownloadDestinationDisplayName(destination)],
-              @"info_filled", SPKNotificationToneInfo);
+              @"download", SPKNotificationToneInfo);
 }
 
 #pragma mark - Submission

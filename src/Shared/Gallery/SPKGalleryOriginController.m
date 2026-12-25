@@ -451,7 +451,7 @@ static BOOL SPKGalleryURLIsPostOrReel(NSURL *url) {
                                     SPKNotify(kSPKNotificationGalleryOpenProfile,
                                               @"Account linked",
                                               [NSString stringWithFormat:@"%@ saved to this item, so it opens instantly from now on.", who],
-                                              @"info_filled",
+                                              @"user_check",
                                               SPKNotificationToneInfo);
                                 }
                                 BOOL opened = [SPKUtils openInstagramProfileForUser:nil

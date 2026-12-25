@@ -85,7 +85,7 @@ static BOOL SPKSeenReceiptGuardShouldBlock(id update, id threadKey) {
     if (notify) {
         dispatch_async(dispatch_get_main_queue(), ^{
             SPKNotify(kSPKNotificationDirectSeenReceiptBlocked, @"Seen receipt blocked", @"Instagram tried to send one on its own",
-                      @"eye_off", SPKNotificationToneError);
+                      @"eye_off", SPKNotificationToneInfo);
         });
     }
     return YES;

@@ -1,6 +1,7 @@
 #import "SPKSettingsPanelViewController.h"
 
 #import "../Utils.h"
+#import "../Shared/UI/SPKNotificationCenter.h"
 #import "../Shared/UI/SPKSwitch.h"
 #import "SPKSettingsHelpSheetViewController.h"
 #import "SPKSettingsRowControl.h"
@@ -735,11 +736,14 @@ static void SPKPanelTapFeedback(void) {
     [super viewWillDisappear:animated];
     // Saves the field being edited.
     [self.view endEditing:YES];
+    [[SPKNotificationCenter shared] updatePosition];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self measure];
+    // A banner stays above the panel, whatever its height.
+    [[SPKNotificationCenter shared] updatePosition];
 }
 
 // The sheet follows the height of its content.
@@ -1003,16 +1007,12 @@ static SPKPanelRow *SPKPanelRowAround(UIView *view) {
     [self.delegate panel:self setStepperRow:SPKPanelRowAround(sender).row value:sender.value];
 }
 
-// The whole row works its switch or its field.
+// The whole row opens its page or its field. A switch only answers to a tap on the switch itself.
 - (void)rowTapped:(SPKPanelRow *)sender {
-    if (sender.leadsElsewhere) {
+    if (sender.leadsElsewhere)
         [self openRow:sender.row];
-    } else if (sender.toggle) {
-        [sender.toggle setOn:!sender.toggle.isOn animated:YES];
-        [self toggleChanged:sender.toggle];
-    } else {
+    else
         [sender.field becomeFirstResponder];
-    }
 }
 
 - (void)closeThen:(void (^)(void))next {

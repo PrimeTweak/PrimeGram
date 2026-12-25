@@ -194,11 +194,11 @@ static void SPKMarkCurrentStoryAsSeenFromOverlayWithAdvancePref(UIView *overlayV
 
     SPKStoryContext *sharedContext = SPKStoryContextFromOverlay(overlayView);
     if (!SPKStoryMarkContextAsSeen(sharedContext)) {
-        SPKNotify(kSPKNotificationStoryMarkSeen, @"Could not mark the story as seen", nil, @"error_filled", SPKNotificationToneError);
+        SPKNotify(kSPKNotificationStoryMarkSeen, @"Could not mark the story as seen", nil, @"error", SPKNotificationToneError);
         return;
     }
     SPKStoryAdvanceContextIfNeeded(sharedContext, advancePrefKey);
-    SPKNotify(kSPKNotificationStoryMarkSeen, @"Marked story as seen", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationStoryMarkSeen, @"Marked story as seen", nil, @"eye", SPKNotificationToneSuccess);
 }
 
 static void SPKMarkCurrentStoryAsSeenFromOverlay(UIView *overlayView) {
@@ -456,7 +456,7 @@ SPKStoryContext *context = SPKStoryContextFromOverlay((UIView *)self);
 NSString *title = SPKStoryCurrentUserRuleConfirmationTitle(context);
 NSString *message = SPKStoryCurrentUserRuleConfirmationMessage(context);
 if (title.length == 0 || message.length == 0) {
-    SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error_filled", SPKNotificationToneError);
+    SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error", SPKNotificationToneError);
     return;
 }
 [SPKUtils
@@ -464,10 +464,10 @@ if (title.length == 0 || message.length == 0) {
         NSString *notificationTitle = nil;
         NSString *notificationSubtitle = nil;
         if (!SPKStoryToggleCurrentUserRule(context, &notificationTitle, &notificationSubtitle)) {
-            SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error_filled", SPKNotificationToneError);
+            SPKNotify(kSPKNotificationStorySeenUserRule, @"Story user not found", nil, @"error", SPKNotificationToneError);
             return;
         }
-        SPKNotify(kSPKNotificationStorySeenUserRule, notificationTitle, notificationSubtitle, @"circle_check_filled", SPKNotificationToneSuccess);
+        SPKNotify(kSPKNotificationStorySeenUserRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
         [(UIView *)self setNeedsLayout];
     }
                title:title

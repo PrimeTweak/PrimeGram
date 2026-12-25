@@ -161,8 +161,7 @@ static void SPKShowPendingRepostFeedbackIfNeeded(SPKActionButtonSource source) {
     NSDictionary<NSString *, NSString *> *feedback = SPKConsumePendingRepostFeedback(source);
     if (!feedback)
         return;
-    NSString *iconResource = feedback[@"iconResource"] ?: @"ig_icon_reshare_outline_24";
-    SPKNotify(kSPKNotificationRepost, feedback[@"title"] ?: @"Tapped repost button", nil, iconResource, SPKNotificationToneForIconResource(iconResource));
+    SPKNotify(kSPKNotificationRepost, feedback[@"title"] ?: @"Tapped repost button", nil, @"repost", SPKNotificationToneInfo);
 }
 
 @interface _UISheetDetent : NSObject

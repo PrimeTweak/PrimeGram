@@ -345,7 +345,7 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
     SPKNotify(kSPKNotificationStoryAutoSaveUserRule,
               [NSString stringWithFormat:@"Added @%@", username],
               SPKStoryAutoSaveListTitle(),
-              @"circle_check_filled",
+              @"user_follow",
               SPKNotificationToneSuccess);
     [self reloadItems];
 }

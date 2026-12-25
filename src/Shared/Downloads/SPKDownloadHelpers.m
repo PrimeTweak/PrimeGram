@@ -243,8 +243,8 @@ static NSString *SPKDownloadDisplayUsername(NSString *username) {
     finalizeBatchClipboard:(BOOL)batchClipboard {
     if (items.count == 0) {
         SPKNotify(identifier ?: kSPKNotificationDownloadAllLibrary,
-                  @"No downloadable media", nil, @"error_filled",
-                  SPKNotificationToneError);
+                  @"No downloadable media", nil, @"info",
+                  SPKNotificationToneInfo);
         return;
     }
 

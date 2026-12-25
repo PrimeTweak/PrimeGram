@@ -976,7 +976,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     };
     void (^failExport)(NSString *) = ^(NSString *message) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [pill showErrorWithTitle:@"Could not export" subtitle:message icon:nil];
+            [pill showErrorWithTitle:@"Could not export" subtitle:message];
         });
     };
 
@@ -1063,7 +1063,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
             self.activeDocumentPicker = picker;
             UIViewController *presenter = SPKDocumentPickerPresenter(controller);
             if (!presenter || !presenter.view.window) {
-                SPKNotify(kSPKNotificationSettingsExport, @"Export ready", @"Files did not open, so here is the share sheet.", @"arrow_up", SPKNotificationToneForIconResource(@"arrow_up"));
+                SPKNotify(kSPKNotificationSettingsExport, @"Export ready", @"Files did not open, so here is the share sheet.", @"arrow_up", SPKNotificationToneInfo);
                 [SPKUtils showShareVC:archiveURL];
                 return;
             }
@@ -1093,14 +1093,14 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
     dispatch_async(dispatch_get_main_queue(), ^{
         UIViewController *presenter = SPKDocumentPickerPresenter(controller);
         if (!presenter || !presenter.view.window) {
-            SPKNotify(kSPKNotificationSettingsImport, @"Could not import", @"Files did not open.", @"error_filled", SPKNotificationToneForIconResource(@"error_filled"));
+            SPKNotify(kSPKNotificationSettingsImport, @"Could not import", @"Files did not open.", @"error", SPKNotificationToneError);
             self.activeDocumentPicker = nil;
             return;
         }
         [presenter presentViewController:picker
                                 animated:YES
                               completion:^{
-                                  SPKNotify(kSPKNotificationSettingsImport, @"Choose an export bundle", nil, @"arrow_down", SPKNotificationToneForIconResource(@"arrow_down"));
+                                  SPKNotify(kSPKNotificationSettingsImport, @"Choose an export bundle", nil, @"arrow_down", SPKNotificationToneInfo);
                               }];
     });
 }
@@ -1121,7 +1121,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
         return;
 
     if (!self.isImportMode) {
-        SPKNotify(kSPKNotificationSettingsExport, @"Export complete", @"PrimeGram backup saved successfully.", @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
+        SPKNotify(kSPKNotificationSettingsExport, @"Export complete", @"PrimeGram backup saved successfully.", @"arrow_up", SPKNotificationToneSuccess);
         return;
     }
 
@@ -1282,7 +1282,7 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                 if (scoped)
                     [url stopAccessingSecurityScopedResource];
                 [pill dismiss];
-                SPKNotify(kSPKNotificationSettingsImport, @"Import complete", subtitle, @"circle_check_filled", SPKNotificationToneForIconResource(@"circle_check_filled"));
+                SPKNotify(kSPKNotificationSettingsImport, @"Import complete", subtitle, @"arrow_down", SPKNotificationToneSuccess);
                 // Only settings need a restart.
                 if (importSettings)
                     [SPKUtils showRestartConfirmation];
@@ -1425,8 +1425,8 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                                   SPKNotify(kSPKNotificationSettingsImport,
                                                                                             @"Settings reset",
                                                                                             currentScope ? @"This account's PrimeGram preferences were restored to defaults." : @"All PrimeGram preferences were restored to defaults.",
-                                                                                            @"circle_check_filled",
-                                                                                            SPKNotificationToneForIconResource(@"circle_check_filled"));
+                                                                                            @"arrow_ccw",
+                                                                                            SPKNotificationToneSuccess);
                                                                                   [SPKUtils showRestartConfirmation];
                                                                               }],
                                                 ]];
@@ -1460,8 +1460,8 @@ static NSString *SPKTransferArchiveFilename(BOOL includeSettings, BOOL includeGa
                                                                                   SPKNotify(kSPKNotificationSettingsImport,
                                                                                             @"Reset to default",
                                                                                             @"These settings were restored to their default values.",
-                                                                                            @"circle_check_filled",
-                                                                                            SPKNotificationToneForIconResource(@"circle_check_filled"));
+                                                                                            @"arrow_ccw",
+                                                                                            SPKNotificationToneSuccess);
                                                                                   dispatch_async(dispatch_get_main_queue(), ^{
                                                                                       if (onReset)
                                                                                           onReset();

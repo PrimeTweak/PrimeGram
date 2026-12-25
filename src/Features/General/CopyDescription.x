@@ -38,7 +38,7 @@ NSString *result = [[regex stringByReplacingMatchesInString:self.text
 UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
 pasteboard.string = result;
 
-SPKNotify(kSPKNotificationCopyDescription, @"Copied text", nil, @"circle_check_filled", SPKNotificationToneSuccess);
+SPKNotify(kSPKNotificationCopyDescription, @"Copied text", nil, @"copy", SPKNotificationToneSuccess);
 }
 %end
 
