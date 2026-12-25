@@ -8,6 +8,14 @@ NS_ASSUME_NONNULL_BEGIN
 // The picture of an Instagram screen at the top of its settings page. A tap hides an element or
 // brings it back. − means shown, + hidden, ••• more options when held.
 
+/// The small round mark of what can be touched. It only informs: the whole element is the button.
+@interface SPKPictureSign : UIView
+- (void)showHidden:(BOOL)hidden options:(BOOL)options;
+@end
+
+/// The line under a picture. Each gesture is a symbol, a word such as "Tap", and what it does.
+NSAttributedString *SPKPictureGestures(NSArray<NSArray<NSString *> *> *gestures, UITraitCollection *traits);
+
 /// A view that turns pale and gray while a switch of `rows` is off.
 @interface SPKPicturePart : UIView
 /// How much of it is left then. Something over a photo needs more to stay readable.

@@ -56,7 +56,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                         defaultsKey:@"general_hold_send_copy_link"];
     rows.holdSend.helpText = @"Hold the send or share button to copy the link of the post.";
 
-    rows.actionButton = SPKActionButtonPictureSetting(kSPKFeedActionButtonEnabledKey);
+    rows.actionButton = SPKActionButtonSwitchSetting(kSPKFeedActionButtonEnabledKey);
 
     rows.ads = SPKVisibleSwitchSetting(@"Ads", @"ads", @"general_hide_ads_feed", nil);
     rows.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_feed", nil);
@@ -88,14 +88,14 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     return SPKTopicNavigationSetting(@"Feed", @"feed", 24.0, @[
         SPKTopicPictureSection(@[
             rows.defaultFeed, rows.storiesTray, rows.posts, rows.tapToPlay, rows.holdFullScreen, rows.likeCount,
-            rows.commentCount, rows.repostButton, rows.repostCount, rows.shareCount
+            rows.commentCount, rows.repostButton, rows.repostCount, rows.shareCount, rows.actionButton
         ],
                                @[ rows.grayWatched, rows.holdSend, rows.ads, rows.suggestedAccounts ],
                                ^SPKSettingsPictureView * {
                                    return [[SPKFeedPicture alloc] initWithRows:rows];
                                }),
         SPKTopicSection(@"Behavior", @[ homeRefresh, keepFeed, saveOnLike ], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceFeed, kSPKFeedActionButtonEnabledKey, @"Feed", nil), confirmations ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceFeed, @[ rows.actionButton ]), confirmations ], nil),
     ]);
 }
 

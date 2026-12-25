@@ -7,6 +7,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+@class SPKSettingsPanelViewController;
+
 @interface SPKSettingsViewController : UIViewController <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating>
 
 - (instancetype)initWithTitle:(NSString *)title sections:(NSArray *)sections;
@@ -27,6 +29,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)switchChanged:(UISwitch *)sender;
 - (SPKSetting *)settingForSender:(id)sender;
 - (void)replaceSections:(NSArray *)sections;
+/// Opens a panel over the page, which saves the changes made in it.
+- (void)openPanel:(SPKSettingsPanelViewController *)panel;
 
 @end
 

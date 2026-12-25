@@ -48,7 +48,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                         defaultsKey:@"general_hold_send_copy_link"];
     rows.holdSend.helpText = @"Hold the send or share button to copy the link of the reel.";
     rows.shoppingButton = SPKVisibleSwitchSetting(@"Shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", nil);
-    rows.actionButton = SPKActionButtonPictureSetting(kSPKReelsActionButtonEnabledKey);
+    rows.actionButton = SPKActionButtonSwitchSetting(kSPKReelsActionButtonEnabledKey);
     return rows;
 }
 
@@ -142,7 +142,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
     return SPKTopicNavigationSetting(@"Reels", @"reels", 24.0, @[
         SPKTopicPictureSection(@[
             rows.header, rows.commentBar, rows.repostButton, rows.visualSearch, rows.repostDate, rows.likeCount, rows.commentCount, rows.repostCount,
-            rows.shareCount, rows.saveCount
+            rows.shareCount, rows.saveCount, rows.actionButton
         ],
                                @[ rows.holdSend, rows.shoppingButton ],
                                ^SPKSettingsPictureView * {
@@ -150,7 +150,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
                                }),
         SPKTopicSection(@"Playback", [self playbackRows], nil),
         SPKTopicSection(@"Scrolling", [self scrollingRows], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceReels, kSPKReelsActionButtonEnabledKey, @"Reels", nil), confirmations ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceReels, @[ rows.actionButton ]), confirmations ], nil),
     ]);
 }
 

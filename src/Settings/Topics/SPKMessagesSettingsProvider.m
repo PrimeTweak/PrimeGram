@@ -18,6 +18,7 @@
 #import "SPKMessagesPicture.h"
 
 static NSString *const kSPKMessagesActionButtonEnabledKey = @"msgs_action_btn";
+static NSString *const kSPKMessagesChatMediaButtonEnabledKey = @"msgs_action_btn_chat_media";
 static NSString *const kSPKMessagesAudioCallConfirmKey = @"msgs_confirm_audio_call";
 static NSString *const kSPKMessagesVideoCallConfirmKey = @"msgs_confirm_video_call";
 
@@ -351,6 +352,15 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     });
     for (SPKSetting *row in logRows)
         row.searchKeywords = @"what to save log deleted removed reactions respect seen chat list";
+
+    rows.chatMediaButton = SPKActionButtonSwitchSetting(kSPKMessagesChatMediaButtonEnabledKey);
+    rows.chatMediaButton.title = @"Action button on chat photos";
+    rows.chatMediaButton.icon = SPKSettingsIcon(@"photo");
+    rows.chatMediaButton.helpText = @"On photos and videos opened full screen from a chat, in place of Instagram's Save button.";
+    rows.disappearingButton = SPKActionButtonSwitchSetting(kSPKMessagesActionButtonEnabledKey);
+    rows.disappearingButton.title = @"Action button on disappearing photos";
+    rows.disappearingButton.icon = SPKSettingsIcon(@"view_once");
+    rows.disappearingButton.helpText = @"On photos and videos that disappear once seen, above the message field.";
     return rows;
 }
 
@@ -362,9 +372,6 @@ static NSArray *SPKMessagesSettingsSections(void) {
     SPKSetting *stayOnMessage = SPKSwitchSetting(@"Stay on current message", @"autoplay_off", @"msgs_stop_visual_auto_advance");
     stayOnMessage.helpText = @"Keeps a disappearing photo or video open when it ends, instead of jumping to the next one.";
     stayOnMessage.searchKeywords = @"stop next replay end vanishing";
-
-    SPKSetting *chatMedia = SPKSwitchSetting(@"Also show on chat media", @"photo", @"msgs_action_btn_chat_media");
-    chatMedia.helpText = @"Also covers camera-roll photos and videos opened full screen in a chat, where it replaces Instagram's Save button.";
 
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Audio call", @"call", kSPKMessagesAudioCallConfirmKey),
@@ -382,7 +389,8 @@ static NSArray *SPKMessagesSettingsSections(void) {
     return @[
         SPKTopicPictureSection(@[
             shown.notesTray, shown.noteText, shown.downloadNotesAudio, shown.friendsMap, shown.reelsBlend, shown.audioCall, shown.videoCall, shown.flagButton,
-            shown.mutedIcon, shown.keepUnsent, shown.logDeleted, shown.logReactions, shown.skipExcluded, shown.backgroundNotification
+            shown.mutedIcon, shown.keepUnsent, shown.logDeleted, shown.logReactions, shown.skipExcluded, shown.backgroundNotification,
+            shown.chatMediaButton, shown.disappearingButton
         ],
                                @[ shown.suggestedChats ],
                                ^SPKSettingsPictureView * {
@@ -391,7 +399,7 @@ static NSArray *SPKMessagesSettingsSections(void) {
         SPKTopicSection(@"Inbox", @[ SPKHiddenChatsSetting(), SPKActivityNotificationsSetting(), SPKFakeLocationSetting() ], nil),
         SPKTopicSection(@"Chat", SPKChatRows(), nil),
         SPKTopicSection(@"Disappearing", @[ replayViewOnce, stayOnMessage ], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceDirect, kSPKMessagesActionButtonEnabledKey, @"Messages", @[ chatMedia ]), confirmations ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceDirect, @[ shown.chatMediaButton, shown.disappearingButton ]), confirmations ], nil),
     ];
 }
 

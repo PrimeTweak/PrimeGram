@@ -7,13 +7,19 @@ The pages Feed, Stories, Reels, Comments, Explore, Messages, Instants and Profil
 that screen. A tap hides an element (**−**) or brings it back (**+**). Holding one marked **•••** opens
 its other options.
 
-A row says what happens now under its title. When it has more options, small round icons show the first
-ones and a tap on the row opens them at the bottom of the screen. The switch of a row with several places
-turns them all on or off.
+A row says what happens now under its title. When it has more options, a small round icon shows the
+first one, ••• stands for the others, and a tap on the row opens them at the bottom of the screen. The
+switch of a row with several places turns them all on or off.
 
-Each page of a screen also has an **Action button**, which adds a button to that screen: one tap runs the
-chosen action, holding it opens the menu, and **Configure menu** decides what is in it. **Bulk** works on
-several photos at once. **Confirmations** asks before an action.
+Each page of a screen also has an **Action button**, which adds a button to that screen. The picture hides
+or shows it, and its own page sets it:
+
+- **Tap**: what one touch runs, or the menu
+- **Hold**: the menu itself. A tap on a line edits it, holding it moves it, and **Add** puts an action on its own line or makes a new submenu
+- A submenu has its actions, a **Name** and an **Icon**. **Bulk** works on several photos at once
+- **Reset to default**
+
+**Confirmations** asks before an action.
 
 ## Feed
 
@@ -85,7 +91,7 @@ several photos at once. **Confirmations** asks before an action.
 - **Hold a message**: **Download voice**, **GIF title** and **Save GIFs and stickers** in its menu
 - **Always send in HD**, **Send silently**
 - **Stay on current message**, **Replay view-once media**
-- **Also show on chat media**: the action button on every photo and video of a chat
+- **Action button on chat photos**: on photos and videos opened from a chat, in place of Save. **Action button on disappearing photos**
 - **Vanish mode swipe**: off, the swipe does nothing
 - Confirmations: inbox refresh, audio call, video call, double tap, reactions, send reel to chat, voice messages, vanish mode, theme change
 
@@ -105,7 +111,7 @@ several photos at once. **Confirmations** asks before an action.
 - **Follower lists**: off, nobody else can open them. It is a setting of the Instagram account
 - **Full-resolution photo** **(restart)**, **Hold photo to enlarge**
 - **Exact follower count**, **Square grid**
-- **Copy info**: ID, username, name, bio or link
+- **Copy info**, in the page of the action button: what its submenu offers, and what a tap copies (ID, username, name, bio or link)
 - Confirmations: follow, unfollow, follow requests
 
 ## Privacy

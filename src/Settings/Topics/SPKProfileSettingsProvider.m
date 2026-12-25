@@ -4,27 +4,10 @@
 #import "../../AssetUtils.h"
 #import "../../Features/Profile/FollowIndicator.h"
 #import "../../Features/Profile/FollowListVisibility.h"
-#import "../../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../../Shared/UI/SPKDialog.h"
 #import "../../Utils.h"
 #import "../SPKTopicSettingsSupport.h"
 #import "SPKProfilePicture.h"
-
-static NSString *const kSPKProfileDefaultCopyInfoKey = @"profile_action_btn_default_copy_info_action";
-static NSString *const kSPKProfileCopyInfoID = @"id";
-static NSString *const kSPKProfileCopyInfoUsername = @"username";
-static NSString *const kSPKProfileCopyInfoName = @"name";
-static NSString *const kSPKProfileCopyInfoBio = @"bio";
-static NSString *const kSPKProfileCopyInfoLink = @"link";
-static UIMenu *SPKProfileDefaultCopyInfoMenu(void) {
-    return [UIMenu menuWithChildren:@[
-        SPKChoiceCommand(@"ID", @"key", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoID, NO),
-        SPKChoiceCommand(@"Username", @"username", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoUsername, NO),
-        SPKChoiceCommand(@"Name", @"text", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoName, NO),
-        SPKChoiceCommand(@"Bio", @"caption", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoBio, NO),
-        SPKChoiceCommand(@"Profile link", @"link", kSPKProfileDefaultCopyInfoKey, kSPKProfileCopyInfoLink, NO)
-    ]];
-}
 
 static NSString *const kSPKFollowIndicatorModeKey = @"profile_follow_indicator_mode";
 static NSString *const kSPKFollowIndicatorModeOff = @"off";
@@ -175,7 +158,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.threadsBadge.helpText = @"Off removes the Threads badge from the profile header.";
     // The same switch as on Ads & suggestions.
     shown.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_profile", nil);
-    shown.actionButton = SPKActionButtonPictureSetting(@"profile_action_btn");
+    shown.actionButton = SPKActionButtonSwitchSetting(@"profile_action_btn");
 
     shown.exactFollowers = [SPKSetting switchCellWithTitle:@"Exact follower count"
                                                       icon:SPKSettingsIcon(@"hashtag")
@@ -188,10 +171,6 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.squareGrid.helpText = @"Shows the posts and tagged grids as squares instead of the taller 3:4 layout, with a square grid tab icon. Reopen a profile to apply.";
     shown.squareGrid.searchKeywords = @"square grid tiles posts tagged 3:4 ratio";
 
-    SPKSetting *copyInfo = SPKSettingApplySelectedMenuIcon([SPKSetting menuCellWithTitle:@"Copy info" icon:SPKSettingsIcon(@"copy") menu:SPKProfileDefaultCopyInfoMenu()], SPKSettingsIcon(@"copy"));
-    copyInfo.helpText = @"What the Copy info action copies.";
-    copyInfo.searchKeywords = @"what copy info default copies username name bio link id";
-
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Follow", @"user_follow", @"profile_confirm_follow"),
         SPKSwitchSetting(@"Unfollow", @"user_unfollow", @"profile_confirm_unfollow"),
@@ -199,14 +178,14 @@ static SPKSetting *SPKFollowListsSetting(void) {
     ]);
 
     return SPKTopicNavigationSetting(@"Profile", @"user_circle", 24.0, @[
-        SPKTopicPictureSection(@[ badgeMenu, shown.coloredBadge, shown.notesBubble, shown.threadsBadge ], @[ shown.suggestedAccounts ],
+        SPKTopicPictureSection(@[ badgeMenu, shown.coloredBadge, shown.notesBubble, shown.threadsBadge, shown.actionButton ], @[ shown.suggestedAccounts ],
                                ^SPKSettingsPictureView * {
                                    return [[SPKProfilePicture alloc] initWithRows:shown];
                                }),
         SPKTopicSection(@"Photo", @[ enlarge, fullRes ], nil),
         SPKTopicSection(@"Layout", @[ shown.exactFollowers, shown.squareGrid ], nil),
         SPKTopicSection(@"Your profile", @[ SPKFollowListsSetting() ], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceProfile, @"profile_action_btn", @"Profile", @[ copyInfo ]), confirmations ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceProfile, @[ shown.actionButton ]), confirmations ], nil),
     ]);
 }
 

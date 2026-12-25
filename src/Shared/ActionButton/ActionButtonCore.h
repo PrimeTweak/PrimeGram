@@ -100,6 +100,8 @@ NSString *SPKActionButtonTitleForIdentifier(NSString *identifier);
 UIImage *SPKActionButtonMenuIconForIdentifier(NSString *identifier);
 // The icon of the button when a tap opens the menu.
 NSString *SPKActionButtonOpenMenuIconName(void);
+/// The action chosen for a tap, under its name of today. kSPKActionNone opens the menu.
+NSString *_Nullable SPKSavedTapActionForSource(SPKActionButtonSource source);
 BOOL SPKExecuteActionIdentifier(NSString *identifier, SPKActionButtonContext *context, BOOL isDefaultTap);
 /// Whether a message shows while the 4K versions are looked for. Always for "Edit and save",
 /// which has no option for it.

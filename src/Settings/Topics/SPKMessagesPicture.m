@@ -7,6 +7,7 @@ static CGFloat const kSPKMessagesNoteWidth = 78.0;
 static CGFloat const kSPKMessagesNoteSide = 64.0;
 static CGFloat const kSPKMessagesIconSide = 25.0;
 static CGFloat const kSPKMessagesMutedSide = 44.0;
+static CGFloat const kSPKMessagesScreenHeight = 398.0;
 
 @implementation SPKMessagesPictureRows
 @end
@@ -16,10 +17,11 @@ static CGFloat const kSPKMessagesMutedSide = 44.0;
 }
 
 - (instancetype)initWithRows:(SPKMessagesPictureRows *)rows {
-    if ((self = [super initWithCanvasHeight:kSPKMessagesPictureHeight sceneTitles:@[ @"Inbox", @"Chat" ]])) {
+    if ((self = [super initWithCanvasHeight:kSPKMessagesPictureHeight sceneTitles:@[ @"Inbox", @"Chat", @"Media" ]])) {
         _rows = rows;
-        [self buildInbox:self.scenes.firstObject];
-        [self buildChat:self.scenes.lastObject];
+        [self buildInbox:self.scenes[0]];
+        [self buildChat:self.scenes[1]];
+        [self buildMedia:self.scenes[2]];
         [self finishBuilding];
     }
     return self;
@@ -171,6 +173,69 @@ static CGFloat const kSPKMessagesMutedSide = 44.0;
     field.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
     field.layer.cornerRadius = 23.0;
     return field;
+}
+
+#pragma mark - Media
+
+// Two examples side by side, each with the button where Instagram has it.
+- (void)buildMedia:(UIView *)scene {
+    UIStackView *screens = SPKPictureRow(@[
+        SPKPictureColumn(@[ [self chatPhoto], [self caption:@"Chat photo"] ], 8.0, UIStackViewAlignmentFill),
+        SPKPictureColumn(@[ [self disappearingPhoto], [self caption:@"Disappearing"] ], 8.0, UIStackViewAlignmentFill)
+    ],
+                                         12.0);
+    screens.distribution = UIStackViewDistributionFillEqually;
+    SPKPicturePlace(screens, scene, 12.0, 12.0, SPKPictureFree, 12.0);
+}
+
+- (UILabel *)caption:(NSString *)text {
+    UILabel *caption = SPKPictureLabel(text, [UIFont systemFontOfSize:13.0], [SPKUtils SPKColor_InstagramSecondaryText]);
+    caption.textAlignment = NSTextAlignmentCenter;
+    return caption;
+}
+
+- (UIView *)screen {
+    UIView *screen = [UIView new];
+    screen.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
+    screen.clipsToBounds = YES;
+    screen.layer.cornerRadius = 18.0;
+    screen.layer.cornerCurve = kCACornerCurveContinuous;
+    SPKPictureSize(screen, SPKPictureFree, kSPKMessagesScreenHeight);
+    return screen;
+}
+
+// Takes the place of Save, at the top.
+- (UIView *)chatPhoto {
+    UIView *screen = [self screen];
+    screen.layer.borderWidth = 1.0;
+    screen.layer.borderColor = [[SPKUtils SPKColor_InstagramSecondaryText] colorWithAlphaComponent:0.25].CGColor;
+    SPKPictureElement *button = [self elementNamed:@"Action button on chat photos" content:SPKPictureButtonArea(@[ SPKPictureIcon(@"action", kSPKMessagesIconSide) ], 48.0) rows:@[ _rows.chatMediaButton ]];
+    [button addSignAtTrailing:2.0 top:2.0];
+    UIStackView *names = SPKPictureNames(@"mia.cat", @"Today");
+    SPKPicturePlace(SPKPictureRow(@[ SPKPictureIcon(@"chevron_left", 20.0), names, SPKPictureSpacer(), button ], 4.0), screen, 6.0, 8.0, SPKPictureFree, 0.0);
+    SPKPicturePhotoView *photo = [[SPKPicturePhotoView alloc] initWithSample:SPKPictureSampleImage(SPKPictureSampleCat)];
+    SPKPicturePlace(photo, screen, 84.0, 0.0, 74.0, 0.0);
+    return screen;
+}
+
+// Over the photo, above the message field.
+- (UIView *)disappearingPhoto {
+    UIView *screen = [self screen];
+    SPKPicturePlace([[SPKPicturePhotoView alloc] initWithSample:SPKPictureSampleImage(SPKPictureSampleCoffee)], screen, 0.0, 0.0, 0.0, 0.0);
+    SPKPicturePlace([SPKPictureShadeView new], screen, 0.0, 0.0, 0.0, 0.0);
+    SPKPicturePerson *person = [SPKPictureContent exampleNamed:@"mia.cat" sample:SPKPictureSampleCat line:nil];
+    UILabel *name = SPKPictureLabel(person.name, SPKPictureNameFont(), UIColor.whiteColor);
+    UIImageView *close = SPKPictureIcon(@"xmark", 22.0);
+    close.tintColor = UIColor.whiteColor;
+    SPKPicturePlace(SPKPictureRow(@[ SPKPictureAvatar(person, 28.0), name, SPKPictureSpacer(), close ], 8.0), screen, 14.0, 12.0, SPKPictureFree, 12.0);
+
+    SPKPicturePart *part = [[SPKPicturePart alloc] initWithContent:SPKPictureOverlayButton(@[ SPKPictureIcon(@"action", kSPKMessagesIconSide) ]) rows:@[ _rows.disappearingButton ]];
+    part.hiddenAlpha = 0.5;
+    SPKPictureElement *button = [[SPKPictureElement alloc] initWithName:@"Action button on disappearing photos" content:part rows:@[ _rows.disappearingButton ]];
+    [button addSignAtTrailing:-2.0 top:-3.0];
+    SPKPicturePlace(button, screen, SPKPictureFree, SPKPictureFree, 68.0, 10.0);
+    SPKPicturePlace(SPKPictureOutlinedField(@"Send message"), screen, SPKPictureFree, 10.0, 12.0, 10.0);
+    return screen;
 }
 
 @end

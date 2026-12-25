@@ -1,15 +1,11 @@
 #import "SPKTopicSettingsSupport.h"
 #import "../Shared/UI/SPKNotificationCenter.h"
-#import "SPKActionButtonDefaultActionPickerViewController.h"
-#import "SPKBulkActionMenuEditViewController.h"
-#import "SPKEditActionsListViewController.h"
+#import "SPKActionButtonViewController.h"
 #import "SPKPreferences.h"
 #import "SPKSettingsViewController.h"
 
 #import "../AssetUtils.h"
 #import "../Shared/AutoSave/SPKAutoSave.h"
-#import "../Shared/ActionButton/SPKActionButtonConfiguration.h"
-#import "../Shared/ActionButton/SPKActionDescriptor.h"
 #import "../Utils.h"
 
 CGFloat const SPKSettingsCellIconPointSize = 24.0;
@@ -244,51 +240,30 @@ SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFlo
                                    [SPKUtils SPKColor_InstagramPrimaryText]);
 }
 
-SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey) {
-    SPKSetting *row = [SPKSetting switchCellWithTitle:@"Action button" icon:SPKSettingsIcon(@"action") defaultsKey:enabledKey];
-    row.helpText = @"Tap runs the default action. Hold opens the full action menu.";
+SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey) {
+    SPKSetting *row = SPKSwitchSetting(@"Action button", @"action", enabledKey);
+    row.helpText = @"One touch runs the action you chose, and holding the button opens its menu. Both are set in Action button, further down.";
+    row.searchKeywords = @"show hide action button shortcut long press";
     return row;
 }
 
-static SPKSetting *SPKActionButtonDefaultActionNavigationSetting(SPKActionButtonSource source) {
-    SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Tap action"
-                                                     subtitle:nil
-                                                         icon:SPKSettingsIcon(@"action")
-                                               viewController:[[SPKActionButtonDefaultActionPickerViewController alloc] initWithSource:source]];
-    setting.helpText = @"What a single tap on the action button does. Open menu opens the whole menu instead of running an action.";
-    setting.accessoryTextProvider = ^NSString * {
-        return SPKActionButtonDefaultActionTitleForSource(source);
+SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSArray<SPKSetting *> *switches) {
+    SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Action button" subtitle:nil icon:SPKSettingsIcon(@"action") viewController:nil];
+    row.searchKeywords = @"configure menu submenu bulk tap hold shortcut long press";
+    row.stateTextProvider = ^NSString * {
+        for (SPKSetting *shown in switches) {
+            if (SPKSettingsSwitchRowIsOn(shown))
+                return @"Shown";
+        }
+        return @"Hidden";
     };
-    setting.iconProvider = ^UIImage * {
-        return SPKSettingsIcon(SPKActionButtonDefaultActionIconNameForSource(source));
+    row.navViewControllerProvider = ^UIViewController * {
+        return [[SPKActionButtonViewController alloc] initWithSource:source];
     };
-    return setting;
-}
-
-static SPKSetting *SPKActionButtonConfigurationNavigationSetting(SPKActionButtonSource source, NSString *topicTitle) {
-    SPKSetting *setting = [SPKSetting navigationCellWithTitle:@"Configure menu"
-                                                     subtitle:nil
-                                                         icon:SPKSettingsIcon(@"list")
-                                               viewController:[[SPKEditActionsListViewController alloc] initWithSource:source topicTitle:topicTitle]];
-    setting.helpText = @"Everything the action button opens. Swipe an action left to take it out of the menu, right to put it back, and hold to drag it \u2014 between the first level, a submenu, or a new one.";
-    return setting;
-}
-
-SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSString *enabledKey, NSString *topicTitle, NSArray<SPKSetting *> *moreRows) {
-    SPKSetting *tapAction = SPKActionButtonDefaultActionNavigationSetting(source);
-    SPKSetting *configure = SPKActionButtonConfigurationNavigationSetting(source, topicTitle);
-    NSArray<SPKSetting *> *rows = [@[ tapAction, configure ] arrayByAddingObjectsFromArray:moreRows ?: @[]];
-    SPKSettingsApplyCondition(rows, @"Turn on Action button", ^BOOL {
-        return [SPKUtils getBoolPref:enabledKey];
-    });
-
-    SPKSetting *row = SPKSwitchSetting(@"Action button", @"action", enabledKey);
-    row.helpText = @"Tap runs the default action. Hold opens the full action menu.";
-    row.searchKeywords = @"show action button shortcut long press";
-    SPKSettingApplyState(row, @"Shown", @"Hidden");
-    return SPKSettingApplyPanel(row, @[ tapAction, configure ], moreRows.count > 0, ^NSArray * {
-        return @[ SPKTopicSection(@"", rows, nil) ];
-    });
+    row.searchSectionsProvider = ^NSArray * {
+        return [SPKActionButtonViewController searchSectionsForSource:source];
+    };
+    return row;
 }
 
 UICommand *SPKChoiceCommand(NSString *title, NSString *iconName, NSString *defaultsKey, NSString *value, BOOL requiresRestart) {

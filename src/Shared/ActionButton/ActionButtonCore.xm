@@ -2251,6 +2251,20 @@ static BOOL SPKEntryHasDownloadableAudio(SPKActionButtonSource source, SPKResolv
     return entry.videoURL != nil;
 }
 
+NSString *SPKSavedTapActionForSource(SPKActionButtonSource source) {
+    NSString *saved = [SPKUtils getStringPref:SPKDefaultActionPrefKeyForSource(source)];
+    if (source != SPKActionButtonSourceProfile || saved.length == 0)
+        return saved;
+    NSDictionary<NSString *, NSString *> *legacyMap = @{
+        @"copy_info" : kSPKActionProfileCopyInfo,
+        @"view_picture" : kSPKActionExpand,
+        @"share_picture" : kSPKActionDownloadShare,
+        @"save_picture_gallery" : kSPKActionDownloadGallery,
+        @"profile_settings" : kSPKActionOpenTopicSettings
+    };
+    return legacyMap[saved] ?: saved;
+}
+
 static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
                                SPKActionButtonConfiguration *configuration,
                                NSString *identifier,
@@ -2259,9 +2273,10 @@ static BOOL SPKIsActionVisible(SPKActionButtonContext *context,
                                NSInteger currentIndex) {
     if (identifier.length == 0)
         return NO;
-    if ([configuration.disabledActions containsObject:identifier] || [configuration.unassignedActions containsObject:identifier]) {
+    // An action out of the menu can still be the one a tap runs.
+    BOOL isOutOfMenu = [configuration.disabledActions containsObject:identifier] || [configuration.unassignedActions containsObject:identifier];
+    if (isOutOfMenu && ![identifier isEqualToString:SPKSavedTapActionForSource(context.source)])
         return NO;
-    }
 
     if ([identifier isEqualToString:kSPKActionToggleStorySeenUserRule]) {
         return context.source == SPKActionButtonSourceStories &&
@@ -2414,17 +2429,7 @@ static NSString *SPKResolvedDefaultActionIdentifier(NSArray<NSString *> *visible
     if (visibleIdentifiers.count == 0)
         return nil;
 
-    NSString *saved = [SPKUtils getStringPref:SPKDefaultActionPrefKeyForSource(source)];
-    if (source == SPKActionButtonSourceProfile && saved.length > 0) {
-        NSDictionary<NSString *, NSString *> *legacyMap = @{
-            @"copy_info" : kSPKActionProfileCopyInfo,
-            @"view_picture" : kSPKActionExpand,
-            @"share_picture" : kSPKActionDownloadShare,
-            @"save_picture_gallery" : kSPKActionDownloadGallery,
-            @"profile_settings" : kSPKActionOpenTopicSettings
-        };
-        saved = legacyMap[saved] ?: saved;
-    }
+    NSString *saved = SPKSavedTapActionForSource(source);
     if ([saved isEqualToString:kSPKActionNone])
         return kSPKActionNone;
     if ([saved isEqualToString:kSPKActionDownloadAll] && [visibleIdentifiers containsObject:kSPKActionDownloadAllLibrary]) {
@@ -3978,6 +3983,30 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
     return menuElements;
 }
 
+// Runs the chosen action on a tap, unless the tap opens the menu. Done each time, since the choice
+// can change.
+static void SPKInstallTapActionOnButton(UIButton *button, BOOL opensMenu) {
+    UIAction *oldTapAction = objc_getAssociatedObject(button, kSPKActionButtonTapActionAssocKey);
+    if (oldTapAction)
+        [button removeAction:oldTapAction forControlEvents:UIControlEventTouchUpInside];
+    if (opensMenu) {
+        objc_setAssociatedObject(button, kSPKActionButtonTapActionAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+
+    __weak UIButton *weakButton = button;
+    UIAction *newTapAction = [UIAction actionWithHandler:^(__unused UIAction *action) {
+        SPKActionButtonContext *context = SPKActionButtonContextFromButton(weakButton);
+        if (!context)
+            return;
+        id media = SPKResolveMediaForContext(context);
+        NSArray<NSString *> *visibleActions = SPKVisibleActionsForContext(context, media, SPKEntriesFromMedia(media), SPKResolveCurrentIndexForContext(context));
+        SPKExecuteActionIdentifier(SPKResolvedDefaultActionIdentifier(visibleActions, context.source), context, YES);
+    }];
+    [button addAction:newTapAction forControlEvents:UIControlEventTouchUpInside];
+    objc_setAssociatedObject(button, kSPKActionButtonTapActionAssocKey, newTapAction, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context) {
     if (!button || !context)
         return;
@@ -4023,6 +4052,7 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
                                                                                        defaultSections:SPKActionButtonDefaultSectionsForSource(context.source)];
     if (SPKActionButtonUsesSparkleMenu()) {
         // This menu is built when it opens.
+        SPKInstallTapActionOnButton(button, shouldOpenMenuOnTap);
         SPKInstallSparkleMenuOnButton(button, shouldOpenMenuOnTap);
         objc_setAssociatedObject(button, kSPKActionButtonContextAssocKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
@@ -4051,28 +4081,7 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
         objc_setAssociatedObject(button, kSPKActionButtonHapticActionAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    UIAction *oldTapAction = objc_getAssociatedObject(button, kSPKActionButtonTapActionAssocKey);
-    if (oldTapAction)
-        [button removeAction:oldTapAction forControlEvents:UIControlEventTouchUpInside];
-
-    if (shouldOpenMenuOnTap) {
-        objc_setAssociatedObject(button, kSPKActionButtonTapActionAssocKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    } else {
-        UIAction *newTapAction = [UIAction actionWithHandler:^(__unused UIAction *action) {
-            UIButton *strongButton = weakButton;
-            SPKActionButtonContext *strongContext = SPKActionButtonContextFromButton(strongButton);
-            if (!strongContext)
-                return;
-
-            id tapMedia = SPKResolveMediaForContext(strongContext);
-            NSArray<SPKResolvedMediaEntry *> *tapEntries = SPKEntriesFromMedia(tapMedia);
-            NSArray<NSString *> *tapVisibleActions = SPKVisibleActionsForContext(strongContext, tapMedia, tapEntries, SPKResolveCurrentIndexForContext(strongContext));
-            NSString *tapIdentifier = SPKResolvedDefaultActionIdentifier(tapVisibleActions, strongContext.source);
-            SPKExecuteActionIdentifier(tapIdentifier, strongContext, YES);
-        }];
-        [button addAction:newTapAction forControlEvents:UIControlEventTouchUpInside];
-        objc_setAssociatedObject(button, kSPKActionButtonTapActionAssocKey, newTapAction, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    SPKInstallTapActionOnButton(button, shouldOpenMenuOnTap);
 
     // The page can change without the button, so the menu is built when it opens.
     UIMenu *fullMenu;

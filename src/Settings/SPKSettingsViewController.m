@@ -296,6 +296,8 @@ static BOOL SPKSettingsRowHasStateLine(SPKSetting *row) {
 
 // A hidden row is found when it says what to turn on and the phone supports it.
 static BOOL SPKSettingsRowIsSearchable(SPKSetting *row) {
+    if (row.unlisted)
+        return NO;
     if (!SPKSettingsRowIsHidden(row))
         return YES;
     return row.requirementText.length > 0 && SPKPrefIsAvailable(row.defaultsKey);
@@ -971,8 +973,11 @@ UIFont *SPKSettingsValueFont(void) {
         // No arrow on an account row.
         if (row.type == SPKTableCellButton && (row.avatarPK.length > 0 || [row.userInfo[@"hidesDisclosure"] boolValue]))
             break;
+        // ••• takes the place of the arrow on a row that opens a panel of choices.
+        if (row.hasMoreRound)
+            cell.accessoryView = [[SPKSettingsRowControl alloc] initWithRow:row toggle:nil];
         // With a subtitle, the value goes to the right with the arrow.
-        if (SPKSettingsRowShowsValue(row) && SPKSettingsRowSubtitle(row).length > 0)
+        else if (SPKSettingsRowShowsValue(row) && SPKSettingsRowSubtitle(row).length > 0)
             cell.accessoryView = [self valueAndArrowForRow:row];
         else
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -1646,7 +1651,10 @@ UIFont *SPKSettingsValueFont(void) {
 - (void)panel:(SPKSettingsPanelViewController *)panel setText:(NSString *)text ofRow:(SPKSetting *)row {
     [self applyChangeWaitingForRestart:NO
                                 change:^{
-                                    SPKPreferenceSetObject(text, row.defaultsKey);
+                                    if (row.textChangeHandler)
+                                        row.textChangeHandler(text);
+                                    else
+                                        SPKPreferenceSetObject(text, row.defaultsKey);
                                 }];
 }
 

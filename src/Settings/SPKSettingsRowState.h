@@ -35,6 +35,14 @@ NSArray<SPKSetting *> *SPKSettingsVisibleRows(NSArray<SPKSetting *> *_Nullable r
 /// A section whose switches are drawn as a grid of circles.
 NSDictionary *SPKPanelCircles(NSString *title, NSArray<SPKSetting *> *rows);
 BOOL SPKPanelSectionIsCircles(NSDictionary *section);
+/// The same grid, where holding one of the first `count` circles moves it. `move` gets its place
+/// before and after.
+NSDictionary *SPKPanelMovableCircles(NSString *title, NSArray<SPKSetting *> *rows, NSUInteger count, void (^move)(NSUInteger from, NSUInteger to));
+NSUInteger SPKPanelMovableCount(NSDictionary *section);
+void (^_Nullable SPKPanelMoveHandler(NSDictionary *section))(NSUInteger from, NSUInteger to);
+/// Plain rows that start with their icon, under a line.
+NSDictionary *SPKPanelIconRows(NSArray<SPKSetting *> *rows);
+BOOL SPKPanelSectionShowsIcons(NSDictionary *section);
 
 /// Everything the panel of a row holds, its own choices first. Hidden rows are included.
 NSArray<NSDictionary *> *SPKSettingsPanelSections(SPKSetting *row);

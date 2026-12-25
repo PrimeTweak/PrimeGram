@@ -26,11 +26,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (SPKActionMenuSection *)topLevelSection;
 - (NSArray<SPKActionMenuSection *> *)submenuSections;
 - (nullable SPKActionMenuSection *)bulkSection;
-- (NSArray<NSString *> *)catalogActions;
-- (BOOL)isBulkActionIdentifier:(NSString *)identifier;
 - (NSArray<NSString *> *)bulkActionsInOrder;
-- (void)setBulkActionIdentifier:(NSString *)identifier included:(BOOL)included;
-- (void)moveBulkActionFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex;
+/// Every action "Bulk" can hold here. None on a profile.
+- (NSArray<NSString *> *)supportedBulkActions;
+- (void)setBulkActions:(NSArray<NSString *> *)actions;
 - (SPKActionMenuSection *)addSubmenu;
 - (void)moveSubmenuFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex;
 - (NSDictionary *)dictionaryRepresentation;
@@ -40,12 +39,14 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSArray<SPKActionMenuSection *> *)visibleSections;
 - (nullable NSString *)sectionIdentifierForAction:(NSString *)identifier;
 - (void)setAction:(NSString *)identifier assignedToSectionIdentifier:(nullable NSString *)sectionIdentifier;
+/// Puts the actions of a section in the order of a longer list.
+- (void)arrangeActionsInSectionIdentifier:(NSString *)sectionIdentifier like:(NSArray<NSString *> *)order;
 - (void)moveActionInSectionIdentifier:(NSString *)sectionIdentifier fromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex;
 
 @end
 
 // The parts of the menu: "menu" is the first level, the others are submenus, and "bulk" is for
-// several photos. An action in none of them is offered by the "+".
+// several photos. An action can also be in none of them.
 FOUNDATION_EXPORT NSString *const kSPKActionMenuTopLevelSectionIdentifier;
 FOUNDATION_EXPORT NSString *const kSPKActionMenuBulkSectionIdentifier;
 

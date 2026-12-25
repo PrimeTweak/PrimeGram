@@ -3,6 +3,7 @@
 #import "../Utils.h"
 #import "../Shared/UI/SPKSwitch.h"
 #import "SPKSettingsHelpSheetViewController.h"
+#import "SPKSettingsRowControl.h"
 #import "SPKSettingsRowState.h"
 #import "SPKSettingsViewController.h"
 
@@ -19,6 +20,10 @@ static CGFloat const kSPKPanelCircleLabelGap = 7.0;
 static CGFloat const kSPKPanelCircleRowGap = 14.0;
 static CGFloat const kSPKPanelBadgeSide = 22.0;
 static CGFloat const kSPKPanelRadioSide = 24.0;
+static CGFloat const kSPKPanelRowIconSide = 26.0;
+static NSTimeInterval const kSPKPanelHoldDuration = 0.3;
+static NSTimeInterval const kSPKPanelPickedDelay = 0.18;  // the check shows before the panel closes
+static NSUInteger const kSPKPanelMaxCircles = 4;       // on a line
 static CGFloat const kSPKPanelSharedCellWidth = 80.0;  // a circle, when two groups share a line
 
 static UIFont *SPKPanelFont(UIFontTextStyle style, CGFloat size, UIFontWeight weight) {
@@ -48,6 +53,7 @@ static void SPKPanelTapFeedback(void) {
 @interface SPKPanelCircle : UIControl
 @property (nonatomic, strong) SPKSetting *row;
 - (void)refresh;
+- (void)setLifted:(BOOL)lifted;
 @end
 
 @implementation SPKPanelCircle {
@@ -55,6 +61,7 @@ static void SPKPanelTapFeedback(void) {
     UIImageView *_icon;
     UIImageView *_badge;
     UILabel *_label;
+    BOOL _lifted;
 }
 
 - (instancetype)initWithRow:(SPKSetting *)row {
@@ -82,7 +89,8 @@ static void SPKPanelTapFeedback(void) {
         _label = [UILabel new];
         _label.font = SPKPanelFont(UIFontTextStyleCaption1, 12.5, UIFontWeightRegular);
         _label.textAlignment = NSTextAlignmentCenter;
-        _label.numberOfLines = 2;
+        // Two for the name, one for what is under it.
+        _label.numberOfLines = row.subtitle.length > 0 ? 3 : 2;
         [self addSubview:_label];
 
         [self addTarget:self action:@selector(pressed) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
@@ -105,11 +113,40 @@ static void SPKPanelTapFeedback(void) {
     _disc.layer.borderWidth = on ? 0.0 : 1.5;
     _badge.transform = on ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.01, 0.01);
     _badge.alpha = on ? 1.0 : 0.0;
-    _label.text = self.row.title;
     _label.textColor = on ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramTertiaryText];
-    self.accessibilityLabel = self.row.title;
+    [self showName];
+    self.accessibilityLabel = self.row.subtitle.length > 0 ? [NSString stringWithFormat:@"%@, %@", self.row.title, self.row.subtitle] : self.row.title;
     self.accessibilityValue = on ? @"On" : @"Off";
     [self applyLayerColors];
+}
+
+// The name, then a smaller line when the row has a subtitle.
+- (void)showName {
+    if (self.row.subtitle.length == 0) {
+        _label.text = self.row.title;
+        return;
+    }
+    NSMutableParagraphStyle *centered = [NSMutableParagraphStyle new];
+    centered.alignment = NSTextAlignmentCenter;
+    NSMutableAttributedString *text = [NSMutableAttributedString new];
+    void (^add)(NSString *, CGFloat) = ^(NSString *line, CGFloat size) {
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:line
+                                                                     attributes:@{
+                                                                         NSFontAttributeName : SPKPanelFont(UIFontTextStyleCaption1, size, UIFontWeightRegular),
+                                                                         NSForegroundColorAttributeName : self->_label.textColor,
+                                                                         NSParagraphStyleAttributeName : centered
+                                                                     }]];
+    };
+    add(self.row.title, 12.5);
+    add([@"\n" stringByAppendingString:self.row.subtitle], 11.5);
+    _label.attributedText = text;
+}
+
+// Follows the finger, a little larger and above the others.
+- (void)setLifted:(BOOL)lifted {
+    _lifted = lifted;
+    self.layer.zPosition = lifted ? 1.0 : 0.0;
+    [self released];
 }
 
 // A layer color does not follow the appearance on its own.
@@ -128,7 +165,7 @@ static void SPKPanelTapFeedback(void) {
 }
 
 - (void)released {
-    [self scaleTo:1.0];
+    [self scaleTo:_lifted ? 1.12 : 1.0];
 }
 
 - (void)scaleTo:(CGFloat)scale {
@@ -158,21 +195,26 @@ static void SPKPanelTapFeedback(void) {
 
 #pragma mark - Circles
 
-// One or more titled groups of circles. Several groups share the same line.
+// One or more titled groups of circles. Several groups share a line when it has room.
 @interface SPKPanelCirclesView : UIView
 @property (nonatomic, copy, readonly) NSArray<SPKPanelCircle *> *circles;
 - (instancetype)initWithSections:(NSArray<NSDictionary *> *)sections;
 @end
 
 @implementation SPKPanelCirclesView {
+    NSArray<NSDictionary *> *_sections;
     NSArray<UILabel *> *_titles;
-    NSArray<NSArray<SPKPanelCircle *> *> *_groups;
+    NSArray<NSMutableArray<SPKPanelCircle *> *> *_groups;
     CGFloat _height;
+    // The circle being moved, its place before that, and where the finger holds it.
+    SPKPanelCircle *_moving;
+    NSUInteger _movingFrom;
+    CGPoint _movingGrip;
 }
 
 - (instancetype)initWithSections:(NSArray<NSDictionary *> *)sections {
     if ((self = [super initWithFrame:CGRectZero])) {
-        NSMutableArray *titles = [NSMutableArray array], *groups = [NSMutableArray array], *circles = [NSMutableArray array];
+        NSMutableArray *titles = [NSMutableArray array], *groups = [NSMutableArray array];
         for (NSDictionary *section in sections) {
             UILabel *title = SPKPanelGroupTitle(section[@"header"]);
             title.translatesAutoresizingMaskIntoConstraints = YES;
@@ -184,23 +226,35 @@ static void SPKPanelTapFeedback(void) {
             for (SPKSetting *row in SPKSettingsVisibleRows(section[@"rows"])) {
                 SPKPanelCircle *circle = [[SPKPanelCircle alloc] initWithRow:row];
                 [self addSubview:circle];
+                if (group.count < SPKPanelMovableCount(section)) {
+                    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(circleHeld:)];
+                    hold.minimumPressDuration = kSPKPanelHoldDuration;
+                    [circle addGestureRecognizer:hold];
+                }
                 [group addObject:circle];
-                [circles addObject:circle];
             }
             [groups addObject:group];
         }
+        _sections = [sections copy];
         _titles = titles;
         _groups = groups;
-        _circles = circles;
     }
     return self;
 }
 
-// Rows of three or five never end with one circle alone.
+// Every circle, in the order of the groups.
+- (NSArray<SPKPanelCircle *> *)circles {
+    NSMutableArray<SPKPanelCircle *> *circles = [NSMutableArray array];
+    for (NSArray<SPKPanelCircle *> *group in _groups)
+        [circles addObjectsFromArray:group];
+    return circles;
+}
+
+// Four at most. A short list of 3, 5, 6 or 9 is better balanced on lines of three.
 - (NSUInteger)columnsForCount:(NSUInteger)count {
     if (_groups.count > 1)
         return count;
-    return count == 3 || count == 6 ? 3 : count > 4 ? 5 : 4;
+    return count == 3 || count == 5 || count == 6 || count == 9 ? 3 : kSPKPanelMaxCircles;
 }
 
 - (void)layoutSubviews {
@@ -229,7 +283,8 @@ static void SPKPanelTapFeedback(void) {
             for (NSUInteger column = 0; column < columns && first + column < group.count; column++) {
                 SPKPanelCircle *circle = group[first + column];
                 CGFloat circleHeight = kSPKPanelCircleSide + kSPKPanelCircleLabelGap + [circle labelHeightForWidth:cell];
-                circle.frame = CGRectMake(x + column * cell, y, cell, circleHeight);
+                if (circle != _moving)
+                    circle.frame = CGRectMake(x + column * cell, y, cell, circleHeight);
                 rowHeight = MAX(rowHeight, circleHeight);
             }
             y += rowHeight + kSPKPanelCircleRowGap;
@@ -245,6 +300,73 @@ static void SPKPanelTapFeedback(void) {
 
 - (CGSize)intrinsicContentSize {
     return CGSizeMake(UIViewNoIntrinsicMetric, _height);
+}
+
+#pragma mark Moving a circle
+
+- (NSUInteger)groupIndexOfCircle:(SPKPanelCircle *)circle {
+    return [_groups indexOfObjectPassingTest:^BOOL(NSArray *group, __unused NSUInteger index, __unused BOOL *stop) {
+        return [group containsObject:circle];
+    }];
+}
+
+- (void)circleHeld:(UILongPressGestureRecognizer *)hold {
+    SPKPanelCircle *circle = (SPKPanelCircle *)hold.view;
+    NSUInteger groupIndex = [self groupIndexOfCircle:circle];
+    if (groupIndex == NSNotFound)
+        return;
+    NSMutableArray<SPKPanelCircle *> *group = _groups[groupIndex];
+    CGPoint finger = [hold locationInView:self];
+    switch (hold.state) {
+    case UIGestureRecognizerStateBegan:
+        _moving = circle;
+        _movingFrom = [group indexOfObject:circle];
+        _movingGrip = CGPointMake(circle.center.x - finger.x, circle.center.y - finger.y);
+        [circle setLifted:YES];
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+        break;
+    case UIGestureRecognizerStateChanged:
+        if (_moving != circle)
+            return;
+        circle.center = CGPointMake(finger.x + _movingGrip.x, finger.y + _movingGrip.y);
+        [self makeRoomFor:circle inGroup:group count:SPKPanelMovableCount(_sections[groupIndex])];
+        break;
+    default:
+        if (_moving != circle)
+            return;
+        _moving = nil;
+        [circle setLifted:NO];
+        [self slideIntoPlace];
+        NSUInteger to = [group indexOfObject:circle];
+        if (to != _movingFrom)
+            SPKPanelMoveHandler(_sections[groupIndex])(_movingFrom, to);
+        break;
+    }
+}
+
+// The held circle takes the place of the one it is over.
+- (void)makeRoomFor:(SPKPanelCircle *)circle inGroup:(NSMutableArray<SPKPanelCircle *> *)group count:(NSUInteger)count {
+    for (NSUInteger index = 0; index < MIN(count, group.count); index++) {
+        SPKPanelCircle *other = group[index];
+        if (other == circle || !CGRectContainsPoint(other.frame, circle.center))
+            continue;
+        [group removeObject:circle];
+        [group insertObject:circle atIndex:index];
+        [[UISelectionFeedbackGenerator new] selectionChanged];
+        [self slideIntoPlace];
+        return;
+    }
+}
+
+- (void)slideIntoPlace {
+    [self setNeedsLayout];
+    [UIView animateWithDuration:0.25
+                          delay:0.0
+                        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
+                         [self layoutIfNeeded];
+                     }
+                     completion:nil];
 }
 
 @end
@@ -265,19 +387,27 @@ static void SPKPanelTapFeedback(void) {
 @end
 
 @implementation SPKPanelRow {
+    UIImageView *_icon;
     UILabel *_title;
     UILabel *_value;
     UIView *_radio;
     UIStackView *_stack;
 }
 
-- (instancetype)initWithRow:(SPKSetting *)row command:(UICommand *)command {
+- (instancetype)initWithRow:(SPKSetting *)row command:(UICommand *)command showsIcon:(BOOL)showsIcon {
     if ((self = [super initWithFrame:CGRectZero])) {
         _row = row;
         _command = command;
         _title = SPKPanelLabel(nil, 17.0, UIFontWeightRegular, [SPKUtils SPKColor_InstagramPrimaryText]);
         _title.numberOfLines = 2;
         _stack = [[UIStackView alloc] initWithArrangedSubviews:@[ _title ]];
+        if (showsIcon) {
+            _icon = [UIImageView new];
+            _icon.contentMode = UIViewContentModeScaleAspectFit;
+            [_icon.widthAnchor constraintEqualToConstant:kSPKPanelRowIconSide].active = YES;
+            [_icon.heightAnchor constraintEqualToConstant:kSPKPanelRowIconSide].active = YES;
+            [_stack insertArrangedSubview:_icon atIndex:0];
+        }
         _stack.translatesAutoresizingMaskIntoConstraints = NO;
         _stack.alignment = UIStackViewAlignmentCenter;
         _stack.spacing = 12.0;
@@ -340,7 +470,15 @@ static void SPKPanelTapFeedback(void) {
         _stepper.maximumValue = self.row.max;
         _stepper.stepValue = self.row.step;
         [_stack addArrangedSubview:_stepper];
-    } else if (self.leadsElsewhere) {
+        return;
+    }
+    if (self.row.rounds.count > 0) {
+        SPKSettingsRowControl *rounds = [[SPKSettingsRowControl alloc] initWithRow:self.row toggle:nil];
+        [rounds.widthAnchor constraintEqualToConstant:CGRectGetWidth(rounds.bounds)].active = YES;
+        [rounds.heightAnchor constraintEqualToConstant:CGRectGetHeight(rounds.bounds)].active = YES;
+        [_stack addArrangedSubview:rounds];
+    }
+    if (self.leadsElsewhere && ![self.row.userInfo[@"hidesDisclosure"] boolValue]) {
         UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"
                                                                           withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13.0 weight:UIImageSymbolWeightSemibold]]];
         chevron.tintColor = [SPKUtils SPKColor_InstagramTertiaryText];
@@ -372,6 +510,8 @@ static void SPKPanelTapFeedback(void) {
     _field.enabled = enabled;
     _title.text = self.command ? self.command.title : self.row.title;
     _title.textColor = self.row.tintColor ?: [SPKUtils SPKColor_InstagramPrimaryText];
+    _icon.image = [SPKSettingsRowIcon(self.row) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    _icon.tintColor = _title.textColor;
     _value.text = self.row.type == SPKTableCellValue ? self.row.subtitle : SPKSettingsRowValue(self.row);
     self.accessibilityLabel = _title.text;
     self.accessibilityValue = _value.text;
@@ -379,7 +519,7 @@ static void SPKPanelTapFeedback(void) {
     if (_stepper)
         _stepper.value = SPKSettingsStepperRowValue(self.row);
     if (_field && !_field.isEditing)
-        _field.text = [SPKUtils getStringPref:self.row.defaultsKey];
+        _field.text = self.row.textValueProvider ? self.row.textValueProvider() : [SPKUtils getStringPref:self.row.defaultsKey];
     if (_toggle) {
         BOOL on = SPKSettingsSwitchRowIsOn(self.row);
         if (_toggle.isOn != on)
@@ -473,6 +613,7 @@ static void SPKPanelTapFeedback(void) {
 
 @interface SPKSettingsPanelViewController () <UIAdaptivePresentationControllerDelegate, UITextFieldDelegate>
 @property (nonatomic, copy) NSArray<NSDictionary *> * (^sectionsProvider)(void);
+@property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIStackView *stack;
 /// What is drawn now. The panel is only built again when this changes.
@@ -488,6 +629,11 @@ static void SPKPanelTapFeedback(void) {
         _sectionsProvider = [sections copy];
     }
     return self;
+}
+
+- (void)setTitle:(NSString *)title {
+    [super setTitle:title];
+    self.titleLabel.text = title;
 }
 
 - (void)presentFromViewController:(UIViewController *)presenter {
@@ -523,6 +669,7 @@ static void SPKPanelTapFeedback(void) {
     self.view.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
 
     UILabel *title = SPKPanelLabel(self.title, 16.0, UIFontWeightBold, [SPKUtils SPKColor_InstagramPrimaryText]);
+    self.titleLabel = title;
     title.textAlignment = NSTextAlignmentCenter;
     title.accessibilityTraits = UIAccessibilityTraitHeader;
     UIView *line = [self hairline];
@@ -708,19 +855,28 @@ static NSString *SPKPanelRowSignature(SPKSetting *row) {
         [view removeFromSuperview];
 
     NSMutableArray<NSDictionary *> *circles = [NSMutableArray array];
+    __block NSUInteger circleCount = 0;
     void (^flushCircles)(void) = ^{
         if (circles.count > 0)
             [self addCircles:circles];
         [circles removeAllObjects];
+        circleCount = 0;
     };
     for (NSDictionary *section in sections) {
         if (SPKPanelSectionIsCircles(section)) {
+            NSUInteger count = SPKSettingsVisibleRows(section[@"rows"]).count;
+            if (circleCount + count > kSPKPanelMaxCircles)
+                flushCircles();
+            circleCount += count;
             [circles addObject:section];
             continue;
         }
         flushCircles();
+        BOOL showsIcons = SPKPanelSectionShowsIcons(section);
+        if (showsIcons && self.stack.arrangedSubviews.count > 0)
+            [self addLine];
         for (SPKSetting *row in SPKSettingsVisibleRows(section[@"rows"]))
-            [self addRow:row];
+            [self addRow:row showsIcon:showsIcons];
     }
     flushCircles();
 }
@@ -746,7 +902,7 @@ static NSString *SPKPanelRowSignature(SPKSetting *row) {
     [self.stack addArrangedSubview:note];
 }
 
-- (void)addRow:(SPKSetting *)row {
+- (void)addRow:(SPKSetting *)row showsIcon:(BOOL)showsIcon {
     if (row.type == SPKTableCellMenu) {
         [self addChoicesOfRow:row];
         return;
@@ -763,7 +919,7 @@ static NSString *SPKPanelRowSignature(SPKSetting *row) {
     if ([last isKindOfClass:[SPKPanelRow class]] && last.command)
         [self addLine];
 
-    SPKPanelRow *line = [[SPKPanelRow alloc] initWithRow:row command:nil];
+    SPKPanelRow *line = [[SPKPanelRow alloc] initWithRow:row command:nil showsIcon:showsIcon];
     [line.toggle addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
     [line.stepper addTarget:self action:@selector(stepperChanged:) forControlEvents:UIControlEventValueChanged];
     line.field.delegate = self;
@@ -797,7 +953,7 @@ static NSString *SPKPanelRowSignature(SPKSetting *row) {
         [self.stack addArrangedSubview:box];
     }
     for (UICommand *command in SPKSettingsMenuCommands(row.baseMenu)) {
-        SPKPanelRow *line = [[SPKPanelRow alloc] initWithRow:row command:command];
+        SPKPanelRow *line = [[SPKPanelRow alloc] initWithRow:row command:command showsIcon:NO];
         [line addTarget:self action:@selector(choiceTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.stack addArrangedSubview:line];
     }
@@ -806,8 +962,15 @@ static NSString *SPKPanelRowSignature(SPKSetting *row) {
 #pragma mark Actions
 
 - (void)circleTapped:(SPKPanelCircle *)sender {
+    SPKSetting *row = sender.row;
     SPKPanelTapFeedback();
-    [self.delegate panel:self setSwitchRow:sender.row on:!SPKSettingsSwitchRowIsOn(sender.row)];
+    [self.delegate panel:self setSwitchRow:row on:!SPKSettingsSwitchRowIsOn(row)];
+    if (!row.closesPanel)
+        return;
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSPKPanelPickedDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf closeThen:nil];
+    });
 }
 
 - (void)choiceTapped:(SPKPanelRow *)sender {
@@ -843,11 +1006,21 @@ static SPKPanelRow *SPKPanelRowAround(UIView *view) {
     }
 }
 
-// The page behind opens the next screen, so the panel closes first.
-- (void)openRow:(SPKSetting *)row {
+- (void)closeThen:(void (^)(void))next {
+    if (self.isBeingDismissed)
+        return;
     id<SPKSettingsPanelDelegate> delegate = self.delegate;
     [self dismissViewControllerAnimated:YES completion:^{
         [delegate panelDidClose:self];
+        if (next)
+            next();
+    }];
+}
+
+// The page behind opens the next screen, so the panel closes first.
+- (void)openRow:(SPKSetting *)row {
+    id<SPKSettingsPanelDelegate> delegate = self.delegate;
+    [self closeThen:^{
         [delegate panel:self openRow:row];
     }];
 }

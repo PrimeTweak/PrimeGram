@@ -2327,21 +2327,19 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
 ;
 
 + (void)showRestartConfirmation {
-    // PrimeGram's own dialog, since the question comes from the tweak.
-    UIWindow *window = topMostController().view.window ?: UIApplication.sharedApplication.keyWindow;
-    [SPKDialog presentInWindow:window
-                         title:@"Restart to apply"
-                       message:@"Your changes take effect the next time Instagram starts."
-                       actions:@[
-                           [SPKDialogAction actionWithTitle:@"Later"
-                                                      style:SPKDialogActionStyleCancel
-                                                    handler:nil],
-                           [SPKDialogAction actionWithTitle:@"Restart"
-                                                      style:SPKDialogActionStyleDefault
-                                                    handler:^{
-                                                        exit(0);
-                                                    }],
-                       ]];
+    [SPKDialog presentFromController:topMostController()
+                               title:@"Restart to apply"
+                             message:@"Your changes take effect the next time Instagram starts."
+                             actions:@[
+                                 [SPKDialogAction actionWithTitle:@"Later"
+                                                            style:SPKDialogActionStyleCancel
+                                                          handler:nil],
+                                 [SPKDialogAction actionWithTitle:@"Restart"
+                                                            style:SPKDialogActionStyleDefault
+                                                          handler:^{
+                                                              exit(0);
+                                                          }],
+                             ]];
 }
 
 + (NSUInteger)decimalPlacesInDouble:(double)value {

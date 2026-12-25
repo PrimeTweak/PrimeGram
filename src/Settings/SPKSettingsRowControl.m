@@ -8,7 +8,6 @@ static CGFloat const kSPKRoundOverlap = 9.0;
 static CGFloat const kSPKRoundBorder = 2.0;
 static CGFloat const kSPKRoundIconSide = 17.0;
 static CGFloat const kSPKRoundsToSwitch = 15.0;
-static NSUInteger const kSPKRoundsBeforeMore = 2;
 
 // Halfway to the color of the page, and opaque, since the rounds overlap.
 static UIColor *SPKRoundPaleColor(void) {
@@ -85,21 +84,17 @@ static UIColor *SPKRoundPaleColor(void) {
     NSArray<SPKSettingsRound *> *_rounds;
 }
 
-+ (NSArray<SPKSetting *> *)roundsOfRow:(SPKSetting *)row {
-    if (row.type != SPKTableCellGroup)
-        return SPKSettingsVisibleRows(row.rounds);
-    NSArray<SPKSetting *> *choices = SPKSettingsVisibleRows(row.choices);
-    return [choices subarrayWithRange:NSMakeRange(0, MIN(choices.count, kSPKRoundsBeforeMore))];
++ (NSArray<SPKSetting *> *)optionsOfRow:(SPKSetting *)row {
+    return SPKSettingsVisibleRows(row.type == SPKTableCellGroup ? row.choices : row.rounds);
 }
 
+// ••• stands for every option after the first.
 + (BOOL)rowHasMoreRound:(SPKSetting *)row {
-    if (row.type == SPKTableCellGroup)
-        return SPKSettingsVisibleRows(row.choices).count > kSPKRoundsBeforeMore;
-    return row.hasMoreRound && SPKSettingsRowOpensPanel(row);
+    return [self optionsOfRow:row].count > 1 || (row.hasMoreRound && SPKSettingsRowOpensPanel(row));
 }
 
 + (NSUInteger)countForRow:(SPKSetting *)row {
-    return [self roundsOfRow:row].count + ([self rowHasMoreRound:row] ? 1 : 0);
+    return MIN([self optionsOfRow:row].count, 1) + ([self rowHasMoreRound:row] ? 1 : 0);
 }
 
 - (NSUInteger)count {
@@ -109,8 +104,9 @@ static UIColor *SPKRoundPaleColor(void) {
 - (instancetype)initWithRow:(SPKSetting *)row {
     if ((self = [super initWithFrame:CGRectZero])) {
         NSMutableArray<SPKSettingsRound *> *rounds = [NSMutableArray array];
-        for (SPKSetting *shown in [SPKSettingsRoundsView roundsOfRow:row])
-            [rounds addObject:[[SPKSettingsRound alloc] initWithRow:shown owner:row]];
+        SPKSetting *first = [SPKSettingsRoundsView optionsOfRow:row].firstObject;
+        if (first)
+            [rounds addObject:[[SPKSettingsRound alloc] initWithRow:first owner:row]];
         if ([SPKSettingsRoundsView rowHasMoreRound:row])
             [rounds addObject:[[SPKSettingsRound alloc] initWithRow:nil owner:row]];
         _rounds = [rounds copy];

@@ -189,7 +189,7 @@ static NSArray<SPKSetting *> *SPKToolsInstagramRows(void) {
     NSMutableArray<SPKSetting *> *rows = [@[ fixDuplicates, SPKFlexSetting(), SPKSafeModeSetting() ] mutableCopy];
 #if SPK_DEV
     // Always on in a release. A test build can turn it off.
-    SPKSetting *testFlightPopup = [SPKSetting switchCellWithTitle:@"[DEV] Hide TestFlight popup" icon:nil defaultsKey:@"tools_hide_testflight_popup" requiresRestart:YES];
+    SPKSetting *testFlightPopup = [SPKSetting switchCellWithTitle:@"[DEV] Hide TestFlight popup" icon:SPKSettingsIcon(@"eye_off") defaultsKey:@"tools_hide_testflight_popup" requiresRestart:YES];
     [rows insertObject:testFlightPopup atIndex:0];
 #endif
     return rows;

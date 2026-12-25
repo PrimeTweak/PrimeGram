@@ -18,7 +18,8 @@ typedef NS_ENUM(NSInteger, SPKDialogActionStyle) {
                         handler:(nullable dispatch_block_t)handler;
 @end
 
-// The tweak's own window for a question. Only its buttons close it.
+// A question. PrimeGram menu style decides its look: the tweak's own, or Instagram's. Only its
+// buttons close it.
 @interface SPKDialog : NSObject
 
 // NO when it could not be shown.
@@ -41,11 +42,6 @@ typedef void (^SPKDialogTextHandler)(NSString *text);
                           confirmStyle:(SPKDialogActionStyle)confirmStyle
                           confirmBlock:(SPKDialogTextHandler)confirmBlock
                            cancelBlock:(nullable dispatch_block_t)cancelBlock;
-
-+ (BOOL)presentInWindow:(UIWindow *)window
-                  title:(NSString *)title
-                message:(nullable NSString *)message
-                actions:(NSArray<SPKDialogAction *> *)actions;
 
 @end
 

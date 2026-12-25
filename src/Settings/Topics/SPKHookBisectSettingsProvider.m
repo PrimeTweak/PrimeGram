@@ -31,7 +31,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
     // On means installed; the saved value means skipped.
     SPKSetting *row = [SPKSetting switchCellWithTitle:SPKHookBisectDisplayName(installerName)
                                              subtitle:essential ? @"Always installed" : @""
-                                                 icon:nil
+                                                 icon:SPKSettingsIcon(@"toolbox")
                                           defaultsKey:@""];
     row.requiresRestart = YES;
     row.switchValueProvider = ^BOOL {
@@ -56,7 +56,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
     // A button, because only buttons and pages can show a number. A tap refreshes it.
     SPKSetting *status = [SPKSetting buttonCellWithTitle:@"Skipped installers"
                                                 subtitle:nil
-                                                    icon:nil
+                                                    icon:SPKSettingsIcon(@"info")
                                                   action:^{
                                                       SPKHookBisectReloadVisibleSettings();
                                                   }];
@@ -68,7 +68,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
 
     SPKSetting *skipHalf = [SPKSetting buttonCellWithTitle:@"Skip half of remaining"
                                                   subtitle:nil
-                                                      icon:nil
+                                                      icon:SPKSettingsIcon(@"left_right")
                                                     action:^{
                                                         NSUInteger skipped = SPKHookBisectSkipHalfOfRemaining();
                                                         SPKHookBisectReloadVisibleSettings();
@@ -78,7 +78,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
 
     SPKSetting *skipAll = [SPKSetting buttonCellWithTitle:@"Skip all"
                                                  subtitle:nil
-                                                     icon:nil
+                                                     icon:SPKSettingsIcon(@"circle_xmark")
                                                    action:^{
                                                        SPKHookBisectSetAll(YES);
                                                        SPKHookBisectReloadVisibleSettings();
@@ -87,7 +87,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
 
     SPKSetting *restoreAll = [SPKSetting buttonCellWithTitle:@"Restore all"
                                                     subtitle:nil
-                                                        icon:nil
+                                                        icon:SPKSettingsIcon(@"undo_circle")
                                                       action:^{
                                                           SPKHookBisectSetAll(NO);
                                                           SPKHookBisectReloadVisibleSettings();
@@ -97,7 +97,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
     // One restart at the end of a round, not one per switch.
     SPKSetting *relaunch = [SPKSetting buttonCellWithTitle:@"Relaunch Instagram"
                                                   subtitle:nil
-                                                      icon:nil
+                                                      icon:SPKSettingsIcon(@"arrow_cw")
                                                     action:^{
                                                         [SPKUtils showRestartConfirmation];
                                                     }];
@@ -127,7 +127,7 @@ static SPKSetting *SPKHookBisectInstallerRow(NSString *installerName) {
         [sections addObject:SPKTopicSection(@"",
                                             @[ [SPKSetting staticCellWithTitle:@"No installers recorded yet"
                                                                       subtitle:@"Reopen this page a moment after launch."
-                                                                          icon:nil] ],
+                                                                          icon:SPKSettingsIcon(@"info")] ],
                                             nil)];
     }
 

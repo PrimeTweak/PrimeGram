@@ -551,7 +551,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     if ([self spk_isDirty]) {
         SPKSetting *discard = [SPKSetting buttonCellWithTitle:@"Discard changes"
                                                      subtitle:nil
-                                                         icon:nil
+                                                         icon:SPKSettingsIcon(@"undo_circle")
                                                        action:^{
                                                            [weakSelf spk_discardTapped];
                                                        }];
@@ -561,7 +561,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     }
     SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset to Instagram default"
                                                subtitle:nil
-                                                   icon:nil
+                                                   icon:SPKSettingsIcon(@"arrow_ccw")
                                                  action:^{
                                                      [weakSelf spk_stageDefaults];
                                                  }];

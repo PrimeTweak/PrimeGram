@@ -21,7 +21,7 @@ static NSString *const kSPKAggregatedTitleViewClass =
 @end
 
 static BOOL SPKAggregatedActionButtonEnabled(void) {
-    return [SPKUtils getBoolPref:@"msgs_action_btn"] && [SPKUtils getBoolPref:@"msgs_action_btn_chat_media"];
+    return [SPKUtils getBoolPref:@"msgs_action_btn_chat_media"];
 }
 
 // Also gives access to every quality of a video.

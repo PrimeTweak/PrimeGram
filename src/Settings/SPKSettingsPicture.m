@@ -12,6 +12,7 @@ static CGFloat const kSPKPictureCaptionHeight = 44.0;
 static CGFloat const kSPKPictureSceneControlHeight = 34.0;
 static CGFloat const kSPKPictureSceneControlGap = 10.0;
 static CGFloat const kSPKPictureSignSide = 19.0;
+static CGFloat const kSPKPictureCaptionSignSide = 17.0;
 static CGFloat const kSPKPictureHiddenAlpha = 0.24;
 static CGFloat const kSPKPictureWideElement = 170.0;  // wider ones move less
 static NSTimeInterval const kSPKPictureHoldDuration = 0.43;
@@ -70,11 +71,6 @@ static UIColor *SPKPictureSignColor(void) {
     }];
 }
 
-// The small round mark of an element. It only informs: the whole element is the button.
-@interface SPKPictureSign : UIView
-- (void)showHidden:(BOOL)hidden options:(BOOL)options;
-@end
-
 @implementation SPKPictureSign {
     UIImageView *_glyph;
 }
@@ -108,6 +104,48 @@ static UIColor *SPKPictureSignColor(void) {
 }
 
 @end
+
+#pragma mark - Line under a picture
+
+static NSAttributedString *SPKPictureCaption(NSString *text, BOOL strong) {
+    return [[NSAttributedString alloc] initWithString:text
+                                           attributes:@{
+                                               NSFontAttributeName : [UIFont systemFontOfSize:14.0 weight:strong ? UIFontWeightSemibold : UIFontWeightRegular],
+                                               NSForegroundColorAttributeName : strong ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramSecondaryText]
+                                           }];
+}
+
+// A sign of the picture, for a line of text. Drawn as a plain image: a symbol in a text can take
+// the blue of the app.
+static NSAttributedString *SPKPictureCaptionSign(NSString *symbolName, UITraitCollection *traits) {
+    UIColor *glyphColor = [[SPKUtils SPKColor_InstagramPrimaryText] resolvedColorWithTraitCollection:traits];
+    UIColor *discColor = [SPKPictureSignColor() resolvedColorWithTraitCollection:traits];
+    UIImage *glyph = [[UIImage systemImageNamed:symbolName
+                              withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8.5 weight:UIImageSymbolWeightBold]]
+        imageWithTintColor:glyphColor
+             renderingMode:UIImageRenderingModeAlwaysOriginal];
+    CGRect disc = CGRectMake(0.0, 0.0, kSPKPictureCaptionSignSide, kSPKPictureCaptionSignSide);
+    NSTextAttachment *sign = [NSTextAttachment new];
+    sign.image = [[[UIGraphicsImageRenderer alloc] initWithBounds:disc] imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
+        [discColor setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
+        [glyph drawAtPoint:CGPointMake((CGRectGetWidth(disc) - glyph.size.width) / 2.0, (CGRectGetHeight(disc) - glyph.size.height) / 2.0)];
+    }];
+    sign.bounds = CGRectMake(0.0, -3.5, CGRectGetWidth(disc), CGRectGetHeight(disc));
+    return [NSAttributedString attributedStringWithAttachment:sign];
+}
+
+NSAttributedString *SPKPictureGestures(NSArray<NSArray<NSString *> *> *gestures, UITraitCollection *traits) {
+    NSMutableAttributedString *text = [NSMutableAttributedString new];
+    for (NSArray<NSString *> *gesture in gestures) {
+        if (text.length > 0)
+            [text appendAttributedString:SPKPictureCaption(@"    ", NO)];
+        [text appendAttributedString:SPKPictureCaptionSign(gesture[0], traits)];
+        [text appendAttributedString:SPKPictureCaption([@"  " stringByAppendingString:gesture[1]], YES)];
+        [text appendAttributedString:SPKPictureCaption(gesture[2], NO)];
+    }
+    return text;
+}
 
 #pragma mark - Element
 
@@ -357,7 +395,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     _sceneControl.frame = CGRectMake(kSPKPictureSide, kSPKPictureTop, canvasWidth, kSPKPictureSceneControlHeight);
     self.canvas.frame = CGRectMake(kSPKPictureSide, [self canvasTop], canvasWidth, _canvasHeight);
     // The ⓘ keeps its room on both sides, so the text stays centered.
-    _caption.frame = CGRectMake(50.0, [self canvasTop] + _canvasHeight, MAX(0.0, width - 100.0), kSPKPictureCaptionHeight);
+    _caption.frame = CGRectMake(44.0, [self canvasTop] + _canvasHeight, MAX(0.0, width - 88.0), kSPKPictureCaptionHeight);
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
@@ -380,14 +418,6 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 #pragma mark Line under the picture
 
-static NSAttributedString *SPKPictureCaption(NSString *text, BOOL strong) {
-    return [[NSAttributedString alloc] initWithString:text
-                                           attributes:@{
-                                               NSFontAttributeName : [UIFont systemFontOfSize:14.0 weight:strong ? UIFontWeightSemibold : UIFontWeightRegular],
-                                               NSForegroundColorAttributeName : strong ? [SPKUtils SPKColor_InstagramPrimaryText] : [SPKUtils SPKColor_InstagramSecondaryText]
-                                           }];
-}
-
 - (BOOL)hasOptions {
     for (SPKPictureElement *element in self.elements) {
         if (!element.hidingRow || element.rows.count > 1)
@@ -396,32 +426,13 @@ static NSAttributedString *SPKPictureCaption(NSString *text, BOOL strong) {
     return NO;
 }
 
-// "Tap to hide or show · Hold ••• for options", the dots drawn as on the picture.
+// "− Tap to hide or show   ••• Hold for options", with the signs of the picture.
 - (void)showInstructions {
-    NSMutableAttributedString *text = [NSMutableAttributedString new];
-    [text appendAttributedString:SPKPictureCaption(@"Tap", YES)];
-    [text appendAttributedString:SPKPictureCaption(@" to hide or show", NO)];
-    _caption.attributedText = text;
-    _caption.accessibilityLabel = text.string;
-    if (![self hasOptions])
-        return;
-    [text appendAttributedString:SPKPictureCaption(@" · ", NO)];
-    [text appendAttributedString:SPKPictureCaption(@"Hold", YES)];
-    [text appendAttributedString:SPKPictureCaption(@" ", NO)];
-    NSArray<UIColor *> *colors = @[
-        [[SPKUtils SPKColor_InstagramPrimaryText] resolvedColorWithTraitCollection:self.traitCollection],
-        [SPKPictureSignColor() resolvedColorWithTraitCollection:self.traitCollection]
-    ];
-    NSTextAttachment *sign = [NSTextAttachment new];
-    // Original colors, or the label would paint the whole sign in the color of its text.
-    sign.image = [[UIImage systemImageNamed:@"ellipsis.circle.fill"
-                          withConfiguration:[UIImageSymbolConfiguration configurationWithPaletteColors:colors]]
-        imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
-    sign.bounds = CGRectMake(0.0, -3.5, 17.0, 17.0);
-    [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:sign]];
-    [text appendAttributedString:SPKPictureCaption(@" for options", NO)];
-    _caption.attributedText = text;
-    _caption.accessibilityLabel = @"Tap to hide or show. Hold for options.";
+    NSArray<NSArray<NSString *> *> *gestures = @[ @[ @"minus", @"Tap", @" to hide or show" ] ];
+    if ([self hasOptions])
+        gestures = [gestures arrayByAddingObject:@[ @"ellipsis", @"Hold", @" for options" ]];
+    _caption.attributedText = SPKPictureGestures(gestures, self.traitCollection);
+    _caption.accessibilityLabel = [self hasOptions] ? @"Tap to hide or show. Hold for options." : @"Tap to hide or show.";
 }
 
 - (void)showChangeOf:(NSString *)name outcome:(NSString *)outcome {

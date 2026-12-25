@@ -4,6 +4,9 @@
 #import "SPKPreferenceAvailability.h"
 
 static NSString *const kSPKPanelCirclesKey = @"spk_panelCircles";
+static NSString *const kSPKPanelMovableCountKey = @"spk_panelMovableCount";
+static NSString *const kSPKPanelMoveKey = @"spk_panelMove";
+static NSString *const kSPKPanelIconsKey = @"spk_panelIcons";
 
 BOOL SPKSettingsRowIsHidden(SPKSetting *row) {
     return row.hiddenProvider && row.hiddenProvider();
@@ -110,6 +113,29 @@ NSDictionary *SPKPanelCircles(NSString *title, NSArray<SPKSetting *> *rows) {
 
 BOOL SPKPanelSectionIsCircles(NSDictionary *section) {
     return [section[kSPKPanelCirclesKey] boolValue];
+}
+
+NSDictionary *SPKPanelMovableCircles(NSString *title, NSArray<SPKSetting *> *rows, NSUInteger count, void (^move)(NSUInteger from, NSUInteger to)) {
+    NSMutableDictionary *section = [SPKPanelCircles(title, rows) mutableCopy];
+    section[kSPKPanelMovableCountKey] = @(count);
+    section[kSPKPanelMoveKey] = [move copy];
+    return section;
+}
+
+NSUInteger SPKPanelMovableCount(NSDictionary *section) {
+    return [section[kSPKPanelMovableCountKey] unsignedIntegerValue];
+}
+
+void (^SPKPanelMoveHandler(NSDictionary *section))(NSUInteger from, NSUInteger to) {
+    return section[kSPKPanelMoveKey];
+}
+
+NSDictionary *SPKPanelIconRows(NSArray<SPKSetting *> *rows) {
+    return @{ @"header" : @"", @"rows" : rows, kSPKPanelIconsKey : @YES };
+}
+
+BOOL SPKPanelSectionShowsIcons(NSDictionary *section) {
+    return [section[kSPKPanelIconsKey] boolValue];
 }
 
 NSArray<NSDictionary *> *SPKSettingsPanelSections(SPKSetting *row) {

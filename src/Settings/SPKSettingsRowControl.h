@@ -4,7 +4,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The end of a settings row: overlapping round icons, then its switch when it has one. Each
+/// The end of a settings row: one round icon, ••• for its other options, then its switch. Each
 /// round turns pale while its own switch is off, and none of them ever changes place.
 @interface SPKSettingsRowControl : UIView
 

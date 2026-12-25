@@ -78,7 +78,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
         SPKSettingApplyState(cameraControl, @"Takes the Instant", @"Takes nothing in this camera");
     cameraControl.searchKeywords = @"ignore disable camera control button hardware";
 
-    shown.actionButton = SPKActionButtonPictureSetting(kSPKInstantsActionButtonEnabledKey);
+    shown.actionButton = SPKActionButtonSwitchSetting(kSPKInstantsActionButtonEnabledKey);
 
     SPKSetting *video = SPKSwitchSetting(@"Video Instant", @"video", @"instants_confirm_capture");
     video.helpText = @"Asks before a recorded video Instant is sent; photo Instants are not covered. Camera Control takes nothing in the meantime.";
@@ -89,12 +89,12 @@ static NSArray *SPKInstantsSettingsSections(void) {
     SPKSetting *confirmations = SPKConfirmationsSetting(@[ SPKSwitchSetting(@"Reaction", @"reactions", @"instants_confirm_reaction"), video ]);
 
     return @[
-        SPKTopicPictureSection(@[ shown.inInbox, shown.cameraButton ], @[],
+        SPKTopicPictureSection(@[ shown.inInbox, shown.cameraButton, shown.actionButton ], @[],
                                ^SPKSettingsPictureView * {
                                    return [[SPKInstantsPicture alloc] initWithRows:shown];
                                }),
         SPKTopicSection(@"Camera", @[ SPKInstantsCreationSetting(), skipCamera, cameraControl ], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceInstants, kSPKInstantsActionButtonEnabledKey, @"Instants", nil), confirmations ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceInstants, @[ shown.actionButton ]), confirmations ], nil),
     ];
 }
 

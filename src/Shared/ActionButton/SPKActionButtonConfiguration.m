@@ -382,8 +382,8 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     return configuration;
 }
 
-// Converts an older menu once. Every action stays: in its place, at the first level, or in "Not
-// in the menu".
+// Converts an older menu once. Every action stays: in its place, at the first level, or among
+// the ones out of the menu.
 - (void)migrateToConfigureMenuModel {
     NSMutableArray<NSString *> *risingActions = [NSMutableArray array];
     NSMutableArray<SPKActionMenuSection *> *submenus = [NSMutableArray array];
@@ -421,7 +421,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         [ordered addObject:bulk];
     self.sections = ordered;
 
-    // An action turned off goes to "Not in the menu".
+    // An action turned off is taken out of the menu.
     for (NSString *identifier in [self.disabledActions copy]) {
         for (SPKActionMenuSection *section in self.sections)
             [section.actions removeObject:identifier];
@@ -472,9 +472,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
 
         // "Bulk" has its own actions.
         if ([section.identifier isEqualToString:kSPKActionMenuBulkSectionIdentifier]) {
-            NSMutableArray<NSString *> *supportedBulk = [NSMutableArray array];
-            [supportedBulk addObjectsFromArray:SPKActionButtonBulkDownloadSupportedActionsForSource(self.source)];
-            [supportedBulk addObjectsFromArray:SPKActionButtonBulkCopySupportedActionsForSource(self.source)];
+            NSArray<NSString *> *supportedBulk = [self supportedBulkActions];
             NSMutableArray<NSString *> *keptBulk = [NSMutableArray array];
             for (NSString *identifier in section.actions) {
                 if ([supportedBulk containsObject:identifier] && ![keptBulk containsObject:identifier])
@@ -500,7 +498,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     self.sections = normalizedSections;
     self.disabledActions = [SPKFilteredActionArray(self.disabledActions, supported) mutableCopy];
 
-    // "Not in the menu" has its own list. An action in none of them is offered by the "+".
+    // The actions taken out of the menu have a list of their own.
     NSMutableOrderedSet<NSString *> *unassigned = [NSMutableOrderedSet orderedSetWithArray:SPKFilteredActionArray(self.unassignedActions, supported)];
     for (NSString *identifier in seen.array) {
         [unassigned removeObject:identifier];
@@ -537,35 +535,6 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
 
 - (nullable SPKActionMenuSection *)bulkSection {
     return [self sectionWithIdentifier:kSPKActionMenuBulkSectionIdentifier];
-}
-
-// What the "+" offers.
-- (NSArray<NSString *> *)catalogActions {
-    NSMutableArray<NSString *> *catalog = [NSMutableArray array];
-    for (NSString *identifier in self.supportedActions) {
-        if ([self sectionIdentifierForAction:identifier])
-            continue;
-        if ([self.unassignedActions containsObject:identifier])
-            continue;
-        [catalog addObject:identifier];
-    }
-    NSArray<NSString *> *inBulk = [self bulkActionsInOrder];
-    for (NSString *identifier in SPKActionButtonBulkDownloadSupportedActionsForSource(self.source)) {
-        if (![inBulk containsObject:identifier])
-            [catalog addObject:identifier];
-    }
-    for (NSString *identifier in SPKActionButtonBulkCopySupportedActionsForSource(self.source)) {
-        if (![inBulk containsObject:identifier])
-            [catalog addObject:identifier];
-    }
-    return catalog;
-}
-
-- (BOOL)isBulkActionIdentifier:(NSString *)identifier {
-    if (identifier.length == 0)
-        return NO;
-    return [SPKActionButtonBulkDownloadSupportedActionsForSource(self.source) containsObject:identifier] ||
-           [SPKActionButtonBulkCopySupportedActionsForSource(self.source) containsObject:identifier];
 }
 
 // The actions of "Bulk", in the chosen order. Filled once from the others.
@@ -615,26 +584,15 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     bulk.actions = seed;
 }
 
-- (void)setBulkActionIdentifier:(NSString *)identifier included:(BOOL)included {
-    SPKActionMenuSection *bulk = [self bulkSection];
-    if (!bulk || ![self isBulkActionIdentifier:identifier])
-        return;
-    if (included) {
-        if (![bulk.actions containsObject:identifier])
-            [bulk.actions addObject:identifier];
-    } else {
-        [bulk.actions removeObject:identifier];
-    }
+- (NSArray<NSString *> *)supportedBulkActions {
+    return [SPKActionButtonBulkDownloadSupportedActionsForSource(self.source) arrayByAddingObjectsFromArray:SPKActionButtonBulkCopySupportedActionsForSource(self.source)];
 }
 
-- (void)moveBulkActionFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex {
-    SPKActionMenuSection *bulk = [self bulkSection];
-    if (!bulk || sourceIndex < 0 || destinationIndex < 0 ||
-        sourceIndex >= (NSInteger)bulk.actions.count || destinationIndex >= (NSInteger)bulk.actions.count)
-        return;
-    NSString *moved = bulk.actions[(NSUInteger)sourceIndex];
-    [bulk.actions removeObjectAtIndex:(NSUInteger)sourceIndex];
-    [bulk.actions insertObject:moved atIndex:(NSUInteger)destinationIndex];
+// What is left out is remembered, or an empty "Bulk" would be filled again.
+- (void)setBulkActions:(NSArray<NSString *> *)actions {
+    [self bulkSection].actions = [actions mutableCopy];
+    self.excludedBulkActions = [[self supportedBulkActions] mutableCopy];
+    [self.excludedBulkActions removeObjectsInArray:actions];
 }
 
 - (SPKActionMenuSection *)addSubmenu {
@@ -727,6 +685,12 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
         }
     }
     [self normalize];
+}
+
+- (void)arrangeActionsInSectionIdentifier:(NSString *)sectionIdentifier like:(NSArray<NSString *> *)order {
+    [[self sectionWithIdentifier:sectionIdentifier].actions sortUsingComparator:^NSComparisonResult(NSString *first, NSString *second) {
+        return [@([order indexOfObject:first]) compare:@([order indexOfObject:second])];
+    }];
 }
 
 - (void)moveActionInSectionIdentifier:(NSString *)sectionIdentifier fromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex {

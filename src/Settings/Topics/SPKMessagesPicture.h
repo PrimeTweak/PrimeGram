@@ -19,9 +19,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *skipExcluded;
 @property (nonatomic, strong) SPKSetting *backgroundNotification;
 @property (nonatomic, strong) SPKSetting *reelsBlend;
+/// The action button of a photo opened from a chat, then of a disappearing one.
+@property (nonatomic, strong) SPKSetting *chatMediaButton;
+@property (nonatomic, strong) SPKSetting *disappearingButton;
 @end
 
-/// The inbox and an open chat, one at a time.
+/// The inbox, an open chat, or the photos opened from it, one at a time.
 @interface SPKMessagesPicture : SPKSettingsPictureView
 - (instancetype)initWithRows:(SPKMessagesPictureRows *)rows;
 @end

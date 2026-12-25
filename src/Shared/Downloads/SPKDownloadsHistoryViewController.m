@@ -600,22 +600,21 @@ typedef NS_ENUM(NSUInteger, SPKDownloadsHistoryRowKind) {
 #pragma mark - More menu
 
 - (void)clearFinished {
-    // The tweak's own window.
     __weak typeof(self) weakSelf = self;
-    [SPKDialog presentInWindow:self.view.window
-                         title:@"Clear finished downloads"
-                       message:@"Removes finished entries and their staged preview copies. Active and queued downloads are kept, and media saved to Photos or the Gallery is untouched."
-                       actions:@[
-                           [SPKDialogAction actionWithTitle:@"Cancel"
-                                                      style:SPKDialogActionStyleCancel
-                                                    handler:nil],
-                           [SPKDialogAction actionWithTitle:@"Clear"
-                                                      style:SPKDialogActionStyleDestructive
-                                                    handler:^{
-                                                        [[SPKDownloadService shared] clearFinishedHistory];
-                                                        [weakSelf reload];
-                                                    }],
-                       ]];
+    [SPKDialog presentFromController:self
+                               title:@"Clear finished downloads"
+                             message:@"Removes finished entries and their staged preview copies. Active and queued downloads are kept, and media saved to Photos or the Gallery is untouched."
+                             actions:@[
+                                 [SPKDialogAction actionWithTitle:@"Cancel"
+                                                            style:SPKDialogActionStyleCancel
+                                                          handler:nil],
+                                 [SPKDialogAction actionWithTitle:@"Clear"
+                                                            style:SPKDialogActionStyleDestructive
+                                                          handler:^{
+                                                              [[SPKDownloadService shared] clearFinishedHistory];
+                                                              [weakSelf reload];
+                                                          }],
+                             ]];
 }
 
 - (UIMenu *)moreMenu {

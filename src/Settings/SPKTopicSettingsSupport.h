@@ -1,7 +1,6 @@
 #import <UIKit/UIKit.h>
 
 #import "../Shared/ActionButton/ActionButtonCore.h"
-#import "../Shared/ActionButton/SPKActionMenuSection.h"
 #import "SPKSetting.h"
 #import "SPKSettingsRowState.h"
 
@@ -23,8 +22,6 @@ FOUNDATION_EXPORT NSString *const SPKTopicSectionSharedRowsKey;
 /// A switch named after what it shows, over a setting that hides it. `keywords` keep the word
 /// "hide" for the search.
 SPKSetting *SPKVisibleSwitchSetting(NSString *title, NSString *iconName, NSString *hidingKey, NSString *_Nullable keywords);
-/// The action button on a picture: a second way to its switch.
-SPKSetting *SPKActionButtonPictureSetting(NSString *enabledKey);
 FOUNDATION_EXPORT CGFloat const SPKSettingsCellIconPointSize;
 UIImage *SPKSettingsIcon(NSString *name);
 UIImage *SPKSettingsSystemIcon(NSString *name, CGFloat pointSize, UIImageSymbolWeight weight);
@@ -39,7 +36,7 @@ SPKSetting *SPKSwitchSetting(NSString *title, NSString *iconName, NSString *key)
 /// serve for both.
 SPKSetting *SPKSettingApplyState(SPKSetting *setting, NSString *on, NSString *_Nullable off);
 
-/// Adds a panel to a row. `rounds` are the rows of the panel drawn before the switch, and `more`
+/// Adds a panel to a row. `rounds` are the rows of the panel shown before the switch, and `more`
 /// adds •••.
 SPKSetting *SPKSettingApplyPanel(SPKSetting *setting, NSArray<SPKSetting *> *_Nullable rounds, BOOL more, NSArray * (^sections)(void));
 
@@ -59,8 +56,10 @@ typedef NS_ENUM(NSInteger, SPKGroupWording) {
 SPKSetting *SPKGroupSetting(NSString *title, NSString *iconName, SPKGroupWording wording, NSArray<SPKSetting *> *choices);
 SPKSetting *SPKConfirmationsSetting(NSArray<SPKSetting *> *choices);
 
-/// The switch of the action button. Its panel holds the tap action, the menu, and `moreRows`.
-SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSString *enabledKey, NSString *topicTitle, NSArray<SPKSetting *> *_Nullable moreRows);
+/// The switch of the action button, drawn on the picture of its page.
+SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey);
+/// The row that opens the page of the action button. It says whether one of its switches is on.
+SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source, NSArray<SPKSetting *> *switches);
 
 /// One choice of a menu row. `iconName` is for a row that shows the icon of its choice.
 UICommand *SPKChoiceCommand(NSString *title, NSString *_Nullable iconName, NSString *defaultsKey, NSString *value, BOOL requiresRestart);

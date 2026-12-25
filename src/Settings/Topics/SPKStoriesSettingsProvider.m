@@ -53,7 +53,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     rows.exactTime.helpText = @"Adds the minutes to a story's age: \"3h 12m\" instead of \"3h\". Highlights show the date they were posted.";
     rows.exactTime.searchKeywords = @"story time minutes posted date age";
 
-    rows.actionButton = SPKActionButtonPictureSetting(kSPKStoriesActionButtonEnabledKey);
+    rows.actionButton = SPKActionButtonSwitchSetting(kSPKStoriesActionButtonEnabledKey);
     return rows;
 }
 
@@ -108,13 +108,13 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
 
     SPKStoriesPictureRows *shown = [self pictureRows];
     return SPKTopicNavigationSetting(@"Stories", @"story", 24.0, @[
-        SPKTopicPictureSection(@[ shown.playbackControls, shown.keepSpeed, shown.muteButton, shown.mentionsButton, shown.mentionCount, shown.pollVotes, shown.exactTime ], @[],
+        SPKTopicPictureSection(@[ shown.playbackControls, shown.keepSpeed, shown.muteButton, shown.mentionsButton, shown.mentionCount, shown.pollVotes, shown.exactTime, shown.actionButton ], @[],
                                ^SPKSettingsPictureView * {
                                    return [[SPKStoriesPicture alloc] initWithRows:shown];
                                }),
         SPKTopicSection(@"Playback", @[ stayOnStory, [self extrasSetting] ], nil),
         SPKTopicSection(@"Your story", @[ searchViewerList, [self creationSetting] ], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceStories, kSPKStoriesActionButtonEnabledKey, @"Stories", nil), confirmations ], nil),
+        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceStories, @[ shown.actionButton ]), confirmations ], nil),
     ]);
 }
 

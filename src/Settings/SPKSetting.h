@@ -84,6 +84,10 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, copy, nullable) NSString * (^menuValueProvider)(void);
 @property (nonatomic, copy, nullable) void (^menuChangeHandler)(NSString *value);
 
+/// For a text field whose text is not saved as it is typed.
+@property (nonatomic, copy, nullable) NSString * (^textValueProvider)(void);
+@property (nonatomic, copy, nullable) void (^textChangeHandler)(NSString *text);
+
 /// The gray line under the title. It says what happens now, so it is read again after each
 /// change.
 @property (nonatomic, copy, nullable) NSString * (^stateTextProvider)(void);
@@ -99,12 +103,14 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, copy, nullable) NSArray * (^panelSectionsProvider)(void);
 /// The title of the panel, when it is not the one of the row.
 @property (nonatomic, copy, nullable) NSString *panelTitle;
-/// The rows of the panel whose icon is drawn before the switch, then ••• when there are more.
+/// The rows of the panel drawn before the switch: the icon of the first one, ••• for the others.
 @property (nonatomic, copy, nullable) NSArray<SPKSetting *> *rounds;
 @property (nonatomic) BOOL hasMoreRound;
 
 /// A button row drawn as the main button of its panel.
 @property (nonatomic) BOOL prominent;
+/// A circle that closes its panel once picked, when only one of them can be.
+@property (nonatomic) BOOL closesPanel;
 @property (nonatomic, strong, nullable) NSDictionary *userInfo;
 
 @property (nonatomic, strong) NSArray *navSections;
@@ -116,6 +122,8 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, copy, nullable) void (^navigationGate)(void (^allow)(void));
 @property (nonatomic, copy, nullable) NSArray * (^searchSectionsProvider)(void);
 @property (nonatomic, copy, nullable) NSString *searchKeywords;
+/// Left out of the search, for one of the many actions of a menu.
+@property (nonatomic) BOOL unlisted;
 
 + (instancetype)staticCellWithTitle:(NSString *)title
                            subtitle:(NSString *)subtitle
