@@ -16,7 +16,7 @@
     SPKSetting *squareGrid = [SPKSetting switchCellWithTitle:@"Square grid"
                                                         icon:SPKSettingsIcon(@"grid_square")
                                                  defaultsKey:@"interface_explore_square_grid"];
-    squareGrid.helpText = @"Reopen Explore to see it.";
+    squareGrid.helpText = @"Square tiles instead of tall ones. Reopen Explore to see it.";
     SPKSettingApplyState(squareGrid, @"Reopen Explore to see it", @"Reopen Explore to see it");
     squareGrid.searchKeywords = @"square grid tiles explore 3:4 ratio";
 
@@ -50,6 +50,7 @@
     shown.recentSearches = recentSearches;
     // The same switch as on Ads & suggestions.
     shown.metaAI = SPKVisibleSwitchSetting(@"Meta AI", @"meta_ai", @"general_hide_meta_ai_explore", nil);
+    shown.metaAI.helpText = @"Meta AI in Explore and search.";
 
     return SPKTopicNavigationSetting(@"Explore", @"compass", 24.0, @[
         SPKTopicPictureSection(@[ postsGrid, squareGrid, trendingSearches, recentSearches ], @[ shown.metaAI ],

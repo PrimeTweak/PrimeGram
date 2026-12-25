@@ -73,7 +73,7 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
     destination.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKAutoSaveDestination() == SPKDownloadDestinationPhotos ? @"photo_gallery" : @"sparkle_gallery");
     };
-    destination.helpText = @"Changing it saves again what the other place already has.";
+    destination.helpText = @"The Gallery stays inside PrimeGram. Photos is your library. Changing it saves again what the other place already has.";
 
     SPKSetting *photoQuality = [SPKSetting menuCellWithTitle:@"Photo quality" icon:SPKSettingsIcon(@"photo") menu:SPKAutoSavePhotoQualityMenu()];
 
@@ -86,6 +86,7 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
     videoQuality.helpText = @"Standard is the fastest. High takes longer for each video.";
 
     SPKSetting *keepHistory = SPKSwitchSetting(@"Keep in download history", @"history", kSPKAutoSaveKeepHistoryKey);
+    keepHistory.helpText = @"Auto-saves leave the history once saved. On, they stay in the list.";
     SPKSettingApplyState(keepHistory, @"Saved files stay listed", @"They leave the list once saved");
     return @[ destination, photoQuality, videoQuality, keepHistory ];
 }

@@ -163,12 +163,14 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     };
 
     SPKSetting *flatBrowsing = SPKSwitchSetting(@"Show files from subfolders", @"folder", kSPKGalleryFlatBrowsingKey);
+    flatBrowsing.helpText = @"Files from every folder, not only the one you are in.";
     SPKSettingApplyState(flatBrowsing, @"Every folder at once", @"Only the folder you are in");
     flatBrowsing.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:kSPKGalleryBrowsingScopeChangedNotification object:nil];
     };
 
     SPKSetting *pinFolders = SPKGalleryControlSwitch(@"Pin folder bar", @"pin", kSPKGalleryFolderBarPinDisabledKey);
+    pinFolders.helpText = @"Stays at the top as you scroll.";
     pinFolders.searchKeywords = @"subfolder bar";
     SPKSettingApplyState(pinFolders, @"Stays at the top as you scroll", @"Scrolls with the files");
 
@@ -211,6 +213,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
 - (NSArray<SPKSetting *> *)privacyRows {
     __weak typeof(self) weakSelf = self;
     SPKSetting *accountFilter = SPKSwitchSetting(@"Current account only", @"user_circle", @"gallery_filter_current_account");
+    accountFilter.helpText = @"Only what was saved with this account.";
     accountFilter.searchKeywords = @"this account only";
     SPKSettingApplyState(accountFilter, @"Only what this account saved", @"The files of every account");
     accountFilter.action = ^{
@@ -252,7 +255,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
 // What happens to the files. Deleting is last.
 - (NSArray<SPKSetting *> *)fileRows {
     SPKSetting *replaceOriginal = SPKSwitchSetting(@"Ask to replace original", @"left_right", @"trim_gallery_prompt_replace");
-    replaceOriginal.helpText = @"When you edit a file.";
+    replaceOriginal.helpText = @"When you edit a file. Off always keeps the original.";
     SPKSettingApplyState(replaceOriginal, @"When you edit a file", @"The original is always kept");
 
     __weak typeof(self) weakSelf = self;
@@ -263,7 +266,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
                                                       SPKGalleryImportViewController *vc = [[SPKGalleryImportViewController alloc] initWithDestinationFolderPath:weakSelf.importDestinationFolderPath];
                                                       [[weakSelf spk_navigation] pushViewController:vc animated:YES];
                                                   }];
-    import.helpText = @"Regram exports and MediaVault.zip work too.";
+    import.helpText = @"From the Files app. Regram exports and MediaVault.zip work too.";
 
     SPKSetting *delete = [SPKSetting buttonCellWithTitle:@"Delete files"
                                                 subtitle:nil

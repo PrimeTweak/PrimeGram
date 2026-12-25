@@ -137,7 +137,7 @@ static NSString *SPKDMStorageOwnerPK(void) {
     SPKSetting *clear = [SPKSetting buttonCellWithTitle:@"Clear the log" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
         [weakSelf confirmClearLog];
     }];
-    clear.helpText = @"The recovery cache stays.";
+    clear.helpText = @"Deletes the messages of this account and their media. The recovery cache stays.";
     clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     clear.iconTintColor = clear.tintColor;
     clear.userInfo = @{ @"hidesDisclosure" : @YES };

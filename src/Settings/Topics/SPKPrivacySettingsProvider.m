@@ -129,7 +129,7 @@ static SPKSetting *SPKReadReceiptsSetting(void) {
     chatList.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKDirectManualSeenThreadCount(YES)];
     };
-    chatList.helpText = @"They always see that you read them.";
+    chatList.helpText = @"They always see that you read them. The eye button can add one too.";
 
     SPKSettingsApplyCondition([markSeenOn arrayByAddingObjectsFromArray:@[ asBubble, chatList ]], @"Turn off Read receipts", ^BOOL {
         return [SPKUtils getBoolPref:@"msgs_manual_seen"];
@@ -145,8 +145,9 @@ static SPKSetting *SPKReadReceiptsSetting(void) {
 }
 
 // "Next photo after eye button", behind a switch that hides what was seen.
-static SPKSetting *SPKSeenSettingWithNext(SPKSetting *setting, NSString *nextTitle, NSString *nextKey) {
+static SPKSetting *SPKSeenSettingWithNext(SPKSetting *setting, NSString *nextTitle, NSString *nextHelp, NSString *nextKey) {
     SPKSetting *next = SPKSwitchSetting(nextTitle, @"autoscroll", nextKey);
+    next.helpText = nextHelp;
     SPKSettingApplyState(next, @"Moves on after the eye button", @"Stays on the same one");
     next.searchKeywords = @"advance after manual seen eye button";
     NSString *seenKey = setting.defaultsKey;
@@ -166,7 +167,7 @@ static NSArray<SPKSetting *> *SPKPrivacyMessagesRows(void) {
     SPKSetting *openedPhotos = SPKVisibleSwitchSetting(@"Opened photos", @"photo", @"msgs_manual_visual_seen", @"manually mark media seen manual videos view once");
     openedPhotos.helpText = @"The disappearing ones. Off, nobody knows until you tap the eye button.";
     SPKSettingApplyState(openedPhotos, @"They see that you opened it", @"Nobody sees that you opened it");
-    SPKSeenSettingWithNext(openedPhotos, @"Next photo after eye button", @"msgs_advance_visual_on_seen");
+    SPKSeenSettingWithNext(openedPhotos, @"Next photo after eye button", @"Moves to the next photo once you mark this one as seen.", @"msgs_advance_visual_on_seen");
 
     SPKSetting *typing = SPKVisibleSwitchSetting(@"Typing status", @"keyboard", @"msgs_disable_typing", @"hide that you're typing indicator disable");
     typing.helpText = @"Off, nobody sees you typing.";
@@ -195,7 +196,7 @@ static NSArray<SPKSetting *> *SPKPrivacyInstantsRows(void) {
     SPKSetting *views = SPKVisibleSwitchSetting(@"Instant views", @"eye", @"instants_manual_seen", @"manually mark seen receipts unseen eye");
     views.helpText = @"Off, nobody sees that you watched until you tap the eye button.";
     SPKSettingApplyState(views, @"They see that you watched", @"Nobody sees that you watched");
-    SPKSeenSettingWithNext(views, @"Next Instant after eye button", @"instants_advance_on_manual_seen");
+    SPKSeenSettingWithNext(views, @"Next Instant after eye button", @"Moves to the next Instant once you mark this one as seen.", @"instants_advance_on_manual_seen");
 
     SPKSetting *screenshots = SPKVisibleSwitchSetting(@"Instant screenshots", @"photo", @"instants_allow_screenshot", @"disable screenshot detection alert");
     screenshots.icon = SPKScreenshotIcon();

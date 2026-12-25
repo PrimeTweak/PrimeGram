@@ -25,11 +25,13 @@ static SPKSetting *SPKSettingsLockSetting(void) {
                                                                                              completion:^(__unused BOOL success){
                                                                                              }];
                                                           }];
+    changePasscode.helpText = @"The one that opens PrimeGram.";
     SPKSettingsApplyCondition(@[ changePasscode ], @"Turn on Passcode lock", ^BOOL {
         return [SPKSettingsLockManager sharedManager].isLockEnabled;
     });
 
     SPKSetting *lockSwitch = SPKSwitchSetting(@"Passcode lock", @"lock", @"");
+    lockSwitch.helpText = @"Asks for a passcode before opening PrimeGram.";
     lockSwitch.switchValueProvider = ^BOOL {
         return [SPKSettingsLockManager sharedManager].isLockEnabled;
     };
@@ -79,7 +81,20 @@ static SPKSetting *SPKPerAccountSetting(void) {
     SPKSetting *setting = SPKSwitchSetting(@"Per-account settings", @"user_circle", kSPKPrefPerAccountSettings);
     // Every feature reads its settings again, so a restart is needed.
     setting.requiresRestart = YES;
-    setting.helpText = @"A new account starts from your settings. The tab bar, the app icon, the Gallery and a few others stay shared.";
+    // The shared settings of SPKPrefIsGlobalKey (Utils.m), by page. Keep both lists the same.
+    setting.helpText = @"Each logged-in account gets its own PrimeGram settings. A newly seen "
+                       @"account starts from your current settings until you change something.\n\n"
+                       @"Shared by all accounts:\n"
+                       @"•  Feed: Default feed, Tap to play videos\n"
+                       @"•  Reels: Start muted, Reel swiping, Limit Reels per session\n"
+                       @"•  Explore: Posts grid, Trending searches\n"
+                       @"•  Messages: the saved places of Fake location\n"
+                       @"•  Interface: Tab editor, When scrolling, App font, App icon, Pure black dark mode, Pure black glass, "
+                       @"Liquid Glass, Top bar edge, Visible in screenshots\n"
+                       @"•  Gallery: all of its settings\n"
+                       @"•  Downloads: encoding settings\n"
+                       @"•  Tools: PrimeGram, Settings shortcut, Fix duplicate notifications\n\n"
+                       @"Which account's media the Gallery shows is set in Gallery, with Current account only.";
     setting.searchKeywords = @"how it works multi account shared";
     return SPKSettingApplyState(setting, @"Each account has its own", @"All accounts share the same");
 }
@@ -93,7 +108,7 @@ static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
 
     SPKSetting *shortcut = SPKSwitchSetting(@"Settings shortcut", @"hand", @"tools_settings_shortcut");
     shortcut.requiresRestart = YES;
-    shortcut.helpText = @"Hold the Home tab, or the first tab when Home is hidden.";
+    shortcut.helpText = @"Opens PrimeGram. Hold the Home tab, or the first tab when Home is hidden.";
     shortcut.searchKeywords = @"quick settings access long press hold tab open settings";
     SPKSettingApplyState(shortcut, @"Hold the Home tab", nil);
     // The haptics also serve the other shortcuts, so they stay available while this one is off.
@@ -103,6 +118,7 @@ static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
 
     // A way to the settings when the shortcut or the tab bar fails.
     SPKSetting *openAtLaunch = SPKSwitchSetting(@"Open settings at launch", @"settings", @"tools_open_settings_on_launch");
+    openAtLaunch.helpText = @"Opens PrimeGram each time Instagram starts.";
     openAtLaunch.searchKeywords = @"startup launch open automatically";
     SPKSettingApplyState(openAtLaunch, @"Each time Instagram starts", nil);
 
@@ -170,7 +186,7 @@ static SPKSetting *SPKSafeModeSetting(void) {
     safeMode.accessoryTextProvider = ^NSString * {
         return SPKStabilityGuardIsSafeStartupMode() ? @"On" : @"Off";
     };
-    safeMode.helpText = @"Turns on by itself after several crashes at launch.";
+    safeMode.helpText = @"Turns on by itself after several crashes at launch. Tap to bring the features back.";
     safeMode.searchKeywords = @"turn off clear safe mode crash recovery";
     return safeMode;
 }

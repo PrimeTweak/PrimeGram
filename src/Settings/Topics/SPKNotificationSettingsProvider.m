@@ -113,6 +113,7 @@ static UIImage *SPKNotificationPreviewPicture(void) {
     messageText.helpText = @"Off, it says New message.";
 
     SPKSetting *sound = SPKVisibleSwitchSetting(@"Sound", @"volume", @"notifs_ig_mute_sound", @"mute sound silent in-app notification");
+    sound.helpText = @"The sound of Instagram's banners while it is open.";
 
     SPKSetting *banners = SPKGroupSetting(@"Instagram banners", @"app", SPKGroupWordingThings, @[ senderName, messageText, sound ]);
     banners.helpText = @"Only inside Instagram. The lock screen doesn't change.";
@@ -122,6 +123,7 @@ static UIImage *SPKNotificationPreviewPicture(void) {
 
 + (NSArray *)sections {
     SPKSetting *primeGramBanners = SPKGroupSetting(@"PrimeGram banners", @"notification", SPKGroupWordingBanners, [self spk_sectionRowsAlone:NO]);
+    primeGramBanners.helpText = @"Each switch covers every banner of its kind.";
     primeGramBanners.searchKeywords = @"show for notifications toast";
 
     SPKSetting *settingChanges = [self spk_sectionRowsAlone:YES].firstObject;
@@ -137,10 +139,11 @@ static UIImage *SPKNotificationPreviewPicture(void) {
     duration.searchKeywords = @"dismiss after seconds banner";
 
     SPKSetting *progress = [SPKSetting menuCellWithTitle:@"Progress details" icon:SPKSettingsIcon(@"download") menu:SPKNotificationProgressSubtitleStyleMenu()];
-    progress.helpText = @"What shows under a download.";
+    progress.helpText = @"What shows under a download: the percentage, the size, or both.";
     progress.searchKeywords = @"download progress percent bytes size";
 
     SPKSetting *haptics = SPKSwitchSetting(@"Haptics with banners", @"haptics", kSPKNotificationHapticsEnabledKey);
+    haptics.helpText = @"Only the banners. Haptics, in Interface, turns every vibration off.";
     haptics.icon = SPKSettingsHapticsIcon();
     haptics.searchKeywords = @"vibration vibrate feedback";
     SPKSettingApplyState(haptics, @"A vibration with each banner", @"Banners never vibrate");

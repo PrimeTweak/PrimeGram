@@ -21,6 +21,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     rows.defaultFeed.searchKeywords = @"following chronological algorithm for you main feed";
 
     rows.storiesTray = SPKVisibleSwitchSetting(@"Stories tray", @"story", @"feed_hide_stories_tray", @"hide feed elements stories tray bar top");
+    rows.storiesTray.helpText = @"The row of stories at the top of the feed.";
     rows.grayWatched = [SPKSetting switchCellWithTitle:@"Gray out watched stories"
                                                   icon:SPKSettingsIcon(@"circle")
                                            defaultsKey:@"stories_manual_seen_keep_local"];
@@ -37,10 +38,12 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                                 icon:SPKSettingsIcon(@"autoplay_off")
                                          defaultsKey:@"feed_disable_autoplay"
                                      requiresRestart:YES];
+    rows.tapToPlay.helpText = @"Videos wait for your tap instead of starting by themselves.";
     SPKSettingApplyState(rows.tapToPlay, @"Videos wait for your tap", @"Videos start by themselves");
     rows.holdFullScreen = [SPKSetting switchCellWithTitle:@"Hold to open full screen"
                                                      icon:SPKSettingsIcon(@"expand")
                                               defaultsKey:@"feed_long_press_expand"];
+    rows.holdFullScreen.helpText = @"Hold any photo or video of the feed.";
     SPKSettingApplyState(rows.holdFullScreen, @"Hold a photo or video", nil);
     rows.holdFullScreen.searchKeywords = @"long press to expand full screen viewer";
 
@@ -54,6 +57,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     rows.holdSend = [SPKSetting switchCellWithTitle:@"Hold Send to copy link"
                                                icon:SPKSettingsIcon(@"link")
                                         defaultsKey:@"general_hold_send_copy_link"];
+    rows.holdSend.helpText = @"Hold the send button of a post to copy its link.";
     SPKSettingApplyState(rows.holdSend, @"Hold Send on a post", nil);
 
     rows.actionButton = SPKActionButtonSwitchSetting(kSPKFeedActionButtonEnabledKey);
@@ -69,6 +73,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     SPKSettingApplyState(homeRefresh, @"Tapping Home loads new posts", @"Tapping Home only scrolls up");
 
     SPKSetting *keepFeed = SPKSwitchSetting(@"Keep feed when reopening", @"pin", @"feed_disable_bg_refresh");
+    keepFeed.helpText = @"The feed stays where you left it when you come back.";
     keepFeed.searchKeywords = @"disable background refresh reload return resume";
     SPKSettingApplyState(keepFeed, @"Stays where you left it", @"Reloads when you come back");
 

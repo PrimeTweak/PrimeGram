@@ -404,7 +404,7 @@ static NSString *SPKPACompact(NSInteger n) {
     for (NSNumber *hours in [SPKProfileAnalyzerAutoRefresh intervalChoices])
         [intervals addObject:SPKChoiceCommand([SPKProfileAnalyzerAutoRefresh titleForIntervalHours:hours.integerValue], nil, @"", hours.stringValue, NO)];
     SPKSetting *autoRefresh = [SPKSetting menuCellWithTitle:@"Auto refresh" icon:SPKSettingsIcon(@"arrow_cw") menu:[UIMenu menuWithChildren:intervals]];
-    autoRefresh.helpText = @"When Instagram opens. Needs one manual scan first.";
+    autoRefresh.helpText = @"Scans again when Instagram opens. Needs one manual scan first, and pauses in Low Power Mode.";
     autoRefresh.menuValueProvider = ^NSString * {
         return @([SPKProfileAnalyzerAutoRefresh intervalHours]).stringValue;
     };

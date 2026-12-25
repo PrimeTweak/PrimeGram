@@ -34,6 +34,7 @@
     SPKSetting *whenScrolling = [SPKSetting menuCellWithTitle:@"When scrolling"
                                                          icon:SPKSettingsIcon(@"arrow_down")
                                                          menu:SPKLiquidGlassTabBarStateMenu()];
+    whenScrolling.helpText = @"What the tab bar does as you scroll. Default follows Instagram.";
     whenScrolling.defaultsKey = kSPKPrefInterfaceLiquidGlassTabBarMode;
     whenScrolling.enabledProvider = ^BOOL {
         return ![SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass];
@@ -57,7 +58,7 @@
     appFont.accessoryTextProvider = ^NSString * {
         return [SPKFontManager selectedFamilyName] ?: @"Default";
     };
-    appFont.helpText = @"One you import: .otf, .ttf or .ttc.";
+    appFont.helpText = @"Changes the font of the whole app. You import it: .otf, .ttf or .ttc.";
     appFont.searchKeywords = @"font typeface import otf ttf custom";
 
     SPKAppIconPickerViewController *iconPicker = [[SPKAppIconPickerViewController alloc] initWithSelectedIdentifier:[SPKAppIconCatalog currentAppIconIdentifier]
@@ -84,6 +85,7 @@
         return SPKPrefIsAvailable(@"interface_oled_black_glass") && [SPKUtils getBoolPref:@"interface_oled_dark_mode"];
     });
     SPKSetting *pureBlack = SPKSwitchSetting(@"Pure black dark mode", @"moon", @"interface_oled_dark_mode");
+    pureBlack.helpText = @"Instagram's dark mode, in pure black. Message bubbles and search fields stay a little lighter.";
     pureBlack.requiresRestart = YES;
     pureBlack.searchKeywords = @"oled black amoled dark mode theme";
     SPKSettingApplyState(pureBlack, @"Only in dark mode", @"Instagram's own dark mode");
@@ -102,7 +104,7 @@
                                                       icon:SPKSettingsIcon(@"blend")
                                                       menu:SPKScrollEdgeStyleMenu()];
     scrollEdge.defaultsKey = kSPKPrefInterfaceScrollEdgeStyle;
-    scrollEdge.helpText = @"Soft blurs it, Hard draws a line, Default follows iOS.";
+    scrollEdge.helpText = @"How the content meets the top bar. Soft blurs it, Hard draws a line, Default follows iOS, Off leaves it to Instagram.";
     scrollEdge.searchKeywords = @"scroll edge effect progressive blur top bar soft hard";
 
     return SPKTopicSection(@"Appearance", @[ appFont, appIcon, pureBlack, liquidGlass, scrollEdge ], nil);
@@ -110,6 +112,7 @@
 
 + (SPKSetting *)fullScreenViewerSetting {
     SPKSetting *startMuted = SPKSwitchSetting(@"Start muted", @"volume_off", @"feed_expanded_vid_start_muted");
+    startMuted.helpText = @"Videos opened full screen start without sound.";
     startMuted.searchKeywords = @"start videos muted expand sound full screen";
 
     SPKSetting *mediaInfo = SPKSwitchSetting(@"Media info", @"info", @"general_preview_show_metadata");
@@ -166,7 +169,7 @@
     menuIcon.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKActionButtonOpenMenuIconName());
     };
-    menuIcon.helpText = @"On the action button, when a tap opens its menu.";
+    menuIcon.helpText = @"The icon of the action button when a tap opens its menu, and of the PrimeGram button in Instants.";
     menuIcon.searchKeywords = @"glyph action button open menu icon";
 
     SPKSetting *showDate = SPKSwitchSetting(@"Show post date", @"calendar", @"general_action_btn_show_date");
@@ -175,7 +178,7 @@
     showDate.searchKeywords = @"show date in menu timestamp posted exact time";
 
     SPKSetting *menuStyle = SPKSwitchSetting(@"PrimeGram menu style", @"list", kSPKPrefSparkleAppearance);
-    menuStyle.helpText = @"Off, menus look like Instagram's.";
+    menuStyle.helpText = @"PrimeGram's own look for menus and questions. Off, they look like Instagram's.";
     menuStyle.searchKeywords = @"primegram style menu action button confirmation dialog alert native";
     SPKSettingApplyState(menuStyle, @"PrimeGram's own look", @"Instagram's look");
     // Both options apply to either look.
@@ -197,6 +200,7 @@
                                                      subtitle:nil
                                                          icon:SPKSettingsIcon(@"notification")
                                                   navSections:[SPKNotificationSettingsProvider sections]];
+    banners.helpText = @"The messages PrimeGram shows, and what Instagram's own banners reveal.";
     banners.searchKeywords = @"notifications toast pill";
 
     return SPKTopicSection(@"PrimeGram", @[ [self menuStyleSetting], inScreenshots, banners ], nil);

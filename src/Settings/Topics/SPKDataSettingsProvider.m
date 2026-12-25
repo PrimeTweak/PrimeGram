@@ -95,6 +95,7 @@ SPKSetting *SPKGalleryBackupSetting(void) {
 
     SPKSetting *backup = [SPKSetting buttonCellWithTitle:@"Back up Gallery" subtitle:nil icon:SPKSettingsIcon(@"arrow_up") action:^{
     }];
+    backup.helpText = @"Saves the Gallery to one file. You can add the settings and the rest.";
     return SPKSettingApplyPanel(backup, nil, NO, ^NSArray * {
         return @[ SPKPanelCircles(@"Include", rows), SPKTopicSection(@"", @[ start ], nil) ];
     });
@@ -128,7 +129,7 @@ static SPKSetting *SPKClearProfilePicturesSetting(void (^didClear)(void)) {
                                                  }];
     clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     clear.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clear.helpText = @"They download again when needed.";
+    clear.helpText = @"Frees space. They download again when needed.";
     return clear;
 }
 
@@ -190,6 +191,7 @@ static NSArray *SPKDataSections(NSDictionary<NSString *, NSNumber *> *breakdown,
     autoClearCache.searchKeywords = @"foreground launch active schedule";
 
     SPKSetting *exportBackup = SPKBackupSetting(@"Export backup", @"arrow_up", @"Export", NO);
+    exportBackup.helpText = @"Saves everything you pick to one file.";
     exportBackup.searchKeywords = @"export settings save file";
     SPKSetting *importBackup = SPKBackupSetting(@"Import backup", @"arrow_down", @"Choose a file", YES);
     importBackup.helpText = @"Replaces your settings. The rest is added to yours.";

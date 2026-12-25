@@ -94,6 +94,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
 // The badge as switches: shown or not, and each half.
 + (void)addBadgeSwitchesTo:(SPKProfilePictureRows *)rows {
     rows.followsBadge = [SPKSetting switchCellWithTitle:@"Follows you badge" icon:SPKSettingsIcon(@"user_check") defaultsKey:kSPKFollowIndicatorModeKey];
+    rows.followsBadge.helpText = @"Marks the profiles that follow you, with an icon, a text, or both.";
     rows.followsBadge.switchValueProvider = ^BOOL {
         return ![SPKFollowIndicatorEffectiveMode() isEqualToString:kSPKFollowIndicatorModeOff];
     };
@@ -109,13 +110,14 @@ static SPKSetting *SPKFollowListsSetting(void) {
                                                      icon:SPKSettingsIcon(@"hd")
                                               defaultsKey:@"profile_full_res_photo"
                                           requiresRestart:YES];
+    fullRes.helpText = @"The original photo in the header, instead of Instagram's small one.";
     fullRes.searchKeywords = @"profile picture resolution hd avatar";
     SPKSettingApplyState(fullRes, @"The original one, in the header", @"Instagram's small one");
 
     SPKSetting *enlarge = [SPKSetting switchCellWithTitle:@"Hold photo to enlarge"
                                                      icon:SPKSettingsIcon(@"expand")
                                               defaultsKey:@"profile_photo_zoom"];
-    enlarge.helpText = @"With Preview stories on, a story opens first.";
+    enlarge.helpText = @"Opens the photo full screen. With Preview stories on, a story opens first.";
     enlarge.searchKeywords = @"expand photo profile picture zoom";
     SPKSettingApplyState(enlarge, @"Hold the photo of any profile", nil);
 
@@ -123,6 +125,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     SPKSetting *badgeMenu = [SPKSetting menuCellWithTitle:@"Follows you badge"
                                                      icon:SPKSettingsIcon(@"user_check")
                                                      menu:SPKFollowIndicatorModeMenu()];
+    badgeMenu.helpText = @"Marks the profiles that follow you, with an icon, a text, or both.";
     badgeMenu.searchKeywords = @"following indicator follows back";
     badgeMenu.menuValueProvider = ^NSString * {
         return SPKFollowIndicatorEffectiveMode();
@@ -153,7 +156,9 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.coloredBadge.requirementText = @"Turn on Follows you badge";
 
     shown.notesBubble = SPKVisibleSwitchSetting(@"Notes bubble", @"notes", @"profile_hide_notes_bubble", @"hide notes bubble");
+    shown.notesBubble.helpText = @"The note above your own photo.";
     shown.threadsBadge = SPKVisibleSwitchSetting(@"Threads badge", @"threads", @"profile_hide_threads_btn", @"hide threads badge button");
+    shown.threadsBadge.helpText = @"The Threads badge in the header.";
     // The same switch as on Ads & suggestions.
     shown.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_profile", nil);
     shown.actionButton = SPKActionButtonSwitchSetting(@"profile_action_btn");
@@ -161,12 +166,13 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.exactFollowers = [SPKSetting switchCellWithTitle:@"Exact follower count"
                                                       icon:SPKSettingsIcon(@"hashtag")
                                                defaultsKey:@"profile_exact_follower_count"];
+    shown.exactFollowers.helpText = @"The whole number instead of a rounded one.";
     SPKSettingApplyState(shown.exactFollowers, @"The whole number", @"Rounded, as Instagram does");
     shown.exactFollowers.searchKeywords = @"followers number count full exact";
     shown.squareGrid = [SPKSetting switchCellWithTitle:@"Square grid"
                                                   icon:SPKSettingsIcon(@"grid_square")
                                            defaultsKey:@"profile_square_grid"];
-    shown.squareGrid.helpText = @"Reopen a profile to see it.";
+    shown.squareGrid.helpText = @"Square posts instead of tall ones. Reopen a profile to see it.";
     SPKSettingApplyState(shown.squareGrid, @"Reopen a profile to see it", @"Reopen a profile to see it");
     shown.squareGrid.searchKeywords = @"square grid tiles posts tagged 3:4 ratio";
 

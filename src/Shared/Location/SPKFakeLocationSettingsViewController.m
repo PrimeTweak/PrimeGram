@@ -94,6 +94,7 @@ static SPKSetting *SPKFakeLocationPlaceRow(void) {
                                                     action:^{
                                                         SPKFakeLocationChoosePlace(nil);
                                                     }];
+    location.helpText = @"Pick it on the map, or search for a place.";
     location.accessoryTextProvider = ^NSString * {
         SPKFakeLocationPlace *place = [SPKFakeLocation currentPlace];
         return place.name.length > 0 ? place.name : place ? [place displaySubtitle] : @"Choose";

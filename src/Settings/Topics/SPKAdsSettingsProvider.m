@@ -46,6 +46,7 @@
         SPKVisibleSwitchSetting(@"Threads", @"threads", @"feed_hide_suggested_threads", nil),
         SPKVisibleSwitchSetting(@"Chats", @"messages", @"msgs_hide_suggested_chats", nil)
     ]);
+    content.helpText = @"Posts, Reels and Threads are in the feed. Chats are in Messages.";
     content.searchKeywords = @"hide suggested posts reels threads chats feed inbox recommendations";
     return content;
 }
@@ -53,12 +54,14 @@
 + (SPKSetting *)metaAISetting {
     SPKSetting *messages = SPKVisibleSwitchSetting(@"Messages", @"messages", @"general_hide_meta_ai_msgs", nil);
     messages.helpText = @"The inbox, the message box and the menus.";
+    SPKSetting *otherScreens = SPKVisibleSwitchSetting(@"Other screens", @"app", @"general_hide_meta_ai_global", @"everywhere else global");
+    otherScreens.helpText = @"The Meta AI buttons found anywhere else.";
     SPKSetting *metaAI = SPKGroupSetting(@"Meta AI", @"meta_ai", SPKGroupWordingPlaces, @[
         messages,
         SPKVisibleSwitchSetting(@"Explore & search", @"search", @"general_hide_meta_ai_explore", nil),
         SPKVisibleSwitchSetting(@"Comments", @"comment", @"general_hide_meta_ai_comments", nil),
         SPKVisibleSwitchSetting(@"Creation tools", @"camera", @"general_hide_meta_ai_creation", nil),
-        SPKVisibleSwitchSetting(@"Other screens", @"app", @"general_hide_meta_ai_global", @"everywhere else global")
+        otherScreens
     ]);
     metaAI.searchKeywords = @"hide ai assistant llama global direct";
     return metaAI;

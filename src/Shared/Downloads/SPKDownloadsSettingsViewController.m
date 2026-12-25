@@ -26,7 +26,7 @@
 
 + (NSArray<SPKSetting *> *)qualityRows {
     SPKSetting *fetch4K = SPKSwitchSetting(@"4K photos", @"hd", @"downloads_fetch_4k_images");
-    fetch4K.helpText = @"Adds Max to the choices.";
+    fetch4K.helpText = @"Adds Max to the photo choices: the 4K version.";
     SPKSettingApplyState(fetch4K, @"Max can be picked", @"Max goes back to High");
     fetch4K.searchKeywords = @"fetch 4k images max resolution";
     fetch4K.switchChangeHandler = ^(BOOL isOn) {
@@ -35,6 +35,7 @@
             SPKPreferenceSetObject(@"high", @"downloads_photo_quality");
     };
     SPKSetting *photos = [SPKSetting menuCellWithTitle:@"Photos" icon:SPKSettingsIcon(@"photo") menu:SPKMediaPhotoQualityMenu()];
+    photos.helpText = @"The quality of downloaded photos. Always ask lets you pick each time.";
     photos.searchKeywords = @"default photo quality download";
     SPKSettingApplyPanel(photos, nil, NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ fetch4K ], nil) ];
@@ -57,7 +58,7 @@
                                               subtitle:(ffmpegAvailable ? @"" : @"Requires FFmpegKit")
                                                   icon:SPKSettingsIcon(@"video")
                                                   menu:SPKMediaVideoQualityMenu()];
-    videos.helpText = @"Standard is the fastest. The others look better.";
+    videos.helpText = @"Standard is the fastest. The others take longer and look better. Always ask lets you pick each time.";
     videos.searchKeywords = @"default video quality download dash";
     videos.userInfo = @{@"enabled" : @(ffmpegAvailable)};
     SPKSettingApplyPanel(videos, nil, NO, ^NSArray * {
@@ -74,7 +75,7 @@
 
 + (NSArray<SPKSetting *> *)savingRows {
     SPKSetting *duplicates = SPKSwitchSetting(@"Detect duplicate downloads", @"duplicate", kSPKDownloadDetectDuplicatesKey);
-    duplicates.helpText = @"In Photos, only what PrimeGram saved while this was on.";
+    duplicates.helpText = @"Asks what to do when it is already saved. In Photos, only what PrimeGram saved while this was on.";
     SPKSettingApplyState(duplicates, @"Asks before saving twice", @"Saves again without asking");
 
     SPKSetting *albumName = [SPKSetting textFieldCellWithTitle:@"Album name" placeholder:@"PrimeGram" keyboardType:UIKeyboardTypeDefault defaultsKey:@"downloads_photos_album"];
@@ -83,6 +84,7 @@
         return [SPKUtils getBoolPref:@"downloads_photos_album_enabled"];
     });
     SPKSetting *album = SPKSwitchSetting(@"Save to custom album", @"photo_gallery", @"downloads_photos_album_enabled");
+    album.helpText = @"Everything saved to Photos goes in one album.";
     SPKSettingApplyState(album, @"Photos and videos together", nil);
     SPKSettingApplyPanel(album, @[ albumName ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ albumName ], nil) ];
@@ -92,9 +94,11 @@
 
 + (NSArray<SPKSetting *> *)queueRows {
     SPKSetting *parallel = [SPKSetting stepperCellWithTitle:@"Parallel downloads" icon:SPKSettingsIcon(@"carousel") defaultsKey:kSPKDownloadMaxConcurrentKey min:1 max:4 step:1 unit:nil];
+    parallel.helpText = @"How many run at the same time.";
     parallel.searchKeywords = @"concurrent";
 
     SPKSetting *notify = SPKSwitchSetting(@"Notify when finished", @"notification", kSPKDownloadBackgroundNotificationKey);
+    notify.helpText = @"When you are away from Instagram. Tap it to open Download history.";
     SPKSettingApplyState(notify, @"While you are away from Instagram", nil);
     // Asks for permission only when it is turned on.
     notify.action = ^{
@@ -105,13 +109,14 @@
         return [SPKUtils getBoolPref:kSPKDownloadBackgroundKey];
     });
     SPKSetting *background = SPKSwitchSetting(@"Continue in background", @"exit", kSPKDownloadBackgroundKey);
-    background.helpText = @"Long ones play a silent sound, so iOS keeps Instagram running.";
+    background.helpText = @"Downloads go on after you leave Instagram. Long ones play a silent sound, so iOS keeps it running.";
     SPKSettingApplyState(background, @"After you leave Instagram", nil);
     SPKSettingApplyPanel(background, @[ notify ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ notify ], nil) ];
     });
 
     SPKSetting *historyLimit = [SPKSetting stepperCellWithTitle:@"History limit" icon:SPKSettingsIcon(@"list") defaultsKey:kSPKDownloadHistoryLimitKey min:50 max:1000 step:50 unit:nil];
+    historyLimit.helpText = @"The oldest leave the list past this number.";
     historyLimit.searchKeywords = @"saved entries";
     return @[ parallel, background, historyLimit ];
 }

@@ -33,7 +33,7 @@
 
 + (SPKSetting *)toolsSetting {
     SPKSetting *copyText = SPKSwitchSetting(@"Copy text", @"copy", @"general_comments_copy_text");
-    copyText.helpText = @"In the menu of a comment.";
+    copyText.helpText = @"Adds Copy to the menu of a comment.";
     copyText.searchKeywords = @"clipboard comment menu copy comment";
 
     SPKSetting *mediaActions = SPKSwitchSetting(@"GIF and photo actions", @"action", @"general_comments_media_actions");
@@ -41,7 +41,7 @@
     mediaActions.searchKeywords = @"media actions comment gif photos share gallery link";
 
     SPKSetting *gifTitle = SPKSwitchSetting(@"GIF title", @"gif", @"general_comments_gif_title");
-    gifTitle.helpText = @"The name of a GIF. Asks giphy.com each time.";
+    gifTitle.helpText = @"Shows the name in the menu of a GIF. Tap it to copy. Asks giphy.com each time.";
     gifTitle.searchKeywords = @"show gif name title channel giphy copy";
 
     SPKSetting *galleryUpload = SPKSwitchSetting(@"Attach from Gallery", @"sparkle_gallery", @"general_comments_gallery_upload");
@@ -62,6 +62,7 @@
     SPKSetting *commentSortMode = [SPKSetting menuCellWithTitle:@"Comment order"
                                                            icon:SPKSettingsIcon(@"clock")
                                                            menu:SPKCommentSortModeMenu()];
+    commentSortMode.helpText = @"The order comments open in. The sort button goes through the same three.";
     commentSortMode.searchKeywords = @"comment order newest oldest chronological date";
     commentSortMode.requirementText = @"Turn on Sort button";
     commentSortMode.hiddenProvider = ^BOOL {
@@ -72,8 +73,10 @@
     shopping.helpText = @"Products Instagram shows among the comments.";
 
     SPKSetting *giftsButton = SPKVisibleSwitchSetting(@"Gifts button", @"gift", @"general_comments_hide_gifts_button", @"hide gift composer shortcut");
+    giftsButton.helpText = @"The gift in the comment box.";
 
     SPKSetting *emojiBar = SPKVisibleSwitchSetting(@"Emoji bar", @"reactions", @"general_comments_hide_emoji_bar", @"hide emoji reactions composer quick");
+    emojiBar.helpText = @"The quick emojis above the comment box.";
 
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Post comment", @"comment", @"feed_confirm_post_comment"),

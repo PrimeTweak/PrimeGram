@@ -18,6 +18,7 @@
     SPKSettingApplyState(stripTracking, @"Nobody knows who shared it", @"The link says who shared it");
 
     SPKSetting *holdSend = SPKSwitchSetting(@"Hold Send to copy link", @"link", @"general_hold_send_copy_link");
+    holdSend.helpText = @"Hold the send button to copy the link of a post or reel.";
     holdSend.searchKeywords = @"long press share button post link hold send";
     SPKSettingApplyState(holdSend, @"Hold Send on a post or reel", nil);
     return @[ copyText, stripTracking, holdSend ];
@@ -31,18 +32,19 @@
     SPKSettingApplyState(textLinks, @"In captions and comments", @"They stay plain text");
 
     SPKSetting *linkOpening = [SPKSetting menuCellWithTitle:@"Open links in" icon:SPKSettingsIcon(@"external_link") menu:SPKLinkOpeningModeMenu()];
-    linkOpening.helpText = @"Meta pages and sign-ins stay in Instagram's browser.";
+    linkOpening.helpText = @"Default keeps Instagram's browser. The others remove tracking. Meta pages and sign-ins stay in Instagram's browser.";
     linkOpening.searchKeywords = @"browser safari in-app tracking redirect external";
     return @[ textLinks, linkOpening ];
 }
 
 + (NSArray<SPKSetting *> *)shareSheetRows {
     SPKSetting *pinRecipients = SPKSwitchSetting(@"Pin recipients", @"pin", @"general_share_sheet_pins");
-    pinRecipients.helpText = @"Hold someone in the share sheet to keep them first. Groups have their own button.";
+    pinRecipients.helpText = @"Hold someone in the share sheet to keep them first, and again to remove them. Groups have their own button.";
     pinRecipients.searchKeywords = @"share sheet pin top favorite recipients send";
     SPKSettingApplyState(pinRecipients, @"Hold someone to keep them first", @"Back to Instagram's order");
 
     SPKSetting *createGroup = SPKVisibleSwitchSetting(@"Create group button", @"group", @"general_hide_create_group", @"hide create group button send share sheet");
+    createGroup.helpText = @"The button that creates a group, in the share sheet.";
     SPKSettingApplyState(createGroup, @"In the share sheet", @"Hidden from the share sheet");
     return @[ pinRecipients, createGroup ];
 }

@@ -30,6 +30,7 @@ static NSArray *SPKInstantsSettingsSections(void);
 static SPKSetting *SPKInstantsCreationSetting(void) {
     // Can only be hidden while the camera is off too, or the camera could no longer be reached.
     SPKSetting *plusButton = SPKVisibleSwitchSetting(@"+ button", @"plus", @"instants_hide_inbox_entry", @"hide instants button inbox plus");
+    plusButton.helpText = @"The + of the inbox.";
     plusButton.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"instants_disable_creation"];
     };
