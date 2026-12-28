@@ -258,7 +258,7 @@ static void SPKStoryLocalSeenResetRecordKeys(NSArray<NSString *> *keys) {
     if ((self = [super init])) {
         self.title = @"Grayed-out stories";
         self.emptyTitle = @"No stories yet";
-        self.emptySubtitle = @"Stories you watch with Keep seen locally show up here.";
+        self.emptySubtitle = @"Stories you watch with Gray out watched stories show up here.";
         self.emptyIconName = @"empty";
     }
     return self;

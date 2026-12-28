@@ -237,11 +237,19 @@ static BOOL SPKSettingsRowShowsValue(SPKSetting *row) {
     return canHaveValue && SPKSettingsRowValue(row).length > 0;
 }
 
+// The only switch of a section without a title. Its ⓘ sits in the row, not alone above it.
+static SPKSetting *SPKSettingsLoneSwitch(NSDictionary *section) {
+    NSArray<SPKSetting *> *rows = section[@"rows"];
+    SPKSetting *row = rows.firstObject;
+    BOOL titled = [section[@"header"] length] > 0 || section[SPKTopicSectionSceneKey];
+    return !titled && rows.count == 1 && row.type == SPKTableCellSwitch && !row.panelSectionsProvider && row.helpText.length > 0 ? row : nil;
+}
+
 // The explanations behind the ⓘ of a section. Without a title, the rows that open a panel are
 // explained there.
 static NSArray<SPKSetting *> *SPKSettingsHeaderHelpRows(NSDictionary *section) {
-    // Behind the ⓘ of the picture instead.
-    if (section[SPKTopicSectionSceneKey])
+    // Behind the ⓘ of the picture or of the row instead.
+    if (section[SPKTopicSectionSceneKey] || SPKSettingsLoneSwitch(section))
         return @[];
     NSArray<SPKSetting *> *rows = SPKSettingsHelpRowsInSection(section);
     if ([section[@"header"] length] > 0)
@@ -776,7 +784,8 @@ UIFont *SPKSettingsValueFont(void) {
             [toggle addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
         }
         BOOL hasRounds = row.type == SPKTableCellGroup || row.panelSectionsProvider != nil;
-        cell.accessoryView = hasRounds ? [[SPKSettingsRowControl alloc] initWithRow:row toggle:toggle] : toggle;
+        UIButton *helpButton = row == SPKSettingsLoneSwitch(self.sections[indexPath.section]) ? [self helpButtonForRow:row] : nil;
+        cell.accessoryView = hasRounds || helpButton ? [[SPKSettingsRowControl alloc] initWithRow:row toggle:toggle helpButton:helpButton] : toggle;
         break;
     }
     case SPKTableCellMenu:
@@ -834,6 +843,14 @@ UIFont *SPKSettingsValueFont(void) {
     cell.contentConfiguration = cellContentConfig;
 
     return cell;
+}
+
+- (UIButton *)helpButtonForRow:(SPKSetting *)row {
+    UIButton *helpButton = SPKSettingsHelpButton(NO);
+    helpButton.accessibilityLabel = [@"About " stringByAppendingString:row.title];
+    objc_setAssociatedObject(helpButton, rowStaticRef, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [helpButton addTarget:self action:@selector(spk_rowHelpButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
+    return helpButton;
 }
 
 - (UIView *)valueAndArrowForRow:(SPKSetting *)row {
@@ -1005,6 +1022,12 @@ UIFont *SPKSettingsValueFont(void) {
     [SPKSettingsHelpSheetViewController presentForSectionTitle:header.length > 0 ? header : self.title
                                                           rows:helpRows
                                             fromViewController:self];
+}
+
+- (void)spk_rowHelpButtonTapped:(UIButton *)sender {
+    SPKSetting *row = [self settingForSender:sender];
+    if (row)
+        [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:@[ row ] fromViewController:self];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -1275,7 +1298,9 @@ UIFont *SPKSettingsValueFont(void) {
     SPKSettingsPanelViewController *panel = [[SPKSettingsPanelViewController alloc] initWithTitle:row.panelTitle ?: row.title sections:^NSArray<NSDictionary *> * {
         return SPKSettingsPanelSections(row);
     }];
-    panel.explainedRow = row;
+    // A panel about something else, such as the eye button, explains that instead of its row.
+    SPKSetting *subject = row.panelTitle ? row.rounds.firstObject : nil;
+    panel.explainedRow = subject.helpText.length > 0 ? subject : row;
     [self openPanel:panel];
 }
 
@@ -1391,7 +1416,7 @@ UIFont *SPKSettingsValueFont(void) {
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"Tap to hide, show or turn on. Hold ••• for options. Pale means hidden.";
+    howItWorks.helpText = @"Tap an element to hide it or show it. Hold the ones marked ••• for more options. Pale elements are hidden.";
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (SPKPictureElement *element in picture.visibleElements)
         [rows addObjectsFromArray:element.rows];

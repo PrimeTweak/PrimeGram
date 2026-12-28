@@ -122,14 +122,14 @@ static NSString *SPKDMStorageOwnerPK(void) {
     SPKSetting *media = [self spaceRowWithTitle:@"Saved media"
                                            icon:@"media"
                                           bytes:[SPKDeletedMessagesStorage mediaSizeBytesForOwnerPK:self.ownerPK]
-                                           help:@"The messages stay in the log."
+                                           help:@"Deletes the saved photos, videos and sounds. The messages stay in the log."
                                          action:^{
                                              [weakSelf confirmDeleteMedia];
                                          }];
     SPKSetting *recovery = [self spaceRowWithTitle:@"Recovery cache"
                                               icon:@"clock"
                                              bytes:[SPKDeletedMessagesStorage stagedMediaSizeBytesForOwnerPK:self.ownerPK]
-                                              help:@"Kept so a message deleted later can be recovered."
+                                              help:@"Deletes the media kept to recover messages people unsend later."
                                             action:^{
                                                 [weakSelf confirmDeleteRecoveryCache];
                                             }];

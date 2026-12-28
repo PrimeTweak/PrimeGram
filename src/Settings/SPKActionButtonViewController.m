@@ -147,7 +147,7 @@ static UIMenu *SPKCopyInfoTapMenu(void) {
 static SPKSetting *SPKCopyInfoRow(void) {
     SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Copy info" subtitle:nil icon:SPKSettingsIcon(SPKActionDescriptorIconName(kSPKActionProfileCopyInfo)) viewController:nil];
     row.searchKeywords = @"what copy info default copies username name bio link id";
-    row.helpText = @"Included goes in the menu. Tap copies is for one touch.";
+    row.helpText = @"Chooses what you can copy from a profile, and what a single tap copies.";
     NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:SPKProfileConfiguredCopyInfoActions()];
     [all addObjectsFromArray:SPKProfileCopyInfoSupportedActions()];
     NSMutableArray<NSString *> *order = [all.array mutableCopy];
@@ -223,8 +223,8 @@ static SPKSetting *SPKCopyInfoRow(void) {
     reset.iconTintColor = reset.tintColor;
     reset.userInfo = @{ @"hidesDisclosure" : @YES };
     return @[
-        SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"What one touch does."),
-        SPKTopicSection(@"Hold", holdRows, @"The menu. Tap a line to choose its actions, hold it to move it. The circles at the top follow the menu: an action you take out of it loses its circle."),
+        SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"Chooses what a tap on the button does."),
+        SPKTopicSection(@"Hold", holdRows, @"Sets the menu that opens when you hold the button. Tap a line to edit it, hold it to move it. An action you remove also leaves the circles at the top."),
         SPKTopicSection(@"", @[ reset ], nil)
     ];
 }
@@ -339,7 +339,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
     __block BOOL offersOthers = adding;
     __weak typeof(self) weakSelf = self;
     [self openPanelTitled:[self.configuration sectionWithIdentifier:submenuIdentifier].title
-                     help:@"Tap to add or remove. Hold to move."
+                     help:@"Tap an action to add or remove it. Hold it to move it."
                  sections:^NSArray<NSDictionary *> * {
                      return [weakSelf sectionsOfSubmenu:submenuIdentifier order:order offersOthers:offersOthers offerOthers:^{
                          offersOthers = YES;
@@ -453,7 +453,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
     [all addObjectsFromArray:[configuration supportedBulkActions]];
     NSMutableArray<NSString *> *order = [all.array mutableCopy];
     [self openPanelTitled:[configuration bulkSection].title
-                     help:@"Only shows when there are several photos or videos, and always last. Tap a circle to take an action out or put it back, and hold one to move it."
+                     help:@"Adds these actions at the end of the menu when a post has several photos or videos. Tap one to add or remove it, hold it to move it."
                  sections:^NSArray<NSDictionary *> * {
                      return @[ SPKActionCircles(@"Several photos", source, order, ^NSArray<NSString *> * {
                          return [configuration bulkActionsInOrder];
@@ -468,7 +468,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
 - (void)openAdd {
     __weak typeof(self) weakSelf = self;
     [self openPanelTitled:@"Add to menu"
-                     help:@"A picked action gets its own line, above the submenus. New submenu makes an empty one to fill."
+                     help:@"Puts an action on its own line in the menu, or creates an empty submenu."
                  sections:^NSArray<NSDictionary *> * {
                      return [weakSelf addSections] ?: @[];
                  }];

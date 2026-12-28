@@ -893,8 +893,8 @@ static NSString *SPKDirectManualSeenListModeTitle(BOOL manualSeenEnabled) {
 
 static NSString *SPKDirectManualSeenListHelpText(BOOL manualSeenEnabled) {
     return manualSeenEnabled
-               ? @"While Read receipts is off, these chats still see that you read them, without the eye button. To add a group, hold it in the inbox."
-               : @"While Read receipts is on, only these chats wait for the eye button, or for what is set under Mark seen on. To add a group, hold it in the inbox.";
+               ? @"These chats always see that you read them. To add a group, hold it in the inbox."
+               : @"Only these chats don't see that you read them, until you mark them as seen. To add a group, hold it in the inbox.";
 }
 
 BOOL SPKDirectManualSeenAppliesToSource(id source) {

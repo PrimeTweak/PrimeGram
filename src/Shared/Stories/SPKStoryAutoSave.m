@@ -229,10 +229,8 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
         BOOL allUsers = SPKStoryAutoSaveAllUsersMode();
         self.showsAddButton = YES;
         self.infoText = allUsers
-                            ? @"Filter mode is All users, so every story you watch is saved except from users in this "
-                              @"list. Stories you already have are skipped, so re-watching never saves one twice."
-                            : @"Filter mode is Selected users, so only stories from users in this list are saved. "
-                              @"Stories you already have are skipped, so re-watching never saves one twice.";
+                            ? @"Every story you watch is saved, except from these people."
+                            : @"Only the stories of these people are saved.";
         self.emptyTitle = @"No users yet";
         self.emptySubtitle = allUsers
                                  ? @"Add users whose stories should never be auto-saved."

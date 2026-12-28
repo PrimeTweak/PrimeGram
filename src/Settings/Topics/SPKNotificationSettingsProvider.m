@@ -32,9 +32,9 @@
     };
 
     NSDictionary<NSString *, NSString *> *helpTexts = @{
-        @"Action Buttons" : @"Downloads and copies.",
-        @"Media" : @"Trims and photo edits too.",
-        @"Setting changes" : @"Says what a switch of these settings does now.",
+        @"Action Buttons" : @"Shows a banner for downloads and copies.",
+        @"Media" : @"Shows a banner for what you do full screen, trims and photo edits included.",
+        @"Setting changes" : @"Shows what a switch does each time you change it.",
     };
 
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
@@ -107,23 +107,23 @@ static UIImage *SPKNotificationPreviewPicture(void) {
 
 + (SPKSetting *)instagramBannersSetting {
     SPKSetting *senderName = SPKVisibleSwitchSetting(@"Sender name", @"user", @"notifs_ig_hide_sender", @"hide sender name picture message notification privacy");
-    senderName.helpText = @"Off, it says Instagram, without a picture.";
+    senderName.helpText = @"Shows who wrote, with their picture.";
 
     SPKSetting *messageText = SPKVisibleSwitchSetting(@"Message text", @"comment", @"notifs_ig_hide_text", @"hide message text preview notification privacy");
-    messageText.helpText = @"Off, it says New message.";
+    messageText.helpText = @"Shows what the message says.";
 
     SPKSetting *sound = SPKVisibleSwitchSetting(@"Sound", @"volume", @"notifs_ig_mute_sound", @"mute sound silent in-app notification");
-    sound.helpText = @"The sound of Instagram's banners while it is open.";
+    sound.helpText = @"Plays a sound with Instagram's banners.";
 
     SPKSetting *banners = SPKGroupSetting(@"Instagram banners", @"app", SPKGroupWordingThings, @[ senderName, messageText, sound ]);
-    banners.helpText = @"Only inside Instagram. The lock screen doesn't change.";
+    banners.helpText = @"Sets the banners you get inside Instagram. The lock screen doesn't change.";
     banners.searchKeywords = @"from instagram notifications";
     return banners;
 }
 
 + (NSArray *)sections {
     SPKSetting *primeGramBanners = SPKGroupSetting(@"PrimeGram banners", @"notification", SPKGroupWordingBanners, [self spk_sectionRowsAlone:NO]);
-    primeGramBanners.helpText = @"Each switch covers every banner of its kind.";
+    primeGramBanners.helpText = @"Chooses the PrimeGram banners you see.";
     primeGramBanners.searchKeywords = @"show for notifications toast";
 
     SPKSetting *settingChanges = [self spk_sectionRowsAlone:YES].firstObject;
@@ -131,19 +131,21 @@ static UIImage *SPKNotificationPreviewPicture(void) {
     SPKSettingApplyState(settingChanges, @"Like this one, after each switch", nil);
 
     SPKSetting *position = [SPKSetting menuCellWithTitle:@"Position" icon:SPKSettingsIcon(@"pin") menu:SPKNotificationPillPositionMenu()];
+    position.helpText = @"Chooses where PrimeGram's banners appear: top or bottom.";
     position.searchKeywords = @"banner style position top bottom toast";
     // The arrow shows where the banner comes from.
     SPKSettingApplySelectedMenuIcon(position, SPKSettingsIcon(@"arrow_down"));
 
     SPKSetting *duration = [SPKSetting stepperCellWithTitle:@"Duration" icon:SPKSettingsIcon(@"clock") defaultsKey:kSPKNotificationPillDurationKey min:0.5 max:5.0 step:0.25 unit:@" s"];
+    duration.helpText = @"Chooses how long a banner stays on screen.";
     duration.searchKeywords = @"dismiss after seconds banner";
 
     SPKSetting *progress = [SPKSetting menuCellWithTitle:@"Progress details" icon:SPKSettingsIcon(@"download") menu:SPKNotificationProgressSubtitleStyleMenu()];
-    progress.helpText = @"What shows under a download: the percentage, the size, or both.";
+    progress.helpText = @"Chooses what shows under a download: the percentage, the size, or both.";
     progress.searchKeywords = @"download progress percent bytes size";
 
     SPKSetting *haptics = SPKSwitchSetting(@"Haptics with banners", @"haptics", kSPKNotificationHapticsEnabledKey);
-    haptics.helpText = @"Only the banners. Haptics, in Interface, turns every vibration off.";
+    haptics.helpText = @"Vibrates when a banner shows. Needs Haptics, in Interface.";
     haptics.icon = SPKSettingsHapticsIcon();
     haptics.searchKeywords = @"vibration vibrate feedback";
     SPKSettingApplyState(haptics, @"A vibration with each banner", @"Banners never vibrate");

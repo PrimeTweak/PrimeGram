@@ -12,9 +12,11 @@
 static NSString *const kSPKStoryViewsModeKey = @"stories_manual_seen_mode";
 static NSString *const kSPKEyeButtonTitle = @"Eye button";
 
-// The eye of these panels: a round that leads to them.
-static SPKSetting *SPKEyeButtonRound(void) {
-    return [SPKSetting staticCellWithTitle:kSPKEyeButtonTitle subtitle:@"" icon:SPKSettingsIcon(@"eye")];
+// The eye of these panels: a round that leads to them, and the first thing their ⓘ explains.
+static SPKSetting *SPKEyeButtonRound(NSString *helpText) {
+    SPKSetting *round = [SPKSetting staticCellWithTitle:kSPKEyeButtonTitle subtitle:@"" icon:SPKSettingsIcon(@"eye")];
+    round.helpText = helpText;
+    return round;
 }
 
 #pragma mark - Stories
@@ -37,7 +39,7 @@ static SPKSetting *SPKStoryViewsSetting(void) {
     ];
 
     SPKSetting *eyeStaysOn = SPKSwitchSetting(@"Eye button stays on", @"eye", kSPKStoryViewsModeKey);
-    eyeStaysOn.helpText = @"One tap marks every story as seen, until you tap again or leave.";
+    eyeStaysOn.helpText = @"Marks every story as seen after one tap on the eye button, until you tap again or leave.";
     SPKSettingApplyState(eyeStaysOn, @"For every story, until you leave", @"One story at a time");
     eyeStaysOn.searchKeywords = @"manual seen toggle eye button";
     eyeStaysOn.switchValueProvider = ^BOOL {
@@ -48,12 +50,12 @@ static SPKSetting *SPKStoryViewsSetting(void) {
     };
 
     SPKSetting *grayWatched = SPKSwitchSetting(@"Gray out watched stories", @"circle", @"stories_manual_seen_keep_local");
-    grayWatched.helpText = @"Watched stories turn gray, and nobody is told that you watched.";
+    grayWatched.helpText = @"Turns the stories you watched gray, without telling anyone that you watched.";
     SPKSettingApplyState(grayWatched, @"Watched stories turn gray", @"Watched stories keep their ring");
     grayWatched.searchKeywords = @"keep seen locally device grey gray ring tray unseen receipt";
 
     SPKSetting *grayedOut = [SPKSetting navigationCellWithTitle:@"Grayed-out stories" subtitle:nil icon:SPKSettingsIcon(@"history") viewController:SPKStoryLocalSeenListViewController()];
-    grayedOut.helpText = @"Swipe someone away to make their stories unseen again.";
+    grayedOut.helpText = @"Lists the people whose stories you turned gray. Swipe someone away to make their stories unseen again.";
     grayedOut.searchKeywords = @"seen locally grey gray reset unseen";
     grayedOut.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKStoryLocalSeenUserCount()];
@@ -67,7 +69,7 @@ static SPKSetting *SPKStoryViewsSetting(void) {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKStoryManualSeenUserList(YES).count];
     };
     userList.holdPlace = @"The eye button of a story";
-    userList.helpText = @"They always see that you watched.";
+    userList.helpText = @"Lists the people who always see that you watched.";
 
     NSArray<SPKSetting *> *options = [@[ eyeStaysOn, grayWatched, userList ] arrayByAddingObjectsFromArray:markSeenOn];
     SPKSettingsApplyCondition([options arrayByAddingObjectsFromArray:nextStoryAfter], requirement, whileHidden);
@@ -81,7 +83,7 @@ static SPKSetting *SPKStoryViewsSetting(void) {
     });
 
     SPKSetting *storyViews = SPKSwitchSetting(@"Story views", @"eye", kSPKStoryViewsModeKey);
-    storyViews.helpText = @"Off, nobody sees that you watched until you tap the eye button.";
+    storyViews.helpText = @"People can see that you watched their story.";
     storyViews.searchKeywords = @"manually mark seen manual receipts eye button toggle tap";
     storyViews.invertsSwitchValue = YES;
     storyViews.switchValueProvider = ^BOOL {
@@ -92,7 +94,7 @@ static SPKSetting *SPKStoryViewsSetting(void) {
     };
     storyViews.panelTitle = kSPKEyeButtonTitle;
     SPKSettingApplyState(storyViews, @"They see that you watched", @"Nobody sees that you watched");
-    return SPKSettingApplyPanel(storyViews, @[ SPKEyeButtonRound() ], YES, ^NSArray * {
+    return SPKSettingApplyPanel(storyViews, @[ SPKEyeButtonRound(@"Tap it in a story to show that you watched it.") ], YES, ^NSArray * {
         return @[
             SPKPanelCircles(@"Mark seen on", markSeenOn),
             SPKPanelCircles(@"Next story after", nextStoryAfter),
@@ -112,7 +114,7 @@ static SPKSetting *SPKReadReceiptsSetting(void) {
     ];
 
     SPKSetting *asBubble = SPKSwitchSetting(@"Show as a bubble", @"circle", @"msgs_seen_button_position");
-    asBubble.helpText = @"The eye button floats above the message box. Drag it anywhere.";
+    asBubble.helpText = @"Makes the eye button float above the message box. Drag it anywhere.";
     SPKSettingApplyState(asBubble, @"Drag it anywhere", @"Back in the top bar");
     asBubble.searchKeywords = @"seen button position top bottom bubble";
     asBubble.switchValueProvider = ^BOOL {
@@ -131,17 +133,17 @@ static SPKSetting *SPKReadReceiptsSetting(void) {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKDirectManualSeenThreadCount(YES)];
     };
     chatList.holdPlace = @"The eye button of a chat";
-    chatList.helpText = @"They always see that you read them. The eye button can add one too.";
+    chatList.helpText = @"Lists the chats that always see that you read them. You can also add a chat from its eye button.";
 
     SPKSettingsApplyCondition([markSeenOn arrayByAddingObjectsFromArray:@[ asBubble, chatList ]], @"Turn off Read receipts", ^BOOL {
         return [SPKUtils getBoolPref:@"msgs_manual_seen"];
     });
 
     SPKSetting *readReceipts = SPKVisibleSwitchSetting(@"Read receipts", @"check", @"msgs_manual_seen", @"manually mark chats seen manual eye button");
-    readReceipts.helpText = @"Off, nobody sees that you read until you tap the eye button.";
+    readReceipts.helpText = @"People can see that you read their messages.";
     readReceipts.panelTitle = kSPKEyeButtonTitle;
     SPKSettingApplyState(readReceipts, @"They see that you read it", @"Nobody sees that you read it");
-    return SPKSettingApplyPanel(readReceipts, @[ SPKEyeButtonRound() ], YES, ^NSArray * {
+    return SPKSettingApplyPanel(readReceipts, @[ SPKEyeButtonRound(@"Tap it in a chat to show that you read it.") ], YES, ^NSArray * {
         return @[ SPKPanelCircles(@"Mark seen on", markSeenOn), SPKTopicSection(@"", @[ asBubble, chatList ], nil) ];
     });
 }
@@ -167,12 +169,12 @@ static UIImage *SPKScreenshotIcon(void) {
 
 static NSArray<SPKSetting *> *SPKPrivacyMessagesRows(void) {
     SPKSetting *openedPhotos = SPKVisibleSwitchSetting(@"Opened photos", @"photo", @"msgs_manual_visual_seen", @"manually mark media seen manual videos view once");
-    openedPhotos.helpText = @"The disappearing ones. Off, nobody knows until you tap the eye button.";
+    openedPhotos.helpText = @"People can see that you opened a disappearing photo or video.";
     SPKSettingApplyState(openedPhotos, @"They see that you opened it", @"Nobody sees that you opened it");
-    SPKSeenSettingWithNext(openedPhotos, @"Next photo after eye button", @"Moves to the next photo once you mark this one as seen.", @"msgs_advance_visual_on_seen");
+    SPKSeenSettingWithNext(openedPhotos, @"Next photo after eye button", @"Opens the next photo when the eye button marks this one as seen.", @"msgs_advance_visual_on_seen");
 
     SPKSetting *typing = SPKVisibleSwitchSetting(@"Typing status", @"keyboard", @"msgs_disable_typing", @"hide that you're typing indicator disable");
-    typing.helpText = @"Off, nobody sees you typing.";
+    typing.helpText = @"People can see that you are typing.";
     SPKSettingApplyState(typing, @"They see you typing", @"Nobody sees you typing");
 
     // One switch for view-once media and vanish mode.
@@ -185,7 +187,7 @@ static NSArray<SPKSetting *> *SPKPrivacyMessagesRows(void) {
         SPKPreferenceSetObject(@(!isOn), @"msgs_disable_screenshot_detection");
         SPKPreferenceSetObject(@(!isOn), @"msgs_hide_vanish_screenshot");
     };
-    screenshots.helpText = @"Of view-once media and vanish mode. Off, nobody is told.";
+    screenshots.helpText = @"People are told when you take a screenshot of view-once media or vanish mode.";
     screenshots.searchKeywords = @"disable screenshot detection vanish view once media alert";
     SPKSettingApplyState(screenshots, @"They are told", @"Nobody is told");
 
@@ -196,27 +198,27 @@ static NSArray<SPKSetting *> *SPKPrivacyMessagesRows(void) {
 
 static NSArray<SPKSetting *> *SPKPrivacyInstantsRows(void) {
     SPKSetting *views = SPKVisibleSwitchSetting(@"Instant views", @"eye", @"instants_manual_seen", @"manually mark seen receipts unseen eye");
-    views.helpText = @"Off, nobody sees that you watched until you tap the eye button.";
+    views.helpText = @"People can see that you watched their Instant.";
     SPKSettingApplyState(views, @"They see that you watched", @"Nobody sees that you watched");
-    SPKSeenSettingWithNext(views, @"Next Instant after eye button", @"Moves to the next Instant once you mark this one as seen.", @"instants_advance_on_manual_seen");
+    SPKSeenSettingWithNext(views, @"Next Instant after eye button", @"Opens the next Instant when the eye button marks this one as seen.", @"instants_advance_on_manual_seen");
 
     SPKSetting *screenshots = SPKVisibleSwitchSetting(@"Instant screenshots", @"photo", @"instants_allow_screenshot", @"disable screenshot detection alert");
     screenshots.icon = SPKScreenshotIcon();
-    screenshots.helpText = @"Off, nobody is told.";
+    screenshots.helpText = @"People are told when you take a screenshot of their Instant.";
     SPKSettingApplyState(screenshots, @"They are told", @"Nobody is told");
     return @[ views, screenshots ];
 }
 
 static NSArray<SPKSetting *> *SPKPrivacyPreviewRows(void) {
     SPKSetting *stories = SPKSwitchSetting(@"Preview stories", @"story", @"stories_unlock_preview");
-    stories.helpText = @"Hold a story to look without being seen.";
+    stories.helpText = @"Shows a story without being seen when you hold it in the tray.";
     stories.searchKeywords = @"unlock story preview without being seen";
     stories.holdPlace = @"A story in the tray";
     stories.requiresRestart = YES;
     SPKSettingApplyState(stories, @"Hold a story to look", nil);
 
     SPKSetting *chats = SPKSwitchSetting(@"Preview chats", @"messages", @"msgs_unlock_preview");
-    chats.helpText = @"Hold a chat to read without being seen.";
+    chats.helpText = @"Shows a chat without being seen when you hold it in the inbox.";
     chats.searchKeywords = @"unlock preview without being seen";
     chats.holdPlace = @"A chat in the inbox";
     SPKSettingApplyState(chats, @"Hold a chat to read", nil);
@@ -232,7 +234,7 @@ static NSString *const kSPKShownBeforeInvisibleKey = @"general_shown_before_invi
 static SPKSetting *SPKInvisibleSetting(NSArray<SPKSetting *> *rows) {
     SPKSetting *invisible = SPKSwitchSetting(@"Invisible", @"eye_off", kSPKShownBeforeInvisibleKey);
     invisible.drivesOthers = YES;
-    invisible.helpText = @"On, the seven switches below are off: nobody sees that you watched, read, typed or took a screenshot. Off, what was shown before comes back.";
+    invisible.helpText = @"Hides everything at once: nobody sees that you watched, read, typed or took a screenshot.";
     invisible.searchKeywords = @"ghost incognito hide everything anonymous";
     SPKSettingApplyState(invisible, @"Nobody sees what you do", @"Back to what was shown before");
     invisible.switchValueProvider = ^BOOL {

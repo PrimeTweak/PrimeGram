@@ -45,7 +45,7 @@
     appFont.accessoryTextProvider = ^NSString * {
         return [SPKFontManager selectedFamilyName] ?: @"Default";
     };
-    appFont.helpText = @"Changes the font of the whole app. You import it: .otf, .ttf or .ttc.";
+    appFont.helpText = @"Changes the font of the whole app. Import a .otf, .ttf or .ttc file.";
     appFont.pageKeys = @[ kSPKPrefInterfaceCustomFont ];
     appFont.searchKeywords = @"font typeface import otf ttf custom";
 
@@ -59,7 +59,7 @@
         SPKAppIconItem *currentIcon = [SPKAppIconCatalog currentAppIcon];
         return currentIcon.displayName.length > 0 ? currentIcon.displayName : @"Default";
     };
-    appIcon.helpText = @"Only the icons that come with Instagram.";
+    appIcon.helpText = @"Changes the app icon, among those that come with Instagram.";
     appIcon.pageKeys = @[ @"general_app_icon_identifier" ];
     appIcon.searchKeywords = @"alternate icons bundle";
 
@@ -67,14 +67,14 @@
     SPKSetting *blackGlass = SPKSwitchSetting(@"Pure black glass", @"moon_filled", @"interface_oled_black_glass");
     blackGlass.icon = SPKSettingsSystemIcon(@"drop.fill", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
     blackGlass.requiresRestart = YES;
-    blackGlass.helpText = @"Off, the glass is dark gray.";
+    blackGlass.helpText = @"Makes the glass pure black instead of dark gray.";
     SPKSettingApplyState(blackGlass, @"The glass is pure black", @"The glass is dark gray");
     blackGlass.searchKeywords = @"black glass oled liquid glass tint tab bar";
     SPKSettingsApplyCondition(@[ blackGlass ], @"Turn on Pure black dark mode", ^BOOL {
         return SPKPrefIsAvailable(@"interface_oled_black_glass") && [SPKUtils getBoolPref:@"interface_oled_dark_mode"];
     });
     SPKSetting *pureBlack = SPKSwitchSetting(@"Pure black dark mode", @"moon", @"interface_oled_dark_mode");
-    pureBlack.helpText = @"Instagram's dark mode, in pure black. Message bubbles and search fields stay a little lighter.";
+    pureBlack.helpText = @"Makes dark mode pure black. Message bubbles and search fields stay a little lighter.";
     pureBlack.requiresRestart = YES;
     pureBlack.searchKeywords = @"oled black amoled dark mode theme";
     SPKSettingApplyState(pureBlack, @"Only in dark mode", @"Instagram's own dark mode");
@@ -86,14 +86,14 @@
     SPKSetting *liquidGlass = SPKVisibleSwitchSetting(@"Liquid Glass", @"aura", kSPKPrefInterfaceDisableLiquidGlass, @"disable liquid glass revert old solid tab bar pill");
     liquidGlass.icon = SPKSettingsSystemIcon(@"drop", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
     liquidGlass.requiresRestart = YES;
-    liquidGlass.helpText = @"Off, the solid bars from before iOS 26 come back.";
+    liquidGlass.helpText = @"Shows the glass bars of iOS 26 instead of solid ones.";
     SPKSettingApplyState(liquidGlass, @"Follows iOS", @"Solid bars, as before iOS 26");
 
     SPKSetting *scrollEdge = [SPKSetting menuCellWithTitle:@"Top bar edge"
                                                       icon:SPKSettingsIcon(@"blend")
                                                       menu:SPKScrollEdgeStyleMenu()];
     scrollEdge.defaultsKey = kSPKPrefInterfaceScrollEdgeStyle;
-    scrollEdge.helpText = @"How the content meets the top bar. Soft blurs it, Hard draws a line, Default follows iOS, Off leaves it to Instagram.";
+    scrollEdge.helpText = @"Chooses how the content meets the top bar: Soft blurs it, Hard draws a line, Default follows iOS, Off follows Instagram.";
     scrollEdge.searchKeywords = @"scroll edge effect progressive blur top bar soft hard";
 
     return SPKTopicSection(@"Appearance", @[ appFont, appIcon, pureBlack, liquidGlass, scrollEdge ], nil);
@@ -101,11 +101,11 @@
 
 + (SPKSetting *)fullScreenViewerSetting {
     SPKSetting *startMuted = SPKSwitchSetting(@"Start muted", @"volume_off", @"feed_expanded_vid_start_muted");
-    startMuted.helpText = @"Videos opened full screen start without sound.";
+    startMuted.helpText = @"Starts full screen videos without sound.";
     startMuted.searchKeywords = @"start videos muted expand sound full screen";
 
     SPKSetting *mediaInfo = SPKSwitchSetting(@"Media info", @"info", @"general_preview_show_metadata");
-    mediaInfo.helpText = @"Who posted it, and when.";
+    mediaInfo.helpText = @"Shows who posted it, and when.";
     mediaInfo.searchKeywords = @"show media info author date overlay metadata";
 
     SPKSetting *selectText = SPKSwitchSetting(@"Select text", @"text", @"general_preview_live_text");
@@ -118,25 +118,26 @@
     SPKSetting *pictureInPicture = [SPKSetting switchCellWithTitle:@"Picture in Picture"
                                                               icon:SPKSettingsSystemIcon(@"pip", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                        defaultsKey:@"general_preview_allow_pip"];
-    pictureInPicture.helpText = @"Videos keep playing in a small window.";
+    pictureInPicture.helpText = @"Keeps a video playing in a small window.";
     pictureInPicture.searchKeywords = @"pip floating window video background";
     pictureInPicture.hiddenProvider = ^BOOL {
         return ![AVPictureInPictureController isPictureInPictureSupported];
     };
 
     SPKSetting *viewer = SPKGroupSetting(@"Full screen viewer", @"zoom", SPKGroupWordingTools, @[ startMuted, mediaInfo, selectText, pictureInPicture ]);
-    viewer.helpText = @"For photos and videos opened full screen.";
+    viewer.helpText = @"Adds tools to photos and videos opened full screen.";
     return viewer;
 }
 
 + (NSDictionary *)appSection {
     SPKSetting *haptics = SPKVisibleSwitchSetting(@"Haptics", @"haptics", @"general_disable_haptics", @"disable haptics app vibration vibrations taptic feedback");
+    haptics.helpText = @"Makes the phone vibrate lightly as you use Instagram.";
     haptics.icon = SPKSettingsHapticsIcon();
     SPKSettingApplyState(haptics, @"The phone vibrates as you tap", @"Nothing vibrates");
 
     SPKSetting *holdLogo = SPKVisibleSwitchSetting(@"Hold logo", @"hand", @"feed_disable_appicon_gesture", @"ignore hold on logo disable app icon gesture long press picker");
     holdLogo.holdPlace = @"The Instagram logo";
-    holdLogo.helpText = @"Holding the Instagram logo opens its icon picker.";
+    holdLogo.helpText = @"Opens Instagram's icon picker when you hold its logo.";
     SPKSettingApplyState(holdLogo, @"Opens Instagram's icon picker", @"Opens nothing");
 
     return SPKTopicSection(@"App", @[ [self fullScreenViewerSetting], haptics, holdLogo ], nil);
@@ -159,17 +160,17 @@
     menuIcon.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKActionButtonOpenMenuIconName());
     };
-    menuIcon.helpText = @"The icon of the action button when a tap opens its menu, and of the PrimeGram button in Instants.";
+    menuIcon.helpText = @"Chooses the icon of the action button when a tap opens its menu, and of the PrimeGram button in Instants.";
     menuIcon.pageKeys = @[ @"general_action_btn_default_menu_icon" ];
     menuIcon.searchKeywords = @"glyph action button open menu icon";
 
     SPKSetting *showDate = SPKSwitchSetting(@"Show post date", @"calendar", @"general_action_btn_show_date");
-    showDate.helpText = @"At the top of the action button's menu.";
+    showDate.helpText = @"Shows the date of the post at the top of the action button's menu.";
     SPKSettingApplyState(showDate, @"At the top of the menu", nil);
     showDate.searchKeywords = @"show date in menu timestamp posted exact time";
 
     SPKSetting *menuStyle = SPKSwitchSetting(@"PrimeGram menu style", @"list", kSPKPrefSparkleAppearance);
-    menuStyle.helpText = @"PrimeGram's own look for menus and questions. Off, they look like Instagram's.";
+    menuStyle.helpText = @"Uses PrimeGram's own look for menus and questions, instead of Instagram's.";
     menuStyle.searchKeywords = @"primegram style menu action button confirmation dialog alert native";
     SPKSettingApplyState(menuStyle, @"PrimeGram's own look", @"Instagram's look");
     // Both options apply to either look.
@@ -184,14 +185,14 @@
     inScreenshots.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:SPKHideUIOnCapturePreferenceDidChangeNotification object:nil];
     };
-    inScreenshots.helpText = @"Off, PrimeGram disappears from captures and recordings.";
+    inScreenshots.helpText = @"Shows PrimeGram in your screenshots and screen recordings.";
     SPKSettingApplyState(inScreenshots, @"PrimeGram shows in captures", @"Hidden from captures");
 
     SPKSetting *banners = [SPKSetting navigationCellWithTitle:@"Banners"
                                                      subtitle:nil
                                                          icon:SPKSettingsIcon(@"notification")
                                                   navSections:[SPKNotificationSettingsProvider sections]];
-    banners.helpText = @"The messages PrimeGram shows, and what Instagram's own banners reveal.";
+    banners.helpText = @"Sets the messages PrimeGram shows, and what Instagram's own banners reveal.";
     banners.searchKeywords = @"notifications toast pill";
 
     return SPKTopicSection(@"PrimeGram", @[ [self menuStyleSetting], inScreenshots, banners ], nil);

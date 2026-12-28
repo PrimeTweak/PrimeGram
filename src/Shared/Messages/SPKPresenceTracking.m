@@ -409,7 +409,7 @@ void SPKPresenceToggleChat(SPKDirectThreadContext *context) {
 - (instancetype)init {
     if ((self = [super initWithConfig:SPKPresenceFilterConfig()])) {
         self.showsAddButton = YES;
-        self.infoText = @"Only these people send activity notifications. The list belongs to the account you are using.";
+        self.infoText = @"You are told only about these people. Each of your accounts has its own list.";
         self.emptyTitle = @"No one yet";
         self.emptySubtitle = @"Add someone here, or hold the eye button in their chat.";
     }

@@ -8,7 +8,7 @@
 
 + (SPKSetting *)adsSetting {
     SPKSetting *metaPromotions = SPKVisibleSwitchSetting(@"Meta promotions", @"ads", @"feed_hide_meta_promotions", @"verified facebook");
-    metaPromotions.helpText = @"Ads for Meta's own products.";
+    metaPromotions.helpText = @"Shows the ads for Meta's own products.";
     SPKSetting *ads = SPKGroupSetting(@"Ads", @"ads", SPKGroupWordingThings, @[
         SPKVisibleSwitchSetting(@"Feed", @"feed", @"general_hide_ads_feed", nil),
         SPKVisibleSwitchSetting(@"Stories", @"story", @"general_hide_ads_stories", nil),
@@ -23,7 +23,7 @@
 
 + (SPKSetting *)suggestedAccountsSetting {
     SPKSetting *stories = SPKVisibleSwitchSetting(@"Stories", @"story", @"stories_hide_suggested_accounts", nil);
-    stories.helpText = @"In the tray, and after the last story.";
+    stories.helpText = @"Shows suggested accounts in the tray and after the last story.";
     SPKSetting *accounts = SPKGroupSetting(@"Suggested accounts", @"users", SPKGroupWordingPlaces, @[
         SPKVisibleSwitchSetting(@"Feed", @"feed", @"general_hide_suggested_users_feed", nil),
         stories,
@@ -46,16 +46,16 @@
         SPKVisibleSwitchSetting(@"Threads", @"threads", @"feed_hide_suggested_threads", nil),
         SPKVisibleSwitchSetting(@"Chats", @"messages", @"msgs_hide_suggested_chats", nil)
     ]);
-    content.helpText = @"Posts, Reels and Threads are in the feed. Chats are in Messages.";
+    content.helpText = @"Shows what Instagram suggests: posts, reels and threads in the feed, channels in Messages.";
     content.searchKeywords = @"hide suggested posts reels threads chats feed inbox recommendations";
     return content;
 }
 
 + (SPKSetting *)metaAISetting {
     SPKSetting *messages = SPKVisibleSwitchSetting(@"Messages", @"messages", @"general_hide_meta_ai_msgs", nil);
-    messages.helpText = @"The inbox, the message box and the menus.";
+    messages.helpText = @"Shows Meta AI in the inbox, the message box and the menus.";
     SPKSetting *otherScreens = SPKVisibleSwitchSetting(@"Other screens", @"app", @"general_hide_meta_ai_global", @"everywhere else global");
-    otherScreens.helpText = @"The Meta AI buttons found anywhere else.";
+    otherScreens.helpText = @"Shows the Meta AI buttons everywhere else.";
     SPKSetting *metaAI = SPKGroupSetting(@"Meta AI", @"meta_ai", SPKGroupWordingPlaces, @[
         messages,
         SPKVisibleSwitchSetting(@"Explore & search", @"search", @"general_hide_meta_ai_explore", nil),
@@ -72,7 +72,7 @@
         SPKVisibleSwitchSetting(@"Share sheet", @"share", @"general_hide_muse_share_sheet", nil),
         SPKVisibleSwitchSetting(@"Profile button", @"user_circle", @"general_hide_muse_profile_button", nil)
     ]);
-    muse.helpText = @"The buttons that lead to Muse, Instagram's AI app.";
+    muse.helpText = @"Shows the buttons that lead to Muse, Instagram's AI app.";
     muse.searchKeywords = @"hide hatch ai app";
     return muse;
 }

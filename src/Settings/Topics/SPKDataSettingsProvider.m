@@ -129,7 +129,7 @@ static SPKSetting *SPKClearProfilePicturesSetting(void (^didClear)(void)) {
                                                  }];
     clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     clear.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
-    clear.helpText = @"Frees space. They download again when needed.";
+    clear.helpText = @"Deletes the saved profile pictures to free space. They download again when needed.";
     return clear;
 }
 
@@ -187,14 +187,14 @@ static SPKSetting *SPKClearCacheSetting(void) {
 
 static NSArray *SPKDataSections(NSDictionary<NSString *, NSNumber *> *breakdown, void (^didClear)(void)) {
     SPKSetting *autoClearCache = [SPKSetting menuCellWithTitle:@"Auto clear cache" icon:SPKSettingsIcon(@"clock") menu:SPKCacheAutoClearMenu()];
-    autoClearCache.helpText = @"Checked each time Instagram opens.";
+    autoClearCache.helpText = @"Clears Instagram's cache when it opens, as often as you choose.";
     autoClearCache.searchKeywords = @"foreground launch active schedule";
 
     SPKSetting *exportBackup = SPKBackupSetting(@"Export backup", @"arrow_up", @"Export", NO);
     exportBackup.helpText = @"Saves everything you pick to one file.";
     exportBackup.searchKeywords = @"export settings save file";
     SPKSetting *importBackup = SPKBackupSetting(@"Import backup", @"arrow_down", @"Choose a file", YES);
-    importBackup.helpText = @"Replaces your settings. The rest is added to yours.";
+    importBackup.helpText = @"Brings back a backup. Your settings are replaced, the rest is added.";
     importBackup.searchKeywords = @"import settings restore file";
 
     SPKSetting *resetAllSettings = [SPKSetting buttonCellWithTitle:@"Reset all settings"

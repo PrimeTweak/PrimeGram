@@ -69,7 +69,7 @@ static void SPKFakeLocationChoosePlace(SPKSetting *_Nullable waitingSwitch) {
 
 static SPKSetting *SPKFakeLocationSwitchRow(NSString *title) {
     SPKSetting *enabled = SPKSwitchSetting(title, @"location", @"");
-    enabled.helpText = @"Friends see the place you choose on the map. Instagram needs location access.";
+    enabled.helpText = @"Shows your friends the place you choose on the map. Instagram needs location access.";
     enabled.stateTextProvider = ^NSString * {
         NSString *name = [SPKFakeLocation isActive] ? [SPKFakeLocation currentPlace].name : @"where you are";
         return [@"Friends see " stringByAppendingString:name.length > 0 ? name : @"the place you chose"];
@@ -94,7 +94,7 @@ static SPKSetting *SPKFakeLocationPlaceRow(void) {
                                                     action:^{
                                                         SPKFakeLocationChoosePlace(nil);
                                                     }];
-    location.helpText = @"Pick it on the map, or search for a place.";
+    location.helpText = @"Chooses the place, on the map or by searching.";
     location.accessoryTextProvider = ^NSString * {
         SPKFakeLocationPlace *place = [SPKFakeLocation currentPlace];
         return place.name.length > 0 ? place.name : place ? [place displaySubtitle] : @"Choose";
@@ -105,7 +105,7 @@ static SPKSetting *SPKFakeLocationPlaceRow(void) {
 
 static SPKSetting *SPKFakeLocationMapButtonRow(void) {
     SPKSetting *mapButton = SPKSwitchSetting(@"Button on the map", @"map", kSPKFakeLocationMapButtonKey);
-    mapButton.helpText = @"Turns it on or off from the friends map.";
+    mapButton.helpText = @"Adds a button to the friends map that starts or stops Fake location.";
     mapButton.searchKeywords = @"show button on map";
     SPKSettingApplyState(mapButton, @"On the friends map", nil);
     mapButton.action = ^{
@@ -122,7 +122,7 @@ SPKSetting *SPKFakeLocationSetting(void) {
     savedPlaces.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)[SPKFakeLocation savedPlaces].count];
     };
-    savedPlaces.helpText = @"Shared by all accounts.";
+    savedPlaces.helpText = @"Keeps the places you use often. All your accounts share them.";
 
     SPKSetting *location = SPKFakeLocationPlaceRow();
     SPKSetting *mapButton = SPKFakeLocationMapButtonRow();
@@ -146,7 +146,7 @@ static NSArray *SPKFakeLocationSavedPlacesSections(void) {
                                                                                                                 SPKFakeLocationPromptToSavePlace(SPKSettingsTopPresenter(), place);
                                                                                                             }];
                                                     }];
-    addPlace.helpText = @"Swipe a place left to rename or delete it.";
+    addPlace.helpText = @"Saves a new place. Swipe a place left to rename or delete it.";
     [savedActions addObject:addPlace];
 
     if ([SPKFakeLocation currentPlace] && !SPKFakeLocationCurrentIsSaved()) {

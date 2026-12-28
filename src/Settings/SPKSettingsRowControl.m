@@ -8,6 +8,8 @@ static CGFloat const kSPKRoundOverlap = 9.0;
 static CGFloat const kSPKRoundBorder = 2.0;
 static CGFloat const kSPKRoundIconSide = 17.0;
 static CGFloat const kSPKRoundsToSwitch = 15.0;
+// The ⓘ has its own margin, so it ends up as far from the switch as the rounds.
+static CGFloat const kSPKHelpToSwitch = 3.0;
 
 // Halfway to the color of the page, and opaque, since the rounds overlap.
 static UIColor *SPKRoundPaleColor(void) {
@@ -137,14 +139,25 @@ static UIColor *SPKRoundPaleColor(void) {
 @implementation SPKSettingsRowControl {
     SPKSetting *_row;
     SPKSettingsRoundsView *_rounds;
+    UIButton *_helpButton;
 }
 
 - (instancetype)initWithRow:(SPKSetting *)row toggle:(UISwitch *)toggle {
+    return [self initWithRow:row toggle:toggle helpButton:nil];
+}
+
+- (instancetype)initWithRow:(SPKSetting *)row toggle:(UISwitch *)toggle helpButton:(UIButton *)helpButton {
     if ((self = [super initWithFrame:CGRectZero])) {
         _row = row;
         _toggle = toggle;
+        _helpButton = helpButton;
         if (toggle)
             [self addSubview:toggle];
+        if (helpButton) {
+            helpButton.translatesAutoresizingMaskIntoConstraints = YES;
+            [helpButton sizeToFit];
+            [self addSubview:helpButton];
+        }
         [self rebuildRounds];
     }
     return self;
@@ -158,12 +171,15 @@ static UIColor *SPKRoundPaleColor(void) {
     CGSize toggleSize = _toggle.bounds.size;
     CGFloat roundsWidth = CGRectGetWidth(_rounds.bounds);
     CGFloat gap = _toggle && roundsWidth > 0.0 ? kSPKRoundsToSwitch : 0.0;
-    CGFloat height = MAX(kSPKRoundSide, toggleSize.height);
+    CGSize helpSize = _helpButton.bounds.size;
+    CGFloat helpWidth = _helpButton ? helpSize.width + kSPKHelpToSwitch : 0.0;
+    CGFloat height = MAX(MAX(kSPKRoundSide, toggleSize.height), helpSize.height);
     CGRect bounds = self.bounds;
-    bounds.size = CGSizeMake(roundsWidth + gap + toggleSize.width, height);
+    bounds.size = CGSizeMake(roundsWidth + gap + helpWidth + toggleSize.width, height);
     self.bounds = bounds;
     _rounds.center = CGPointMake(roundsWidth / 2.0, height / 2.0);
-    _toggle.center = CGPointMake(roundsWidth + gap + toggleSize.width / 2.0, height / 2.0);
+    _helpButton.center = CGPointMake(roundsWidth + gap + helpSize.width / 2.0, height / 2.0);
+    _toggle.center = CGPointMake(roundsWidth + gap + helpWidth + toggleSize.width / 2.0, height / 2.0);
 }
 
 - (void)refreshAnimated:(BOOL)animated {

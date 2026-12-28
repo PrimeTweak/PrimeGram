@@ -26,7 +26,7 @@
 
 + (NSArray<SPKSetting *> *)qualityRows {
     SPKSetting *fetch4K = SPKSwitchSetting(@"4K photos", @"hd", @"downloads_fetch_4k_images");
-    fetch4K.helpText = @"Adds Max to the photo choices: the 4K version.";
+    fetch4K.helpText = @"Adds Max, the 4K version, to the photo choices.";
     SPKSettingApplyState(fetch4K, @"Max can be picked", @"Max goes back to High");
     fetch4K.searchKeywords = @"fetch 4k images max resolution";
     fetch4K.switchChangeHandler = ^(BOOL isOn) {
@@ -35,7 +35,7 @@
             SPKPreferenceSetObject(@"high", @"downloads_photo_quality");
     };
     SPKSetting *photos = [SPKSetting menuCellWithTitle:@"Photos" icon:SPKSettingsIcon(@"photo") menu:SPKMediaPhotoQualityMenu()];
-    photos.helpText = @"The quality of downloaded photos. Always ask lets you pick each time.";
+    photos.helpText = @"Chooses the quality of downloaded photos, or asks each time.";
     photos.searchKeywords = @"default photo quality download";
     SPKSettingApplyPanel(photos, nil, NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ fetch4K ], nil) ];
@@ -48,7 +48,7 @@
         [[NSUserDefaults standardUserDefaults] setObject:@"high_ignore_dash" forKey:@"downloads_video_quality"];
     }
     SPKSetting *encoding = [SPKSetting navigationCellWithTitle:@"Encoding settings" subtitle:nil icon:SPKSettingsIcon(@"slider") viewController:[SPKMediaQualityManager encodingSettingsViewController]];
-    encoding.helpText = @"How HD videos are put together.";
+    encoding.helpText = @"Chooses the speed, the quality and the size of HD videos.";
     encoding.searchKeywords = @"codec container bitrate ffmpeg";
     encoding.searchSectionsProvider = ^NSArray * {
         return [SPKMediaQualityManager encodingSettingsSearchSections];
@@ -58,7 +58,7 @@
                                               subtitle:(ffmpegAvailable ? @"" : @"Requires FFmpegKit")
                                                   icon:SPKSettingsIcon(@"video")
                                                   menu:SPKMediaVideoQualityMenu()];
-    videos.helpText = @"Standard is the fastest. The others take longer and look better. Always ask lets you pick each time.";
+    videos.helpText = @"Chooses the quality of downloaded videos, or asks each time. Standard is the fastest, the others look better.";
     videos.searchKeywords = @"default video quality download dash";
     videos.userInfo = @{@"enabled" : @(ffmpegAvailable)};
     SPKSettingApplyPanel(videos, nil, NO, ^NSArray * {
@@ -66,7 +66,7 @@
     });
 
     SPKSetting *resolution = SPKSwitchSetting(@"Higher-resolution media", @"hd", @"downloads_enhanced_media_resolution");
-    resolution.helpText = @"Larger files for everything you view, not only downloads.";
+    resolution.helpText = @"Loads larger photos and videos everywhere in Instagram, except in messages.";
     resolution.searchKeywords = @"enhanced media resolution hd sharper";
     SPKSettingApplyState(resolution, @"In everything you view", @"The usual size");
 
@@ -75,7 +75,7 @@
 
 + (NSArray<SPKSetting *> *)savingRows {
     SPKSetting *duplicates = SPKSwitchSetting(@"Detect duplicate downloads", @"duplicate", kSPKDownloadDetectDuplicatesKey);
-    duplicates.helpText = @"Asks what to do when it is already saved. In Photos, only what PrimeGram saved while this was on.";
+    duplicates.helpText = @"Asks before saving something twice. In Photos, it recognizes files saved after you turn it on.";
     SPKSettingApplyState(duplicates, @"Asks before saving twice", @"Saves again without asking");
 
     SPKSetting *albumName = [SPKSetting textFieldCellWithTitle:@"Album name" placeholder:@"PrimeGram" keyboardType:UIKeyboardTypeDefault defaultsKey:@"downloads_photos_album"];
@@ -84,7 +84,7 @@
         return [SPKUtils getBoolPref:@"downloads_photos_album_enabled"];
     });
     SPKSetting *album = SPKSwitchSetting(@"Save to custom album", @"photo_gallery", @"downloads_photos_album_enabled");
-    album.helpText = @"Everything saved to Photos goes in one album.";
+    album.helpText = @"Puts everything saved to Photos in one album.";
     SPKSettingApplyState(album, @"Photos and videos together", nil);
     SPKSettingApplyPanel(album, @[ albumName ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ albumName ], nil) ];
@@ -94,11 +94,11 @@
 
 + (NSArray<SPKSetting *> *)queueRows {
     SPKSetting *parallel = [SPKSetting stepperCellWithTitle:@"Parallel downloads" icon:SPKSettingsIcon(@"carousel") defaultsKey:kSPKDownloadMaxConcurrentKey min:1 max:4 step:1 unit:nil];
-    parallel.helpText = @"How many run at the same time.";
+    parallel.helpText = @"Chooses how many downloads run at the same time.";
     parallel.searchKeywords = @"concurrent";
 
     SPKSetting *notify = SPKSwitchSetting(@"Notify when finished", @"notification", kSPKDownloadBackgroundNotificationKey);
-    notify.helpText = @"When you are away from Instagram. Tap it to open Download history.";
+    notify.helpText = @"Tells you when a download ends while you are away from Instagram. Tap it to open Download history.";
     SPKSettingApplyState(notify, @"While you are away from Instagram", nil);
     // Asks for permission only when it is turned on.
     notify.action = ^{
@@ -109,14 +109,14 @@
         return [SPKUtils getBoolPref:kSPKDownloadBackgroundKey];
     });
     SPKSetting *background = SPKSwitchSetting(@"Continue in background", @"exit", kSPKDownloadBackgroundKey);
-    background.helpText = @"Downloads go on after you leave Instagram. Long ones play a silent sound, so iOS keeps it running.";
+    background.helpText = @"Keeps downloading after you leave Instagram. Long downloads play a silent sound, so iOS keeps it running.";
     SPKSettingApplyState(background, @"After you leave Instagram", nil);
     SPKSettingApplyPanel(background, @[ notify ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ notify ], nil) ];
     });
 
     SPKSetting *historyLimit = [SPKSetting stepperCellWithTitle:@"History limit" icon:SPKSettingsIcon(@"list") defaultsKey:kSPKDownloadHistoryLimitKey min:50 max:1000 step:50 unit:nil];
-    historyLimit.helpText = @"The oldest leave the list past this number.";
+    historyLimit.helpText = @"Chooses how many downloads the history keeps. The oldest leave first.";
     historyLimit.searchKeywords = @"saved entries";
     return @[ parallel, background, historyLimit ];
 }
@@ -124,15 +124,17 @@
 // The switch turns every audio action on or off.
 + (SPKSetting *)audioSetting {
     SPKSetting *pageButton = SPKSwitchSetting(@"Button on audio pages", @"audio_page", @"downloads_audio_page_button");
+    pageButton.helpText = @"Adds a download button to the page of a sound.";
     pageButton.searchKeywords = @"audio page button song";
     SPKSetting *buttonTap = [SPKSetting menuCellWithTitle:@"Audio button tap" icon:SPKSettingsIcon(@"hand_point") menu:[self audioPageDefaultActionMenu]];
+    buttonTap.helpText = @"Chooses what a tap on the button of an audio page does.";
     buttonTap.searchKeywords = @"audio page default action";
     SPKSettingsApplyCondition(@[ pageButton, buttonTap ], @"Turn on Audio downloads", ^BOOL {
         return [SPKUtils getBoolPref:@"downloads_audio_enabled"];
     });
 
     SPKSetting *audio = SPKSwitchSetting(@"Audio downloads", @"audio_download", @"downloads_audio_enabled");
-    audio.helpText = @"Download voice and Download Notes audio, in Messages, need it too.";
+    audio.helpText = @"Adds audio downloads to the menus and the audio pages. Download voice and Download Notes audio, in Messages, need it.";
     SPKSettingApplyState(audio, @"In menus and audio pages", nil);
     return SPKSettingApplyPanel(audio, @[ pageButton, buttonTap ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ pageButton, buttonTap ], nil) ];

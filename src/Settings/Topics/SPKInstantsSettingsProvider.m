@@ -30,14 +30,14 @@ static NSArray *SPKInstantsSettingsSections(void);
 static SPKSetting *SPKInstantsCreationSetting(void) {
     // Can only be hidden while the camera is off too, or the camera could no longer be reached.
     SPKSetting *plusButton = SPKVisibleSwitchSetting(@"+ button", @"plus", @"instants_hide_inbox_entry", @"hide instants button inbox plus");
-    plusButton.helpText = @"The + of the inbox.";
+    plusButton.helpText = @"Shows the + button of Instants in the inbox.";
     plusButton.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"instants_disable_creation"];
     };
     plusButton.requirementText = @"Turn off Instants creation";
 
     SPKSetting *creation = SPKVisibleSwitchSetting(@"Instants creation", @"instants", @"instants_disable_creation", @"disable instants creation camera control");
-    creation.helpText = @"Off, the Instants camera takes nothing.";
+    creation.helpText = @"Lets you take an Instant with the camera.";
     creation.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
     };
@@ -50,14 +50,14 @@ static SPKSetting *SPKInstantsCreationSetting(void) {
 static NSArray *SPKInstantsSettingsSections(void) {
     SPKInstantsPictureRows *shown = [SPKInstantsPictureRows new];
     shown.inInbox = SPKVisibleSwitchSetting(@"Instants in inbox", @"messages", @"instants_hide_in_inbox", @"hide instants in inbox stack card");
-    shown.inInbox.helpText = @"While hidden, they can't be opened.";
+    shown.inInbox.helpText = @"Shows the Instants you receive in the inbox, where you open them.";
     // Removes the Instants already on screen.
     shown.inInbox.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKInstantsHideInInboxDidChangeNotification" object:nil];
     };
 
     SPKSetting *skipCamera = SPKSwitchSetting(@"Skip camera after viewing", @"camera", @"instants_skip_camera_after_viewing");
-    skipCamera.helpText = @"Instagram opens its camera after the last Instant. This skips it.";
+    skipCamera.helpText = @"Skips the camera Instagram opens after the last Instant.";
     skipCamera.searchKeywords = @"skip camera after sending";
     SPKSettingApplyState(skipCamera, @"The camera does not open", @"The camera opens after the last one");
 
@@ -65,7 +65,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
     shown.cameraButton = [SPKSetting switchCellWithTitle:@"PrimeGram button"
                                                     icon:SPKSettingsIcon(SPKActionButtonOpenMenuIconName())
                                              defaultsKey:@"instants_camera_btn"];
-    shown.cameraButton.helpText = @"Send from Photos, the Gallery or Files.";
+    shown.cameraButton.helpText = @"Adds a button to send an Instant from Photos, the Gallery or Files.";
     shown.cameraButton.searchKeywords = @"primegram button on camera view upload gallery";
 
     BOOL cameraControlAvailable = SPKPrefIsAvailable(@"instants_disable_camera_control");
@@ -74,7 +74,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
                                                            icon:SPKSettingsSystemIcon(@"button.vertical.right.press", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)
                                                     defaultsKey:@"instants_disable_camera_control"];
     cameraControl.invertsSwitchValue = YES;
-    cameraControl.helpText = @"The camera button of the iPhone. Off, it takes nothing here.";
+    cameraControl.helpText = @"Takes an Instant with the camera button of the iPhone.";
     if (cameraControlAvailable)
         SPKSettingApplyState(cameraControl, @"Takes the Instant", @"Takes nothing in this camera");
     cameraControl.searchKeywords = @"ignore disable camera control button hardware";
@@ -82,7 +82,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
     shown.actionButton = SPKActionButtonSwitchSetting(kSPKInstantsActionButtonEnabledKey);
 
     SPKSetting *video = SPKSwitchSetting(@"Video Instant", @"video", @"instants_confirm_capture");
-    video.helpText = @"Not for photos. Camera Control takes nothing meanwhile.";
+    video.helpText = @"Asks before sending a video Instant, not a photo. It also blocks Camera Control.";
     // The camera follows right away.
     video.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];

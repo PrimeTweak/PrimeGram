@@ -229,10 +229,8 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
         BOOL allUsers = SPKInstantsAutoSaveAllUsersMode();
         self.showsAddButton = YES;
         self.infoText = allUsers
-                            ? @"Filter mode is All users, so every instant you open is saved except from users in this "
-                              @"list. Instants you already have are skipped."
-                            : @"Filter mode is Selected users, so only instants from users in this list are saved. "
-                              @"Instants you already have are skipped.";
+                            ? @"Every Instant you open is saved, except from these people."
+                            : @"Only the Instants of these people are saved.";
         self.emptyTitle = @"No users yet";
         self.emptySubtitle = allUsers
                                  ? @"Add users whose instants should never be auto-saved, here or from the instant "

@@ -404,7 +404,7 @@ static NSString *SPKPACompact(NSInteger n) {
     for (NSNumber *hours in [SPKProfileAnalyzerAutoRefresh intervalChoices])
         [intervals addObject:SPKChoiceCommand([SPKProfileAnalyzerAutoRefresh titleForIntervalHours:hours.integerValue], nil, @"", hours.stringValue, NO)];
     SPKSetting *autoRefresh = [SPKSetting menuCellWithTitle:@"Auto refresh" icon:SPKSettingsIcon(@"arrow_cw") menu:[UIMenu menuWithChildren:intervals]];
-    autoRefresh.helpText = @"Scans again when Instagram opens. Needs one manual scan first, and pauses in Low Power Mode.";
+    autoRefresh.helpText = @"Scans again when Instagram opens, after a first manual scan. Pauses in Low Power Mode.";
     autoRefresh.menuValueProvider = ^NSString * {
         return @([SPKProfileAnalyzerAutoRefresh intervalHours]).stringValue;
     };
@@ -413,7 +413,7 @@ static NSString *SPKPACompact(NSInteger n) {
     };
 
     SPKSetting *trackVisits = SPKSwitchSetting(@"Track visited profiles", @"eye", @"profile_analyzer_track_visits");
-    trackVisits.helpText = @"Tells you who is new. The list stays on this device.";
+    trackVisits.helpText = @"Remembers the profiles you open and how many times. The list stays on this device.";
     SPKSettingApplyState(trackVisits, @"Remembers the profiles you open", nil);
     __weak typeof(self) weakSelf = self;
     SPKSetting *visited = [self rowWithTitle:@"Visited profiles" icon:@"history" value:[NSString stringWithFormat:@"%lu", (unsigned long)self.visits.count] action:^{

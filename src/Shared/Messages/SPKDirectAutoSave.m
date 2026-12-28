@@ -215,10 +215,8 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
         BOOL allChats = SPKDirectAutoSaveAllChatsMode();
         self.showsAddButton = YES;
         self.infoText = allChats
-                            ? @"Filter mode is All chats, so every view-once photo and video you open is saved except in "
-                              @"chats in this list. Media you already have is skipped."
-                            : @"Filter mode is Selected chats, so only view-once media in chats in this list is saved. "
-                              @"Media you already have is skipped.";
+                            ? @"Every view-once photo and video you open is saved, except in these chats."
+                            : @"Only the view-once photos and videos of these chats are saved.";
         self.emptyTitle = @"No chats yet";
         self.emptySubtitle = allChats
                                  ? @"Add chats whose view-once media should never be auto-saved."

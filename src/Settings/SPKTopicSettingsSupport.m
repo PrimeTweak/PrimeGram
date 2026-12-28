@@ -261,7 +261,7 @@ SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFlo
 
 SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey) {
     SPKSetting *row = SPKSwitchSetting(@"Action button", @"action", enabledKey);
-    row.helpText = @"PrimeGram's button to save, share or copy. Its row below sets it up.";
+    row.helpText = @"Adds a PrimeGram button to save, share or copy. The row below sets it up.";
     row.searchKeywords = @"show hide action button shortcut long press";
     return row;
 }

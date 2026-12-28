@@ -25,7 +25,7 @@ static SPKSetting *SPKSettingsLockSetting(void) {
                                                                                              completion:^(__unused BOOL success){
                                                                                              }];
                                                           }];
-    changePasscode.helpText = @"The one that opens PrimeGram.";
+    changePasscode.helpText = @"Changes the passcode that opens PrimeGram.";
     SPKSettingsApplyCondition(@[ changePasscode ], @"Turn on Passcode lock", ^BOOL {
         return [SPKSettingsLockManager sharedManager].isLockEnabled;
     });
@@ -82,8 +82,8 @@ static SPKSetting *SPKPerAccountSetting(void) {
     // Every feature reads its settings again, so a restart is needed.
     setting.requiresRestart = YES;
     // The shared settings of SPKPrefIsGlobalKey (Utils.m), by page. Keep both lists the same.
-    setting.helpText = @"Each logged-in account gets its own PrimeGram settings. A newly seen "
-                       @"account starts from your current settings until you change something.\n\n"
+    setting.helpText = @"Gives each Instagram account its own PrimeGram settings. A new "
+                       @"account starts with your current ones.\n\n"
                        @"Shared by all accounts:\n"
                        @"•  Feed: Default feed, Tap to play videos\n"
                        @"•  Reels: Start muted, Reel swiping, Limit Reels per session\n"
@@ -113,7 +113,7 @@ static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
 
 static SPKSetting *SPKFlexSetting(void) {
     SPKSetting *gesture = SPKSwitchSetting(@"Three-finger hold", @"hand", @"tools_flex_instagram");
-    gesture.helpText = @"Anywhere in Instagram.";
+    gesture.helpText = @"Opens FLEX when you hold three fingers anywhere in Instagram.";
     gesture.holdPlace = @"Three fingers, anywhere in Instagram";
     SPKSetting *flex = SPKGroupSetting(@"FLEX", @"toolbox", SPKGroupWordingOpenings, @[
         gesture,
@@ -121,7 +121,7 @@ static SPKSetting *SPKFlexSetting(void) {
         SPKSwitchSetting(@"Coming back", @"arrow_up_right", @"tools_flex_app_start")
     ]);
     flex.hasMasterSwitch = NO;
-    flex.helpText = @"Inspects the app, for tests.";
+    flex.helpText = @"Opens a developer tool that inspects the app.";
     flex.searchKeywords = @"inspector debug explorer";
 
     SPKSetting *openNow = [SPKSetting buttonCellWithTitle:@"Open FLEX now"
@@ -171,14 +171,14 @@ static SPKSetting *SPKSafeModeSetting(void) {
     safeMode.accessoryTextProvider = ^NSString * {
         return SPKStabilityGuardIsSafeStartupMode() ? @"On" : @"Off";
     };
-    safeMode.helpText = @"Turns on by itself after several crashes at launch. Tap to bring the features back.";
+    safeMode.helpText = @"Stops every feature after several crashes at launch. Tap to bring them back.";
     safeMode.searchKeywords = @"turn off clear safe mode crash recovery";
     return safeMode;
 }
 
 static NSArray<SPKSetting *> *SPKToolsInstagramRows(void) {
     SPKSetting *fixDuplicates = SPKSwitchSetting(@"Fix duplicate notifications", @"notification", @"tools_fix_duplicate_notifications");
-    fixDuplicates.helpText = @"For sideloaded installs, where a message can notify twice.";
+    fixDuplicates.helpText = @"Removes the second notification when a message notifies twice, on sideloaded installs.";
     SPKSettingApplyState(fixDuplicates, @"The second one is dropped", @"The same one can come twice");
     NSMutableArray<SPKSetting *> *rows = [@[ fixDuplicates, SPKFlexSetting(), SPKSafeModeSetting() ] mutableCopy];
 #if SPK_DEV
@@ -213,7 +213,7 @@ static NSDictionary *SPKToolsTestSection(void) {
     SPKSetting *primeGram = SPKVisibleSwitchSetting(@"PrimeGram", @"circle_check", @"tools_disable_all", @"turn off all features disable suspend isolate crash");
     primeGram.icon = SPKSettingsSystemIcon(@"power", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
     primeGram.requiresRestart = YES;
-    primeGram.helpText = @"Turns every feature off. Your settings are kept.";
+    primeGram.helpText = @"Runs all of PrimeGram's features. Your settings are always kept.";
     SPKSettingApplyState(primeGram, @"All features are on", @"All off, your settings are kept");
 
     NSMutableArray *sections = [@[

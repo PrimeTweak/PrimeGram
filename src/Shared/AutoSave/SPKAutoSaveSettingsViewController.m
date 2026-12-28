@@ -28,6 +28,7 @@ static SPKSetting *SPKAutoSaveSourceSetting(NSString *title, NSString *iconName,
     // Each mode has a list of its own, so the row of the list is made again with the mode.
     NSArray<SPKSetting *> * (^options)(void) = ^NSArray<SPKSetting *> * {
         SPKSetting *mode = [SPKSetting menuCellWithTitle:@"Filter mode" icon:SPKSettingsIcon(@"filter") menu:SPKAutoSaveFilterModeMenu(filter.filterModeKey, filter.subjectPlural)];
+        mode.helpText = @"Chooses who it applies to: everyone except a list, or only a list.";
         SPKSetting *list = [SPKSetting navigationCellWithTitle:SPKAutoSaveFilterListTitle(filter) subtitle:nil icon:SPKSettingsIcon(@"list") viewController:nil];
         list.navViewControllerProvider = listProvider;
         list.accessoryTextProvider = ^NSString * {
@@ -48,17 +49,17 @@ static SPKSetting *SPKAutoSaveSourceSetting(NSString *title, NSString *iconName,
 static NSArray<SPKSetting *> *SPKAutoSaveSourceRows(void) {
     return @[
         SPKAutoSaveSourceSetting(@"Stories", @"story", @"As you watch them",
-                                 @"Skips those you already have.",
+                                 @"Saves every story you watch, except those you already have.",
                                  SPKStoryAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKStoryAutoSaveListViewController();
                                  }),
         SPKAutoSaveSourceSetting(@"Messages", @"messages", @"View-once media, as you open it",
-                                 @"Photos and videos that open once or twice. Skips those you already have.",
+                                 @"Saves the photos and videos that open once or twice, except those you already have.",
                                  SPKDirectAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKDirectAutoSaveListViewController();
                                  }),
         SPKAutoSaveSourceSetting(@"Instants", @"instants", @"As you view them",
-                                 @"Every one you tap through.",
+                                 @"Saves every Instant you tap through.",
                                  SPKInstantsAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKInstantsAutoSaveListViewController();
                                  })
@@ -73,9 +74,10 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
     destination.iconProvider = ^UIImage * {
         return SPKSettingsIcon(SPKAutoSaveDestination() == SPKDownloadDestinationPhotos ? @"photo_gallery" : @"sparkle_gallery");
     };
-    destination.helpText = @"The Gallery stays inside PrimeGram. Photos is your library. Changing it saves again what the other place already has.";
+    destination.helpText = @"Chooses where auto-saved files go: the Gallery inside PrimeGram, or your Photos.";
 
     SPKSetting *photoQuality = [SPKSetting menuCellWithTitle:@"Photo quality" icon:SPKSettingsIcon(@"photo") menu:SPKAutoSavePhotoQualityMenu()];
+    photoQuality.helpText = @"Chooses the quality of saved photos.";
 
     BOOL ffmpegAvailable = [SPKMediaFFmpeg isAvailable];
     SPKSetting *videoQuality = [SPKSetting menuCellWithTitle:@"Video quality"
@@ -83,10 +85,10 @@ static NSArray<SPKSetting *> *SPKAutoSaveSavingRows(void) {
                                                         icon:SPKSettingsIcon(@"video")
                                                         menu:SPKAutoSaveVideoQualityMenu()];
     videoQuality.userInfo = @{@"enabled" : @(ffmpegAvailable)};
-    videoQuality.helpText = @"Standard is the fastest. High takes longer for each video.";
+    videoQuality.helpText = @"Chooses the quality of saved videos. Standard is the fastest, High takes longer.";
 
     SPKSetting *keepHistory = SPKSwitchSetting(@"Keep in download history", @"history", kSPKAutoSaveKeepHistoryKey);
-    keepHistory.helpText = @"Auto-saves leave the history once saved. On, they stay in the list.";
+    keepHistory.helpText = @"Keeps auto-saved files in the download history.";
     SPKSettingApplyState(keepHistory, @"Saved files stay listed", @"They leave the list once saved");
     return @[ destination, photoQuality, videoQuality, keepHistory ];
 }

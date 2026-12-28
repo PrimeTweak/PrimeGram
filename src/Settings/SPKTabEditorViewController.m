@@ -62,7 +62,7 @@ static SPKSetting *SPKTabHoldSetting(NSString *title, NSString *iconName, NSStri
 
 static NSDictionary *SPKTabHoldSection(NSArray<SPKSetting *> *tabRows, NSArray<NSString *> * (^tabs)(void)) {
     SPKSetting *usernames = SPKSwitchSetting(@"Copied usernames too", @"mention", @"interface_open_clipboard_username");
-    usernames.helpText = @"Copied link also opens the profile of a username you copied.";
+    usernames.helpText = @"Opens the profile of a username you copied, with the Copied link shortcut.";
     SPKSettingApplyState(usernames, @"Opens the profile you copied", nil);
     usernames.searchKeywords = @"open clipboard copied username handle profile paste long press";
     SPKSettingsApplyCondition(@[ usernames ], @"Choose Copied link for a tab", ^BOOL {
@@ -71,7 +71,7 @@ static NSDictionary *SPKTabHoldSection(NSArray<SPKSetting *> *tabRows, NSArray<N
 
     SPKSetting *haptics = SPKSwitchSetting(@"Shortcut haptics", @"haptics", @"tools_shortcut_haptics");
     haptics.icon = SPKSettingsHapticsIcon();
-    haptics.helpText = @"A light tap when a shortcut opens.";
+    haptics.helpText = @"Vibrates lightly when a shortcut opens.";
     SPKSettingApplyState(haptics, @"A light tap with each shortcut", nil);
     haptics.searchKeywords = @"vibration feedback shortcut";
 
@@ -83,18 +83,18 @@ static NSDictionary *SPKTabHoldSection(NSArray<SPKSetting *> *tabRows, NSArray<N
 
 static NSDictionary *SPKTapAgainSection(void) {
     SPKSetting *home = SPKVisibleSwitchSetting(@"Home tab refresh", @"arrow_cw", @"feed_disable_home_refresh", @"disable home tab refresh");
-    home.helpText = @"Tapping Home again loads new posts. Off, it only scrolls up.";
+    home.helpText = @"Loads new posts when you tap Home again.";
     SPKSettingApplyState(home, @"Tapping Home loads new posts", @"Tapping Home only scrolls up");
 
     SPKSetting *reels = SPKVisibleSwitchSetting(@"Reels tab refresh", @"arrow_cw", @"reels_disable_tab_refresh", @"disable reels tab refresh");
-    reels.helpText = @"Tapping Reels again loads new ones. Off, it does nothing.";
+    reels.helpText = @"Loads new reels when you tap Reels again.";
     SPKSettingApplyState(reels, @"Tapping Reels loads new ones", @"Tapping Reels changes nothing");
     return SPKTopicSection(@"Tap again", @[ home, reels ], nil);
 }
 
 static SPKSetting *SPKSwipeUpSetting(void) {
     SPKSetting *swipeUp = SPKSwitchSetting(@"Swipe up to switch account", @"user_circle", @"interface_swipe_up_accounts");
-    swipeUp.helpText = @"On the tab bar, to see your accounts.";
+    swipeUp.helpText = @"Opens your accounts when you swipe up on the tab bar.";
     swipeUp.searchKeywords = @"account switcher gesture change profile multiple accounts";
     return SPKSettingApplyState(swipeUp, @"On the tab bar", nil);
 }
@@ -241,11 +241,10 @@ NSArray *SPKTabEditorSearchSections(void) {
         [rows addObject:row];
     };
     explain(@"How it works", SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular),
-            @"Hidden tabs, their order, Launch tab, Swipe between tabs and When scrolling change once you tap the check. The dot is the tab "
-            @"Instagram opens on.");
-    explain(@"Default", SPKSettingsIcon(@"app"), @"Instagram decides the order.");
-    explain(@"Custom", SPKSettingsIcon(@"edit"), @"Your own order. Only this one can have Saved, in the place of a hidden tab.");
-    explain(@"Classic", SPKSettingsIcon(@"history"), @"Messages at the top of the feed, and Create as a tab.");
+            @"Tap the check to apply your changes. The dot marks the tab Instagram opens on.");
+    explain(@"Default", SPKSettingsIcon(@"app"), @"Keeps Instagram's own order.");
+    explain(@"Custom", SPKSettingsIcon(@"edit"), @"Lets you move the tabs, and put Saved in the place of a hidden one.");
+    explain(@"Classic", SPKSettingsIcon(@"history"), @"Puts Messages at the top of the feed, and Create in the tab bar.");
     [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:rows fromViewController:self];
 }
 
@@ -509,7 +508,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 // Works only with the glass tab bar.
 - (SPKSetting *)spk_scrollingRow {
     SPKSetting *row = [SPKSetting menuCellWithTitle:@"When scrolling" icon:SPKSettingsIcon(@"arrow_down") menu:SPKLiquidGlassTabBarStateMenu()];
-    row.helpText = @"What the tab bar does as you scroll. Default follows Instagram.";
+    row.helpText = @"Keeps the tab bar in place or hides it as you scroll. Default follows Instagram.";
     row.enabledProvider = ^BOOL {
         return ![SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass];
     };
@@ -528,7 +527,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 // Only offered when Messages is the one tab left.
 - (SPKSetting *)spk_showTabBarRow {
     SPKSetting *row = SPKSwitchSetting(@"Tab bar", @"interface", @"");
-    row.helpText = @"PrimeGram opens from the \u2726 button in Messages.";
+    row.helpText = @"Shows the tab bar when Messages is the only tab left. The \u2726 button in Messages also opens PrimeGram.";
     row.searchKeywords = @"hide tab bar";
     SPKSettingApplyState(row, @"Shown under Messages", @"Hidden once you tap the check");
     __weak typeof(self) weakSelf = self;

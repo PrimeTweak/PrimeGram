@@ -771,8 +771,8 @@ static NSString *SPKStoryManualSeenListModeTitle(BOOL manualSeenEnabled) {
 
 static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
     return manualSeenEnabled
-               ? @"While Story views is off, these people still see that you watched their stories, without the eye button."
-               : @"While Story views is on, only the stories of these people wait for the eye button, or for what is set under Mark seen on.";
+               ? @"These people always see that you watched their stories."
+               : @"Only these people don't see that you watched, until you mark their story as seen.";
 }
 
 #pragma mark - Manual-seen users list
