@@ -1,69 +1,86 @@
 #import <UIKit/UIKit.h>
 
 #import "../../Utils.h"
-#import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 
-static NSString *const kSPKInstantsConfirmReactionPref = @"instants_confirm_reaction";
+static BOOL sSPKInstantsReactionConfirmed = NO;
 
-static BOOL SPKInstantsConfirmReactionEnabled(void) {
-    return [SPKUtils getBoolPref:kSPKInstantsConfirmReactionPref];
+// Asks once, even when one confirmed step runs through another hooked one.
+static void SPKInstantsConfirmReaction(void (^send)(void)) {
+    if (sSPKInstantsReactionConfirmed || ![SPKUtils getBoolPref:@"instants_confirm_reaction"]) {
+        send();
+        return;
+    }
+    [SPKUtils
+        showConfirmation:^{
+            sSPKInstantsReactionConfirmed = YES;
+            send();
+            sSPKInstantsReactionConfirmed = NO;
+        }
+                   title:@"Send the reaction"
+                 message:@"They see it right away."];
 }
 
-static BOOL SPKInstantsResponderChainContainsQuickSnap(UIResponder *responder) {
-    UIResponder *current = responder;
-    while (current) {
-        if ([NSStringFromClass(current.class) containsString:@"QuickSnap"])
+// The reaction row is only there on someone else's instant.
+static BOOL SPKInstantsReactionRowIsVisible(UIView *view, Class rowClass) {
+    if (!view || view.hidden || view.alpha < 0.01)
+        return NO;
+    if ([view isKindOfClass:rowClass])
+        return YES;
+    for (UIView *subview in view.subviews) {
+        if (SPKInstantsReactionRowIsVisible(subview, rowClass))
             return YES;
-        current = current.nextResponder;
     }
     return NO;
 }
 
-static NSString *SPKInstantsControlText(UIControl *control) {
-    if (!control)
-        return nil;
-    id text = nil;
-    @try {
-        text = SPKKVCObject(control, @"text");
-    } @catch (__unused NSException *exception) {
-    }
-    if ([text isKindOfClass:NSString.class])
-        return text;
-    return control.accessibilityLabel;
+%group SPKInstantsReactionButtonHooks
+
+%hook SPKInstantsReactionRow
+- (void)didTapToReact:(id)sender {
+    SPKInstantsConfirmReaction(^{
+        %orig(sender);
+    });
 }
+%end
 
-static BOOL SPKInstantsLooksLikeEmojiText(NSString *text) {
-    if (text.length == 0 || text.length > 16)
-        return NO;
-    for (NSUInteger i = 0; i < text.length; i++) {
-        unichar c = [text characterAtIndex:i];
-        if ((c >= 'a' && c <= 'z') ||
-            (c >= 'A' && c <= 'Z') ||
-            (c >= '0' && c <= '9')) {
-            return NO;
-        }
-    }
-    return YES;
-}
+%end
 
-%group SPKInstantsReactionConfirmHooks
+%group SPKInstantsReactionDoubleTapHooks
 
-%hook IGBouncyTextButton
-- (void)sendAction:(SEL)action to:(id)target forEvent:(UIEvent *)event {
-    if (!sel_isEqual(action, @selector(didTapToReact:)) ||
-        !SPKInstantsConfirmReactionEnabled() ||
-        !SPKInstantsResponderChainContainsQuickSnap((UIResponder *)self) ||
-        !SPKInstantsLooksLikeEmojiText(SPKInstantsControlText((UIControl *)self))) {
+%hook SPKInstantsGestureHandler
+- (void)handleBackgroundDoubleTapWithGesture:(UIGestureRecognizer *)gesture {
+    Class rowClass = SPKResolveIGClass(@"IGQuickSnapImmersiveViewerInteractionsView.IGQuickSnapImmersiveViewerInteractionsView");
+    if (rowClass && !SPKInstantsReactionRowIsVisible(gesture.view.window, rowClass)) {
         %orig;
         return;
     }
+    SPKInstantsConfirmReaction(^{
+        %orig(gesture);
+    });
+}
+%end
 
-    [SPKUtils
-        showConfirmation:^{
-            %orig;
-        }
-                   title:@"Send the reaction"
-                 message:@"They see it right away."];
+%end
+
+%group SPKInstantsReactionPickerHooks
+
+%hook SPKInstantsInteractions
+- (void)emojiPickerTrayViewController:(id)controller didSelectEmoji:(id)emoji fromEmojiView:(id)emojiView fromSearch:(BOOL)fromSearch {
+    SPKInstantsConfirmReaction(^{
+        %orig(controller, emoji, emojiView, fromSearch);
+    });
+}
+%end
+
+%end
+
+%group SPKInstantsReactionReplyHooks
+
+%hook SPKInstantsComposer
+- (void)inputView:(id)inputView didTapEmojiQuickReactionButton:(id)button {
+    SPKInstantsConfirmReaction(^{
+        %orig(inputView, button);
+    });
 }
 %end
 
@@ -72,6 +89,21 @@ static BOOL SPKInstantsLooksLikeEmojiText(NSString *text) {
 extern "C" void SPKInstallInstantsReactionConfirmHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        %init(SPKInstantsReactionConfirmHooks);
+        Class row = SPKResolveIGClass(@"IGQuickSnapImmersiveViewerInteractionsView.IGQuickSnapImmersiveViewerInteractionsView");
+        if (row) {
+            %init(SPKInstantsReactionButtonHooks, SPKInstantsReactionRow = row);
+        }
+        Class gestureHandler = SPKResolveIGClass(@"IGQuickSnapConsumptionGestureHandler.IGQuickSnapConsumptionGestureHandlerController");
+        if (gestureHandler) {
+            %init(SPKInstantsReactionDoubleTapHooks, SPKInstantsGestureHandler = gestureHandler);
+        }
+        Class interactions = SPKResolveIGClass(@"IGQuickSnapConsumptionInteractions.IGQuickSnapConsumptionInteractionsController");
+        if (interactions) {
+            %init(SPKInstantsReactionPickerHooks, SPKInstantsInteractions = interactions);
+        }
+        Class composer = SPKResolveIGClass(@"IGQuickSnapConsumptionComposer.IGQuickSnapConsumptionComposerController");
+        if (composer) {
+            %init(SPKInstantsReactionReplyHooks, SPKInstantsComposer = composer);
+        }
     });
 }

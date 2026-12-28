@@ -4,6 +4,7 @@
 
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
+#import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 #import "../../Shared/Messages/SPKDirectSeenContext.h"
 #import "../../Shared/Stories/SPKStoryContext.h"
 #import "../../Shared/UI/SPKChrome.h"
@@ -33,8 +34,6 @@ static const void *kSPKDirectVisualObservedInputViewAssocKey = &kSPKDirectVisual
 static const void *kSPKDirectVisualHasInputObserverAssocKey = &kSPKDirectVisualHasInputObserverAssocKey;
 static void *kSPKDirectVisualInputAlphaObserverContext = &kSPKDirectVisualInputAlphaObserverContext;
 
-static id SPKKVCObject(id target, NSString *key);
-
 static inline BOOL SPKDirectManualSeenRulesEnabled(void) {
     return [SPKUtils getBoolPref:@"msgs_manual_seen"] || SPKDirectManualSeenThreadCount(NO) > 0;
 }
@@ -43,47 +42,6 @@ static inline BOOL SPKDirectSeenHooksNeeded(void) {
     return SPKDirectManualSeenRulesEnabled() ||
            [SPKUtils getBoolPref:@"msgs_manual_visual_seen"] ||
            [SPKUtils getBoolPref:@"msgs_advance_visual_on_seen"];
-}
-static NSArray *SPKArrayFromCollection(id collection) {
-    if (!collection ||
-        [collection isKindOfClass:[NSDictionary class]] ||
-        [collection isKindOfClass:[NSString class]] ||
-        [collection isKindOfClass:[NSURL class]]) {
-        return nil;
-    }
-
-    if ([collection isKindOfClass:[NSArray class]]) {
-        return collection;
-    }
-
-    if ([collection isKindOfClass:[NSOrderedSet class]]) {
-        return [(NSOrderedSet *)collection array];
-    }
-
-    if ([collection isKindOfClass:[NSSet class]]) {
-        return [(NSSet *)collection allObjects];
-    }
-
-    if ([collection conformsToProtocol:@protocol(NSFastEnumeration)]) {
-        NSMutableArray *array = [NSMutableArray array];
-        for (id item in collection) {
-            [array addObject:item];
-        }
-        return array;
-    }
-
-    return nil;
-}
-
-static id SPKKVCObject(id target, NSString *key) {
-    if (!target || key.length == 0)
-        return nil;
-
-    @try {
-        return [target valueForKey:key];
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
 }
 
 static void SPKPlayButtonTappedHaptic(void) {
@@ -140,18 +98,10 @@ static UIView *SPKDirectOverlayViewFromController(UIViewController *controller) 
     return [overlay isKindOfClass:[UIView class]] ? (UIView *)overlay : nil;
 }
 
-static id SPKDirectCurrentMessageFromController(UIViewController *controller) {
-    if (!controller)
-        return nil;
-
+// The photo or video on screen.
+static id SPKDirectVisualMessageOnScreen(UIViewController *controller) {
     id dataSource = [SPKUtils getIvarForObj:controller name:"_dataSource"];
-    if (!dataSource)
-        dataSource = SPKKVCObject(controller, @"dataSource");
-
-    id message = [SPKUtils getIvarForObj:dataSource name:"_currentMessage"];
-    if (!message)
-        message = SPKKVCObject(dataSource, @"currentMessage");
-    return message;
+    return [SPKUtils getIvarForObj:dataSource name:"currentMessage"] ?: SPKDirectCurrentMessageFromController(controller);
 }
 
 static CGFloat SPKHeightFromFrameLikeObject(id object) {
@@ -267,7 +217,7 @@ static void SPKMarkDirectVisualMessageAsSeen(UIViewController *controller) {
     if (!controller)
         return;
 
-    id message = SPKDirectCurrentMessageFromController(controller);
+    id message = SPKDirectVisualMessageOnScreen(controller);
     if (!message) {
         SPKNotify(kSPKNotificationDirectVisualMarkSeen, @"Message not found", nil, @"error", SPKNotificationToneError);
         return;

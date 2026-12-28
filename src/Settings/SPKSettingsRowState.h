@@ -15,6 +15,11 @@ BOOL SPKSettingsSwitchRowIsOn(SPKSetting *row);
 /// YES when the setting behind the switch is on, even for a switch named after what it shows.
 BOOL SPKSettingsSwitchRowIsActive(SPKSetting *row);
 
+/// Where a row saves its value.
+NSArray<NSString *> *SPKSettingsRowKeys(SPKSetting *row);
+/// YES when a saved value is not the one PrimeGram comes with. A group answers through its choices.
+BOOL SPKSettingsRowIsChanged(SPKSetting *row);
+
 /// The icon of a row, which can follow its setting.
 UIImage *_Nullable SPKSettingsRowIcon(SPKSetting *row);
 /// The value beside the title: a choice, a number, a count or a name.

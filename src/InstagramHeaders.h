@@ -31,7 +31,7 @@
 @class IGDirectCommandSystemViewModel;
 @class IGDirectGatingService;
 @class IGDirectInboxCameraMediaCoordinator;
-@class IGDirectInboxFeatureManager;
+@class IGDirectInboxCameraMediaFeature;
 @class IGDirectInboxHeaderCellViewModel;
 @class IGDirectInboxNavigationHeaderView;
 @class IGDirectInboxSuggestedThreadCellViewModel;
@@ -392,6 +392,7 @@
 
 @interface IGUserSession : NSObject
 @property (readonly, nonatomic) IGUser *user;
+@property (readonly, nonatomic) id audioStatusAnnouncing;
 @end
 
 @interface IGWindow : UIWindow
@@ -438,6 +439,7 @@
 @end
 
 @interface IGDirectInboxHeaderCellViewModel : NSObject
+- (id)identifier;
 - (id)title;
 @end
 
@@ -512,18 +514,27 @@
 - (id)rightAccessoryButtonDelegate;
 @end
 
-@interface IGDirectInboxFeatureManager : NSObject
-- (BOOL)_isChatPeekEligibleForThreadId:(id)threadId;
-- (BOOL)_isChatPeekEligibleForThreadId:(id)threadId experience:(id)experience;
+// Builds the menu of a chat in the inbox, and opens the chat when its preview is tapped.
+@interface _TtC24IGDirectInboxContextMenu35IGDirectInboxContextMenuCoordinator : NSObject
+- (UICollectionView *)collectionView;
+- (id)threadOpener;
 @end
 
-@interface _TtC29IGConsumerSubsDirectChatPeeks35IGDirectInboxChatPeekPreviewHandler : NSObject
-- (id)previewViewControllerForThreadId:(id)threadId userSession:(id)session containerWidth:(double)width;
-- (id)previewViewControllerForThreadId:(id)threadId userSession:(id)session containerWidth:(double)width experience:(id)experience;
+@interface _TtC40IGDirectInboxThreadNavigationCoordinator40IGDirectInboxThreadNavigationCoordinator : NSObject
+- (void)handleThreadNavigationFrom:(id)threadKey threadSubtype:(NSUInteger)threadSubtype;
+@end
+
+@interface IGDirectThreadMetadata : NSObject
+@property (readonly, nonatomic) NSUInteger threadSubtype;
+@end
+
+// A row of the inbox.
+@interface IGDirectInboxThreadCellViewModel : NSObject
+@property (readonly, nonatomic) id threadKey;
+@property (readonly, nonatomic) IGDirectThreadMetadata *threadMetadata;
 @end
 
 @interface _TtC39IGDirectLightweightThreadViewController39IGDirectLightweightThreadViewController : UIViewController
-- (id)initWithUserSession:(id)session threadId:(id)threadId onLoadCompletion:(id)completion;
 - (id)initWithUserSession:(id)session threadId:(id)threadId shouldApplyThreadTheme:(BOOL)shouldApplyThreadTheme onLoadCompletion:(id)completion;
 - (void)setShouldHideHeader:(BOOL)shouldHideHeader;
 - (void)setShouldSkipScrollToNewMessagesSeparator:(BOOL)shouldSkip;
@@ -564,6 +575,19 @@
 @end
 
 // The kind of story preview to open.
+@interface IGStoryTrayController_objc : NSObject
+- (id)initWithUserSession:(id)session
+               dataController:(id)dataController
+                   dataSource:(id)dataSource
+               loggingContext:(id)loggingContext
+              loggingDelegate:(id)loggingDelegate
+                   entryPoint:(long long)entryPoint
+     traySectionConfiguration:(id)sectionConfiguration
+     storyViewerConfiguration:(id)viewerConfiguration
+         controllerDataSource:(id)controllerDataSource
+           controllerDelegate:(id)controllerDelegate;
+@end
+
 @interface _TtC31IGConsumerSubsStoryPeekManaging31IGConsumerSubsStoryPeekModeObjc : NSObject
 + (instancetype)peek;
 @end
@@ -700,7 +724,7 @@
 @end
 
 @interface IGGalleryVideoStickerView : UIView
-- (id)initWithModel:(id)model;
+- (id)initWithModel:(id)model audioStatusAnnouncing:(id)audioStatus;
 @end
 
 @interface IGStoryMediaCompositionEditingViewController : UIViewController
@@ -771,6 +795,12 @@ static UIViewController *_Nonnull topMostController() {
 - (void)_announceForDeviceStateChangesIfNeededForAudioEnabled:(BOOL)enabled reason:(long long)reason;
 @end
 
+// Its replacement, which Instagram turns on account by account.
+@interface _TtC10IGAudioKit28IGModernAudioStatusAnnouncer : NSObject
+- (void)skipColdStartIfApplicationIsActive;
+- (void)didBecomeActive;
+@end
+
 // Settings that Instagram's servers choose for messages.
 @interface IGDirectGatingService : NSObject
 - (long long)activeNowGracePeriod;
@@ -784,9 +814,10 @@ static UIViewController *_Nonnull topMostController() {
 @property (readonly, nonatomic) BOOL isActive;
 @end
 
-// Everyone who is typing, by chat. The whole dictionary is replaced at every change.
+// Everyone who is typing, by chat.
 @interface IGDirectTypingStatusService : NSObject
-@property (copy) NSDictionary *threadIdToTypingStatuses;
+@property (readonly) NSDictionary *threadIdToTypingStatuses;
+- (void)addListener:(id)listener;
 @end
 
 // The look of the follow button.
@@ -943,6 +974,11 @@ typedef struct {
 // Shows the Instants at the top of the inbox.
 @interface IGDirectInboxCameraMediaCoordinator : NSObject
 - (void)tryShowQuickSnapPeek;
+@end
+
+// Places the Instants at the top of the inbox.
+@interface IGDirectInboxCameraMediaFeature : NSObject
+- (UIViewController *)viewControllerForCameraMediaCoordinator;
 @end
 
 // Swift class; its class methods are @objc thunks, so only ObjC call sites see a hook.

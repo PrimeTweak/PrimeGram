@@ -24,6 +24,7 @@ static const void *kSPKStoryAudioLastIconStateAssocKey = &kSPKStoryAudioLastIcon
 static void *kSPKStoryAudioVolumeObserverContext = &kSPKStoryAudioVolumeObserverContext;
 static long long const kSPKStoryAudioUserToggleReason = 1;
 static long long const kSPKStoryAudioAnnouncerBroadcastReason = 0;
+static long long const kSPKStoryAudioStickyStateReason = 5; // the value Instagram's own button uses
 
 extern "C" void MSHookMessageEx(Class cls, SEL sel, IMP replacement, IMP *result);
 
@@ -48,7 +49,6 @@ static __weak UIViewController *sSPKStoryAudioActiveViewer = nil;
 static __weak id sSPKStoryAudioScopedAnnouncer = nil;
 static BOOL sSPKStoryAudioHasCapturedGlobalState = NO;
 static BOOL sSPKStoryAudioCapturedGlobalEnabled = NO;
-static BOOL sSPKStoryAudioHasCapturedStickyState = NO;
 static long long sSPKStoryAudioCapturedStickyState = 0;
 static BOOL sSPKStoryAudioDidOverrideGlobalState = NO;
 
@@ -70,15 +70,6 @@ static BOOL SPKStoryAudioWriteBoolIvar(id object, const char *name, BOOL value) 
     return YES;
 }
 
-static BOOL SPKStoryAudioReadIntegerIvar(id object, const char *name, long long *value) {
-    Ivar ivar = object ? class_getInstanceVariable([object class], name) : NULL;
-    if (!ivar || !value)
-        return NO;
-    ptrdiff_t offset = ivar_getOffset(ivar);
-    *value = *(long long *)((uint8_t *)(__bridge void *)object + offset);
-    return YES;
-}
-
 static BOOL SPKStoryAudioWriteIntegerIvar(id object, const char *name, long long value) {
     Ivar ivar = object ? class_getInstanceVariable([object class], name) : NULL;
     if (!ivar)
@@ -88,16 +79,10 @@ static BOOL SPKStoryAudioWriteIntegerIvar(id object, const char *name, long long
     return YES;
 }
 
-static id SPKStoryAudioGlobalAnnouncer(void) {
-    Class announcerClass = NSClassFromString(@"IGAudioStatusAnnouncer");
-    SEL sharedSelector = @selector(sharedInstance);
-    if (![announcerClass respondsToSelector:sharedSelector])
-        return nil;
-    @try {
-        return ((id (*)(id, SEL))objc_msgSend)(announcerClass, sharedSelector);
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+// Instagram remembers one sound state: 0 not chosen, 1 muted, 2 with sound.
+static long long SPKStoryAudioStickyState(id announcer) {
+    SEL selector = @selector(stickySoundState);
+    return [announcer respondsToSelector:selector] ? ((long long (*)(id, SEL))objc_msgSend)(announcer, selector) : 0;
 }
 
 static BOOL SPKStoryAudioGlobalEnabled(id announcer, BOOL *enabled) {
@@ -132,6 +117,20 @@ static void SPKStoryAudioBroadcastGlobalState(id announcer, BOOL enabled) {
     }
 }
 
+static BOOL SPKStoryAudioSetGlobalState(id announcer, BOOL enabled, long long stickyState) {
+    if (SPKStoryAudioWriteBoolIvar(announcer, "_audioEnabled", enabled)) {
+        SPKStoryAudioWriteIntegerIvar(announcer, "_stickySoundState", stickyState);
+        SPKStoryAudioBroadcastGlobalState(announcer, enabled);
+        return YES;
+    }
+    // Instagram's newer sound object tells the players by itself.
+    SEL setter = @selector(setStickySoundState:forReason:);
+    if (![announcer respondsToSelector:setter])
+        return NO;
+    ((void (*)(id, SEL, long long, long long))objc_msgSend)(announcer, setter, stickyState, kSPKStoryAudioStickyStateReason);
+    return YES;
+}
+
 static void SPKStoryAudioEndScopedSession(UIViewController *viewerController);
 
 static void SPKStoryAudioBeginScopedSession(UIViewController *viewerController) {
@@ -142,7 +141,7 @@ static void SPKStoryAudioBeginScopedSession(UIViewController *viewerController) 
     if (sSPKStoryAudioHasCapturedGlobalState)
         SPKStoryAudioEndScopedSession(sSPKStoryAudioActiveViewer);
 
-    id announcer = SPKStoryAudioGlobalAnnouncer();
+    id announcer = [SPKUtils soundStatusAnnouncer];
     BOOL enabled = NO;
     if (!announcer || !SPKStoryAudioGlobalEnabled(announcer, &enabled))
         return;
@@ -151,9 +150,7 @@ static void SPKStoryAudioBeginScopedSession(UIViewController *viewerController) 
     sSPKStoryAudioScopedAnnouncer = announcer;
     sSPKStoryAudioHasCapturedGlobalState = YES;
     sSPKStoryAudioCapturedGlobalEnabled = enabled;
-    sSPKStoryAudioHasCapturedStickyState = SPKStoryAudioReadIntegerIvar(announcer,
-                                                                        "_stickySoundState",
-                                                                        &sSPKStoryAudioCapturedStickyState);
+    sSPKStoryAudioCapturedStickyState = SPKStoryAudioStickyState(announcer);
     sSPKStoryAudioDidOverrideGlobalState = NO;
 }
 
@@ -166,12 +163,10 @@ static BOOL SPKStoryAudioSetScopedGlobalState(UIView *overlayView, BOOL enabled)
         return NO;
 
     id announcer = sSPKStoryAudioScopedAnnouncer;
-    if (!announcer || !SPKStoryAudioWriteBoolIvar(announcer, "_audioEnabled", enabled))
+    if (!announcer || !SPKStoryAudioSetGlobalState(announcer, enabled, enabled ? 2 : 1))
         return NO;
 
-    SPKStoryAudioWriteIntegerIvar(announcer, "_stickySoundState", enabled ? 2 : 1);
     sSPKStoryAudioDidOverrideGlobalState = YES;
-    SPKStoryAudioBroadcastGlobalState(announcer, enabled);
     return SPKStoryAudioReadEnabled(overlayView) == enabled;
 }
 
@@ -183,22 +178,14 @@ static void SPKStoryAudioEndScopedSession(UIViewController *viewerController) {
 
     id announcer = sSPKStoryAudioScopedAnnouncer;
     if (sSPKStoryAudioDidOverrideGlobalState && announcer) {
-        BOOL wroteEnabled = SPKStoryAudioWriteBoolIvar(announcer,
-                                                       "_audioEnabled",
-                                                       sSPKStoryAudioCapturedGlobalEnabled);
-        if (sSPKStoryAudioHasCapturedStickyState) {
-            SPKStoryAudioWriteIntegerIvar(announcer,
-                                          "_stickySoundState",
-                                          sSPKStoryAudioCapturedStickyState);
-        }
-        if (wroteEnabled)
-            SPKStoryAudioBroadcastGlobalState(announcer, sSPKStoryAudioCapturedGlobalEnabled);
+        SPKStoryAudioSetGlobalState(announcer,
+                                    sSPKStoryAudioCapturedGlobalEnabled,
+                                    sSPKStoryAudioCapturedStickyState);
     }
 
     sSPKStoryAudioActiveViewer = nil;
     sSPKStoryAudioScopedAnnouncer = nil;
     sSPKStoryAudioHasCapturedGlobalState = NO;
-    sSPKStoryAudioHasCapturedStickyState = NO;
     sSPKStoryAudioDidOverrideGlobalState = NO;
 }
 
@@ -212,9 +199,7 @@ static void SPKStoryAudioUpdateCapturedGlobalStateForExternalChange(id announcer
     if (!SPKStoryAudioGlobalEnabled(announcer, &enabled))
         return;
     sSPKStoryAudioCapturedGlobalEnabled = enabled;
-    sSPKStoryAudioHasCapturedStickyState = SPKStoryAudioReadIntegerIvar(announcer,
-                                                                        "_stickySoundState",
-                                                                        &sSPKStoryAudioCapturedStickyState);
+    sSPKStoryAudioCapturedStickyState = SPKStoryAudioStickyState(announcer);
 }
 
 static NSHashTable<UIView *> *SPKStoryAudioLiveOverlays(void) {

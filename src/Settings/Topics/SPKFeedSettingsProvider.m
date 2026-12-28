@@ -45,6 +45,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                               defaultsKey:@"feed_long_press_expand"];
     rows.holdFullScreen.helpText = @"Hold any photo or video of the feed.";
     SPKSettingApplyState(rows.holdFullScreen, @"Hold a photo or video", nil);
+    rows.holdFullScreen.holdPlace = @"A photo or video of the feed";
     rows.holdFullScreen.searchKeywords = @"long press to expand full screen viewer";
 
     NSString *countKeywords = @"hide like comment repost reshare count metrics likes comments reposts shares";
@@ -68,10 +69,6 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
 }
 
 + (SPKSetting *)rootSetting {
-    SPKSetting *homeRefresh = SPKVisibleSwitchSetting(@"Home tab refresh", @"arrow_cw", @"feed_disable_home_refresh", @"disable home tab refresh");
-    homeRefresh.helpText = @"Tapping Home again loads new posts. Off, it only scrolls up.";
-    SPKSettingApplyState(homeRefresh, @"Tapping Home loads new posts", @"Tapping Home only scrolls up");
-
     SPKSetting *keepFeed = SPKSwitchSetting(@"Keep feed when reopening", @"pin", @"feed_disable_bg_refresh");
     keepFeed.helpText = @"The feed stays where you left it when you come back.";
     keepFeed.searchKeywords = @"disable background refresh reload return resume";
@@ -98,7 +95,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
                                ^SPKSettingsPictureView * {
                                    return [[SPKFeedPicture alloc] initWithRows:rows];
                                }),
-        SPKTopicSection(@"Behavior", @[ homeRefresh, keepFeed, saveOnLike ], nil),
+        SPKTopicSection(@"Behavior", @[ keepFeed, saveOnLike ], nil),
         SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceFeed), confirmations ], nil),
     ]);
 }

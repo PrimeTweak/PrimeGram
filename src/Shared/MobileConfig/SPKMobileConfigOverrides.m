@@ -103,20 +103,21 @@ BOOL SPKMobileConfigResolveParams(uint32_t config, const SPKMobileConfigParamSpe
 typedef struct {
     unsigned long long param;
     __unsafe_unretained NSString *prefKey;
-    BOOL isDouble;
+    SPKMobileConfigParamType type;
     BOOL boolValue;
+    long long integerValue;
     double doubleValue;
 } SPKMCOverride;
 
 static SPKMCOverride sSPKMCOverrides[SPK_MC_MAX_OVERRIDES];
 static _Atomic size_t sSPKMCOverrideCount = 0;
 
-static const SPKMCOverride *SPKMCActiveOverride(unsigned long long param, BOOL isDouble) {
+static const SPKMCOverride *SPKMCActiveOverride(unsigned long long param, SPKMobileConfigParamType type) {
     size_t count = atomic_load_explicit(&sSPKMCOverrideCount, memory_order_acquire);
     for (size_t i = 0; i < count; i++) {
         const SPKMCOverride *entry = &sSPKMCOverrides[i];
         // The setting is read only for a feature of the list.
-        if (entry->param != param || entry->isDouble != isDouble)
+        if (entry->param != param || entry->type != type)
             continue;
         if ([SPKUtils getBoolPref:entry->prefKey])
             return entry;
@@ -151,31 +152,65 @@ static id SPKMCBoolBlock(SPKMCReadShape shape, SEL sel, IMP *orig) {
     switch (shape) {
     case SPKMCReadShapePlain:
         return ^BOOL(id self, unsigned long long param) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, NO);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeBool);
             if (entry)
                 return entry->boolValue;
             return ((BOOL (*)(id, SEL, unsigned long long))*orig)(self, sel, param);
         };
     case SPKMCReadShapeDefault:
         return ^BOOL(id self, unsigned long long param, BOOL fallback) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, NO);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeBool);
             if (entry)
                 return entry->boolValue;
             return ((BOOL (*)(id, SEL, unsigned long long, BOOL))*orig)(self, sel, param, fallback);
         };
     case SPKMCReadShapeOptions:
         return ^BOOL(id self, unsigned long long param, id options) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, NO);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeBool);
             if (entry)
                 return entry->boolValue;
             return ((BOOL (*)(id, SEL, unsigned long long, id))*orig)(self, sel, param, options);
         };
     case SPKMCReadShapeOptionsAndDefault:
         return ^BOOL(id self, unsigned long long param, id options, BOOL fallback) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, NO);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeBool);
             if (entry)
                 return entry->boolValue;
             return ((BOOL (*)(id, SEL, unsigned long long, id, BOOL))*orig)(self, sel, param, options, fallback);
+        };
+    }
+    return nil;
+}
+
+static id SPKMCIntegerBlock(SPKMCReadShape shape, SEL sel, IMP *orig) {
+    switch (shape) {
+    case SPKMCReadShapePlain:
+        return ^long long(id self, unsigned long long param) {
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeInteger);
+            if (entry)
+                return entry->integerValue;
+            return ((long long (*)(id, SEL, unsigned long long))*orig)(self, sel, param);
+        };
+    case SPKMCReadShapeDefault:
+        return ^long long(id self, unsigned long long param, long long fallback) {
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeInteger);
+            if (entry)
+                return entry->integerValue;
+            return ((long long (*)(id, SEL, unsigned long long, long long))*orig)(self, sel, param, fallback);
+        };
+    case SPKMCReadShapeOptions:
+        return ^long long(id self, unsigned long long param, id options) {
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeInteger);
+            if (entry)
+                return entry->integerValue;
+            return ((long long (*)(id, SEL, unsigned long long, id))*orig)(self, sel, param, options);
+        };
+    case SPKMCReadShapeOptionsAndDefault:
+        return ^long long(id self, unsigned long long param, id options, long long fallback) {
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeInteger);
+            if (entry)
+                return entry->integerValue;
+            return ((long long (*)(id, SEL, unsigned long long, id, long long))*orig)(self, sel, param, options, fallback);
         };
     }
     return nil;
@@ -185,28 +220,28 @@ static id SPKMCDoubleBlock(SPKMCReadShape shape, SEL sel, IMP *orig) {
     switch (shape) {
     case SPKMCReadShapePlain:
         return ^double(id self, unsigned long long param) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, YES);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeDouble);
             if (entry)
                 return entry->doubleValue;
             return ((double (*)(id, SEL, unsigned long long))*orig)(self, sel, param);
         };
     case SPKMCReadShapeDefault:
         return ^double(id self, unsigned long long param, double fallback) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, YES);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeDouble);
             if (entry)
                 return entry->doubleValue;
             return ((double (*)(id, SEL, unsigned long long, double))*orig)(self, sel, param, fallback);
         };
     case SPKMCReadShapeOptions:
         return ^double(id self, unsigned long long param, id options) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, YES);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeDouble);
             if (entry)
                 return entry->doubleValue;
             return ((double (*)(id, SEL, unsigned long long, id))*orig)(self, sel, param, options);
         };
     case SPKMCReadShapeOptionsAndDefault:
         return ^double(id self, unsigned long long param, id options, double fallback) {
-            const SPKMCOverride *entry = SPKMCActiveOverride(param, YES);
+            const SPKMCOverride *entry = SPKMCActiveOverride(param, SPKMobileConfigParamTypeDouble);
             if (entry)
                 return entry->doubleValue;
             return ((double (*)(id, SEL, unsigned long long, id, double))*orig)(self, sel, param, options, fallback);
@@ -229,20 +264,24 @@ static void SPKMCInstallReadHooks(void) {
     struct {
         const char *selector;
         SPKMCReadShape shape;
-        BOOL isDouble;
+        SPKMobileConfigParamType type;
     } const getters[] = {
-        {"getBool:", SPKMCReadShapePlain, NO},
-        {"getBoolWithoutLogging:", SPKMCReadShapePlain, NO},
-        {"getBool:withDefault:", SPKMCReadShapeDefault, NO},
-        {"getBoolWithoutLogging:withDefault:", SPKMCReadShapeDefault, NO},
-        {"getBool:withOptions:", SPKMCReadShapeOptions, NO},
-        {"getBool:withOptions:withDefault:", SPKMCReadShapeOptionsAndDefault, NO},
-        {"getDouble:", SPKMCReadShapePlain, YES},
-        {"getDoubleWithoutLogging:", SPKMCReadShapePlain, YES},
-        {"getDouble:withDefault:", SPKMCReadShapeDefault, YES},
-        {"getDoubleWithoutLogging:withDefault:", SPKMCReadShapeDefault, YES},
-        {"getDouble:withOptions:", SPKMCReadShapeOptions, YES},
-        {"getDouble:withOptions:withDefault:", SPKMCReadShapeOptionsAndDefault, YES},
+        {"getBool:", SPKMCReadShapePlain, SPKMobileConfigParamTypeBool},
+        {"getBoolWithoutLogging:", SPKMCReadShapePlain, SPKMobileConfigParamTypeBool},
+        {"getBool:withDefault:", SPKMCReadShapeDefault, SPKMobileConfigParamTypeBool},
+        {"getBoolWithoutLogging:withDefault:", SPKMCReadShapeDefault, SPKMobileConfigParamTypeBool},
+        {"getBool:withOptions:", SPKMCReadShapeOptions, SPKMobileConfigParamTypeBool},
+        {"getBool:withOptions:withDefault:", SPKMCReadShapeOptionsAndDefault, SPKMobileConfigParamTypeBool},
+        {"getInt64:", SPKMCReadShapePlain, SPKMobileConfigParamTypeInteger},
+        {"getInt64:withDefault:", SPKMCReadShapeDefault, SPKMobileConfigParamTypeInteger},
+        {"getInt64:withOptions:", SPKMCReadShapeOptions, SPKMobileConfigParamTypeInteger},
+        {"getInt64:withOptions:withDefault:", SPKMCReadShapeOptionsAndDefault, SPKMobileConfigParamTypeInteger},
+        {"getDouble:", SPKMCReadShapePlain, SPKMobileConfigParamTypeDouble},
+        {"getDoubleWithoutLogging:", SPKMCReadShapePlain, SPKMobileConfigParamTypeDouble},
+        {"getDouble:withDefault:", SPKMCReadShapeDefault, SPKMobileConfigParamTypeDouble},
+        {"getDoubleWithoutLogging:withDefault:", SPKMCReadShapeDefault, SPKMobileConfigParamTypeDouble},
+        {"getDouble:withOptions:", SPKMCReadShapeOptions, SPKMobileConfigParamTypeDouble},
+        {"getDouble:withOptions:withDefault:", SPKMCReadShapeOptionsAndDefault, SPKMobileConfigParamTypeDouble},
     };
 
     for (NSString *className in classNames) {
@@ -255,8 +294,18 @@ static void SPKMCInstallReadHooks(void) {
                 continue;
             // Each hook keeps Instagram's own code.
             IMP *orig = (IMP *)calloc(1, sizeof(IMP));
-            id block = getters[i].isDouble ? SPKMCDoubleBlock(getters[i].shape, sel, orig)
-                                           : SPKMCBoolBlock(getters[i].shape, sel, orig);
+            id block = nil;
+            switch (getters[i].type) {
+            case SPKMobileConfigParamTypeBool:
+                block = SPKMCBoolBlock(getters[i].shape, sel, orig);
+                break;
+            case SPKMobileConfigParamTypeInteger:
+                block = SPKMCIntegerBlock(getters[i].shape, sel, orig);
+                break;
+            case SPKMobileConfigParamTypeDouble:
+                block = SPKMCDoubleBlock(getters[i].shape, sel, orig);
+                break;
+            }
             MSHookMessageEx(cls, sel, imp_implementationWithBlock(block), orig);
         }
     }
@@ -290,9 +339,13 @@ static void SPKMCRegister(SPKMCOverride entry) {
 }
 
 void SPKMobileConfigOverrideBool(unsigned long long param, NSString *prefKey, BOOL value) {
-    SPKMCRegister((SPKMCOverride){.param = param, .prefKey = prefKey, .isDouble = NO, .boolValue = value});
+    SPKMCRegister((SPKMCOverride){.param = param, .prefKey = prefKey, .type = SPKMobileConfigParamTypeBool, .boolValue = value});
+}
+
+void SPKMobileConfigOverrideInteger(unsigned long long param, NSString *prefKey, long long value) {
+    SPKMCRegister((SPKMCOverride){.param = param, .prefKey = prefKey, .type = SPKMobileConfigParamTypeInteger, .integerValue = value});
 }
 
 void SPKMobileConfigOverrideDouble(unsigned long long param, NSString *prefKey, double value) {
-    SPKMCRegister((SPKMCOverride){.param = param, .prefKey = prefKey, .isDouble = YES, .doubleValue = value});
+    SPKMCRegister((SPKMCOverride){.param = param, .prefKey = prefKey, .type = SPKMobileConfigParamTypeDouble, .doubleValue = value});
 }

@@ -939,12 +939,6 @@ static BOOL SPKShouldHideTabBarForSingleTab(void) {
 
     return %orig;
 }
-- (void)setIsTabSwipingEnabled:(BOOL)arg1 {
-    if (SPKStabilityGuardIsSafeStartupMode() ||
-        [[SPKUtils getStringPref:@"interface_swipe_tabs"] isEqualToString:@"default"]) {
-        %orig;
-    }
-}
 %end
 
 %hook IGHomeFeedHeaderView

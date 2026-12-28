@@ -1,8 +1,10 @@
 #import "SPKTabEditorViewController.h"
 
 #import "../Shared/Navigation/SPKTabConfiguration.h"
+#import "../Shared/Navigation/SPKTabHold.h"
 #import "../Shared/UI/SPKDialog.h"
 #import "../Shared/UI/SPKMediaChrome.h"
+#import "SPKPreferences.h"
 #import "SPKSettingsHelpSheetViewController.h"
 #import "SPKTabBarPicture.h"
 #import "SPKTopicSettingsSupport.h"
@@ -24,9 +26,96 @@ static NSString *SPKTabEditorSwipeTitle(NSString *mode) {
     return @"Default";
 }
 
+NSArray<NSString *> *SPKTabEditorKeys(void) {
+    NSMutableArray<NSString *> *keys = [NSMutableArray arrayWithArray:@[
+        SPKPrefTabLayout, SPKPrefCustomTabOrder, SPKPrefSavedTabCarrier, SPKPrefLaunchTab, SPKPrefSwipeTabs, kSPKPrefInterfaceLiquidGlassTabBarMode,
+        SPKPrefHideTabBarWhenSingle
+    ]];
+    for (NSString *identifier in SPKTabEditableIdentifiers())
+        [keys addObject:SPKTabHidePreferenceKey(identifier)];
+    return keys;
+}
+
+#pragma mark - Settings that apply right away
+
+// What a tab opens when it is held, among the tabs that `tabs` returns.
+static SPKSetting *SPKTabHoldSetting(NSString *title, NSString *iconName, NSString *identifier, NSArray<NSString *> * (^tabs)(void)) {
+    NSArray<UICommand *> *choices = @[
+        SPKChoiceCommand(@"PrimeGram", nil, @"", SPKTabHoldPrimeGram, NO),
+        SPKChoiceCommand(@"Library", nil, @"", SPKTabHoldLibrary, NO),
+        SPKChoiceCommand(@"Gallery", nil, @"", SPKTabHoldGallery, NO),
+        SPKChoiceCommand(@"Copied link", nil, @"", SPKTabHoldCopiedLink, NO),
+        SPKChoiceCommand(@"Instagram", nil, @"", SPKTabHoldInstagram, NO)
+    ];
+    SPKSetting *row = [SPKSetting menuCellWithTitle:title icon:SPKSettingsIcon(iconName) menu:[UIMenu menuWithChildren:choices]];
+    row.defaultsKey = SPKTabHoldPreferenceKey(identifier);
+    row.holdPlace = [NSString stringWithFormat:@"The %@ tab", title];
+    row.searchKeywords = @"hold a tab long press shortcut quick access open settings primegram gallery library copied link clipboard paste url";
+    row.menuValueProvider = ^NSString * {
+        return SPKTabHoldChoices(tabs())[identifier];
+    };
+    row.menuChangeHandler = ^(NSString *value) {
+        SPKSetTabHoldChoice(value, identifier, tabs());
+    };
+    return row;
+}
+
+static NSDictionary *SPKTabHoldSection(NSArray<SPKSetting *> *tabRows, NSArray<NSString *> * (^tabs)(void)) {
+    SPKSetting *usernames = SPKSwitchSetting(@"Copied usernames too", @"mention", @"interface_open_clipboard_username");
+    usernames.helpText = @"Copied link also opens the profile of a username you copied.";
+    SPKSettingApplyState(usernames, @"Opens the profile you copied", nil);
+    usernames.searchKeywords = @"open clipboard copied username handle profile paste long press";
+    SPKSettingsApplyCondition(@[ usernames ], @"Choose Copied link for a tab", ^BOOL {
+        return [SPKTabHoldChoices(tabs()).allValues containsObject:SPKTabHoldCopiedLink];
+    });
+
+    SPKSetting *haptics = SPKSwitchSetting(@"Shortcut haptics", @"haptics", @"tools_shortcut_haptics");
+    haptics.icon = SPKSettingsHapticsIcon();
+    haptics.helpText = @"A light tap when a shortcut opens.";
+    SPKSettingApplyState(haptics, @"A light tap with each shortcut", nil);
+    haptics.searchKeywords = @"vibration feedback shortcut";
+
+    return SPKTopicSection(@"Hold a tab", [tabRows arrayByAddingObjectsFromArray:@[ usernames, haptics ]],
+                           @"Library is a menu: Gallery, Downloads, Deleted messages and Profile analyzer. Copied link opens the Instagram "
+                           @"link you copied. Instagram keeps its own, such as your accounts on Profile. When you hide the tab that opens "
+                           @"PrimeGram, the first tab takes over.");
+}
+
+static NSDictionary *SPKTapAgainSection(void) {
+    SPKSetting *home = SPKVisibleSwitchSetting(@"Home tab refresh", @"arrow_cw", @"feed_disable_home_refresh", @"disable home tab refresh");
+    home.helpText = @"Tapping Home again loads new posts. Off, it only scrolls up.";
+    SPKSettingApplyState(home, @"Tapping Home loads new posts", @"Tapping Home only scrolls up");
+
+    SPKSetting *reels = SPKVisibleSwitchSetting(@"Reels tab refresh", @"arrow_cw", @"reels_disable_tab_refresh", @"disable reels tab refresh");
+    reels.helpText = @"Tapping Reels again loads new ones. Off, it does nothing.";
+    SPKSettingApplyState(reels, @"Tapping Reels loads new ones", @"Tapping Reels changes nothing");
+    return SPKTopicSection(@"Tap again", @[ home, reels ], nil);
+}
+
+static SPKSetting *SPKSwipeUpSetting(void) {
+    SPKSetting *swipeUp = SPKSwitchSetting(@"Swipe up to switch account", @"user_circle", @"interface_swipe_up_accounts");
+    swipeUp.helpText = @"On the tab bar, to see your accounts.";
+    swipeUp.searchKeywords = @"account switcher gesture change profile multiple accounts";
+    return SPKSettingApplyState(swipeUp, @"On the tab bar", nil);
+}
+
+NSArray *SPKTabEditorSearchSections(void) {
+    NSArray<NSString *> * (^tabs)(void) = ^{
+        return SPKTabsOnScreen();
+    };
+    NSString *savedCarrier = SPKEffectiveSavedCarrier();
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    for (NSString *tab in tabs()) {
+        NSString *shown = [tab isEqualToString:savedCarrier] ? SPKTabIdentifierSaved : tab;
+        [rows addObject:SPKTabHoldSetting(SPKTabTitle(shown), SPKTabIconName(shown), tab, tabs)];
+    }
+    return @[ SPKTabHoldSection(rows, tabs), SPKTapAgainSection(), SPKTopicSection(@"Bar", @[ SPKSwipeUpSetting() ], nil) ];
+}
+
 #pragma mark - Editor
 
-// Changes wait for the check at the top, since the tab bar is only built when Instagram opens.
+// What needs a restart waits for the check at the top, since the tab bar is only built when
+// Instagram opens.
 @interface SPKTabEditorViewController () <SPKTabBarPictureDelegate>
 @property (nonatomic, strong) SPKTabBarPicture *picture;
 
@@ -35,6 +124,7 @@ static NSString *SPKTabEditorSwipeTitle(NSString *mode) {
 @property (nonatomic, strong) NSMutableSet<NSString *> *hidden;
 @property (nonatomic, copy) NSString *launchTab;
 @property (nonatomic, copy) NSString *swipeMode;
+@property (nonatomic, copy) NSString *scrollingMode;
 @property (nonatomic, copy) NSString *savedCarrier;
 @property (nonatomic) BOOL hidesTabBarWhenSingle;
 @property (nonatomic, copy) NSDictionary *persistedSnapshot;
@@ -151,7 +241,8 @@ static NSString *SPKTabEditorSwipeTitle(NSString *mode) {
         [rows addObject:row];
     };
     explain(@"How it works", SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular),
-            @"Nothing changes until you tap the check. The dot is the tab Instagram opens on.");
+            @"Hidden tabs, their order, Launch tab, Swipe between tabs and When scrolling change once you tap the check. The dot is the tab "
+            @"Instagram opens on.");
     explain(@"Default", SPKSettingsIcon(@"app"), @"Instagram decides the order.");
     explain(@"Custom", SPKSettingsIcon(@"edit"), @"Your own order. Only this one can have Saved, in the place of a hidden tab.");
     explain(@"Classic", SPKSettingsIcon(@"history"), @"Messages at the top of the feed, and Create as a tab.");
@@ -180,13 +271,14 @@ static NSString *SPKTabEditorStoredString(NSString *key) {
 }
 
 static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSet *hidden, NSString *launch,
-                                          NSString *swipe, NSString *saved, BOOL hidesBar) {
+                                          NSString *swipe, NSString *scrolling, NSString *saved, BOOL hidesBar) {
     return @{
         @"layout" : layout ?: SPKTabLayoutDefault,
         @"order" : order ?: @[],
         @"hidden" : [hidden.allObjects sortedArrayUsingSelector:@selector(compare:)] ?: @[],
         @"launch" : launch ?: @"default",
         @"swipe" : swipe ?: @"default",
+        @"scrolling" : scrolling ?: @"default",
         @"saved" : saved ?: SPKTabSavedCarrierNone,
         @"hidesBar" : @(hidesBar),
     };
@@ -194,7 +286,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 
 - (NSDictionary *)spk_snapshot {
     return SPKTabEditorSnapshot(self.layoutMode, [self.order copy], self.hidden, self.launchTab, self.swipeMode,
-                                self.savedCarrier, self.hidesTabBarWhenSingle);
+                                self.scrollingMode, self.savedCarrier, self.hidesTabBarWhenSingle);
 }
 
 - (NSDictionary *)spk_storedSnapshot {
@@ -208,6 +300,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
                                 hidden,
                                 SPKTabEditorStoredString(SPKPrefLaunchTab),
                                 SPKTabEditorStoredString(SPKPrefSwipeTabs),
+                                SPKTabEditorStoredString(kSPKPrefInterfaceLiquidGlassTabBarMode),
                                 SPKNormalizedSavedCarrier(SPKPreferenceObjectForKey(SPKPrefSavedTabCarrier)),
                                 SPKTabEditorStoredBool(SPKPrefHideTabBarWhenSingle));
 }
@@ -219,6 +312,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     self.hidden = [NSMutableSet setWithArray:stored[@"hidden"]];
     self.launchTab = stored[@"launch"];
     self.swipeMode = stored[@"swipe"];
+    self.scrollingMode = stored[@"scrolling"];
     self.savedCarrier = stored[@"saved"];
     self.hidesTabBarWhenSingle = [stored[@"hidesBar"] boolValue];
     self.persistedSnapshot = stored;
@@ -309,7 +403,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 #pragma mark Sections
 
 - (NSArray *)spk_sections {
-    NSMutableArray<SPKSetting *> *rows = [NSMutableArray arrayWithObjects:[self spk_launchRow], [self spk_swipeRow], nil];
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray arrayWithObjects:[self spk_launchRow], [self spk_swipeRow], [self spk_scrollingRow], SPKSwipeUpSetting(), nil];
     if ([[self spk_singleVisibleTab] isEqualToString:SPKTabIdentifierDirect])
         [rows addObject:[self spk_showTabBarRow]];
 
@@ -326,7 +420,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         discard.userInfo = @{@"hidesDisclosure" : @YES};
         [actions addObject:discard];
     }
-    SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset to default"
+    SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset the tabs"
                                                subtitle:nil
                                                    icon:SPKSettingsIcon(@"arrow_ccw")
                                                  action:^{
@@ -335,7 +429,31 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     reset.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     reset.userInfo = @{@"hidesDisclosure" : @YES};
     [actions addObject:reset];
-    return @[ SPKTopicSection(@"", rows, nil), SPKTopicSection(@"", actions, nil) ];
+    return @[ [self spk_holdSection], SPKTapAgainSection(), SPKTopicSection(@"Bar", rows, nil), SPKTopicSection(@"", actions, nil) ];
+}
+
+// The tabs that can be held once the changes are applied. Saved is held where it stands.
+- (NSArray<NSString *> *)spk_heldTabs {
+    NSMutableArray<NSString *> *tabs = [NSMutableArray array];
+    for (NSString *identifier in [self spk_tabIdentifiers]) {
+        if (![self spk_isHidden:identifier])
+            [tabs addObject:[identifier isEqualToString:SPKTabIdentifierSaved] ? self.savedCarrier : identifier];
+    }
+    return tabs;
+}
+
+- (NSDictionary *)spk_holdSection {
+    __weak typeof(self) weakSelf = self;
+    NSArray<NSString *> * (^tabs)(void) = ^NSArray<NSString *> * {
+        return [weakSelf spk_heldTabs] ?: @[];
+    };
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    for (NSString *identifier in [self spk_heldTabs]) {
+        BOOL isSaved = [self.hidden containsObject:identifier];
+        NSString *shown = isSaved ? SPKTabIdentifierSaved : identifier;
+        [rows addObject:SPKTabHoldSetting(SPKTabTitle(shown), SPKTabIconName(shown), identifier, tabs)];
+    }
+    return SPKTabHoldSection(rows, tabs);
 }
 
 // A choice that waits for Apply, like the others.
@@ -388,6 +506,25 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
                                    }];
 }
 
+// Works only with the glass tab bar.
+- (SPKSetting *)spk_scrollingRow {
+    SPKSetting *row = [SPKSetting menuCellWithTitle:@"When scrolling" icon:SPKSettingsIcon(@"arrow_down") menu:SPKLiquidGlassTabBarStateMenu()];
+    row.helpText = @"What the tab bar does as you scroll. Default follows Instagram.";
+    row.enabledProvider = ^BOOL {
+        return ![SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass];
+    };
+    row.requirementText = @"Turn on Liquid Glass";
+    __weak typeof(self) weakSelf = self;
+    row.menuValueProvider = ^NSString * {
+        return weakSelf.scrollingMode;
+    };
+    row.menuChangeHandler = ^(NSString *value) {
+        weakSelf.scrollingMode = value;
+        [weakSelf spk_reload];
+    };
+    return row;
+}
+
 // Only offered when Messages is the one tab left.
 - (SPKSetting *)spk_showTabBarRow {
     SPKSetting *row = SPKSwitchSetting(@"Tab bar", @"interface", @"");
@@ -422,6 +559,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     [self.hidden removeAllObjects];
     self.launchTab = @"default";
     self.swipeMode = @"default";
+    self.scrollingMode = @"default";
     self.savedCarrier = SPKTabSavedCarrierNone;
     self.hidesTabBarWhenSingle = NO;
     [self spk_reload];
@@ -450,6 +588,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         SPKPreferenceSetObject(@([self.hidden containsObject:identifier]), SPKTabHidePreferenceKey(identifier));
     SPKPreferenceSetObject(self.launchTab, SPKPrefLaunchTab);
     SPKPreferenceSetObject(self.swipeMode, SPKPrefSwipeTabs);
+    SPKPreferenceSetObject(self.scrollingMode, kSPKPrefInterfaceLiquidGlassTabBarMode);
     SPKPreferenceSetObject(self.savedCarrier, SPKPrefSavedTabCarrier);
     SPKPreferenceSetObject(@(self.hidesTabBarWhenSingle), SPKPrefHideTabBarWhenSingle);
     // The restart can close the app, so the values are saved first.

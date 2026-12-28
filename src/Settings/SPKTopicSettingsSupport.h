@@ -21,6 +21,10 @@ NSDictionary *SPKTopicSection(NSString *header, NSArray *rows, NSString *_Nullab
 /// The rows drawn by the picture. The search and backups still see them. `sharedRows` belong to
 /// another page.
 NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSettingsPictureView * (^makePicture)(void));
+/// Rows that belong to one screen of the picture, and only show with it. `header` is for the
+/// search: the control of the picture already names them.
+NSDictionary *SPKTopicSceneSection(NSUInteger scene, NSString *header, NSArray *rows);
+FOUNDATION_EXPORT NSString *const SPKTopicSectionSceneKey;
 /// The rows of a picture section.
 FOUNDATION_EXPORT NSString *const SPKTopicSectionPictureKey;
 FOUNDATION_EXPORT NSString *const SPKTopicSectionSharedRowsKey;
@@ -89,7 +93,6 @@ UIMenu *SPKAutoSaveDestinationMenu(void);
 UIMenu *SPKAutoSaveVideoQualityMenu(void);
 UIMenu *SPKAutoSavePhotoQualityMenu(void);
 UIMenu *SPKAutoSaveFilterModeMenu(NSString *filterModeKey, NSString *subjectPlural);
-UIMenu *SPKGalleryShortcutTargetMenu(void);
 UIMenu *SPKCommentSortModeMenu(void);
 
 /// The screen on top, where a dialog can open.

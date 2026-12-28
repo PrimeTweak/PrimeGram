@@ -5,7 +5,7 @@
 #import "SPKStabilityGuard.h"
 
 // The Instagram version this PrimeGram is made for. Changes with each update.
-static NSInteger const kSPKTestedInstagramVersion = 457;
+static NSInteger const kSPKTestedInstagramVersion = 460;
 static NSString *const kSPKWarnedInstagramVersionKey = @"app_last_unsupported_version";
 
 void SPKPresentVersionWarningIfNeeded(void) {

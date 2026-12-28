@@ -417,7 +417,7 @@ static NSArray *spkSundialFilterAndLimit(NSArray *list, id dataSource) {
 
 // The "Suggested for you" text at the end of the feed.
 %hook IGEndOfFeedDemarcatorCellTopOfFeed
-- (void)configureWithViewConfig:(id)arg1 {
+- (void)configureWithViewConfig:(id)arg1 mediaConsumerRoot:(id)arg2 {
     %orig;
 
     if ([SPKUtils getBoolPref:@"feed_hide_suggested_posts"]) {

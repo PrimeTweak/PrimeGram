@@ -52,19 +52,34 @@ static void SPKInstantsDetachInboxCard(UIViewController *inbox) {
         return SPKInstantsDetachInboxCard(self);
     %orig;
 }
+%end
+%end
 
-- (void)networkingCoordinator_layoutQuickSnapPeekIfNeeded {
-    SPKInstantsRememberInbox(self);
-    if (SPKInstantsHideInInboxEnabled())
-        return SPKInstantsDetachInboxCard(self);
-    %orig;
+// Places the Instants while the inbox scrolls.
+static BOOL SPKInstantsHideFromFeature(IGDirectInboxCameraMediaFeature *feature) {
+    UIViewController *inbox = [feature viewControllerForCameraMediaCoordinator];
+    SPKInstantsRememberInbox(inbox);
+    if (!SPKInstantsHideInInboxEnabled())
+        return NO;
+    SPKInstantsDetachInboxCard(inbox);
+    return YES;
 }
 
-- (void)cameraMediaLayoutQuickSnapPeekIfNeeded {
-    SPKInstantsRememberInbox(self);
-    if (SPKInstantsHideInInboxEnabled())
-        return SPKInstantsDetachInboxCard(self);
-    %orig;
+%group SPKInstantsHideInInboxFeatureHooks
+%hook IGDirectInboxCameraMediaFeature
+- (void)tryShowQuickSnapPeek {
+    if (!SPKInstantsHideFromFeature(self))
+        %orig;
+}
+
+- (void)layoutQuickSnapPeekIfNeeded {
+    if (!SPKInstantsHideFromFeature(self))
+        %orig;
+}
+
+- (void)cameraMediaCoordinator_layoutQuickSnapPeekIfNeeded {
+    if (!SPKInstantsHideFromFeature(self))
+        %orig;
 }
 %end
 %end
@@ -90,21 +105,19 @@ static void SPKInstantsDetachInboxCard(UIViewController *inbox) {
 %end
 %end
 
-static BOOL SPKInstantsInboxClassHasPeek(Class cls) {
-    return cls && class_getInstanceMethod(cls, @selector(tryShowQuickSnapPeek)) &&
-           class_getInstanceMethod(cls, @selector(networkingCoordinator_layoutQuickSnapPeekIfNeeded)) &&
-           class_getInstanceMethod(cls, @selector(cameraMediaLayoutQuickSnapPeekIfNeeded));
-}
-
 extern "C" void SPKInstallInstantsHideInInboxHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         // Nothing to do without this part of the inbox.
         Class inbox = SPKDirectInboxClass();
-        if (SPKInstantsInboxClassHasPeek(inbox))
+        if (class_getInstanceMethod(inbox, @selector(tryShowQuickSnapPeek)))
             %init(SPKInstantsHideInInboxHooks, IGDirectInboxSwiftViewController = inbox);
 
-        Class coordinator = SPKResolveIGClass(@"IGDirectInboxViewControllerSwift.IGDirectInboxCameraMediaCoordinator");
+        Class feature = SPKResolveIGClass(@"IGDirectInboxCameraMedia.IGDirectInboxCameraMediaFeature");
+        if (class_getInstanceMethod(feature, @selector(layoutQuickSnapPeekIfNeeded)))
+            %init(SPKInstantsHideInInboxFeatureHooks, IGDirectInboxCameraMediaFeature = feature);
+
+        Class coordinator = SPKResolveIGClass(@"IGDirectInboxCameraMedia.IGDirectInboxCameraMediaCoordinator");
         if (coordinator && class_getInstanceMethod(coordinator, @selector(tryShowQuickSnapPeek)))
             %init(SPKInstantsHideInInboxCoordinatorHooks, IGDirectInboxCameraMediaCoordinator = coordinator);
 

@@ -9,6 +9,7 @@
 + (NSArray<SPKSetting *> *)copyRows {
     SPKSetting *copyText = SPKSwitchSetting(@"Hold text to copy", @"text", @"general_copy_text");
     copyText.helpText = @"Any text in Instagram, without the hashtags at the end.";
+    copyText.holdPlace = @"Any text";
     copyText.searchKeywords = @"copy text long press clipboard select caption";
     SPKSettingApplyState(copyText, @"Works on any text", nil);
 
@@ -19,6 +20,7 @@
 
     SPKSetting *holdSend = SPKSwitchSetting(@"Hold Send to copy link", @"link", @"general_hold_send_copy_link");
     holdSend.helpText = @"Hold the send button to copy the link of a post or reel.";
+    holdSend.holdPlace = @"The send button of a post or reel";
     holdSend.searchKeywords = @"long press share button post link hold send";
     SPKSettingApplyState(holdSend, @"Hold Send on a post or reel", nil);
     return @[ copyText, stripTracking, holdSend ];
@@ -40,6 +42,7 @@
 + (NSArray<SPKSetting *> *)shareSheetRows {
     SPKSetting *pinRecipients = SPKSwitchSetting(@"Pin recipients", @"pin", @"general_share_sheet_pins");
     pinRecipients.helpText = @"Hold someone in the share sheet to keep them first, and again to remove them. Groups have their own button.";
+    pinRecipients.holdPlace = @"Someone in the share sheet";
     pinRecipients.searchKeywords = @"share sheet pin top favorite recipients send";
     SPKSettingApplyState(pinRecipients, @"Hold someone to keep them first", @"Back to Instagram's order");
 

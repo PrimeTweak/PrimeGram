@@ -10,21 +10,6 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
 
 %group SPKShhConfirmHooks
 
-%hook IGDirectBottomSwipeableScrollManager
-- (id)initWithKeyboardVisibleSwipeThreshold:(double)arg1
-               keyboardHiddenSwipeThreshold:(double)arg2
-                           keyboardObserver:(id)arg3
-                       enableHapticFeedback:(BOOL)arg4
-                                launcherSet:(id)arg5 {
-    if (SPKBlockDisappearingSwipeUpEnabled()) {
-        return nil;
-    }
-
-    return %orig;
-}
-
-%end
-
 %hook IGDirectThreadViewBottomSwipeFeatureController
 // Instagram creates this object another way for some accounts. Without it, the swipe does
 // nothing.
@@ -55,19 +40,6 @@ static inline BOOL SPKHideVanishScreenshotEnabled(void) {
 %end
 
 %hook IGDirectThreadViewMessageListFeatureController
-- (void)messageListViewControllerDidToggleShhMode:(id)arg1 {
-    if ([SPKUtils getBoolPref:@"msgs_confirm_vanish_mode"]) {
-        [SPKUtils
-            showConfirmation:^(void) {
-                %orig;
-            }
-                       title:@"Change disappearing messages"
-                     message:@"Both sides see the change, and it applies to what is sent from now on."];
-    } else {
-        return %orig;
-    }
-}
-
 - (void)messageListViewControllerDidTakeScreenshot:(id)arg1 isRecording:(BOOL)arg2 productType:(NSInteger)arg3 {
     if (SPKHideVanishScreenshotEnabled()) {
         return;
@@ -88,8 +60,10 @@ void SPKInstallShhConfirmHooksIfNeeded(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class scrollManager = SPKResolveIGClass(@"IGDirectThreadViewBottomSwipeFeatureController.IGDirectBottomSwipeableScrollManager");
         Class bottomSwipeController = SPKResolveIGClass(@"IGDirectThreadViewBottomSwipeFeatureController.IGDirectThreadViewBottomSwipeFeatureController");
-        %init(SPKShhConfirmHooks, IGDirectBottomSwipeableScrollManager = scrollManager, IGDirectThreadViewBottomSwipeFeatureController = bottomSwipeController);
+        Class messageListController = SPKResolveIGClass(@"IGDirectThreadViewMessageListFeatureController.IGDirectThreadViewMessageListFeatureController");
+        %init(SPKShhConfirmHooks,
+              IGDirectThreadViewBottomSwipeFeatureController = bottomSwipeController,
+              IGDirectThreadViewMessageListFeatureController = messageListController);
     });
 }

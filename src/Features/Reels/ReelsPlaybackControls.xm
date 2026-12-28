@@ -144,7 +144,7 @@ static UIGestureRecognizer *SPKReelsPlaybackSingleTapRecognizer(id gestureContro
 /// Pauses or plays the way a tap does, so Instagram shows its paused look. NO when a tap does
 /// something else, such as muting.
 static BOOL SPKReelsPlaybackToggleThroughTap(UICollectionViewCell *cell) {
-    id sectionController = SPKReelsPlaybackSend(cell, @"delegate");
+    id sectionController = SPKSundialSectionController(cell);
     id configuration = SPKReelsPlaybackSend(sectionController, @"playbackControlsTestConfiguration")
                            ?: [SPKUtils getIvarForObj:sectionController name:"_playbackControlsTestConfiguration"];
     SEL tapToPauseEnabled = NSSelectorFromString(@"tapToPauseEnabled");

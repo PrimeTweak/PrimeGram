@@ -9,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 typedef NS_ENUM(uint16_t, SPKMobileConfigParamType) {
     SPKMobileConfigParamTypeBool = 1,
+    SPKMobileConfigParamTypeInteger = 2,
     SPKMobileConfigParamTypeDouble = 4,
 };
 
@@ -27,6 +28,7 @@ BOOL SPKMobileConfigResolveParams(uint32_t config, const SPKMobileConfigParamSpe
 
 // Gives this answer while `prefKey` is on. Read each time.
 void SPKMobileConfigOverrideBool(unsigned long long param, NSString *prefKey, BOOL value);
+void SPKMobileConfigOverrideInteger(unsigned long long param, NSString *prefKey, long long value);
 void SPKMobileConfigOverrideDouble(unsigned long long param, NSString *prefKey, double value);
 
 #ifdef __cplusplus

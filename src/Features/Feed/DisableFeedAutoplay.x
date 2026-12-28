@@ -27,13 +27,13 @@ static id spk_feedAutoplayInit3(id self, SEL _cmd, BOOL shouldDisable, BOOL shou
     return orig_feedAutoplayInit3(self, _cmd, shouldDisable, shouldClearStale, bypassForVoiceover);
 }
 
-static id (*orig_feedAutoplayInit5)(id, SEL, BOOL, BOOL, BOOL, BOOL, id);
-static id spk_feedAutoplayInit5(id self, SEL _cmd, BOOL shouldDisable, BOOL shouldClearStale, BOOL bypassForVoiceover, BOOL overrideThresholds, id config) {
+static id (*orig_feedAutoplayInit6)(id, SEL, BOOL, BOOL, BOOL, BOOL, id, id);
+static id spk_feedAutoplayInit6(id self, SEL _cmd, BOOL shouldDisable, BOOL shouldClearStale, BOOL bypassForVoiceover, BOOL overrideThresholds, id config, id blocksPlayback) {
     if ([SPKUtils getBoolPref:@"feed_disable_autoplay"]) {
         shouldDisable = YES;
         shouldClearStale = NO;
     }
-    return orig_feedAutoplayInit5(self, _cmd, shouldDisable, shouldClearStale, bypassForVoiceover, overrideThresholds, config);
+    return orig_feedAutoplayInit6(self, _cmd, shouldDisable, shouldClearStale, bypassForVoiceover, overrideThresholds, config, blocksPlayback);
 }
 
 // In a carousel, Instagram ignores the tap that should start a video, so it is started here.
@@ -72,9 +72,9 @@ static void SPKHookFeedPlaybackStrategy(void) {
     if (class_getInstanceMethod(cls, s3)) {
         MSHookMessageEx(cls, s3, (IMP)spk_feedAutoplayInit3, (IMP *)&orig_feedAutoplayInit3);
     }
-    SEL s5 = @selector(initWithShouldDisableAutoplay:shouldClearStaleReservation:shouldBypassDisabledAutoplayForVoiceover:shouldOverrideDefaultThresholds:mobileConfig:);
-    if (class_getInstanceMethod(cls, s5)) {
-        MSHookMessageEx(cls, s5, (IMP)spk_feedAutoplayInit5, (IMP *)&orig_feedAutoplayInit5);
+    SEL s6 = @selector(initWithShouldDisableAutoplay:shouldClearStaleReservation:shouldBypassDisabledAutoplayForVoiceover:shouldOverrideDefaultThresholds:mobileConfig:blocksAutomaticPlayback:);
+    if (class_getInstanceMethod(cls, s6)) {
+        MSHookMessageEx(cls, s6, (IMP)spk_feedAutoplayInit6, (IMP *)&orig_feedAutoplayInit6);
     }
 }
 

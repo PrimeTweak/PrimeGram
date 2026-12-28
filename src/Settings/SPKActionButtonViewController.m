@@ -208,7 +208,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
 }
 
 - (void)showConfiguration {
-    [self.menuPicture showLines:[self menuLines]];
+    [self.menuPicture showLines:[self menuLines] circles:[self circleActions]];
     [self replaceSections:[self pageSections]];
 }
 
@@ -224,7 +224,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
     reset.userInfo = @{ @"hidesDisclosure" : @YES };
     return @[
         SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"What one touch does."),
-        SPKTopicSection(@"Hold", holdRows, @"The menu. Tap a line to choose its actions, hold it to move it."),
+        SPKTopicSection(@"Hold", holdRows, @"The menu. Tap a line to choose its actions, hold it to move it. The circles at the top follow the menu: an action you take out of it loses its circle."),
         SPKTopicSection(@"", @[ reset ], nil)
     ];
 }
@@ -250,6 +250,16 @@ static SPKSetting *SPKCopyInfoRow(void) {
 }
 
 #pragma mark Menu lines
+
+// As in Instagram: only what the menu still has, and never one alone.
+- (NSArray<NSString *> *)circleActions {
+    NSMutableArray<NSString *> *actions = [NSMutableArray array];
+    for (NSString *identifier in SPKActionMenuCircleActions()) {
+        if ([self.configuration sectionIdentifierForAction:identifier])
+            [actions addObject:identifier];
+    }
+    return actions.count > 1 ? actions : @[];
+}
 
 - (NSArray<SPKActionMenuLine *> *)menuLines {
     NSMutableArray<SPKActionMenuLine *> *lines = [NSMutableArray array];

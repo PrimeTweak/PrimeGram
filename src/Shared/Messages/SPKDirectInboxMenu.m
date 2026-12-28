@@ -27,6 +27,7 @@
 
 static NSMutableArray<SPKDirectInboxMenuEntry *> *SPKDirectInboxMenuEntries;
 static NSMutableArray<SPKDirectInboxMenuTransformerEntry *> *SPKDirectInboxMenuTransformerEntries;
+static SPKDirectInboxMenuPreviewSource SPKDirectInboxMenuPreview;
 
 static id (*SPKDirectOrigInboxContextMenu)(id, SEL, id);
 
@@ -74,38 +75,11 @@ void SPKDirectInboxMenuRegisterTransformer(NSString *identifier, NSInteger order
     }];
 }
 
-// The chat of the pressed row.
-static id SPKDirectInboxMenuViewModelForIndexPath(id controller, id indexPath) {
-    id adapter = SPKKVCObject(controller, @"listAdapter");
-    if (!adapter)
-        adapter = [SPKUtils getIvarForObj:controller name:"_listAdapter"];
-    if (!adapter)
-        adapter = [SPKUtils getIvarForObj:controller name:"listAdapter"];
-    if (!adapter || ![indexPath respondsToSelector:@selector(section)]) {
-        return nil;
-    }
-
-    SEL sectionControllerSelector = NSSelectorFromString(@"sectionControllerForSection:");
-    if (![adapter respondsToSelector:sectionControllerSelector]) {
-        return nil;
-    }
-
-    NSInteger section = [(NSIndexPath *)indexPath section];
-    id sectionController = ((id (*)(id, SEL, NSInteger))objc_msgSend)(adapter, sectionControllerSelector, section);
-    id viewModel = SPKKVCObject(sectionController, @"viewModel");
-    if (!viewModel)
-        viewModel = [SPKUtils getIvarForObj:sectionController name:"_viewModel"];
-    if (!viewModel)
-        viewModel = SPKKVCObject(sectionController, @"item");
-    if (!viewModel)
-        viewModel = [SPKUtils getIvarForObj:sectionController name:"_item"];
-
-    return viewModel;
+void SPKDirectInboxMenuSetPreviewSource(SPKDirectInboxMenuPreviewSource source) {
+    SPKDirectInboxMenuPreview = [source copy];
 }
 
-static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id configuration) {
-    if (SPKDirectInboxMenuEntries.count == 0 && SPKDirectInboxMenuTransformerEntries.count == 0)
-        return configuration;
+static id SPKDirectInboxMenuWrapConfiguration(id coordinator, id viewModel, id configuration) {
     if (![configuration isKindOfClass:[UIContextMenuConfiguration class]])
         return configuration;
     if (!viewModel)
@@ -170,28 +144,23 @@ static id SPKDirectInboxMenuWrapConfigurationForViewModel(id viewModel, id confi
         return [baseMenu menuByReplacingChildren:children];
     };
 
+    UIContextMenuContentPreviewProvider preview = SPKDirectInboxMenuPreview ? SPKDirectInboxMenuPreview(context, viewModel, coordinator) : nil;
     return [UIContextMenuConfiguration configurationWithIdentifier:originalIdentifier
-                                                  previewProvider:originalPreview
+                                                  previewProvider:preview ?: originalPreview
                                                    actionProvider:wrappedProvider];
 }
 
-static id SPKDirectInboxMenuWrapConfiguration(id controller, id indexPath, id configuration) {
-    if (![configuration isKindOfClass:[UIContextMenuConfiguration class]])
-        return configuration;
-    return SPKDirectInboxMenuWrapConfigurationForViewModel(SPKDirectInboxMenuViewModelForIndexPath(controller, indexPath),
-                                                           configuration);
-}
-
-static id SPKDirectInboxContextMenu(id self, SEL _cmd, id indexPath) {
-    return SPKDirectInboxMenuWrapConfiguration(self, indexPath, SPKDirectOrigInboxContextMenu(self, _cmd, indexPath));
+// `item` is the chat of the pressed row.
+static id SPKDirectInboxContextMenu(id self, SEL _cmd, id item) {
+    return SPKDirectInboxMenuWrapConfiguration(self, item, SPKDirectOrigInboxContextMenu(self, _cmd, item));
 }
 
 void SPKDirectInboxMenuInstallHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class inbox = SPKDirectInboxClass();
-        SEL selector = NSSelectorFromString(@"networkingCoordinator_contextMenuConfigurationForThreadCellAtIndexPath:");
-        if (inbox && class_getInstanceMethod(inbox, selector))
-            MSHookMessageEx(inbox, selector, (IMP)SPKDirectInboxContextMenu, (IMP *)&SPKDirectOrigInboxContextMenu);
+        Class coordinator = SPKResolveIGClass(@"IGDirectInboxContextMenu.IGDirectInboxContextMenuCoordinator");
+        SEL selector = NSSelectorFromString(@"contextMenuConfigurationForItem:");
+        if (coordinator && class_getInstanceMethod(coordinator, selector))
+            MSHookMessageEx(coordinator, selector, (IMP)SPKDirectInboxContextMenu, (IMP *)&SPKDirectOrigInboxContextMenu);
     });
 }

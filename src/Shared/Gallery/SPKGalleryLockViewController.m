@@ -223,7 +223,11 @@ static NSInteger const kPasscodeLength = 4;
                 [rowStack addArrangedSubview:bio];
             } else if (n == -2) {
                 UIButton *del = [self createKeypadButton:nil tag:-2];
-                UIImage *deleteIcon = [SPKAssetUtils instagramIconNamed:@"backspace" pointSize:24.0];
+                UIImage *deleteIcon = [SPKAssetUtils resolvedImageNamed:@"delete.left"
+                                                              pointSize:22.0
+                                                                 weight:UIImageSymbolWeightRegular
+                                                                 source:SPKResolvedImageSourceSystemSymbol
+                                                          renderingMode:UIImageRenderingModeAlwaysTemplate];
                 [del setImage:deleteIcon forState:UIControlStateNormal];
                 [del setTitle:@"" forState:UIControlStateNormal];
                 del.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];

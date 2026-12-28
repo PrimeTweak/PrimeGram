@@ -61,6 +61,16 @@ static Class SPKOpenPostCaptureClassForURL(NSURL *url) {
     return Nil;
 }
 
+static BOOL SPKOpenPostIsAwaitedPage(UIViewController *controller) {
+    if (!spk_openPostCaptureClass)
+        return NO;
+    if ([controller isKindOfClass:spk_openPostCaptureClass])
+        return YES;
+    // Instagram has a second version of the post page, used on some accounts.
+    Class secondPage = objc_getClass("_TtC12IGSingleFeed31IGSingleFeedViewControllerSwift");
+    return spk_openPostCaptureClass == objc_getClass("IGSingleFeedViewController") && [controller isKindOfClass:secondPage];
+}
+
 BOOL SPKOpenPostPushMediaURL(NSURL *url, UIViewController *presentingVC, void (^fallback)(void), void (^onDismiss)(void)) {
     if (!url || !presentingVC) {
         return NO;
@@ -105,7 +115,7 @@ BOOL SPKOpenPostPushMediaURL(NSURL *url, UIViewController *presentingVC, void (^
         %orig;
         return;
     }
-    if (!spk_openPostCaptureClass || ![viewController isKindOfClass:spk_openPostCaptureClass]) {
+    if (!SPKOpenPostIsAwaitedPage(viewController)) {
         %orig;
         return;
     }

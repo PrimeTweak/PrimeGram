@@ -176,6 +176,20 @@ static void hook_tabBar_scaleDownWithInteraction(id self, SEL _cmd, NSInteger in
         orig_tabBar_scaleDownWithInteraction(self, _cmd, interaction);
 }
 
+// Instagram also has its own ways to move the bar away when scrolling: 0 keeps it in place,
+// 1 slides it off the screen, the others shrink it.
+static void (*orig_tabBar_setScrollBehavior)(id self, SEL _cmd, NSInteger behavior);
+static void hook_tabBar_setScrollBehavior(id self, SEL _cmd, NSInteger behavior) {
+    SPKLiquidGlassTabBarMode mode = SPKCurrentLiquidGlassTabBarMode();
+    if (mode == SPKLiquidGlassTabBarModeFixed) {
+        behavior = 0;
+    } else if (mode == SPKLiquidGlassTabBarModeHide && behavior != 0) {
+        behavior = 1;
+    }
+    if (orig_tabBar_setScrollBehavior)
+        orig_tabBar_setScrollBehavior(self, _cmd, behavior);
+}
+
 static void SPKHookInstanceMethodIfPresent(Class cls, SEL selector, IMP replacement, IMP *original) {
     if (cls && class_getInstanceMethod(cls, selector)) {
         MSHookMessageEx(cls, selector, replacement, original);
@@ -189,6 +203,7 @@ static void SPKInstallTabBarScrollingHooks(void) {
     Class tabBar = objc_getClass("IGLiquidGlassInteractiveTabBar");
     SPKHookInstanceMethodIfPresent(tabBar, @selector(setScaleProgress:), (IMP)hook_tabBar_setScaleProgress, (IMP *)&orig_tabBar_setScaleProgress);
     SPKHookInstanceMethodIfPresent(tabBar, @selector(scaleDownWithInteraction:), (IMP)hook_tabBar_scaleDownWithInteraction, (IMP *)&orig_tabBar_scaleDownWithInteraction);
+    SPKHookInstanceMethodIfPresent(tabBar, @selector(setScrollBehavior:), (IMP)hook_tabBar_setScrollBehavior, (IMP *)&orig_tabBar_setScrollBehavior);
 }
 
 extern "C" void SPKInstallLiquidGlassHooksIfEnabled(void) {

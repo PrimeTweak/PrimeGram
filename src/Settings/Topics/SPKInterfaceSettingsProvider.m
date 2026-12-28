@@ -28,26 +28,13 @@
     tabEditor.accessoryTextProvider = ^NSString * {
         return SPKTabEditorLayoutSummary();
     };
-    tabEditor.searchKeywords = @"tab bar hide tabs order layout classic custom standard alternate saved launch tab swipe between tabs messages only single feed reels explore profile create";
-
-    // Works only with the glass tab bar.
-    SPKSetting *whenScrolling = [SPKSetting menuCellWithTitle:@"When scrolling"
-                                                         icon:SPKSettingsIcon(@"arrow_down")
-                                                         menu:SPKLiquidGlassTabBarStateMenu()];
-    whenScrolling.helpText = @"What the tab bar does as you scroll. Default follows Instagram.";
-    whenScrolling.defaultsKey = kSPKPrefInterfaceLiquidGlassTabBarMode;
-    whenScrolling.enabledProvider = ^BOOL {
-        return ![SPKUtils getBoolPref:kSPKPrefInterfaceDisableLiquidGlass];
+    tabEditor.searchKeywords = @"tab bar hide tabs order layout classic custom standard alternate saved launch tab swipe between tabs messages only single feed reels explore profile create when scrolling hide on scroll behavior fixed";
+    tabEditor.pageKeys = SPKTabEditorKeys();
+    tabEditor.searchSectionsProvider = ^NSArray * {
+        return SPKTabEditorSearchSections();
     };
-    whenScrolling.requirementText = @"Turn on Liquid Glass";
-    whenScrolling.searchKeywords = @"hide on scroll tab bar behavior fixed";
 
-    SPKSetting *swipeUp = SPKSwitchSetting(@"Swipe up to switch account", @"user_circle", @"interface_swipe_up_accounts");
-    swipeUp.helpText = @"On the tab bar, to see your accounts.";
-    swipeUp.searchKeywords = @"account switcher gesture change profile multiple accounts";
-    SPKSettingApplyState(swipeUp, @"On the tab bar", nil);
-
-    return SPKTopicSection(@"Tab bar", @[ tabEditor, whenScrolling, swipeUp ], nil);
+    return SPKTopicSection(@"Tab bar", @[ tabEditor ], nil);
 }
 
 + (NSDictionary *)appearanceSection {
@@ -59,6 +46,7 @@
         return [SPKFontManager selectedFamilyName] ?: @"Default";
     };
     appFont.helpText = @"Changes the font of the whole app. You import it: .otf, .ttf or .ttc.";
+    appFont.pageKeys = @[ kSPKPrefInterfaceCustomFont ];
     appFont.searchKeywords = @"font typeface import otf ttf custom";
 
     SPKAppIconPickerViewController *iconPicker = [[SPKAppIconPickerViewController alloc] initWithSelectedIdentifier:[SPKAppIconCatalog currentAppIconIdentifier]
@@ -72,6 +60,7 @@
         return currentIcon.displayName.length > 0 ? currentIcon.displayName : @"Default";
     };
     appIcon.helpText = @"Only the icons that come with Instagram.";
+    appIcon.pageKeys = @[ @"general_app_icon_identifier" ];
     appIcon.searchKeywords = @"alternate icons bundle";
 
     // Both apply at launch.
@@ -146,6 +135,7 @@
     SPKSettingApplyState(haptics, @"The phone vibrates as you tap", @"Nothing vibrates");
 
     SPKSetting *holdLogo = SPKVisibleSwitchSetting(@"Hold logo", @"hand", @"feed_disable_appicon_gesture", @"ignore hold on logo disable app icon gesture long press picker");
+    holdLogo.holdPlace = @"The Instagram logo";
     holdLogo.helpText = @"Holding the Instagram logo opens its icon picker.";
     SPKSettingApplyState(holdLogo, @"Opens Instagram's icon picker", @"Opens nothing");
 
@@ -170,6 +160,7 @@
         return SPKSettingsIcon(SPKActionButtonOpenMenuIconName());
     };
     menuIcon.helpText = @"The icon of the action button when a tap opens its menu, and of the PrimeGram button in Instants.";
+    menuIcon.pageKeys = @[ @"general_action_btn_default_menu_icon" ];
     menuIcon.searchKeywords = @"glyph action button open menu icon";
 
     SPKSetting *showDate = SPKSwitchSetting(@"Show post date", @"calendar", @"general_action_btn_show_date");

@@ -90,3 +90,22 @@ void SPKSetButtonMenu(UIButton *button, BOOL opensOnTap, NSArray<UIMenuElement *
     objc_setAssociatedObject(button, &styleKey, style, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [style apply];
 }
+
+void SPKOpenMenuNextToView(UIView *view, NSString *title, NSArray<UIAction *> *actions) {
+    if ([SPKUtils getBoolPref:kSPKPrefSparkleAppearance]) {
+        [SPKActionMenu presentNodes:SPKNodesFromMenuElements(actions) fromView:view];
+        return;
+    }
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (UIAction *action in actions) {
+        [sheet addAction:[UIAlertAction actionWithTitle:action.title
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction *row) {
+                                                    SPKRunMenuAction(action);
+                                                }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    // An iPad needs to know where the sheet comes from.
+    sheet.popoverPresentationController.sourceView = view;
+    [topMostController() presentViewController:sheet animated:YES completion:nil];
+}

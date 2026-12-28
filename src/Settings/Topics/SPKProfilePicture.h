@@ -2,8 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// The settings the Profile picture shows. `exactFollowers` and `squareGrid` stay in the list
-/// below.
+/// The settings the Profile picture shows.
 @interface SPKProfilePictureRows : NSObject
 @property (nonatomic, strong) SPKSetting *notesBubble;
 @property (nonatomic, strong) SPKSetting *followsBadge;
@@ -13,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *threadsBadge;
 @property (nonatomic, strong) SPKSetting *suggestedAccounts;
 @property (nonatomic, strong) SPKSetting *actionButton;
+@property (nonatomic, strong) SPKSetting *fullResolution;
 @property (nonatomic, strong) SPKSetting *exactFollowers;
 @property (nonatomic, strong) SPKSetting *squareGrid;
 @end

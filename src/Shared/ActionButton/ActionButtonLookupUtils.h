@@ -14,6 +14,8 @@ NSURL *SPKURLFromValue(id value);
 NSString *SPKStringFromValue(id value);
 /// The post shown by a cell of the reels, or nil.
 id SPKSundialCellMedia(id cell);
+/// Instagram's object that runs a cell of the reels, or nil.
+id SPKSundialSectionController(UIView *cell);
 
 NSString *SPKUsernameFromMediaObject(id media);
 NSString *SPKCaptionFromMediaObject(id media);

@@ -148,10 +148,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
         return [NSString stringWithFormat:@"%ld file%@", (long)count, count == 1 ? @"" : @"s"];
     };
 
-    SPKSetting *shortcut = [SPKSetting menuCellWithTitle:@"Gallery shortcut" icon:SPKSettingsIcon(@"hand") menu:SPKGalleryShortcutTargetMenu()];
-    shortcut.helpText = @"Hold that tab. If Settings shortcut uses it, the Gallery takes the next one.";
-    shortcut.searchKeywords = @"quick gallery access long press tab";
-    return @[ openGallery, shortcut, SPKAutoSaveRowSetting() ];
+    return @[ openGallery, SPKAutoSaveRowSetting() ];
 }
 
 // What the Gallery shows and how it moves.

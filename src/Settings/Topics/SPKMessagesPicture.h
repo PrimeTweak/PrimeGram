@@ -19,6 +19,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) SPKSetting *skipExcluded;
 @property (nonatomic, strong) SPKSetting *backgroundNotification;
 @property (nonatomic, strong) SPKSetting *reelsBlend;
+@property (nonatomic, strong) SPKSetting *lastActive;
+@property (nonatomic, strong) SPKSetting *accurateStatus;
+@property (nonatomic, strong) SPKSetting *holdMessage;
+@property (nonatomic, strong) SPKSetting *sendHD;
+@property (nonatomic, strong) SPKSetting *attachments;
 /// The action button of a photo opened from a chat, then of a disappearing one.
 @property (nonatomic, strong) SPKSetting *chatMediaButton;
 @property (nonatomic, strong) SPKSetting *disappearingButton;

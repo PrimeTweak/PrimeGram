@@ -26,23 +26,6 @@
     SPKSetting *recentSearches = SPKVisibleSwitchSetting(@"Recent searches", @"search", @"general_no_recent_searches", @"turn off hide recent searches no history log recent");
     recentSearches.helpText = @"Off also stops saving new ones.";
 
-    SPKSetting *openUsername = SPKSwitchSetting(@"Copied usernames too", @"mention", @"interface_open_clipboard_username");
-    openUsername.helpText = @"Opens the profile, or search when nobody matches.";
-    SPKSettingApplyState(openUsername, @"Opens the profile you copied", nil);
-    openUsername.searchKeywords = @"open clipboard copied username handle profile paste long press";
-    openUsername.hiddenProvider = ^BOOL {
-        return ![SPKUtils getBoolPref:@"interface_open_clipboard_link"];
-    };
-    openUsername.requirementText = @"Turn on Open copied link";
-
-    SPKSetting *openLink = SPKSwitchSetting(@"Open copied link", @"link", @"interface_open_clipboard_link");
-    openLink.helpText = @"Hold the Explore tab to open the link you copied.";
-    openLink.searchKeywords = @"open clipboard link url paste long press";
-    SPKSettingApplyState(openLink, @"Hold the Explore tab", nil);
-    SPKSettingApplyPanel(openLink, @[ openUsername ], NO, ^NSArray * {
-        return @[ SPKTopicSection(@"", @[ openUsername ], nil) ];
-    });
-
     SPKExplorePictureRows *shown = [SPKExplorePictureRows new];
     shown.postsGrid = postsGrid;
     shown.squareGrid = squareGrid;
@@ -57,7 +40,6 @@
                                ^SPKSettingsPictureView * {
                                    return [[SPKExplorePicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"", @[ openLink ], nil),
     ]);
 }
 

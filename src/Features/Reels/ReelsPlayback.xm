@@ -193,6 +193,22 @@ static void SPKReelsInstallRefreshControlGate(void) {
 
 %end
 
+%group SPKReelsModernSoundHooks
+%hook _TtC10IGAudioKit28IGModernAudioStatusAnnouncer
+- (void)didBecomeActive {
+    %orig;
+    SPKReelsApplyStartMuted(self);
+}
+
+// Called when it is created, sometimes after the app is already open.
+- (void)skipColdStartIfApplicationIsActive {
+    %orig;
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive)
+        SPKReelsApplyStartMuted(self);
+}
+%end
+%end
+
 %group SPKReelsTabTapFetchHooks
 %hook IGSundialUnconnectedFeedNetworkSource
 - (BOOL)fetchDataWithAdditionalParameters:(id)parameters {
@@ -225,13 +241,12 @@ extern "C" void SPKInstallReelsPlaybackHooksIfNeeded(void) {
         if (objc_getClass("IGSundialUnconnectedFeedNetworkSource")) {
             %init(SPKReelsTabTapFetchHooks);
         }
+        if (objc_getClass("_TtC10IGAudioKit28IGModernAudioStatusAnnouncer")) {
+            %init(SPKReelsModernSoundHooks);
+        }
 
         // The first reel is often already playing when this is installed.
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
-            return;
-        Class announcerClass = NSClassFromString(@"IGAudioStatusAnnouncer");
-        SEL shared = NSSelectorFromString(@"sharedInstance");
-        if ([announcerClass respondsToSelector:shared])
-            SPKReelsApplyStartMuted(((id (*)(id, SEL))objc_msgSend)(announcerClass, shared));
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive)
+            SPKReelsApplyStartMuted([SPKUtils soundStatusAnnouncer]);
     });
 }

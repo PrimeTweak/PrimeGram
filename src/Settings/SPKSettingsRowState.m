@@ -1,5 +1,6 @@
 #import "SPKSettingsRowState.h"
 
+#import "../App/SPKCore.h"
 #import "../Utils.h"
 #import "SPKPreferenceAvailability.h"
 
@@ -39,6 +40,29 @@ BOOL SPKSettingsSwitchRowIsOn(SPKSetting *row) {
 
 BOOL SPKSettingsSwitchRowIsActive(SPKSetting *row) {
     return SPKPrefIsAvailable(row.defaultsKey) && SPKSettingsSwitchRowIsOn(row) != row.invertsSwitchValue;
+}
+
+NSArray<NSString *> *SPKSettingsRowKeys(SPKSetting *row) {
+    if (row.pageKeys)
+        return row.pageKeys;
+    NSString *key = row.defaultsKey.length > 0 ? row.defaultsKey : SPKSettingsMenuCommands(row.baseMenu).firstObject.propertyList[@"defaultsKey"];
+    return key.length > 0 ? @[ key ] : @[];
+}
+
+BOOL SPKSettingsRowIsChanged(SPKSetting *row) {
+    if (row.type == SPKTableCellGroup || row.drivesOthers)
+        return NO;
+    for (NSString *key in SPKSettingsRowKeys(row)) {
+        id value = SPKPreferenceObjectForKey(key), usual = SPKCoreRegisteredDefaults()[key];
+        // Without a usual value, off and empty are the same as nothing.
+        if (!usual && [value isKindOfClass:[NSNumber class]])
+            usual = @NO;
+        else if (!usual && [value isKindOfClass:[NSString class]])
+            usual = @"";
+        if (value && ![value isEqual:usual])
+            return YES;
+    }
+    return NO;
 }
 
 UIImage *SPKSettingsRowIcon(SPKSetting *row) {

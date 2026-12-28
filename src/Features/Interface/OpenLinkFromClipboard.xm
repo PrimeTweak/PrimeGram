@@ -3,6 +3,8 @@
 
 #import "../../InstagramHeaders.h"
 #import "../../Networking/SPKInstagramAPI.h"
+#import "../../Shared/Navigation/SPKTabConfiguration.h"
+#import "../../Shared/Navigation/SPKTabHold.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Utils.h"
 
@@ -217,12 +219,8 @@ static NSString *SPKClipboardUsername(NSString *raw) {
 }
 @end
 
-// YES when the long press opened the copied link.
-static BOOL SPKHandleExploreLongPressClipboard(void) {
-    if (![SPKUtils getBoolPref:@"interface_open_clipboard_link"]) {
-        return NO;
-    }
-
+// NO without a link to open.
+static BOOL SPKOpenCopiedInstagramURL(void) {
     NSString *clipboard = UIPasteboard.generalPasteboard.string;
     NSURL *url = SPKNormalizedInstagramClipboardURL(clipboard);
     if (!SPKCanAttemptOpenInstagramClipboardURL(url)) {
@@ -239,32 +237,12 @@ static BOOL SPKHandleExploreLongPressClipboard(void) {
     return YES;
 }
 
-%group SPKOpenLinkFromClipboardHooks
+static NSString *SPKCopiedUsername(void) {
+    return [SPKUtils getBoolPref:@"interface_open_clipboard_username"] ? SPKClipboardUsername(UIPasteboard.generalPasteboard.string) : nil;
+}
 
-%hook IGTabBarController
-
-- (void)_exploreButtonLongPressed:(id)gesture {
-    // Only when the press starts.
-    BOOL began = YES;
-    if ([gesture isKindOfClass:[UIGestureRecognizer class]]) {
-        began = ([(UIGestureRecognizer *)gesture state] == UIGestureRecognizerStateBegan);
-    }
-
-    if (began && SPKHandleExploreLongPressClipboard()) {
-        return; // done
-    }
-
-    // The account is looked for first. When it does not exist, a message says so and the search
-    // opens as usual.
-    NSString *username = nil;
-    if (began && [SPKUtils getBoolPref:@"interface_open_clipboard_username"])
-        username = SPKClipboardUsername(UIPasteboard.generalPasteboard.string);
-    if (username.length == 0) {
-        %orig;
-        return;
-    }
-
-    __weak UIGestureRecognizer *originalGesture = [gesture isKindOfClass:[UIGestureRecognizer class]] ? gesture : nil;
+// The account is looked for first. When it does not exist, a message says so.
+static void SPKOpenCopiedUsername(NSString *username, void (^notFound)(void)) {
     [SPKUtils resolvePKForUsername:username
                         completion:^(NSString *pk, __unused NSString *fullName) {
                             if (pk.length > 0 && [SPKUtils openInstagramProfileForUser:nil pk:pk username:username fromViewController:topMostController()]) {
@@ -276,13 +254,62 @@ static BOOL SPKHandleExploreLongPressClipboard(void) {
                                       [@"@" stringByAppendingString:username],
                                       @"info",
                                       SPKNotificationToneInfo);
-                            SPKReplayedLongPressGesture *replay = [[SPKReplayedLongPressGesture alloc] initWithTarget:nil action:NULL];
-                            replay.spk_original = originalGesture;
-                            replay.spk_state = UIGestureRecognizerStateBegan;
-                            %orig(replay);
-                            replay.spk_state = UIGestureRecognizerStateEnded;
-                            %orig(replay);
+                            if (notFound)
+                                notFound();
                         }];
+}
+
+extern "C" void SPKOpenCopiedLink(void) {
+    if (SPKOpenCopiedInstagramURL())
+        return;
+    NSString *username = SPKCopiedUsername();
+    if (username.length > 0) {
+        SPKOpenCopiedUsername(username, nil);
+        return;
+    }
+    SPKNotify(kSPKNotificationClipboardUsername, @"Nothing to open", @"Copy an Instagram link first", @"link", SPKNotificationToneInfo);
+}
+
+%group SPKOpenLinkFromClipboardHooks
+
+%hook IGTabBarController
+
+- (void)_exploreButtonLongPressed:(id)gesture {
+    NSString *action = SPKTabHoldAction(SPKTabIdentifierSearch);
+    if ([action isEqualToString:SPKTabHoldInstagram]) {
+        %orig;
+        return;
+    }
+    // The long press of PrimeGram opens everything else.
+    if (![action isEqualToString:SPKTabHoldCopiedLink])
+        return;
+
+    // Only when the press starts.
+    BOOL began = YES;
+    if ([gesture isKindOfClass:[UIGestureRecognizer class]]) {
+        began = ([(UIGestureRecognizer *)gesture state] == UIGestureRecognizerStateBegan);
+    }
+
+    if (began && SPKOpenCopiedInstagramURL()) {
+        return; // done
+    }
+
+    NSString *username = began ? SPKCopiedUsername() : nil;
+    if (username.length == 0) {
+        %orig;
+        return;
+    }
+
+    // Without that account, the search opens as usual.
+    __weak UIGestureRecognizer *originalGesture = [gesture isKindOfClass:[UIGestureRecognizer class]] ? gesture : nil;
+    SPKOpenCopiedUsername(username, ^{
+        SPKReplayedLongPressGesture *replay = [[SPKReplayedLongPressGesture alloc] initWithTarget:nil action:NULL];
+        replay.spk_original = originalGesture;
+        replay.spk_state = UIGestureRecognizerStateBegan;
+        %orig(replay);
+        replay.spk_state = UIGestureRecognizerStateEnded;
+        %orig(replay);
+    });
 }
 
 %end
@@ -290,7 +317,7 @@ static BOOL SPKHandleExploreLongPressClipboard(void) {
 %end
 
 extern "C" void SPKInstallOpenLinkFromClipboardHooksIfEnabled(void) {
-    if (![SPKUtils getBoolPref:@"interface_open_clipboard_link"])
+    if ([SPKTabHoldAction(SPKTabIdentifierSearch) isEqualToString:SPKTabHoldInstagram])
         return;
 
     static dispatch_once_t onceToken;

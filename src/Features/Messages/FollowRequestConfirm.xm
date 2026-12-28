@@ -3,7 +3,7 @@
 %group SPKFollowRequestConfirmHooks
 
 %hook IGPendingRequestView
-- (void)_onApproveButtonTapped {
+- (BOOL)_onApproveButtonTapped {
     if ([SPKUtils getBoolPref:@"msgs_confirm_follow_request"]) {
         [SPKUtils
             showConfirmation:^(void) {
@@ -11,11 +11,12 @@
             }
                        title:@"Accept the request"
                      message:@"They start following you."];
+        return YES;
     } else {
         return %orig;
     }
 }
-- (void)_onIgnoreButtonTapped {
+- (BOOL)_onIgnoreButtonTapped {
     if ([SPKUtils getBoolPref:@"msgs_confirm_follow_request"]) {
         [SPKUtils
             showConfirmation:^(void) {
@@ -23,6 +24,7 @@
             }
                        title:@"Decline the request"
                      message:@"The request is removed."];
+        return YES;
     } else {
         return %orig;
     }

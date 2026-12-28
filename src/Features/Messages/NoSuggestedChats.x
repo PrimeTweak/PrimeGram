@@ -1,19 +1,38 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
-// Channels at the top of the inbox
+// Instagram's number for the header above the suggested channels.
+static NSInteger const kSPKInboxSectionSuggestedChannels = 2;
+
+static NSInteger SPKInboxHeaderSection(IGDirectInboxHeaderCellViewModel *header) {
+    @try {
+        id section = [(id)header.identifier valueForKey:@"sectionType"];
+        return [section isKindOfClass:NSNumber.class] ? [section integerValue] : NSNotFound;
+    } @catch (__unused NSException *exception) {
+        return NSNotFound;
+    }
+}
+
 %group SPKNoSuggestedChatsHooks
 
-%hook IGDirectInboxHeaderSectionController
-- (id)viewModel {
-    if ([[%orig title] isEqualToString:@"Suggested"]) {
+// Hides the suggested channels of the inbox: their header, then the rows that follow it.
+%hook _TtC34IGDirectInboxListAdapterDataSource34IGDirectInboxListAdapterDataSource
+- (id)objectsForListAdapter:(id)adapter {
+    NSArray *objects = %orig;
+    if (![SPKUtils getBoolPref:@"msgs_hide_suggested_chats"] || ![objects isKindOfClass:NSArray.class])
+        return objects;
 
-        if ([SPKUtils getBoolPref:@"msgs_hide_suggested_chats"]) {
-            return nil;
-        }
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:objects.count];
+    BOOL suggested = NO;
+    for (id object in objects) {
+        if ([object isKindOfClass:%c(IGDirectInboxHeaderCellViewModel)])
+            suggested = SPKInboxHeaderSection(object) == kSPKInboxSectionSuggestedChannels;
+        else if (![object isKindOfClass:%c(IGDirectInboxSuggestedThreadCellViewModel)])
+            suggested = NO;
+        if (!suggested)
+            [kept addObject:object];
     }
-
-    return %orig;
+    return [kept copy];
 }
 %end
 
@@ -25,7 +44,6 @@ void SPKInstallNoSuggestedChatsHooksIfEnabled(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        %init(SPKNoSuggestedChatsHooks,
-                       IGDirectInboxHeaderSectionController = SPKResolveIGClass(@"IGDirectInboxViewControllerSwift.IGDirectInboxHeaderSectionController"));
+        %init(SPKNoSuggestedChatsHooks);
     });
 }

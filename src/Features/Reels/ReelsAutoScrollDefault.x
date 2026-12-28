@@ -41,14 +41,6 @@ static void SPKApplyReelsAutoScrollDefault(id controller) {
 
 %group SPKReelsAutoScrollDefaultHooks
 
-%hook _TtC19IGSundialAutoScroll19IGSundialAutoScroll
-- (id)initWith:(id)userDefaults launcherSet:(id)launcherSet {
-    id result = %orig;
-    SPKApplyReelsAutoScrollDefault(result);
-    return result;
-}
-%end
-
 %hook IGUserSession
 - (id)autoScrollController {
     id controller = %orig;
@@ -62,10 +54,6 @@ static void SPKApplyReelsAutoScrollDefault(id controller) {
 void SPKInstallReelsAutoScrollDefaultHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        Class autoScrollClass = objc_getClass("_TtC19IGSundialAutoScroll19IGSundialAutoScroll");
-        if (!autoScrollClass) {
-            return;
-        }
-        %init(SPKReelsAutoScrollDefaultHooks, _TtC19IGSundialAutoScroll19IGSundialAutoScroll = autoScrollClass);
+        %init(SPKReelsAutoScrollDefaultHooks);
     });
 }

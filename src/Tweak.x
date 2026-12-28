@@ -116,8 +116,10 @@ static NSArray *SPKFilterDirectInboxObjects(NSArray *originalObjs) {
             }
         }
 
-        // Hide notes tray
-        else if (SPKObjectIsKindOfClassNamed(obj, @"IGDirectNotesTrayRowViewModel")) {
+        // Notes tray. Some accounts have a new row in its place.
+        else if (SPKObjectIsKindOfClassNamed(obj, @"IGDirectNotesTrayRowViewModel") ||
+                 SPKObjectIsKindOfClassNamed(obj, @"IGDirectFriendAppsRowViewModel") ||
+                 SPKObjectIsKindOfClassNamed(obj, @"IGDirectPeopleFirstRowViewModel")) {
             if ([SPKUtils getBoolPref:@"msgs_hide_notes_tray"]) {
                 shouldHide = YES;
             }
@@ -673,10 +675,6 @@ BOOL showSearchSectionLabelForTag(NSInteger tag) {
 %group SPKTweakFeedConfirmHooks
 
 %hook IGFeedItemUFICell
-- (void)UFIButtonBarDidTapOnLike:(id)arg1 {
-    %orig;
-}
-
 - (void)UFIButtonBarDidTapOnRepost:(id)arg1 {
     if ([SPKUtils getBoolPref:@"feed_confirm_repost"]) {
         [SPKUtils

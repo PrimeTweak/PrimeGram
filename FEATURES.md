@@ -5,17 +5,26 @@ Every option, in the order of the settings. Most of them work right away. The on
 
 The pages Feed, Stories, Reels, Comments, Explore, Messages, Instants and Profile open on a picture of
 that screen. A tap hides an element (**−**) or brings it back (**+**). Holding one marked **•••** opens
-its other options.
+its other options. What is always on screen, such as a message or a photo, turns its setting on or off
+the same way. In Messages, the list below follows the control above the picture: Inbox, Chat or Media.
 
-A row says what happens now under its title. When it has more options, a small round icon shows the
-first one, ••• stands for the others, and a tap on the row opens them at the bottom of the screen. The
+When a row has more options, a small round icon shows the first one, ••• stands for the others, and a
+tap on the row opens them at the bottom of the screen. Only the switch itself turns a row on or off. The
 switch of a row with several places turns them all on or off.
+
+PrimeGram opens again on the page that was left, and each page has a button to close it.
+
+**Search** stays at the top of the main page. Before anything is typed, it shows:
+
+- **Recent**: the last five settings changed
+- **What you changed**: every setting that is not at its usual value
+- **Hold gestures**: everything that opens by holding something in Instagram
 
 Each page of a screen also has an **Action button**, which adds a button to that screen. The picture hides
 or shows it, and its own page sets it:
 
 - **Tap**: what one touch runs, or the menu
-- **Hold**: the menu itself. A tap on a line edits it, holding it moves it, and **Add** puts an action on its own line or makes a new submenu
+- **Hold**: the menu itself, with **Photos**, **Gallery**, **Share** and **Link** as circles at the top. A tap on a line edits it, holding it moves it, and **Add** puts an action on its own line or makes a new submenu
 - A submenu has its actions, a **Name** and an **Icon**. **Bulk** works on several photos at once
 - **Reset to default**
 
@@ -29,7 +38,6 @@ or shows it, and its own page sets it:
 - **Hold to open full screen**: holding a photo or a video opens it
 - **Gray out watched stories**: stories watched without being marked as seen turn gray
 - **Hold Send to copy link**
-- **Home tab refresh**: off, a second tap on the tab only scrolls to the top
 - **Keep feed when reopening**: the feed does not reload by itself
 - **Save liked posts**: a liked post is also saved
 - Confirmations: like, double tap, repost
@@ -57,7 +65,6 @@ or shows it, and its own page sets it:
 - **Auto scroll**: on or off at each launch
 - **Reel swiping**: off, the reel stays on screen **(restart)**
 - **Looping**: off, a reel stops on its last image
-- **Reels tab refresh**: off, a second tap on the tab does not reload
 - **Limit Reels per session**, **Reels per session**
 - Confirmations: like, double tap, reel refresh, repost
 
@@ -73,7 +80,6 @@ or shows it, and its own page sets it:
 
 - **Posts grid**, **Trending searches** **(restart)**, **Recent searches**, **Meta AI**: shown or hidden
 - **Square grid**: square tiles
-- **Open copied link**, **Copied usernames too**: by holding the Explore tab
 
 ## Messages
 
@@ -120,6 +126,7 @@ or shows it, and its own page sets it:
 A switch that is on means Instagram works as usual. Turned off, others learn nothing, and an eye button
 marks things as seen when you choose to.
 
+- **Invisible**: turns off the seven switches of Stories, Messages and Instants at once, then brings back what was shown before
 - **Story views**: off, nobody sees that you watched. **Mark seen on**, **Next story after**, **Eye button stays on**, **Gray out watched stories**, **Grayed-out stories**
 - **Read receipts**: off, nobody sees that you read. **Mark seen on**, **Show as a bubble**
 - **Excluded users**, **Excluded chats**: they still see it, without the eye button
@@ -148,8 +155,12 @@ Each one is shown or hidden, everywhere at once or place by place.
 
 ## Interface
 
-- **Tab editor** **(restart)**: the tab bar itself. A tap hides a tab or brings it back, and in the **Custom** layout holding one moves it. **Default**, **Custom** or **Classic** layout, **Saved** as a possible tab, **Launch tab**, **Swipe between tabs**, and **Tab bar** when Messages is the only tab left. The check at the top applies everything at once
-- **When scrolling** **(restart)**, **Swipe up to switch account**
+- **Tab editor** **(restart)**: the tab bar itself. A tap hides a tab or brings it back, and in the **Custom** layout holding one moves it. **Default**, **Custom** or **Classic** layout, **Saved** as a possible tab, **Launch tab**, **Swipe between tabs**, **When scrolling**, and **Tab bar** when Messages is the only tab left. The check at the top applies all of these at once
+- In Tab editor, without a restart:
+  - **Hold a tab**: each tab opens **PrimeGram**, the **Library** (Gallery, Downloads, Deleted messages and Profile analyzer), the **Gallery**, the **Copied link**, or what **Instagram** opens. When the tab that opens PrimeGram is hidden, the first tab takes over
+  - **Copied usernames too**, **Shortcut haptics**
+  - **Home tab refresh**: off, a second tap on the tab only scrolls to the top. **Reels tab refresh**: off, it does not reload
+  - **Swipe up to switch account**
 - **App font**: a font imported from Files
 - **Pure black dark mode**, **Pure black glass**, **Liquid Glass**, **Top bar edge** **(restart)**
 - **App icon**, **Hold logo**, **Haptics**
@@ -163,7 +174,7 @@ Each one is shown or hidden, everywhere at once or place by place.
 
 A private library for saved photos, videos and sounds, with folders, a search and filters.
 
-- **Open Gallery**, **Gallery shortcut**: by holding a tab
+- **Open Gallery**
 - **Filter**: by type, by source, by person, or the favorites only
 - **Sort**: by date, name or size, and grouped by type
 - **Move to folder**: into any folder, or a new one
@@ -209,7 +220,6 @@ Compares the followers and the following lists of an account, saved on the phone
 ## Tools
 
 - **PrimeGram**: off, every feature stops and the settings are kept **(restart)**
-- **Settings shortcut**: holds the Home tab, or the first visible tab, to open the settings **(restart)**. **Shortcut haptics**
 - **Open settings at launch**, **Passcode lock**, **Per-account settings** **(restart)**
 - **Fix duplicate notifications**
 - **Safe mode**: turns the features off after several crashes at launch; a tap brings them back

@@ -7,13 +7,13 @@
 #import "../Shared/UI/SPKSwitch.h"
 #import "../App/SPKCore.h"
 #import "SPKOnboardingViewController.h"
-#import "SPKPreferenceAvailability.h"
 #import "SPKPreferences.h"
 #import "SPKWhatsNewViewController.h"
 #import "SPKSettingsHelpSheetViewController.h"
 #import "SPKSettingsPanelViewController.h"
 #import "SPKSettingsPicture.h"
 #import "SPKSettingsRowControl.h"
+#import "SPKSettingsSearch.h"
 #import "SPKTopicSettingsSupport.h"
 
 #pragma mark - Layout metrics (measured; one line per setting)
@@ -118,7 +118,10 @@ static CGFloat const SPKUI_StoragePartGap     = 2.0;
 
 static char rowStaticRef[] = "row";
 
-@interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating, UITextFieldDelegate, SPKSettingsPictureDelegate, SPKSettingsPanelDelegate>
+static NSString *const kSPKOpenPageKey = @"app_open_page";
+
+@interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating, UISearchControllerDelegate, UITextFieldDelegate,
+                                         SPKSettingsPictureDelegate, SPKSettingsPanelDelegate>
 
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) NSMutableArray *sections;
@@ -130,6 +133,12 @@ static char rowStaticRef[] = "row";
 @property (nonatomic, strong) NSMapTable<NSNumber *, UIButton *> *helpButtons;
 @property (nonatomic, weak, nullable) SPKSettingsPanelViewController *panel;
 @property (nonatomic) BOOL asksForRestartAfterPanel;
+/// The rows that lead here from the main page. Nil for a page opened on its own.
+@property (nonatomic, copy, nullable) NSArray<NSString *> *pagePath;
+/// The screen of the picture to start with.
+@property (nonatomic) NSUInteger startingScene;
+/// What the search shows before anything is typed, while it is open.
+@property (nonatomic, copy, nullable) NSArray *searchStartSections;
 
 @end
 
@@ -160,15 +169,18 @@ static NSMutableArray *SPKMutableSectionsCopy(NSArray *sections) {
     return mutableSections;
 }
 
-// The sections without their hidden rows. The full list is kept, so a row can come back at any
-// moment.
-static NSMutableArray *SPKVisibleSectionsCopy(NSArray *sections) {
+// The sections without their hidden rows, nor those of the other screens of the picture. The full
+// list is kept, so a row can come back at any moment.
+static NSMutableArray *SPKVisibleSectionsCopy(NSArray *sections, NSUInteger scene) {
     NSMutableArray *mutableSections = SPKMutableSectionsCopy(sections);
     // The picture shows these rows; the search still finds them.
     [mutableSections filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *section, __unused NSDictionary *bindings) {
-                         return section[SPKTopicSectionPictureKey] == nil;
+                         NSNumber *sectionScene = section[SPKTopicSectionSceneKey];
+                         return section[SPKTopicSectionPictureKey] == nil && (!sectionScene || sectionScene.unsignedIntegerValue == scene);
                      }]];
     for (NSMutableDictionary *section in mutableSections) {
+        if (section[SPKTopicSectionSceneKey])
+            section[@"header"] = @"";
         NSMutableArray *rows = section[@"rows"];
         if (![rows isKindOfClass:[NSArray class]])
             continue;
@@ -208,10 +220,6 @@ static BOOL SPKSectionHidesRows(NSDictionary *displayedSection, NSArray *origina
     return NO;
 }
 
-static NSString *SPKSettingsNormalizedQuery(NSString *query) {
-    return [[query ?: @"" stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] localizedLowercaseString];
-}
-
 // In a search, a hidden row says what to turn on.
 static BOOL SPKSettingsRowAwaitsRequirement(SPKSetting *row) {
     return row.requirementText.length > 0 &&
@@ -229,18 +237,12 @@ static BOOL SPKSettingsRowShowsValue(SPKSetting *row) {
     return canHaveValue && SPKSettingsRowValue(row).length > 0;
 }
 
-// A hidden row is found when it says what to turn on and the phone supports it.
-static BOOL SPKSettingsRowIsSearchable(SPKSetting *row) {
-    if (row.unlisted)
-        return NO;
-    if (!SPKSettingsRowIsHidden(row))
-        return YES;
-    return row.requirementText.length > 0 && SPKPrefIsAvailable(row.defaultsKey);
-}
-
 // The explanations behind the ⓘ of a section. Without a title, the rows that open a panel are
 // explained there.
 static NSArray<SPKSetting *> *SPKSettingsHeaderHelpRows(NSDictionary *section) {
+    // Behind the ⓘ of the picture instead.
+    if (section[SPKTopicSectionSceneKey])
+        return @[];
     NSArray<SPKSetting *> *rows = SPKSettingsHelpRowsInSection(section);
     if ([section[@"header"] length] > 0)
         return rows;
@@ -273,97 +275,6 @@ static void SPKSettingsNoteRestartChange(NSString *key, id before, id after) {
         values[key] = before ?: NSNull.null;
     if ([values[key] isEqual:after])
         [values removeObjectForKey:key];
-}
-
-static NSArray<NSString *> *SPKSettingsSearchTokens(NSString *query) {
-    NSString *normalized = SPKSettingsNormalizedQuery(query);
-    if (normalized.length == 0)
-        return @[];
-
-    NSMutableArray<NSString *> *tokens = [NSMutableArray array];
-    NSCharacterSet *separators = [[NSCharacterSet alphanumericCharacterSet] invertedSet];
-    for (NSString *token in [normalized componentsSeparatedByCharactersInSet:separators]) {
-        if (token.length > 0) {
-            [tokens addObject:token];
-        }
-    }
-    return tokens;
-}
-
-static void SPKSettingsAppendSearchString(NSMutableArray<NSString *> *strings, id value) {
-    if ([value isKindOfClass:[NSString class]] && [value length] > 0) {
-        [strings addObject:value];
-    } else if ([value respondsToSelector:@selector(stringValue)]) {
-        NSString *stringValue = [value stringValue];
-        if (stringValue.length > 0)
-            [strings addObject:stringValue];
-    }
-}
-
-static void SPKSettingsCollectMenuSearchStrings(UIMenu *menu, NSMutableArray<NSString *> *strings) {
-    if (![menu isKindOfClass:[UIMenu class]])
-        return;
-    SPKSettingsAppendSearchString(strings, menu.title);
-
-    for (UIMenuElement *element in menu.children ?: @[]) {
-        if ([element isKindOfClass:[UIMenu class]]) {
-            SPKSettingsCollectMenuSearchStrings((UIMenu *)element, strings);
-            continue;
-        }
-
-        SPKSettingsAppendSearchString(strings, element.title);
-        if ([element isKindOfClass:[UICommand class]]) {
-            NSDictionary *propertyList = ((UICommand *)element).propertyList;
-            SPKSettingsAppendSearchString(strings, propertyList[@"defaultsKey"]);
-            SPKSettingsAppendSearchString(strings, propertyList[@"value"]);
-            SPKSettingsAppendSearchString(strings, propertyList[@"iconName"]);
-        }
-    }
-}
-
-static NSString *SPKSettingsRowSearchHaystack(SPKSetting *row, NSString *path, NSString *sectionTitle, NSString *sectionHelp) {
-    NSMutableArray<NSString *> *strings = [NSMutableArray array];
-    SPKSettingsAppendSearchString(strings, row.title);
-    SPKSettingsAppendSearchString(strings, row.subtitle);
-    SPKSettingsAppendSearchString(strings, row.helpText);
-    SPKSettingsAppendSearchString(strings, row.defaultsKey);
-    SPKSettingsAppendSearchString(strings, row.placeholder);
-    SPKSettingsAppendSearchString(strings, row.searchKeywords);
-    SPKSettingsAppendSearchString(strings, path);
-    SPKSettingsAppendSearchString(strings, sectionTitle);
-    SPKSettingsAppendSearchString(strings, sectionHelp);
-
-    NSString *accessoryText = [row.userInfo[@"accessoryText"] isKindOfClass:[NSString class]] ? row.userInfo[@"accessoryText"] : nil;
-    SPKSettingsAppendSearchString(strings, accessoryText);
-    SPKSettingsCollectMenuSearchStrings(row.baseMenu, strings);
-    return SPKSettingsNormalizedQuery([strings componentsJoinedByString:@" "]);
-}
-
-static BOOL SPKSettingsRowMatchesTokens(SPKSetting *row, NSArray<NSString *> *tokens, NSString *path, NSString *sectionTitle, NSString *sectionHelp) {
-    if (![row isKindOfClass:[SPKSetting class]])
-        return NO;
-    if (tokens.count == 0)
-        return YES;
-
-    NSString *haystack = SPKSettingsRowSearchHaystack(row, path, sectionTitle, sectionHelp);
-    for (NSString *token in tokens) {
-        if ([haystack rangeOfString:token].location == NSNotFound) {
-            return NO;
-        }
-    }
-    return YES;
-}
-
-static NSArray<NSString *> *SPKSettingsPathComponentsByAppending(NSArray<NSString *> *components, NSString *component) {
-    if (component.length == 0)
-        return components ?: @[];
-    NSMutableArray<NSString *> *result = [NSMutableArray arrayWithArray:components ?: @[]];
-    [result addObject:component];
-    return [result copy];
-}
-
-static NSString *SPKSettingsBreadcrumbText(NSArray<NSString *> *components) {
-    return [components componentsJoinedByString:@" \u203a "];
 }
 
 static UIImage *SPKSettingsBreadcrumbChevronImage(void) {
@@ -495,7 +406,7 @@ UIFont *SPKSettingsValueFont(void) {
         self.title = title;
 
         self.originalSections = [SPKMutableSectionsCopy(sections) copy];
-        self.sections = SPKVisibleSectionsCopy(self.originalSections);
+        self.sections = [self visibleSections];
     }
 
     return self;
@@ -505,8 +416,13 @@ UIFont *SPKSettingsValueFont(void) {
     self = [self initWithTitle:[SPKTweakSettings title] sections:[SPKTweakSettings sections]];
     if (self) {
         self.searchesAllSettings = YES;
+        self.pagePath = @[];
     }
     return self;
+}
+
+- (NSMutableArray *)visibleSections {
+    return SPKVisibleSectionsCopy(self.searchStartSections ?: self.originalSections, self.picture.selectedScene);
 }
 
 - (UITableViewStyle)preferredTableViewStyle {
@@ -592,6 +508,44 @@ UIFont *SPKSettingsValueFont(void) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self presentIntroSheetsIfNeeded];
+    [self rememberOpenPage];
+}
+
+// PrimeGram opens again on the page that was left.
+- (void)rememberOpenPage {
+    if (self.pagePath)
+        [NSUserDefaults.standardUserDefaults setObject:@{ @"path" : self.pagePath, @"scene" : @(self.picture.selectedScene) } forKey:kSPKOpenPageKey];
+}
+
+- (void)reopenLastPage {
+    // The welcome screen and What's New belong to the main page.
+    if (SPKCoreOnboardingPending() || SPKCoreWhatsNewPending())
+        return;
+    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:kSPKOpenPageKey];
+    NSMutableArray<UIViewController *> *pages = [NSMutableArray arrayWithObject:self];
+    SPKSettingsViewController *page = self;
+    for (NSString *title in saved[@"path"]) {
+        // A page can be gone after an update.
+        SPKSetting *row = [page rowOpeningPageTitled:title];
+        UIViewController *next = row ? [page pageOfRow:row] : nil;
+        if (![next isKindOfClass:[SPKSettingsViewController class]])
+            break;
+        page = (SPKSettingsViewController *)next;
+        [pages addObject:page];
+    }
+    page.startingScene = [saved[@"scene"] unsignedIntegerValue];
+    [self.navigationController setViewControllers:pages animated:NO];
+}
+
+- (SPKSetting *)rowOpeningPageTitled:(NSString *)title {
+    for (NSDictionary *section in self.originalSections) {
+        for (SPKSetting *row in section[@"rows"]) {
+            BOOL opensPage = row.type == SPKTableCellNavigation && !row.navigationGate && !SPKSettingsRowIsHidden(row);
+            if (opensPage && [row.title isEqualToString:title])
+                return row;
+        }
+    }
+    return nil;
 }
 
 // The welcome screen on the first launch, or What's New after an update. Only on the main page,
@@ -632,21 +586,25 @@ UIFont *SPKSettingsValueFont(void) {
     SPKMediaChromeSetLeadingTopBarItems(self.navigationItem, leadingItems);
 
     // One Restart button while a change needs it.
-    NSArray<UIBarButtonItem *> *trailingItems = @[];
+    NSMutableArray<NSArray<UIBarButtonItem *> *> *trailingGroups = [NSMutableArray array];
     if ([self showsRestartButton] && SPKSettingsRestartValues().count > 0) {
         UIBarButtonItem *restart = [[UIBarButtonItem alloc] initWithTitle:@"Restart"
                                                                     style:UIBarButtonItemStylePlain
                                                                    target:self
                                                                    action:@selector(restartTapped)];
         restart.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
-        trailingItems = @[ restart ];
+        [trailingGroups addObject:@[ restart ]];
     }
-    SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, trailingItems);
+    // Leaves from any page, since PrimeGram opens again on it.
+    if (self.pagePath.count > 0)
+        [trailingGroups addObject:@[ SPKSettingsCloseBarButtonItem(self, @selector(closeTapped)) ]];
+    SPKMediaChromeSetTrailingTopBarItemGroups(self.navigationItem, trailingGroups);
 }
 
 - (void)setupSearchController {
     self.searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     self.searchController.searchResultsUpdater = self;
+    self.searchController.delegate = self;
     self.searchController.obscuresBackgroundDuringPresentation = NO;
     self.searchController.hidesNavigationBarDuringPresentation = NO;
     [self.searchController.searchBar setImage:[SPKAssetUtils instagramIconNamed:@"search" pointSize:18.0]
@@ -668,8 +626,8 @@ UIFont *SPKSettingsValueFont(void) {
     searchField.clipsToBounds = YES;
 
     self.navigationItem.searchController = self.searchController;
-    // Appears when the list is pulled down.
-    self.navigationItem.hidesSearchBarWhenScrolling = YES;
+    // Always there on the main page. On the others, it appears when the list is pulled down.
+    self.navigationItem.hidesSearchBarWhenScrolling = !self.searchesAllSettings;
     self.definesPresentationContext = YES;
 }
 
@@ -1090,11 +1048,7 @@ UIFont *SPKSettingsValueFont(void) {
 
     __weak __typeof(self) weakSelf = self;
     void (^push)(void) = ^{
-        UIViewController *page = row.navViewController;
-        if (row.navSections.count > 0)
-            page = [[SPKSettingsViewController alloc] initWithTitle:row.title sections:row.navSections];
-        else if (row.navViewControllerProvider)
-            page = row.navViewControllerProvider();
+        UIViewController *page = [weakSelf pageOfRow:row];
         if (page)
             [weakSelf.navigationController pushViewController:page animated:YES];
     };
@@ -1104,7 +1058,35 @@ UIFont *SPKSettingsValueFont(void) {
         push();
 }
 
+- (UIViewController *)pageOfRow:(SPKSetting *)row {
+    UIViewController *page = row.navViewController;
+    if (row.navSections.count > 0)
+        page = [[SPKSettingsViewController alloc] initWithTitle:row.title sections:row.navSections];
+    else if (row.navViewControllerProvider)
+        page = row.navViewControllerProvider();
+    // A locked page never opens again by itself.
+    if ([page isKindOfClass:[SPKSettingsViewController class]] && !row.navigationGate)
+        ((SPKSettingsViewController *)page).pagePath = [self.pagePath arrayByAddingObject:row.title];
+    return page;
+}
+
 // MARK: - Search
+
+- (void)willPresentSearchController:(UISearchController *)searchController {
+    if (!self.searchesAllSettings)
+        return;
+    self.searchStartSections = SPKSettingsSearchStartSections();
+    self.sections = [self visibleSections];
+    [self.tableView reloadData];
+}
+
+- (void)willDismissSearchController:(UISearchController *)searchController {
+    if (!self.searchStartSections)
+        return;
+    self.searchStartSections = nil;
+    self.sections = [self visibleSections];
+    [self.tableView reloadData];
+}
 
 - (BOOL)isSearching {
     return self.searchController.isActive && self.searchController.searchBar.text.length > 0;
@@ -1113,9 +1095,9 @@ UIFont *SPKSettingsValueFont(void) {
 - (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
     NSString *query = SPKSettingsNormalizedQuery(searchController.searchBar.text);
     if (query.length == 0) {
-        self.sections = SPKVisibleSectionsCopy(self.originalSections);
+        self.sections = [self visibleSections];
     } else if (self.searchesAllSettings) {
-        self.sections = [self searchAllSettingsForQuery:query];
+        self.sections = SPKSettingsSearchSections(self.originalSections, query);
     } else {
         self.sections = [self filterCurrentSettingsForQuery:query];
     }
@@ -1162,79 +1144,6 @@ UIFont *SPKSettingsValueFont(void) {
     return filteredSections;
 }
 
-- (NSMutableArray *)searchAllSettingsForQuery:(NSString *)query {
-    NSMutableDictionary<NSString *, NSMutableArray<SPKSetting *> *> *rowsByPath = [NSMutableDictionary dictionary];
-    NSMutableDictionary<NSString *, NSArray<NSString *> *> *componentsByPath = [NSMutableDictionary dictionary];
-    NSMutableArray<NSString *> *orderedPaths = [NSMutableArray array];
-    NSArray<NSString *> *tokens = SPKSettingsSearchTokens(query);
-    [self collectSearchRowsFromSections:self.originalSections
-                         pathComponents:@[]
-                                 tokens:tokens
-                             rowsByPath:rowsByPath
-                       componentsByPath:componentsByPath
-                           orderedPaths:orderedPaths];
-
-    NSMutableArray *sections = [NSMutableArray array];
-    for (NSString *path in orderedPaths) {
-        NSArray *rows = rowsByPath[path];
-        if (rows.count == 0)
-            continue;
-        [sections addObject:[@{
-                      @"header" : path,
-                      @"breadcrumbComponents" : componentsByPath[path] ?: @[],
-                      @"rows" : [rows mutableCopy]
-                  } mutableCopy]];
-    }
-    return sections;
-}
-
-- (void)collectSearchRowsFromSections:(NSArray *)sections
-                       pathComponents:(NSArray<NSString *> *)pathComponents
-                               tokens:(NSArray<NSString *> *)tokens
-                           rowsByPath:(NSMutableDictionary<NSString *, NSMutableArray<SPKSetting *> *> *)rowsByPath
-                     componentsByPath:(NSMutableDictionary<NSString *, NSArray<NSString *> *> *)componentsByPath
-                         orderedPaths:(NSMutableArray<NSString *> *)orderedPaths {
-    for (NSDictionary *section in sections) {
-        NSString *sectionTitle = section[@"header"];
-        NSString *sectionHelp = section[SPKTopicSectionHelpKey];
-        NSArray<NSString *> *sectionPathComponents = SPKSettingsPathComponentsByAppending(pathComponents, sectionTitle);
-        for (SPKSetting *row in section[@"rows"]) {
-            if (![row isKindOfClass:[SPKSetting class]])
-                continue;
-            if (!SPKSettingsRowIsSearchable(row))
-                continue;
-
-            NSArray<NSString *> *rowPathComponents = sectionPathComponents.count > 0 ? sectionPathComponents : SPKSettingsPathComponentsByAppending(pathComponents, row.title);
-            NSString *rowPath = SPKSettingsBreadcrumbText(rowPathComponents);
-            if (SPKSettingsRowMatchesTokens(row, tokens, rowPath, sectionTitle, sectionHelp)) {
-                NSString *resultPath = rowPath.length > 0 ? rowPath : (row.title ?: @"");
-                NSMutableArray *rows = rowsByPath[resultPath];
-                if (!rows) {
-                    rows = [NSMutableArray array];
-                    rowsByPath[resultPath] = rows;
-                    componentsByPath[resultPath] = rowPathComponents;
-                    [orderedPaths addObject:resultPath];
-                }
-                [rows addObject:row];
-            }
-
-            NSArray *childSections = row.navSections.count > 0 ? row.navSections : (row.searchSectionsProvider ? row.searchSectionsProvider() : nil);
-            NSArray<SPKSetting *> *panelRows = SPKSettingsPanelRows(row);
-            if (childSections.count == 0 && panelRows.count > 0)
-                childSections = @[ @{ @"rows" : panelRows } ];
-            if (childSections.count > 0) {
-                NSArray<NSString *> *childPathComponents = SPKSettingsPathComponentsByAppending(pathComponents, row.title);
-                [self collectSearchRowsFromSections:childSections
-                                     pathComponents:childPathComponents
-                                             tokens:tokens
-                                         rowsByPath:rowsByPath
-                                   componentsByPath:componentsByPath
-                                       orderedPaths:orderedPaths];
-            }
-        }
-    }
-}
-
 // MARK: - Actions
 
 - (SPKSetting *)settingForSender:(id)sender {
@@ -1250,6 +1159,7 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (void)setSwitchRow:(SPKSetting *)row on:(BOOL)on {
+    SPKSettingsNoteRecentChange(row);
     [self applyChangeWaitingForRestart:row.requiresRestart
                                 change:^{
                                     [self writeSwitchRow:row on:on];
@@ -1327,6 +1237,7 @@ UIFont *SPKSettingsValueFont(void) {
     if (!row)
         return;
 
+    SPKSettingsNoteRecentChange(row);
     NSString *value = [sender.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     [[NSUserDefaults standardUserDefaults] setObject:value ?: @"" forKey:SPKEffectivePreferenceKey(row.defaultsKey)];
 }
@@ -1377,6 +1288,7 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (void)panel:(SPKSettingsPanelViewController *)panel pickCommand:(UICommand *)command ofRow:(SPKSetting *)row {
+    SPKSettingsNoteRecentChange(row);
     [self applyChangeWaitingForRestart:[command.propertyList[@"requiresRestart"] boolValue]
                                 change:^{
                                     if (row.menuChangeHandler)
@@ -1387,6 +1299,7 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (void)panel:(SPKSettingsPanelViewController *)panel setStepperRow:(SPKSetting *)row value:(double)value {
+    SPKSettingsNoteRecentChange(row);
     [self applyChangeWaitingForRestart:NO
                                 change:^{
                                     SPKPreferenceSetObject(@(value), row.defaultsKey);
@@ -1396,6 +1309,7 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (void)panel:(SPKSettingsPanelViewController *)panel setText:(NSString *)text ofRow:(SPKSetting *)row {
+    SPKSettingsNoteRecentChange(row);
     [self applyChangeWaitingForRestart:NO
                                 change:^{
                                     if (row.textChangeHandler)
@@ -1428,13 +1342,33 @@ UIFont *SPKSettingsValueFont(void) {
             continue;
         self.picture = makePicture();
         self.picture.delegate = self;
+        self.picture.selectedScene = self.startingScene;
         self.picture.frame = CGRectMake(0.0, 0.0, CGRectGetWidth(self.tableView.bounds), self.picture.preferredHeight);
         self.tableView.tableHeaderView = self.picture;
+        self.sections = [self visibleSections];
         return;
     }
 }
 
+- (void)pictureDidChangeScene:(SPKSettingsPictureView *)picture {
+    [self rememberOpenPage];
+    CGPoint offset = self.tableView.contentOffset;
+    [UIView transitionWithView:self.tableView
+                      duration:0.2
+                       options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction
+                    animations:^{
+                        self.sections = [self visibleSections];
+                        [self.tableView reloadData];
+                        [self restoreContentOffset:offset];
+                    }
+                    completion:nil];
+}
+
 - (void)picture:(SPKSettingsPictureView *)picture openOptionsOfElement:(SPKPictureElement *)element {
+    if (element.rows.count == 1 && SPKSettingsRowOpensPanel(element.rows.firstObject)) {
+        [self openPanelOfRow:element.rows.firstObject];
+        return;
+    }
     [self openPanel:[[SPKSettingsPanelViewController alloc] initWithTitle:element.accessibilityLabel sections:^NSArray<NSDictionary *> * {
               return @[ @{ @"header" : @"", @"rows" : element.options } ];
           }]];
@@ -1444,6 +1378,10 @@ UIFont *SPKSettingsValueFont(void) {
     SPKSetting *row = element.hidingRow;
     BOOL shown = !SPKSettingsSwitchRowIsOn(row);
     [self setSwitchRow:row on:shown];
+    if (element.staysVisible) {
+        SPKSettingsAnnounceSwitch(row, shown);
+        return;
+    }
     BOOL waits = SPKSettingsRestartValues()[SPKEffectivePreferenceKey(row.defaultsKey)] != nil;
     [picture showChangeOf:row.title
                   outcome:[NSString stringWithFormat:@"%@%@", shown ? @"shown" : @"hidden", waits ? @" after a restart" : @""]];
@@ -1453,12 +1391,17 @@ UIFont *SPKSettingsValueFont(void) {
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"Tap to hide or show. Hold ••• for options. Pale means hidden.";
+    howItWorks.helpText = @"Tap to hide, show or turn on. Hold ••• for options. Pale means hidden.";
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
-    for (SPKPictureElement *element in picture.elements)
+    for (SPKPictureElement *element in picture.visibleElements)
         [rows addObjectsFromArray:element.rows];
+    // The list under a screen has no title, so it is explained here.
+    for (NSDictionary *section in self.sections) {
+        if (section[SPKTopicSectionSceneKey])
+            [rows addObjectsFromArray:section[@"rows"]];
+    }
     NSArray<SPKSetting *> *entries = [@[ howItWorks ] arrayByAddingObjectsFromArray:SPKSettingsHelpRowsInSection(@{ @"rows" : rows })];
-    [SPKSettingsHelpSheetViewController presentForSectionTitle:self.title rows:entries fromViewController:self];
+    [SPKSettingsHelpSheetViewController presentForSectionTitle:picture.sceneTitle ?: self.title rows:entries fromViewController:self];
 }
 
 // MARK: - Helper
@@ -1483,7 +1426,7 @@ UIFont *SPKSettingsValueFont(void) {
 // Shows or hides the rows that depend on a change, and leaves the others alone.
 - (void)showAndHideDependentRows {
     NSArray *oldSections = self.sections;
-    NSMutableArray *newSections = SPKVisibleSectionsCopy(self.originalSections);
+    NSMutableArray *newSections = [self visibleSections];
     CGPoint offset = self.tableView.contentOffset;
 
     if (oldSections.count != newSections.count) {
@@ -1569,7 +1512,7 @@ UIFont *SPKSettingsValueFont(void) {
         [self updateSearchResultsForSearchController:self.searchController];
         return;
     }
-    self.sections = SPKVisibleSectionsCopy(self.originalSections);
+    self.sections = [self visibleSections];
     [self.tableView reloadData];
 }
 

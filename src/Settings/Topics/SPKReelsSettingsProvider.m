@@ -60,6 +60,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
 
     SPKSetting *holdToPause = SPKSwitchSetting(@"Hold to pause", @"hand", @"reels_hold_to_pause");
     holdToPause.helpText = @"Instead of opening Instagram's menu. The sides still play at 2x.";
+    holdToPause.holdPlace = @"A reel";
     holdToPause.searchKeywords = @"long press hold pause menu 2x";
     SPKSettingApplyState(holdToPause, @"Holding a reel pauses it", @"Holding does what Instagram decides");
 
@@ -74,6 +75,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
     SPKSetting *playbackControls = SPKSwitchSetting(@"Playback controls", @"playback", @"reels_playback_controls");
     playbackControls.helpText = @"Hold the ••• button of a reel for speed, seeking and pause.";
     playbackControls.searchKeywords = @"speed seek pause playback rate faster slower";
+    playbackControls.holdPlace = @"The ••• button of a reel";
     SPKSettingApplyState(playbackControls, @"Hold the ••• button of a reel", nil);
     SPKSettingApplyPanel(playbackControls, @[ keepSpeed ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ keepSpeed ], nil) ];
@@ -112,10 +114,6 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
     looping.requirementText = @"Set Auto scroll to Default or Off";
     SPKSettingApplyState(looping, @"Reels play again", @"Reels stop at the end");
 
-    SPKSetting *tabRefresh = SPKVisibleSwitchSetting(@"Reels tab refresh", @"arrow_cw", @"reels_disable_tab_refresh", @"disable reels tab refresh");
-    tabRefresh.helpText = @"Tapping Reels again loads new ones. Off, it does nothing.";
-    SPKSettingApplyState(tabRefresh, @"Tapping Reels loads new ones", @"Tapping Reels changes nothing");
-
     SPKSetting *perSession = [SPKSetting stepperCellWithTitle:@"Reels per session" icon:SPKSettingsIcon(@"reels_stack") defaultsKey:@"reels_doom_scroll_limit" min:1 max:100 step:1 unit:nil];
     perSession.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"reels_prevent_doom_scroll"];
@@ -130,7 +128,7 @@ static NSString *const kSPKReelsActionButtonEnabledKey = @"reels_action_btn";
         return @[ SPKTopicSection(@"", @[ perSession ], nil) ];
     });
 
-    return @[ autoScroll, swiping, looping, tabRefresh, limit ];
+    return @[ autoScroll, swiping, looping, limit ];
 }
 
 + (SPKSetting *)rootSetting {

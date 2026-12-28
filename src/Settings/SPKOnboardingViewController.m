@@ -22,7 +22,7 @@
                                     body:@"PrimeGram settings open from:"
                                     rows:@[
                                         @{ @"icon": @"settings_menu", @"text": @"The top of Instagram's own settings" },
-                                        @{ @"icon": @"home", @"text": @"The Home tab, when you hold it. Turn on Settings shortcut in Tools first" },
+                                        @{ @"icon": @"home", @"text": @"A tab you hold, once you choose it in Interface, then Tab editor" },
                                         @{ @"icon": @"messages", @"text": @"A button in the inbox, when Messages is your only tab" },
                                     ]],
     ];

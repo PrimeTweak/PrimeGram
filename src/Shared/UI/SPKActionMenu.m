@@ -19,6 +19,12 @@ static CGFloat const kSPKActionMenuAnchorGap = 6.0;
 static CGFloat const kSPKActionMenuTitleSize = 16.0;
 static CGFloat const kSPKActionMenuChevronWidth = 18.0;
 static NSTimeInterval const kSPKActionMenuHoldDuration = 0.35;
+static CGFloat const kSPKActionMenuCircleSide = 44.0;
+static CGFloat const kSPKActionMenuCircleTop = 6.0;
+static CGFloat const kSPKActionMenuCircleGap = 5.0;
+static CGFloat const kSPKActionMenuCircleTitleHeight = 15.0;
+static CGFloat const kSPKActionMenuCircleBottom = 10.0;
+static CGFloat const kSPKActionMenuCirclesHeight = kSPKActionMenuCircleTop + kSPKActionMenuCircleSide + kSPKActionMenuCircleGap + kSPKActionMenuCircleTitleHeight + kSPKActionMenuCircleBottom;
 
 #pragma mark - Node
 
@@ -27,6 +33,7 @@ static NSTimeInterval const kSPKActionMenuHoldDuration = 0.35;
 @property (nonatomic, strong, readwrite, nullable) UIImage *image;
 @property (nonatomic, copy, readwrite, nullable) dispatch_block_t handler;
 @property (nonatomic, copy, readwrite, nullable) NSArray<SPKActionMenuNode *> *children;
+@property (nonatomic, readwrite) BOOL drawsCircles;
 @end
 
 @implementation SPKActionMenuNode
@@ -48,6 +55,12 @@ static NSTimeInterval const kSPKActionMenuHoldDuration = 0.35;
     node.title = title ?: @"";
     node.image = image;
     node.children = [children copy];
+    return node;
+}
+
++ (instancetype)circlesOfNodes:(NSArray<SPKActionMenuNode *> *)nodes {
+    SPKActionMenuNode *node = [self branchWithTitle:@"" image:nil children:nodes];
+    node.drawsCircles = YES;
     return node;
 }
 
@@ -154,6 +167,56 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 
 @end
 
+@interface SPKActionMenuCircle : UIControl
+- (instancetype)initWithNode:(SPKActionMenuNode *)node;
+@end
+
+@implementation SPKActionMenuCircle {
+    UIView *_ground;
+    UIImageView *_icon;
+    UILabel *_title;
+}
+
+- (instancetype)initWithNode:(SPKActionMenuNode *)node {
+    if ((self = [super initWithFrame:CGRectZero])) {
+        _ground = [UIView new];
+        _ground.userInteractionEnabled = NO;
+        _ground.layer.cornerRadius = kSPKActionMenuCircleSide / 2.0;
+        [self addSubview:_ground];
+        _icon = [[UIImageView alloc] initWithImage:node.image];
+        _icon.tintColor = UIColor.labelColor;
+        _icon.contentMode = UIViewContentModeScaleAspectFit;
+        [self addSubview:_icon];
+        _title = [UILabel new];
+        _title.text = node.title;
+        _title.font = [UIFont systemFontOfSize:12.0];
+        _title.textColor = UIColor.labelColor;
+        _title.textAlignment = NSTextAlignmentCenter;
+        [self addSubview:_title];
+        self.highlighted = NO;
+        self.isAccessibilityElement = YES;
+        self.accessibilityLabel = node.title;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = CGRectGetWidth(self.bounds);
+    _ground.frame = CGRectMake((width - kSPKActionMenuCircleSide) / 2.0, kSPKActionMenuCircleTop, kSPKActionMenuCircleSide, kSPKActionMenuCircleSide);
+    _icon.bounds = CGRectMake(0.0, 0.0, kSPKActionMenuIconSize, kSPKActionMenuIconSize);
+    _icon.center = _ground.center;
+    _title.frame = CGRectMake(0.0, CGRectGetMaxY(_ground.frame) + kSPKActionMenuCircleGap, width, kSPKActionMenuCircleTitleHeight);
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    _ground.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:highlighted ? 0.18 : 0.08];
+}
+
+@end
+
 #pragma mark - Overlay
 
 @interface SPKActionMenuOverlay : UIControl
@@ -188,10 +251,6 @@ typedef NS_ENUM(NSInteger, SPKActionMenuRowKind) {
 @end
 
 #pragma mark - Trigger
-
-@interface SPKActionMenu ()
-+ (void)presentNodes:(NSArray<SPKActionMenuNode *> *)nodes fromView:(UIView *)anchorView;
-@end
 
 @interface SPKActionMenuTrigger : NSObject
 - (void)openNodes:(nullable NSArray<SPKActionMenuNode *> * (^)(void))nodes fromButton:(UIButton *)button onTap:(BOOL)onTap;
@@ -244,6 +303,8 @@ static __weak SPKActionMenuOverlay *openOverlay;
     UIFont *bold = [UIFont systemFontOfSize:kSPKActionMenuTitleSize weight:UIFontWeightSemibold];
     CGFloat widest = 0.0;
     for (SPKActionMenuNode *node in nodes) {
+        if (node.drawsCircles)
+            continue;
         CGFloat text = [node.title sizeWithAttributes:@{NSFontAttributeName : font}].width;
         CGFloat boldText = [node.title sizeWithAttributes:@{NSFontAttributeName : bold}].width;
         CGFloat row = kSPKActionMenuHPad + kSPKActionMenuIconSize + kSPKActionMenuIconGap
@@ -358,8 +419,10 @@ static __weak SPKActionMenuOverlay *openOverlay;
 
     CGFloat hairline = 1.0 / MAX(UIScreen.mainScreen.scale, 1.0);
     NSUInteger rowCount = nodes.count + (header ? 1 : 0);
+    BOOL startsWithCircles = nodes.firstObject.drawsCircles;
     CGFloat height = 2.0 * kSPKActionMenuContentPadding
         + rowCount * kSPKActionMenuRowHeight
+        + (startsWithCircles ? kSPKActionMenuCirclesHeight - kSPKActionMenuRowHeight : 0.0)
         + (rowCount > 0 ? (rowCount - 1) * hairline : 0.0);
 
     CGFloat y = kSPKActionMenuContentPadding;
@@ -397,6 +460,28 @@ static __weak SPKActionMenuOverlay *openOverlay;
             y += hairline;
         }
         SPKActionMenuNode *node = nodes[i];
+        dispatch_block_t (^run)(SPKActionMenuNode *) = ^dispatch_block_t(SPKActionMenuNode *picked) {
+            return ^{
+                SPKActionMenuOverlay *strongOverlay = weakOverlay;
+                if (!strongOverlay)
+                    return;
+                strongOverlay.pendingAction = picked.handler;
+                [strongOverlay dismiss];
+            };
+        };
+        if (node.drawsCircles) {
+            CGFloat side = kSPKActionMenuContentPadding, place = (width - 2.0 * side) / node.children.count;
+            [node.children enumerateObjectsUsingBlock:^(SPKActionMenuNode *child, NSUInteger index, __unused BOOL *stop) {
+                SPKActionMenuCircle *circle = [[SPKActionMenuCircle alloc] initWithNode:child];
+                circle.frame = CGRectMake(side + index * place, y, place, kSPKActionMenuCirclesHeight);
+                [circle addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+                    run(child)();
+                }] forControlEvents:UIControlEventTouchUpInside];
+                [blurView.contentView addSubview:circle];
+            }];
+            y += kSPKActionMenuCirclesHeight;
+            continue;
+        }
         BOOL isBranch = (node.children.count > 0);
         SPKActionMenuRow *row = [[SPKActionMenuRow alloc]
             initWithNode:node
@@ -415,13 +500,7 @@ static __weak SPKActionMenuOverlay *openOverlay;
                         header:node animated:YES];
             };
         } else {
-            row.tapHandler = ^{
-                SPKActionMenuOverlay *strongOverlay = weakOverlay;
-                if (!strongOverlay)
-                    return;
-                strongOverlay.pendingAction = node.handler;
-                [strongOverlay dismiss];
-            };
+            row.tapHandler = run(node);
         }
     }
 

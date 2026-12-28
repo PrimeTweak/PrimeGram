@@ -11,6 +11,10 @@ extern "C" {
 /// to the button, and a long press opens the menu.
 void SPKSetButtonMenu(UIButton *button, BOOL opensOnTap, NSArray<UIMenuElement *> * (^elements)(void));
 
+/// Opens a menu of plain rows next to a view of Instagram. The title only shows with the look of
+/// iOS.
+void SPKOpenMenuNextToView(UIView *view, NSString *title, NSArray<UIAction *> *actions);
+
 #ifdef __cplusplus
 }
 #endif

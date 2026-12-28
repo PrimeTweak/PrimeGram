@@ -1139,7 +1139,6 @@ static NSURL *SPKInstantsURLForImageView(UIImageView *imageView) {
         // The most common one first.
         for (NSString *key in @[ @"_remoteImage_imageURL",
                                  @"_prefetchedAdaptiveRemoteImageDEPRECATED_imageURL",
-                                 @"_externalImage_imageURL",
                                  @"_userInterfaceStyleDependentRemoteImage_lightURL",
                                  @"_userInterfaceStyleDependentRemoteImage_darkURL" ]) {
             id imageURL = SPKInstantsObjectIvarValue(spec, key);

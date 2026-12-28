@@ -58,12 +58,13 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectInboxClass(void);
 + (NSString *)getStringPref:(NSString *)key;
 
 // Misc
-+ (BOOL)tabOrderSetTo:(NSString *)ordering;
 + (NSString *)IGVersionString;
 
 // Session and user.
 // The signed-in session, found through the app's windows.
 + (nullable id)activeUserSession;
+// The Instagram object that knows whether the sound is on. It depends on the session.
++ (nullable id)soundStatusAnnouncer;
 // The account number of an Instagram user object.
 + (nullable NSString *)pkFromIGUser:(nullable id)user;
 // The signed-in account's number, or nil.
@@ -139,6 +140,9 @@ FOUNDATION_EXPORT Class _Nullable SPKDirectInboxClass(void);
 + (NSError *)errorWithDescription:(NSString *)errorDesc;
 + (NSError *)errorWithDescription:(NSString *)errorDesc code:(NSInteger)errorCode;
 + (BOOL)openURL:(NSURL *)url;
+/// Opens a link that was already accepted. YES during that call, so it is not asked again.
++ (void)openAnsweredURL:(NSURL *)url options:(nullable NSDictionary *)options completion:(void (^_Nullable)(BOOL success))completion;
++ (BOOL)isOpeningAnsweredURL;
 + (void)dismissPresentedViewControllers;
 + (nullable NSString *)sanitizedInstagramUsername:(nullable NSString *)rawUsername;
 /// The username in typed or pasted text, which can be a profile link. nil when there is none.

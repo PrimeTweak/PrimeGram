@@ -595,8 +595,12 @@ static NSSet<NSString *> *SPKMasterDisableBypassKeys(void) {
     dispatch_once(&onceToken, ^{
         keys = [NSSet setWithArray:@[
             @"tools_disable_all",
-            @"tools_settings_shortcut",
-            @"gallery_quick_access_tab",
+            @"interface_hold_feed_tab",
+            @"interface_hold_reels_tab",
+            @"interface_hold_msgs_tab",
+            @"interface_hold_explore_tab",
+            @"interface_hold_profile_tab",
+            @"interface_hold_create_tab",
             @"tools_open_settings_on_launch",
             @"app_first_run",
         ]];
@@ -652,8 +656,6 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
             @"interface_hide_create_tab",
             @"interface_hide_tab_bar_in_messages_only",
             @"interface_saved_tab_carrier",
-            // The long press is added while the tabs are built, before the account is known.
-            @"tools_settings_shortcut",
             // Read at launch, before the account is known.
             @"tools_hide_testflight_popup",
             // Read while the feed is built, before the account is known.
@@ -684,6 +686,9 @@ static BOOL SPKPrefIsGlobalKey(NSString *key) {
         return YES;
     // The hidden tabs, and hiding buttons in screenshots.
     if ([key hasPrefix:@"interface_hide_"])
+        return YES;
+    // The long press is added while the tabs are built, before the account is known.
+    if ([key hasPrefix:@"interface_hold_"])
         return YES;
     return NO;
 }
@@ -773,10 +778,6 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
 }
 
 // MARK: Misc
-+ (BOOL)tabOrderSetTo:(NSString *)ordering {
-    return [[[NSUserDefaults standardUserDefaults] stringForKey:@"interface_nav_order"] isEqualToString:ordering];
-}
-
 + (NSString *)IGVersionString {
     return [[[NSBundle mainBundle] infoDictionary] objectForKey:@"CFBundleShortVersionString"];
 }
@@ -818,6 +819,15 @@ static id SPKPrefValueWithMasterOverlay(NSString *key) {
     } @catch (__unused NSException *e) {
     }
     return nil;
+}
+
++ (id)soundStatusAnnouncer {
+    IGUserSession *session = [self activeUserSession];
+    id announcer = [session respondsToSelector:@selector(audioStatusAnnouncing)] ? session.audioStatusAnnouncing : nil;
+    if (announcer)
+        return announcer;
+    Class announcerClass = NSClassFromString(@"IGAudioStatusAnnouncer");
+    return [announcerClass respondsToSelector:@selector(sharedInstance)] ? [announcerClass sharedInstance] : nil;
 }
 
 + (NSString *)pkFromIGUser:(id)user {
@@ -1338,6 +1348,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     SPKPresentSettingsAfterUnlock(presenter, ^{
         SPKSettingsViewController *settingsViewController = [SPKSettingsViewController new];
         UINavigationController *navigationController = [[SPKSettingsNavigationController alloc] initWithRootViewController:settingsViewController];
+        [settingsViewController reopenLastPage];
         navigationController.modalPresentationStyle = UIModalPresentationFullScreen;
         [presenter presentViewController:navigationController animated:YES completion:nil];
     });
@@ -1349,6 +1360,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     SPKPresentSettingsAfterUnlock(rootController, ^{
         SPKSettingsViewController *settingsViewController = [SPKSettingsViewController new];
         UINavigationController *navigationController = [[SPKSettingsNavigationController alloc] initWithRootViewController:settingsViewController];
+        [settingsViewController reopenLastPage];
         navigationController.modalPresentationStyle = UIModalPresentationFullScreen;
         [rootController presentViewController:navigationController animated:YES completion:nil];
     });
@@ -1557,8 +1569,20 @@ static const void *kSPKRevealKeyAssociation = &kSPKRevealKeyAssociation;
 + (BOOL)openURL:(NSURL *)url {
     if (!url)
         return NO;
-    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    [self openAnsweredURL:url options:@{} completion:nil];
     return YES;
+}
+
+static BOOL sSPKOpeningAnsweredURL = NO;
+
++ (BOOL)isOpeningAnsweredURL {
+    return sSPKOpeningAnsweredURL;
+}
+
++ (void)openAnsweredURL:(NSURL *)url options:(NSDictionary *)options completion:(void (^)(BOOL success))completion {
+    sSPKOpeningAnsweredURL = YES;
+    [[UIApplication sharedApplication] openURL:url options:options ?: @{} completionHandler:completion];
+    sSPKOpeningAnsweredURL = NO;
 }
 
 + (BOOL)openURLThroughApplicationDelegate:(NSURL *)url {

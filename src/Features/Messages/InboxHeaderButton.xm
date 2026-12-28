@@ -1,17 +1,13 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-#import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
-#import "../../Shared/Downloads/SPKDownloadService.h"
-#import "../../Shared/Gallery/SPKGalleryViewController.h"
 #import "../../Shared/Navigation/SPKTabConfiguration.h"
 #import "../../Shared/UI/SPKChrome.h"
 #import "../../Shared/UI/SPKButtonMenu.h"
 #import "../../Shared/UI/SPKChromeGlassMirror.h"
+#import "../../Shared/UI/SPKLibraryMenu.h"
 #import "../../Utils.h"
-#import "../Profile/ProfileAnalyzer/SPKProfileAnalyzerViewController.h"
-#import "DeletedMessagesLog/SPKDeletedMessagesViewController.h"
 
 // With only Messages left and the tab bar hidden, the inbox header is the last place for a
 // way into the tweak. This button opens a menu of its main screens.
@@ -31,33 +27,10 @@ static BOOL SPKInboxButtonNeeded(void) {
 
 #pragma mark - Menu
 
-static UIAction *SPKInboxMenuAction(NSString *title, NSString *iconName, void (^handler)(void)) {
-    return [UIAction actionWithTitle:title
-                               image:[SPKAssetUtils menuIconNamed:iconName]
-                          identifier:nil
-                             handler:^(__unused UIAction *action) {
-                                 handler();
-                             }];
-}
-
 static NSArray<UIMenuElement *> *SPKInboxMenuElements(__weak UIView *weakHeader) {
-    return @[
-        SPKInboxMenuAction(@"Gallery", @"sparkle_gallery", ^{
-            [SPKGalleryViewController presentGallery];
-        }),
-        SPKInboxMenuAction(@"Profile analyzer", @"profile_analyzer", ^{
-            [SPKProfileAnalyzerViewController presentFromTop];
-        }),
-        SPKInboxMenuAction(@"Deleted messages", @"channels", ^{
-            [SPKDeletedMessagesViewController presentFromViewController:nil];
-        }),
-        SPKInboxMenuAction(@"Downloads", @"download", ^{
-            [SPKDownloadService presentDownloadsHistorySheet];
-        }),
-        SPKInboxMenuAction(@"PrimeGram settings", @"settings", ^{
-            [SPKUtils showSettingsVC:weakHeader.window];
-        }),
-    ];
+    return [SPKLibraryMenuActions() arrayByAddingObject:SPKMenuAction(@"PrimeGram settings", @"settings", ^{
+        [SPKUtils showSettingsVC:weakHeader.window];
+    })];
 }
 
 #pragma mark - Placement

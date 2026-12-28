@@ -24,6 +24,23 @@ NSString *const kSPKActionMenuBulkSectionIdentifier = @"bulk";
 static NSString *const kSPKActionConfigModelVersionKey = @"model_version";
 static const NSInteger kSPKActionConfigModelVersion = 2;
 
+NSArray<NSString *> *SPKActionMenuCircleActions(void) {
+    return @[ kSPKActionDownloadLibrary, kSPKActionDownloadGallery, kSPKActionDownloadShare, kSPKActionCopyDownloadLink ];
+}
+
+NSString *SPKActionMenuCircleTitle(NSString *identifier) {
+    return @{
+        kSPKActionDownloadLibrary : @"Photos",
+        kSPKActionDownloadGallery : @"Gallery",
+        kSPKActionDownloadShare : @"Share",
+        kSPKActionCopyDownloadLink : @"Link"
+    }[identifier] ?: @"";
+}
+
+NSString *SPKActionMenuCircleIconName(NSString *identifier) {
+    return [identifier isEqualToString:kSPKActionDownloadLibrary] ? @"photo" : SPKActionDescriptorIconName(identifier);
+}
+
 NSString *SPKActionButtonTopicKeyForSource(SPKActionButtonSource source) {
     switch (source) {
     case SPKActionButtonSourceFeed:

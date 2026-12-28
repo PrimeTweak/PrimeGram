@@ -86,6 +86,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
 
     SPKSetting *colorPicker = SPKSwitchSetting(@"Full color picker", @"palette", @"stories_detailed_color_picker");
     colorPicker.helpText = @"Hold the eyedropper for every color, not only the swatches.";
+    colorPicker.holdPlace = @"The eyedropper of a story";
     colorPicker.searchKeywords = @"use detailed color picker colour eyedropper";
 
     return SPKGroupSetting(@"Creation tools", @"edit", SPKGroupWordingTools, @[ videoSticker, gallerySticker, colorPicker ]);

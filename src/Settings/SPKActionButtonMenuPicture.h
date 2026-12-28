@@ -43,7 +43,8 @@ typedef NS_ENUM(NSInteger, SPKActionMenuLineKind) {
 - (instancetype)initWithSource:(SPKActionButtonSource)source;
 @property (nonatomic, weak, nullable) id<SPKActionButtonMenuPictureDelegate> delegate;
 
-- (void)showLines:(NSArray<SPKActionMenuLine *> *)lines;
+/// `circles` are the actions at the top of the menu. They follow the lines, so they are not edited.
+- (void)showLines:(NSArray<SPKActionMenuLine *> *)lines circles:(NSArray<NSString *> *)circles;
 @property (nonatomic, readonly) CGFloat preferredHeight;
 
 @end

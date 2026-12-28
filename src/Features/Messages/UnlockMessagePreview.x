@@ -3,7 +3,11 @@
 #import "../../Shared/Messages/SPKDirectInboxMenu.h"
 #import <objc/runtime.h>
 
-// Opens Instagram's paid message preview, which shows a chat without marking it as seen.
+// Shows Instagram's paid message preview above the menu of a chat, without marking it as seen.
+
+// Instagram leaves this much on both sides of its own preview.
+static CGFloat const kSPKMessagePreviewMargin = 16.0;
+static char kSPKMessagePreviewChatKey;
 
 static inline BOOL SPKUnlockMessagePreviewEnabled(void) {
     return [SPKUtils getBoolPref:@"msgs_unlock_preview"];
@@ -35,21 +39,14 @@ static void SPKMessagePreviewBypassSeenState(id preview) {
     *((uint8_t *)(__bridge void *)preview + ivar_getOffset(ivar)) = 1;
 }
 
-/// The preview, or nil to let Instagram build its own.
-static id SPKMessagePreviewController(id threadId, id session) {
-    if (!SPKUnlockMessagePreviewEnabled())
+static UIViewController *SPKMessagePreviewController(NSString *threadId, id session) {
+    Class previewClass = %c(_TtC39IGDirectLightweightThreadViewController39IGDirectLightweightThreadViewController);
+    if (!session || ![previewClass instancesRespondToSelector:@selector(initWithUserSession:threadId:shouldApplyThreadTheme:onLoadCompletion:)])
         return nil;
-
-    Class previewClass = NSClassFromString(@"_TtC39IGDirectLightweightThreadViewController39IGDirectLightweightThreadViewController");
-    if (!previewClass)
-        return nil;
-
-    if (![previewClass instancesRespondToSelector:@selector(initWithUserSession:threadId:shouldApplyThreadTheme:onLoadCompletion:)])
-        return nil;
-    id preview = [[previewClass alloc] initWithUserSession:session
-                                                  threadId:threadId
-                                    shouldApplyThreadTheme:YES
-                                          onLoadCompletion:nil];
+    _TtC39IGDirectLightweightThreadViewController39IGDirectLightweightThreadViewController *preview = [[previewClass alloc] initWithUserSession:session
+                                                                                                                                      threadId:threadId
+                                                                                                                        shouldApplyThreadTheme:YES
+                                                                                                                              onLoadCompletion:nil];
     if (!preview)
         return nil;
 
@@ -63,61 +60,19 @@ static id SPKMessagePreviewController(id threadId, id session) {
 
 %group SPKUnlockMessagePreviewHooks
 
-%hook _TtC29IGConsumerSubsDirectChatPeeks35IGDirectInboxChatPeekPreviewHandler
+%hook _TtC24IGDirectInboxContextMenu35IGDirectInboxContextMenuCoordinator
 
-- (id)previewViewControllerForThreadId:(id)threadId userSession:(id)session containerWidth:(double)width experience:(id)experience {
-    return SPKMessagePreviewController(threadId, session) ?: %orig;
-}
-
-%end
-
-// Who can use the preview.
-%hook _TtC29IGConsumerSubsDirectChatPeeks39IGConsumerSubsDirectChatPeekEligibility
-
-+ (BOOL)isChatPeekFeatureEligibleWithSession:(id)session experience:(id)experience {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
-}
-
-// The offer to subscribe.
-+ (BOOL)isUpsellEligibleWithSession:(id)session {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return NO;
-    }
-    return %orig;
-}
-
-+ (BOOL)isThreadEligibleForPreview:(id)preview {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
-}
-
-%end
-
-// The explanation shown the first time.
-%hook _TtC29IGConsumerSubsDirectChatPeeks37IGConsumerSubsDirectChatPeekNuxHelper
-
-+ (BOOL)shouldShowNuxOnTapWithLauncherSet:(id)set userSession:(id)session {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return NO;
-    }
-    return %orig;
-}
-
-%end
-
-// The inbox asks here too.
-%hook IGDirectInboxFeatureManager
-
-- (BOOL)_isChatPeekEligibleForThreadId:(id)threadId experience:(id)experience {
-    if (SPKUnlockMessagePreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
+// A tap on the preview opens the chat. Instagram only does it for the previews it built.
+- (void)handlePreviewActionFor:(UIContextMenuConfiguration *)configuration animator:(id<UIContextMenuInteractionCommitAnimating>)animator {
+    %orig;
+    IGDirectInboxThreadCellViewModel *chat = objc_getAssociatedObject(animator.previewViewController, &kSPKMessagePreviewChatKey);
+    if (!chat)
+        return;
+    id opener = [self threadOpener];
+    [animator addCompletion:^{
+        if (chat.threadKey && [opener respondsToSelector:@selector(handleThreadNavigationFrom:threadSubtype:)])
+            [opener handleThreadNavigationFrom:chat.threadKey threadSubtype:chat.threadMetadata.threadSubtype];
+    }];
 }
 
 %end
@@ -125,14 +80,22 @@ static id SPKMessagePreviewController(id threadId, id session) {
 %end
 
 void SPKInstallUnlockMessagePreviewHooksIfEnabled(void) {
-    // Nothing to do without this feature.
-    if (NSClassFromString(@"_TtC29IGConsumerSubsDirectChatPeeks39IGConsumerSubsDirectChatPeekEligibility") == nil) {
-        return;
-    }
-
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKUnlockMessagePreviewHooks);
+        SPKDirectInboxMenuSetPreviewSource(^UIContextMenuContentPreviewProvider(SPKDirectThreadContext *context, id viewModel, id coordinator) {
+            if (!SPKUnlockMessagePreviewEnabled())
+                return nil;
+            CGFloat side = [coordinator collectionView].bounds.size.width - 2.0 * kSPKMessagePreviewMargin;
+            return ^UIViewController * {
+                UIViewController *preview = SPKMessagePreviewController(context.threadId, [SPKUtils activeUserSession]);
+                if (side > 0.0)
+                    preview.preferredContentSize = CGSizeMake(side, side);
+                if (preview)
+                    objc_setAssociatedObject(preview, &kSPKMessagePreviewChatKey, viewModel, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                return preview;
+            };
+        });
         SPKDirectInboxMenuRegisterTransformer(@"message_preview", 0, ^UIMenu *(SPKDirectThreadContext *context, id viewModel, UIMenu *menu) {
             return SPKUnlockMessagePreviewEnabled() ? SPKMessagePreviewMenuByRemovingUpsell(menu) : menu;
         });

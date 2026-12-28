@@ -9,10 +9,7 @@ static IGStoryEyedropperToggleButton *SPKEyedropperToggleButton(UIView *controls
         return [button isKindOfClass:%c(IGStoryEyedropperToggleButton)] ? button : nil;
     }
 
-    Ivar ivar = class_getInstanceVariable(object_getClass(controls), "_eyedropperToggleButton");
-    if (ivar == NULL)
-        return nil;
-    id button = object_getIvar(controls, ivar);
+    id button = [SPKUtils getIvarForObj:controls name:"eyedropperToggleButton"];
     return [button isKindOfClass:%c(IGStoryEyedropperToggleButton)] ? button : nil;
 }
 

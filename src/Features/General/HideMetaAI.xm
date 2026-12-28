@@ -142,16 +142,11 @@ static BOOL SPKHideMetaAIRecipientIsBot(id recipient) {
 }
 %end
 
-// The "Summarize" button above new messages. Instagram has two versions of it.
-%hook _TtC48IGDirectThreadViewMetaAISummaryFeatureController48IGDirectThreadViewMetaAISummaryFeatureController
-- (BOOL)shouldShowInThreadFloatingButtonForNewMessagesSeparatorViewModel:(id)viewModel entryPointIsInboxSummaryShortcut:(BOOL)fromInbox {
-    return SPKHideMetaAIDirect() ? NO : %orig;
-}
-%end
-
-%hook _TtC54IGDirectThreadViewMetaAISummaryModernFeatureController54IGDirectThreadViewMetaAISummaryModernFeatureController
-- (BOOL)shouldShowInThreadFloatingButtonForNewMessagesSeparatorViewModel:(id)viewModel entryPointIsInboxSummaryShortcut:(BOOL)fromInbox {
-    return SPKHideMetaAIDirect() ? NO : %orig;
+// The "Summarize" button above new messages. Instagram shows it only when it is given the
+// place where the new messages start.
+%hook _TtC46IGDirectThreadViewMessageListFeatureController46IGDirectThreadViewMessageListFeatureController
+- (void)messageListViewControllerDidShowMessageList:(id)controller hasUnseenMessages:(BOOL)hasUnseen newMessagesSeparatorViewModel:(id)separator {
+    %orig(controller, hasUnseen, SPKHideMetaAIDirect() ? nil : separator);
 }
 %end
 
@@ -199,21 +194,6 @@ static BOOL SPKHideMetaAIRecipientIsBot(id recipient) {
     if (SPKHideMetaAIDirect())
         SPKHideMetaAISet(config, @"galleryConfig.isImagineEntryPointEnabled", @NO);
     return %orig(arg1, [config copy], arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11);
-}
-%end
-
-// "Write with Meta AI" in the composer.
-%hook _TtC16IGDirectComposer16IGDirectComposer
-- (void)setConfig:(id)config {
-    if (SPKHideMetaAIDirect())
-        SPKHideMetaAISet(config, @"writeWithAIEnabled", @NO);
-    %orig;
-}
-
-- (id)initWithLayoutSpecProvider:(id)arg1 userSession:(id)arg2 mobileConfig:(id)arg3 config:(id)config style:(id)arg5 text:(id)arg6 shouldUpdateModeLater:(BOOL)arg7 {
-    if (SPKHideMetaAIDirect())
-        SPKHideMetaAISet(config, @"writeWithAIEnabled", @NO);
-    return %orig;
 }
 %end
 

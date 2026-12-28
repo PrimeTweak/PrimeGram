@@ -1,6 +1,7 @@
 #import "SPKCore.h"
 
 #import "../Shared/Navigation/SPKTabConfiguration.h"
+#import "../Shared/Navigation/SPKTabHold.h"
 #import "../Shared/UI/SPKNotificationCenter.h"
 #import "../Tweak.h"
 #import "../Utils.h"
@@ -34,10 +35,13 @@ static NSDictionary *SPKBootstrapDefaults(void) {
         @"interface_hide_create_tab" : @(NO),
         @"interface_hide_profile_tab" : @(NO),
         @"interface_hide_tab_bar_in_messages_only" : @(NO),
-        @"interface_open_clipboard_link" : @(YES),
+        @"interface_hold_feed_tab" : @"instagram",
+        @"interface_hold_reels_tab" : @"instagram",
+        @"interface_hold_msgs_tab" : @"gallery",
+        @"interface_hold_create_tab" : @"gallery",
+        @"interface_hold_explore_tab" : @"link",
+        @"interface_hold_profile_tab" : @"instagram",
         @"interface_open_clipboard_username" : @(NO),
-        @"gallery_quick_access_tab" : @"direct-inbox-tab",
-        @"tools_settings_shortcut" : @(NO),
         @"tools_shortcut_haptics" : @(YES),
         @"tools_open_settings_on_launch" : @(NO),
         @"tools_disable_all" : @(NO),
@@ -56,6 +60,7 @@ static NSDictionary *SPKBootstrapDefaults(void) {
 static NSDictionary *SPKFeatureDefaults(void) {
     NSMutableDictionary *defaults = [@{
         @"general_copy_text" : @(NO),
+        @"general_shown_before_invisible" : @[],
         @"stories_detailed_color_picker" : @(NO),
         @"msgs_disable_screenshot_detection" : @(YES),
 #if SPK_DEV
@@ -416,6 +421,7 @@ void SPKCoreRegisterBootstrapDefaults(void) {
         [[NSUserDefaults standardUserDefaults] registerDefaults:SPKBootstrapDefaults()];
         SPKCoreMigrateScrollEdgeStyle();
         SPKMigrateTabConfigurationIfNeeded();
+        SPKMigrateTabHoldIfNeeded();
     });
 }
 

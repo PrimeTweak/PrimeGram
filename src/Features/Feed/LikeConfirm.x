@@ -358,15 +358,20 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
     CONFIRMFEEDPOSTLIKE(self, nil, %orig);
 }
 %end
-%hook IGFeedPhotoView
-- (void)_onDoubleTap:(id)arg1 {
-    CONFIRMFEEDDOUBLETAPLIKE(self, %orig);
+// Every double tap ends here, even a slow one that Instagram accepts late.
+%hook IGFeedItemPhotoCell
+- (void)feedPhotoDidDoubleTapToLike:(id)photoView locationInfo:(id)locationInfo {
+    CONFIRMFEEDDOUBLETAPLIKE(photoView, %orig);
 }
 %end
-%hook IGVideoPlayerOverlayContainerView
-// A double tap on a video.
-- (void)handleDoubleTapGesture:(id)arg1 {
-    CONFIRMFEEDDOUBLETAPLIKE(self, %orig);
+%hook IGFeedItemPagePhotoCell
+- (void)feedPhotoDidDoubleTapToLike:(id)photoView locationInfo:(id)locationInfo {
+    CONFIRMFEEDDOUBLETAPLIKE(photoView, %orig);
+}
+%end
+%hook IGVideoPlayerOverlayController
+- (void)videoPlayerOverlayContainerViewDidDoubleTap:(id)overlayView locationInfo:(id)locationInfo {
+    CONFIRMFEEDDOUBLETAPLIKE(overlayView, %orig);
 }
 %end
 
@@ -380,6 +385,15 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 }
 %end
 %hook IGSundialViewerPhotoCell
+- (void)controlsOverlayControllerDidTapLikeButton:(id)arg1 {
+    CONFIRMREELSLIKE(self, arg1, %orig);
+}
+- (void)gestureController:(id)arg1 didObserveDoubleTap:(id)arg2 {
+    CONFIRMREELSDOUBLETAPLIKE(self, %orig);
+}
+%end
+// Some accounts have this version for photos.
+%hook IGSundialViewerPhotoCellSwift
 - (void)controlsOverlayControllerDidTapLikeButton:(id)arg1 {
     CONFIRMREELSLIKE(self, arg1, %orig);
 }
@@ -409,12 +423,6 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 - (void)commentCell:(id)arg1 didTapLikedByButtonForUser:(id)arg2 {
     CONFIRMCOMMENTLIKE(nil, nil, %orig);
 }
-- (void)commentCellDidLongPressOnLikeButton:(id)arg1 {
-    CONFIRMCOMMENTLIKE(nil, arg1, %orig);
-}
-- (void)commentCellDidEndLongPressOnLikeButton:(id)arg1 {
-    CONFIRMCOMMENTLIKE(nil, arg1, %orig);
-}
 - (void)commentCellDidDoubleTap:(id)arg1 {
     CONFIRMCOMMENTLIKE(arg1, nil, %orig);
 }
@@ -428,11 +436,6 @@ static BOOL SPKBypassReelsLikeConfirm = NO;
 %hook IGCommentCell
 - (void)contentViewDidTapLike:(id)arg1 {
     CONFIRMCOMMENTLIKE(self, arg1, %orig);
-}
-// This method does not say which button was tapped, so it passes. A like is confirmed by the
-// method above.
-- (void)contentViewDidTapLikeOrDislikeButtonWithDislikeButton:(id)arg1 likeButton:(id)arg2 dislikeUpdate:(long long)arg3 {
-    return %orig;
 }
 %end
 
@@ -786,8 +789,11 @@ void SPKInstallLikeConfirmHooksIfNeeded(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKLikeConfirmHooks,
-                       IGVideoPlayerOverlayContainerView = SPKResolveIGClass(@"IGModernFeedVideoOverlays.IGVideoPlayerOverlayContainerView"),
-                       IGCommentCell = SPKResolveIGClass(@"IGCommentCells.IGCommentCell"));
+                       IGVideoPlayerOverlayController = SPKResolveIGClass(@"IGModernFeedVideoOverlays.IGVideoPlayerOverlayController"),
+                       IGFeedItemPagePhotoCell = SPKResolveIGClass(@"IGFeedItemPageCell.IGFeedItemPagePhotoCell"),
+                       IGSundialViewerPhotoCellSwift = SPKResolveIGClass(@"IGSundialViewerPhotoCell.IGSundialViewerPhotoCellSwift"),
+                       IGCommentCell = SPKResolveIGClass(@"IGCommentCells.IGCommentCell"),
+                       IGCommentCellController = SPKResolveIGClass(@"IGCommentCellController.IGCommentCellController"));
     });
 
     SPKInstallStoryLikeConfirmHookIfNeeded();

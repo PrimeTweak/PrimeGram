@@ -6,12 +6,14 @@
 #import "SPKSettingsViewController.h"
 
 #import "../AssetUtils.h"
+#import "../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../Shared/AutoSave/SPKAutoSave.h"
 #import "../Utils.h"
 
 CGFloat const SPKSettingsCellIconPointSize = 24.0;
 NSString *const SPKTopicSectionPictureKey = @"spk_sectionPicture";
 NSString *const SPKTopicSectionSharedRowsKey = @"spk_sectionSharedRows";
+NSString *const SPKTopicSectionSceneKey = @"spk_sectionScene";
 
 UIViewController *SPKSettingsTopPresenter(void) {
     UIViewController *presenter = UIApplication.sharedApplication.keyWindow.rootViewController;
@@ -42,6 +44,10 @@ NSDictionary *SPKTopicPictureSection(NSArray *rows, NSArray *sharedRows, SPKSett
         SPKTopicSectionPictureKey : [makePicture copy],
         SPKTopicSectionSharedRowsKey : sharedRows
     };
+}
+
+NSDictionary *SPKTopicSceneSection(NSUInteger scene, NSString *header, NSArray *rows) {
+    return @{ @"header" : header, @"rows" : rows, SPKTopicSectionSceneKey : @(scene) };
 }
 
 SPKSetting *SPKSettingApplyState(SPKSetting *setting, NSString *on, NSString *off) {
@@ -263,6 +269,8 @@ SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey) {
 SPKSetting *SPKActionButtonRowSetting(SPKActionButtonSource source) {
     SPKSetting *row = [SPKSetting navigationCellWithTitle:@"Action button" subtitle:nil icon:SPKSettingsIcon(@"action") viewController:nil];
     row.searchKeywords = @"configure menu submenu bulk tap hold shortcut long press";
+    row.holdPlace = [@"PrimeGram's button in " stringByAppendingString:SPKActionButtonTopicTitleForSource(source)];
+    row.pageKeys = @[ SPKPrefActionButtonConfigKey(SPKActionButtonTopicKeyForSource(source)) ];
     row.navViewControllerProvider = ^UIViewController * {
         return [[SPKActionButtonViewController alloc] initWithSource:source];
     };
@@ -493,35 +501,4 @@ UIMenu *SPKAutoSaveFilterModeMenu(NSString *filterModeKey, NSString *subjectPlur
         SPKChoiceCommand([NSString stringWithFormat:@"All %@", subjectPlural], nil, filterModeKey, @"all", NO),
         SPKChoiceCommand([NSString stringWithFormat:@"Selected %@", subjectPlural], nil, filterModeKey, @"selected", NO)
     ]];
-}
-
-UIMenu *SPKGalleryShortcutTargetMenu(void) {
-    NSString *const kGalleryLongPressTabKey = @"gallery_quick_access_tab";
-    NSString *const kGalleryQuickAccessDisabledValue = @"none";
-
-    NSMutableArray<UIMenuElement *> *commands = [NSMutableArray array];
-
-    NSArray<NSDictionary *> *items = @[
-        @{@"title" : @"Off", @"value" : kGalleryQuickAccessDisabledValue, @"icon" : @"circle_off"},
-        @{@"title" : @"Home", @"value" : @"mainfeed-tab", @"icon" : @"home"},
-        @{@"title" : @"Reels", @"value" : @"reels-tab", @"icon" : @"reels"}
-    ];
-
-    NSMutableArray *allItems = [items mutableCopy];
-    if ([SPKUtils tabOrderSetTo:@"classic"]) {
-        [allItems addObject:@{@"title" : @"Create", @"value" : @"camera-tab", @"icon" : @"plus"}];
-    } else {
-        [allItems addObject:@{@"title" : @"Messages", @"value" : @"direct-inbox-tab", @"icon" : @"messages"}];
-    }
-    [allItems addObject:@{@"title" : @"Profile", @"value" : @"profile-tab", @"icon" : @"user_circle"}];
-
-    for (NSDictionary *item in allItems) {
-        NSString *title = item[@"title"];
-        NSString *value = item[@"value"];
-        NSString *iconName = item[@"icon"];
-
-        [commands addObject:SPKChoiceCommand(title, iconName, kGalleryLongPressTabKey, value, YES)];
-    }
-
-    return [UIMenu menuWithChildren:commands];
 }

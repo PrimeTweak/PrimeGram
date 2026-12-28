@@ -92,7 +92,6 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *SPKAssetIconNames(void) 
             @"aura" : @[ @"ig_icon_aura_outline_24", @"ig_icon_circle_add_outline_24" ],
             @"autoplay_off" : @[ @"ig_icon_auto_play_off_outline_24" ],
             @"autoscroll" : @[ @"ig_icon_auto_scroll_outline_24" ],
-            @"backspace" : @[ @"ig_icon_backspace_outline_24" ],
             @"beaker" : @[ @"ig_icon_beaker_outline_24" ],
             @"blend" : @[ @"ig_icon_blend_outline_24" ],
             @"calendar" : @[ @"ig_icon_calendar_outline_24" ],

@@ -37,11 +37,20 @@ static CGFloat const kSPKProfileIconSide = 25.0;
     SPKPicturePlace([self header], self.canvas, 50.0, 12.0, SPKPictureFree, 16.0);
     SPKPicturePlace([self buttons], self.canvas, 187.0, 16.0, SPKPictureFree, 14.0);
     _grid = [[SPKPictureGridView alloc] initWithPosts:_posts];
-    SPKPicturePlace(_grid, self.canvas, 243.0, 0.0, 0.0, 0.0);
+    SPKPictureElement *grid = [self elementOfRow:_rows.squareGrid content:_grid];
+    [grid addSignAtLeading:11.0 top:11.0];
+    SPKPicturePlace(grid, self.canvas, 243.0, 0.0, 0.0, 0.0);
 }
 
 - (SPKPictureElement *)elementNamed:(NSString *)name content:(UIView *)content rows:(NSArray<SPKSetting *> *)rows {
     return [[SPKPictureElement alloc] initWithName:name content:[[SPKPicturePart alloc] initWithContent:content rows:@[ rows.firstObject ]] rows:rows];
+}
+
+// Something Instagram always shows, with a setting of its own.
+- (SPKPictureElement *)elementOfRow:(SPKSetting *)row content:(UIView *)content {
+    SPKPictureElement *element = [[SPKPictureElement alloc] initWithName:row.title content:content rows:@[ row ]];
+    element.staysVisible = YES;
+    return element;
 }
 
 - (UIView *)titleBar {
@@ -63,15 +72,19 @@ static CGFloat const kSPKProfileIconSide = 25.0;
     UIStackView *area = SPKPictureInset(SPKPictureRow(@[ note ], 0.0), 44.0, 8.0, 14.0, 6.0);
     SPKPictureElement *notes = [self elementNamed:@"Notes bubble" content:area rows:@[ _rows.notesBubble ]];
     [notes addSignAtTrailing:6.0 top:0.0];
-    UIStackView *photo = SPKPictureColumn(@[ notes, SPKPictureAvatar(_person, kSPKProfileAvatarSide) ], 0.0, UIStackViewAlignmentCenter);
+    SPKPictureElement *avatar = [self elementOfRow:_rows.fullResolution content:SPKPictureAvatar(_person, kSPKProfileAvatarSide)];
+    [avatar addSignAtTrailing:0.0 top:2.0];
+    UIStackView *photo = SPKPictureColumn(@[ notes, avatar ], 0.0, UIStackViewAlignmentCenter);
     SPKPictureSize(photo, 92.0, SPKPictureFree);
 
     UILabel *name = SPKPictureLabel(_person.fullName ?: _person.name, [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold], [SPKUtils SPKColor_InstagramPrimaryText]);
     [name setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     _followers = [self statistic:nil];
+    SPKPictureElement *followers = [self elementOfRow:_rows.exactFollowers content:SPKPictureColumn(@[ _followers, [self caption:@"followers"] ], 0.0, UIStackViewAlignmentLeading)];
+    [followers addSignAtTrailing:-13.0 top:-9.0];
     UIStackView *statistics = SPKPictureRow(@[
         SPKPictureColumn(@[ [self statistic:SPKPictureProfileCount(_person.postCount ?: @24, YES)], [self caption:@"posts"] ], 0.0, UIStackViewAlignmentLeading),
-        SPKPictureColumn(@[ _followers, [self caption:@"followers"] ], 0.0, UIStackViewAlignmentLeading)
+        followers
     ],
                                             26.0);
     UIStackView *details = SPKPictureColumn(@[ name, statistics, [self badges] ], 4.0, UIStackViewAlignmentLeading);

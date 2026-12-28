@@ -89,40 +89,24 @@ static SPKSetting *SPKPerAccountSetting(void) {
                        @"•  Reels: Start muted, Reel swiping, Limit Reels per session\n"
                        @"•  Explore: Posts grid, Trending searches\n"
                        @"•  Messages: the saved places of Fake location\n"
-                       @"•  Interface: Tab editor, When scrolling, App font, App icon, Pure black dark mode, Pure black glass, "
+                       @"•  Interface: the tabs, what holding them opens, When scrolling, App font, App icon, Pure black dark mode, Pure black glass, "
                        @"Liquid Glass, Top bar edge, Visible in screenshots\n"
                        @"•  Gallery: all of its settings\n"
                        @"•  Downloads: encoding settings\n"
-                       @"•  Tools: PrimeGram, Settings shortcut, Fix duplicate notifications\n\n"
+                       @"•  Tools: PrimeGram, Fix duplicate notifications\n\n"
                        @"Which account's media the Gallery shows is set in Gallery, with Current account only.";
     setting.searchKeywords = @"how it works multi account shared";
     return SPKSettingApplyState(setting, @"Each account has its own", @"All accounts share the same");
 }
 
 static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
-    SPKSetting *haptics = SPKSwitchSetting(@"Shortcut haptics", @"haptics", @"tools_shortcut_haptics");
-    haptics.icon = SPKSettingsHapticsIcon();
-    haptics.helpText = @"A light tap when a shortcut opens.";
-    SPKSettingApplyState(haptics, @"A light tap with each shortcut", nil);
-    haptics.searchKeywords = @"vibration feedback shortcut";
-
-    SPKSetting *shortcut = SPKSwitchSetting(@"Settings shortcut", @"hand", @"tools_settings_shortcut");
-    shortcut.requiresRestart = YES;
-    shortcut.helpText = @"Opens PrimeGram. Hold the Home tab, or the first tab when Home is hidden.";
-    shortcut.searchKeywords = @"quick settings access long press hold tab open settings";
-    SPKSettingApplyState(shortcut, @"Hold the Home tab", nil);
-    // The haptics also serve the other shortcuts, so they stay available while this one is off.
-    SPKSettingApplyPanel(shortcut, @[ haptics ], NO, ^NSArray * {
-        return @[ SPKTopicSection(@"", @[ haptics ], nil) ];
-    });
-
     // A way to the settings when the shortcut or the tab bar fails.
     SPKSetting *openAtLaunch = SPKSwitchSetting(@"Open settings at launch", @"settings", @"tools_open_settings_on_launch");
     openAtLaunch.helpText = @"Opens PrimeGram each time Instagram starts.";
     openAtLaunch.searchKeywords = @"startup launch open automatically";
     SPKSettingApplyState(openAtLaunch, @"Each time Instagram starts", nil);
 
-    return @[ shortcut, openAtLaunch, SPKSettingsLockSetting(), SPKPerAccountSetting() ];
+    return @[ openAtLaunch, SPKSettingsLockSetting(), SPKPerAccountSetting() ];
 }
 
 #pragma mark - Instagram
@@ -130,6 +114,7 @@ static NSArray<SPKSetting *> *SPKToolsSettingsRows(void) {
 static SPKSetting *SPKFlexSetting(void) {
     SPKSetting *gesture = SPKSwitchSetting(@"Three-finger hold", @"hand", @"tools_flex_instagram");
     gesture.helpText = @"Anywhere in Instagram.";
+    gesture.holdPlace = @"Three fingers, anywhere in Instagram";
     SPKSetting *flex = SPKGroupSetting(@"FLEX", @"toolbox", SPKGroupWordingOpenings, @[
         gesture,
         SPKSwitchSetting(@"App launch", @"play", @"tools_flex_app_launch"),

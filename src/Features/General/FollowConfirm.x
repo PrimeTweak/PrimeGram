@@ -83,6 +83,21 @@ static BOOL SPKButtonReportsFollowing(id button) {
     return ((BOOL (*)(id, SEL))objc_msgSend)(button, @selector(isFollowing));
 }
 
+// One tap can run through two of the button's methods, but the question is asked once.
+static void SPKConfirmReelFollow(id button, void (^perform)(void)) {
+    static BOOL confirmed = NO;
+    if (confirmed) {
+        perform();
+        return;
+    }
+
+    SPKConfirmFollowToggle(SPKButtonReportsFollowing(button), ^(void) {
+        confirmed = YES;
+        perform();
+        confirmed = NO;
+    });
+}
+
 static id SPKObjectForKnownSelector(id target, SEL selector) {
     if (![target respondsToSelector:selector])
         return nil;
@@ -142,10 +157,23 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
 }
 %end
 
-// On a reel
+// On a reel. The button exists in two looks, each with its own tap, and other parts of the
+// screen can press it.
 %hook IGUnifiedVideoFollowButton
 - (void)_hackilyHandleOurOwnButtonTaps:(id)arg1 event:(id)arg2 {
-    SPKConfirmFollowToggle(SPKButtonReportsFollowing(self), ^(void) {
+    SPKConfirmReelFollow(self, ^(void) {
+        %orig;
+    });
+}
+
+- (void)_handleMotionFollowButtonPress {
+    SPKConfirmReelFollow(self, ^(void) {
+        %orig;
+    });
+}
+
+- (void)handleTapFromExternalControl {
+    SPKConfirmReelFollow(self, ^(void) {
         %orig;
     });
 }
@@ -159,6 +187,15 @@ static BOOL SPKFollowControllerTapOpensMessage(id controller) {
     }
 
     CONFIRMFOLLOW(%orig);
+}
+%end
+
+// The Unfollow button of a notification
+%hook IGActivityStorySectionController
+- (void)newsCellViewDidTapUnfollowButton:(id)cellView {
+    SPKConfirmUnfollow(^(void) {
+        %orig;
+    });
 }
 %end
 
@@ -203,13 +240,6 @@ static void hooked_listSectionController(id self, SEL _cmd, id arg1, id arg2) {
 // Tapped as a button
 - (void)didPressFollowButtonFromControlEvent {
     CONFIRMFOLLOWTAP(%orig);
-}
-
-// Some places still use this one; the sheet below covers the others.
-- (void)performUnfollow {
-    SPKConfirmUnfollow(^(void) {
-        %orig;
-    });
 }
 
 %end

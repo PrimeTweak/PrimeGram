@@ -66,6 +66,7 @@ static SPKSetting *SPKStoryViewsSetting(void) {
     userList.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKStoryManualSeenUserList(YES).count];
     };
+    userList.holdPlace = @"The eye button of a story";
     userList.helpText = @"They always see that you watched.";
 
     NSArray<SPKSetting *> *options = [@[ eyeStaysOn, grayWatched, userList ] arrayByAddingObjectsFromArray:markSeenOn];
@@ -129,6 +130,7 @@ static SPKSetting *SPKReadReceiptsSetting(void) {
     chatList.accessoryTextProvider = ^NSString * {
         return [NSString stringWithFormat:@"%lu", (unsigned long)SPKDirectManualSeenThreadCount(YES)];
     };
+    chatList.holdPlace = @"The eye button of a chat";
     chatList.helpText = @"They always see that you read them. The eye button can add one too.";
 
     SPKSettingsApplyCondition([markSeenOn arrayByAddingObjectsFromArray:@[ asBubble, chatList ]], @"Turn off Read receipts", ^BOOL {
@@ -209,20 +211,64 @@ static NSArray<SPKSetting *> *SPKPrivacyPreviewRows(void) {
     SPKSetting *stories = SPKSwitchSetting(@"Preview stories", @"story", @"stories_unlock_preview");
     stories.helpText = @"Hold a story to look without being seen.";
     stories.searchKeywords = @"unlock story preview without being seen";
+    stories.holdPlace = @"A story in the tray";
+    stories.requiresRestart = YES;
     SPKSettingApplyState(stories, @"Hold a story to look", nil);
 
     SPKSetting *chats = SPKSwitchSetting(@"Preview chats", @"messages", @"msgs_unlock_preview");
     chats.helpText = @"Hold a chat to read without being seen.";
     chats.searchKeywords = @"unlock preview without being seen";
+    chats.holdPlace = @"A chat in the inbox";
     SPKSettingApplyState(chats, @"Hold a chat to read", nil);
     return @[ stories, chats ];
 }
 
+#pragma mark - Invisible
+
+static NSString *const kSPKShownBeforeInvisibleKey = @"general_shown_before_invisible";
+
+// One switch over everything people can see of you. Turned off, it brings back what was shown
+// before.
+static SPKSetting *SPKInvisibleSetting(NSArray<SPKSetting *> *rows) {
+    SPKSetting *invisible = SPKSwitchSetting(@"Invisible", @"eye_off", kSPKShownBeforeInvisibleKey);
+    invisible.drivesOthers = YES;
+    invisible.helpText = @"On, the seven switches below are off: nobody sees that you watched, read, typed or took a screenshot. Off, what was shown before comes back.";
+    invisible.searchKeywords = @"ghost incognito hide everything anonymous";
+    SPKSettingApplyState(invisible, @"Nobody sees what you do", @"Back to what was shown before");
+    invisible.switchValueProvider = ^BOOL {
+        for (SPKSetting *row in rows) {
+            if (SPKSettingsSwitchRowIsOn(row))
+                return NO;
+        }
+        return YES;
+    };
+    invisible.switchChangeHandler = ^(BOOL isOn) {
+        NSArray<NSString *> *shownBefore = SPKPreferenceObjectForKey(kSPKShownBeforeInvisibleKey);
+        NSMutableArray<NSString *> *shown = [NSMutableArray array];
+        for (SPKSetting *row in rows) {
+            if (SPKSettingsSwitchRowIsOn(row))
+                [shown addObject:row.defaultsKey];
+            // Without a memory of what was shown, everything comes back.
+            BOOL shows = !isOn && (shownBefore.count == 0 || [shownBefore containsObject:row.defaultsKey]);
+            if (row.switchChangeHandler)
+                row.switchChangeHandler(shows);
+            else
+                SPKPreferenceSetObject(@(!shows), row.defaultsKey);
+        }
+        SPKPreferenceSetObject(isOn ? shown : @[], kSPKShownBeforeInvisibleKey);
+    };
+    return invisible;
+}
+
 static NSArray *SPKPrivacySettingsSections(void) {
+    SPKSetting *storyViews = SPKStoryViewsSetting();
+    NSArray<SPKSetting *> *messages = SPKPrivacyMessagesRows(), *instants = SPKPrivacyInstantsRows();
+    NSArray<SPKSetting *> *seen = [[@[ storyViews ] arrayByAddingObjectsFromArray:messages] arrayByAddingObjectsFromArray:instants];
     return @[
-        SPKTopicSection(@"Stories", @[ SPKStoryViewsSetting() ], nil),
-        SPKTopicSection(@"Messages", SPKPrivacyMessagesRows(), nil),
-        SPKTopicSection(@"Instants", SPKPrivacyInstantsRows(), nil),
+        SPKTopicSection(@"", @[ SPKInvisibleSetting(seen) ], nil),
+        SPKTopicSection(@"Stories", @[ storyViews ], nil),
+        SPKTopicSection(@"Messages", messages, nil),
+        SPKTopicSection(@"Instants", instants, nil),
         SPKTopicSection(@"Preview", SPKPrivacyPreviewRows(), nil),
     ];
 }

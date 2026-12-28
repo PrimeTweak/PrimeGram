@@ -100,10 +100,6 @@ static UIView *SPKMakeGalleryIconButtonCanvas(NSInteger tag, id target, SEL acti
     return canvas;
 }
 
-@interface UIView (SparkleVideoStickerCompat)
-- (id)initWithModel:(id)model launcherSetProvider:(id)provider;
-@end
-
 static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompositionEditingViewController *editingVC) {
     if (!file || !file.filePath) {
         SPKLog(@"Stories", @"The Gallery file has no path");
@@ -157,11 +153,10 @@ static void SPKAddStickerFromGalleryFile(SPKGalleryFile *file, IGStoryMediaCompo
             }
 
             id model = [[modelClass alloc] initWithVideoClip:clip];
-            if ([viewClass instancesRespondToSelector:@selector(initWithModel:)]) {
-                stickerView = [[viewClass alloc] initWithModel:model];
-            } else if ([viewClass instancesRespondToSelector:@selector(initWithModel:launcherSetProvider:)]) {
-                stickerView = [[viewClass alloc] initWithModel:model launcherSetProvider:nil];
-            }
+            IGUserSession *session = [SPKUtils activeUserSession];
+            // The session says whether the phone is on silent, which the sticker follows.
+            if ([viewClass instancesRespondToSelector:@selector(initWithModel:audioStatusAnnouncing:)] && [session respondsToSelector:@selector(audioStatusAnnouncing)])
+                stickerView = [[viewClass alloc] initWithModel:model audioStatusAnnouncing:[session audioStatusAnnouncing]];
             if (stickerView) {
                 CGFloat targetWidth = 260.0;
                 CGSize fitSize = CGSizeZero;

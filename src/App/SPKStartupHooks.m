@@ -187,6 +187,8 @@ void SPKInstallLaunchCriticalHooks(void) {
     SPK_INSTALL(SPKInstallAdBlockingEarlyHooksIfEnabled);
     // Home asks once, while it is being built, whether it has a row of stories.
     SPK_INSTALL(SPKInstallHideStoryTrayHooksIfEnabled);
+    // Home also chooses its row of stories once.
+    SPK_INSTALL(SPKInstallUnlockStoryPreviewHooksIfEnabled);
     // Instagram reads the location as soon as the session starts, so the fake one must be in
     // place first.
     SPK_INSTALL(SPKInstallFakeLocationHooksIfNeeded);

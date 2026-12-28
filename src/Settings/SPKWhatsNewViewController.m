@@ -11,7 +11,10 @@
                                     rows:@[
                                         @{ @"icon": @"feed", @"text": @"Every screen is drawn in its settings: tap what you want to hide" },
                                         @{ @"icon": @"action", @"text": @"The action button has its own page, where you build its menu" },
-                                        @{ @"icon": @"home", @"text": @"The tabs are edited on the tab bar itself" },
+                                        @{ @"icon": @"home", @"text": @"The tabs are edited on the tab bar itself, and you choose what holding each one opens" },
+                                        @{ @"icon": @"search", @"text": @"Search starts with your last changes, everything you changed and every hold gesture" },
+                                        @{ @"icon": @"photo", @"text": @"Photos, Gallery, Share and Link are at the top of the action button's menu" },
+                                        @{ @"icon": @"eye_off", @"text": @"One Invisible switch over everything people can see of you" },
                                         @{ @"icon": @"filter", @"text": @"Filter and sort the Gallery from the bottom of the screen" },
                                         @{ @"icon": @"trash", @"text": @"Delete Gallery files by type, source or person" },
                                         @{ @"icon": @"list", @"text": @"The same menus on every button PrimeGram adds" },

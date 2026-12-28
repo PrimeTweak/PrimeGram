@@ -35,25 +35,91 @@ void SPKMarkDirectThreadSeenAfterReaction(id source);
 
 %end
 
-// Reactions. The question is asked where the emoji is picked: asking later in the chain would
-// ask twice.
+// Reactions. One step can run through another hooked one, so the question is asked once.
 
-%hook IGDirectMessageReactionSelectionViewController
+static BOOL sSPKReactionConfirmed = NO;
 
-- (void)reactionContainerView:(id)containerView didSelectEmojiAtIndex:(NSInteger)index {
+static void SPKConfirmReaction(id source, void (^send)(void)) {
+    if (sSPKReactionConfirmed) {
+        send();
+        return;
+    }
     if (![SPKUtils getBoolPref:@"msgs_confirm_reaction"]) {
-        %orig;
-        SPKMarkDirectThreadSeenAfterReaction(self);
+        send();
+        SPKMarkDirectThreadSeenAfterReaction(source);
         return;
     }
 
     [SPKUtils
         showConfirmation:^{
-            %orig;
-            SPKMarkDirectThreadSeenAfterReaction(self);
+            sSPKReactionConfirmed = YES;
+            send();
+            sSPKReactionConfirmed = NO;
+            SPKMarkDirectThreadSeenAfterReaction(source);
         }
                    title:@"Send the reaction"
                  message:@"They see it right away."];
+}
+
+// The same row is used to choose which emojis it shows. Nothing is sent then.
+static BOOL SPKReactionRowIsBeingEdited(id controller) {
+    Ivar ivar = class_getInstanceVariable([controller class], "_selectionMode");
+    return ivar && *(NSInteger *)((uint8_t *)(__bridge void *)controller + ivar_getOffset(ivar)) == 2;
+}
+
+// The row of emojis above a held message, and its + button.
+%hook IGDirectMessageReactionSelectionViewController
+
+- (void)reactionContainerView:(id)containerView didSelectEmojiAtIndex:(NSInteger)index {
+    if (SPKReactionRowIsBeingEdited(self)) {
+        %orig;
+        return;
+    }
+    SPKConfirmReaction(self, ^{
+        %orig(containerView, index);
+    });
+}
+
+- (void)emojiPickerTrayViewController:(id)controller didSelectEmoji:(id)emoji fromEmojiView:(id)emojiView fromSearch:(BOOL)fromSearch {
+    if (SPKReactionRowIsBeingEdited(self)) {
+        %orig;
+        return;
+    }
+    SPKConfirmReaction(self, ^{
+        %orig(controller, emoji, emojiView, fromSearch);
+    });
+}
+
+%end
+
+// The button under a message that adds a reaction.
+%hook IGDirectMessageAttachedBubbleView
+
+- (void)emojiPickerTrayViewController:(id)controller didSelectEmoji:(id)emoji fromEmojiView:(id)emojiView fromSearch:(BOOL)fromSearch {
+    SPKConfirmReaction(self, ^{
+        %orig(controller, emoji, emojiView, fromSearch);
+    });
+}
+
+%end
+
+%hook IGDirectMessageAttachedMultiReactView
+
+- (void)emojiPickerTrayViewController:(id)controller didSelectEmoji:(id)emoji fromEmojiView:(id)emojiView fromSearch:(BOOL)fromSearch {
+    SPKConfirmReaction(self, ^{
+        %orig(controller, emoji, emojiView, fromSearch);
+    });
+}
+
+%end
+
+// A disappearing photo or video.
+%hook IGDirectVisualMessageViewerController
+
+- (void)_sendReactionWithEmojiUnicode:(NSString *)emoji {
+    SPKConfirmReaction(self, ^{
+        %orig(emoji);
+    });
 }
 
 %end
@@ -180,11 +246,39 @@ static void SPKConfirmReelSendToThread(UIViewController *viewer, void (^send)(vo
 
 %end
 
+// An emoji held in the row is sent bigger, without the tap hooked above.
+%group SPKDMSuperReactionConfirmHooks
+
+%hook SPKDirectReactionController
+
+- (void)messageReactionSelectionViewController:(id)controller
+                                didToggleEmoji:(id)emoji
+                                    isSelected:(BOOL)selected
+                                  isSuperReact:(BOOL)superReact
+                                  actionSource:(NSInteger)source
+                          bottomSheetSessionId:(id)sessionId {
+    if (!superReact) {
+        %orig;
+        return;
+    }
+    SPKConfirmReaction(controller, ^{
+        %orig(controller, emoji, selected, superReact, source, sessionId);
+    });
+}
+
+%end
+
+%end
+
 #pragma mark - Entry point
 
 extern "C" void SPKInstallDMInteractionConfirmHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKDMInteractionConfirmHooks);
+        Class reactions = SPKResolveIGClass(@"IGDirectMessageReactionController.IGDirectMessageReactionController");
+        if (reactions) {
+            %init(SPKDMSuperReactionConfirmHooks, SPKDirectReactionController = reactions);
+        }
     });
 }

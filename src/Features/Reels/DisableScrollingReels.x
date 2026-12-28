@@ -22,7 +22,7 @@
 %end
 
 // The auto scroll buttons do nothing while "Reel swiping" is off.
-%hook IGSundialFeedViewController
+%hook _TtC26IGSundialFeedNavigationBar36IGSundialFeedNavigationBarController
 - (void)viewerNavigationBarDidTapAutoScrollButton:(id)navigationBar buttonView:(id)buttonView {
     if (![SPKUtils getBoolPref:@"reels_disable_scrolling"])
         %orig;
@@ -36,10 +36,10 @@
 }
 %end
 
-// Keeps auto scroll off while "Reel swiping" is off.
+// Auto scroll can also be turned on from the menu of a reel, so it always answers that it is off.
 %hook _TtC19IGSundialAutoScroll19IGSundialAutoScroll
-- (void)setUserEnabled:(BOOL)enabled {
-    %orig([SPKUtils getBoolPref:@"reels_disable_scrolling"] ? NO : enabled);
+- (BOOL)isEnabled {
+    return [SPKUtils getBoolPref:@"reels_disable_scrolling"] ? NO : %orig;
 }
 %end
 

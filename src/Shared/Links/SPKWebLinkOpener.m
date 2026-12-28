@@ -106,10 +106,11 @@ static void SPKPresentSafariViewController(NSURL *url, UIViewController *present
     [presenter presentViewController:browser animated:YES completion:nil];
 }
 
-void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dispatch_block_t instagramHandler) {
-    if (!SPKWebLinkIsWebURL(url)) {
-        return;
-    }
+BOOL SPKWebLinkConfirmationEnabled(void) {
+    return [SPKUtils getBoolPref:@"general_confirm_open_link"];
+}
+
+static void SPKOpenConfirmedWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dispatch_block_t instagramHandler) {
 
     if ([mode isEqualToString:SPKWebLinkOpenModeInstagram] && instagramHandler) {
         instagramHandler();
@@ -135,4 +136,20 @@ void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dis
     if (instagramHandler)
         [actions addObject:SPKSheetAction(@"Instagram browser", SPKSettingsIcon(@"web"), instagramHandler)];
     SPKPresentActionSheet(presenter, [@"Open " stringByAppendingString:url.host ?: @"link"], actions);
+}
+
+void SPKOpenWebLink(NSURL *url, NSString *mode, UIViewController *presenter, dispatch_block_t instagramHandler) {
+    if (!SPKWebLinkIsWebURL(url))
+        return;
+    // The list of browsers is already a question.
+    BOOL asksForBrowser = [mode isEqualToString:SPKWebLinkOpenModeAsk] && presenter;
+    if (asksForBrowser || !SPKWebLinkConfirmationEnabled() || SPKWebLinkIsMetaOwnedURL(url)) {
+        SPKOpenConfirmedWebLink(url, mode, presenter, instagramHandler);
+        return;
+    }
+    [SPKUtils showConfirmation:^{
+        SPKOpenConfirmedWebLink(url, mode, presenter, instagramHandler);
+    }
+                         title:@"Open this link"
+                       message:url.absoluteString];
 }

@@ -3618,6 +3618,20 @@ static NSString *SPKActionMenuDateTitle(SPKActionButtonContext *context) {
     return [SPKUtils spk_formattedDateHeader:postedDate] ?: @"";
 }
 
+// The ways to save that are one tap away, at the top of the menu. A single one stays in its line.
+static NSArray<NSString *> *SPKVisibleCircleActions(SPKActionButtonConfiguration *configuration, NSArray<NSString *> *visibleActions) {
+    NSArray<NSString *> *circles = [SPKActionMenuCircleActions() filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *identifier, __unused NSDictionary *bindings) {
+                                                                     return [visibleActions containsObject:identifier] && [configuration sectionIdentifierForAction:identifier];
+                                                                 }]];
+    return circles.count > 1 ? circles : @[];
+}
+
+static void SPKRunPickedAction(NSString *identifier, SPKActionButtonContext *context, UIButton *button) {
+    if (button)
+        objc_setAssociatedObject(button, kSPKActionButtonLastMenuActionAssocKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    SPKExecuteActionIdentifier(identifier, context, NO);
+}
+
 #pragma mark - The tweak's own menu
 
 // The same actions as the iOS menu, in the same order.
@@ -3634,15 +3648,23 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
 
     NSMutableArray<SPKActionMenuNode *> *nodes = [NSMutableArray array];
 
+    NSMutableArray<SPKActionMenuNode *> *circles = [NSMutableArray array];
+    for (NSString *identifier in SPKVisibleCircleActions(configuration, visibleActions)) {
+        [circles addObject:[SPKActionMenuNode leafWithTitle:SPKActionMenuCircleTitle(identifier)
+                                                      image:[SPKAssetUtils menuIconNamed:SPKActionMenuCircleIconName(identifier)]
+                                                    handler:^{
+                                                        SPKRunPickedAction(identifier, context, weakButton);
+                                                    }]];
+    }
+    if (circles.count > 0)
+        [nodes addObject:[SPKActionMenuNode circlesOfNodes:circles]];
+
     SPKActionMenuNode * (^leafForIdentifier)(NSString *) = ^SPKActionMenuNode *(NSString *identifier) {
         return [SPKActionMenuNode leafWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
                                           image:SPKActionButtonMenuIconForContext(identifier, context)
                                         handler:^{
-            UIButton *strongButton = weakButton;
-            if (strongButton)
-                objc_setAssociatedObject(strongButton, kSPKActionButtonLastMenuActionAssocKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
-            SPKExecuteActionIdentifier(identifier, context, NO);
-        }];
+                                            SPKRunPickedAction(identifier, context, weakButton);
+                                        }];
     };
 
     NSArray<SPKActionMenuSection *> *visibleSectionsList = [configuration visibleSections];
@@ -3812,11 +3834,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                                                 image:SPKActionButtonMenuIconForContext(copyIdentifier, context)
                                                            identifier:nil
                                                               handler:^(__unused UIAction *action) {
-                                                                  UIButton *strongButton = weakButton;
-                                                                  if (strongButton) {
-                                                                      objc_setAssociatedObject(strongButton, kSPKActionButtonLastMenuActionAssocKey, copyIdentifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
-                                                                  }
-                                                                  SPKExecuteActionIdentifier(copyIdentifier, context, NO);
+                                                                  SPKRunPickedAction(copyIdentifier, context, weakButton);
                                                               }]];
                 }
                 profileCopyInfoElement = SPKSubmenuOrSingleElement(SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry),
@@ -3827,11 +3845,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                                            image:SPKActionButtonMenuIconForContext(identifier, context)
                                                       identifier:nil
                                                          handler:^(__unused UIAction *action) {
-                                                             UIButton *strongButton = weakButton;
-                                                             if (strongButton) {
-                                                                 objc_setAssociatedObject(strongButton, kSPKActionButtonLastMenuActionAssocKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
-                                                             }
-                                                             SPKExecuteActionIdentifier(identifier, context, NO);
+                                                             SPKRunPickedAction(identifier, context, weakButton);
                                                          }];
                 [groupElements addObject:menuAction];
             }
@@ -3876,15 +3890,29 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                                         image:SPKActionButtonMenuIconForContext(identifier, context)
                                                    identifier:nil
                                                       handler:^(__unused UIAction *action) {
-                                                          UIButton *strongButton = weakButton;
-                                                          if (strongButton) {
-                                                              objc_setAssociatedObject(strongButton, kSPKActionButtonLastMenuActionAssocKey, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
-                                                          }
-                                                          SPKExecuteActionIdentifier(identifier, context, NO);
+                                                          SPKRunPickedAction(identifier, context, weakButton);
                                                       }]];
         }
     }
 
+    // Side by side since iOS 16, with their icon alone.
+    NSArray<NSString *> *circles = SPKVisibleCircleActions(configuration, visibleActions);
+    if (@available(iOS 16.0, *)) {
+        if (circles.count > 0) {
+            NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
+            for (NSString *identifier in circles) {
+                [children addObject:[UIAction actionWithTitle:SPKActionMenuCircleTitle(identifier)
+                                                        image:[SPKAssetUtils menuIconNamed:SPKActionMenuCircleIconName(identifier)]
+                                                   identifier:nil
+                                                      handler:^(__unused UIAction *action) {
+                                                          SPKRunPickedAction(identifier, context, weakButton);
+                                                      }]];
+            }
+            UIMenu *row = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:children];
+            row.preferredElementSize = UIMenuElementSizeSmall;
+            [menuElements insertObject:row atIndex:0];
+        }
+    }
     return menuElements;
 }
 

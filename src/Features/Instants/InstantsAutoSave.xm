@@ -120,26 +120,14 @@ void SPKInstantsAutoSaveConsiderCurrentSnapInView(UIView *viewInHierarchy) {
     SPKInstantsAutoSaveScheduleConsider(viewInHierarchy, NO);
 }
 
-/// YES when the press was a hold. Read directly, since Instagram gives no other access to it.
-static BOOL SPKInstantsAutoSaveDidTriggerLongPress(id tapController) {
-    Ivar ivar = class_getInstanceVariable([tapController class], "didTriggerLongPress");
-    if (!ivar)
-        return NO;
-    return *(BOOL *)((char *)(__bridge void *)tapController + ivar_getOffset(ivar));
-}
-
 static void replaced_instantsAutoSaveDidPress(id self, SEL _cmd, id recognizer) {
     if (orig_instantsAutoSaveDidPress)
         orig_instantsAutoSaveDidPress(self, _cmd, recognizer);
 
-    // The same press can pause or go to the next Instant, which only happens when the finger
-    // lifts.
+    // The next Instant comes only when the finger lifts. After a hold, the same one is found
+    // again and nothing is saved.
     if ([recognizer isKindOfClass:UIGestureRecognizer.class] &&
         ((UIGestureRecognizer *)recognizer).state != UIGestureRecognizerStateEnded)
-        return;
-
-    // A hold only pauses.
-    if (SPKInstantsAutoSaveDidTriggerLongPress(self))
         return;
 
     // The view that was pressed, or the one the object remembers.

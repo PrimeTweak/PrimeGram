@@ -1,4 +1,5 @@
 #import "../../InstagramHeaders.h"
+#import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 #import "../../Utils.h"
 #import "ReelsAutoScrollDefault.h"
 #import <objc/message.h>
@@ -91,12 +92,9 @@ static BOOL SPKReelsStopLoopingTapPauses(UIView *cell) {
     if ([tapControl isEqualToString:@"mute"])
         return NO;
 
-    id sectionController = [cell respondsToSelector:@selector(delegate)] ? ((id (*)(id, SEL))objc_msgSend)(cell, @selector(delegate)) : nil;
-    id configuration = nil;
-    if (sectionController) {
-        configuration = [SPKUtils getIvarForObj:sectionController name:"playbackControlsTestConfiguration"]
-                            ?: [SPKUtils getIvarForObj:sectionController name:"_playbackControlsTestConfiguration"];
-    }
+    id sectionController = SPKSundialSectionController(cell);
+    id configuration = [SPKUtils getIvarForObj:sectionController name:"playbackControlsTestConfiguration"]
+                           ?: [SPKUtils getIvarForObj:sectionController name:"_playbackControlsTestConfiguration"];
     SEL tapToPause = NSSelectorFromString(@"tapToPauseEnabled");
     if ([configuration respondsToSelector:tapToPause])
         return ((BOOL (*)(id, SEL))objc_msgSend)(configuration, tapToPause);

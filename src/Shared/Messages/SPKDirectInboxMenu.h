@@ -7,6 +7,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Gives the rows of a feature for the menu of a chat, or nil. Asked at each opening.
 typedef NSArray<UIMenuElement *> *_Nullable (^SPKDirectInboxMenuProvider)(SPKDirectThreadContext *context, id viewModel);
 typedef UIMenu *_Nullable (^SPKDirectInboxMenuTransformer)(SPKDirectThreadContext *context, id viewModel, UIMenu *menu);
+/// Gives what shows the chat above its menu, or nil to keep Instagram's. `coordinator` is
+/// Instagram's object that builds the menu.
+typedef UIContextMenuContentPreviewProvider _Nullable (^SPKDirectInboxMenuPreviewSource)(SPKDirectThreadContext *context, id viewModel, id coordinator);
 
 #ifdef __cplusplus
 extern "C" {
@@ -17,6 +20,9 @@ void SPKDirectInboxMenuRegisterProvider(NSString *identifier, NSInteger order, S
 
 /// Changes Instagram's own menu, before the rows are added.
 void SPKDirectInboxMenuRegisterTransformer(NSString *identifier, NSInteger order, SPKDirectInboxMenuTransformer transformer);
+
+/// Changes the preview above the menu.
+void SPKDirectInboxMenuSetPreviewSource(SPKDirectInboxMenuPreviewSource source);
 
 /// Starts everything. Can be called several times.
 void SPKDirectInboxMenuInstallHooksIfNeeded(void);

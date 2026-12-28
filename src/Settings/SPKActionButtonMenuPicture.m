@@ -1,5 +1,6 @@
 #import "SPKActionButtonMenuPicture.h"
 
+#import "../Shared/ActionButton/SPKActionButtonConfiguration.h"
 #import "../Utils.h"
 #import "SPKSettingsPicture.h"
 
@@ -17,6 +18,8 @@ static CGFloat const kSPKMenuPictureMenuPadding = 6.0;
 static CGFloat const kSPKMenuPictureMenuRadius = 13.0;
 static CGFloat const kSPKMenuPictureLineHeight = 44.0;
 static CGFloat const kSPKMenuPictureLineIconSide = 22.0;
+static CGFloat const kSPKMenuPictureCircleSide = 42.0;
+static CGFloat const kSPKMenuPictureCirclesHeight = 80.0;
 static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
 
 #pragma mark - Line
@@ -120,6 +123,8 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
     UIView *_canvas;
     UIView *_menu;
     UILabel *_caption;
+    UIView *_circles;
+    NSArray<NSString *> *_circleActions;
     NSMutableArray<SPKActionMenuLineView *> *_lineViews;
     // The line being moved, its place before that, and where the finger holds it.
     SPKActionMenuLineView *_moving;
@@ -245,7 +250,9 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
     return NO;
 }
 
-- (void)showLines:(NSArray<SPKActionMenuLine *> *)lines {
+- (void)showLines:(NSArray<SPKActionMenuLine *> *)lines circles:(NSArray<NSString *> *)circles {
+    if (![circles isEqualToArray:_circleActions])
+        [self drawCircles:circles];
     if (![self needsToDraw:lines])
         return;
     for (SPKActionMenuLineView *view in _lineViews)
@@ -267,8 +274,42 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
     [self setNeedsLayout];
 }
 
+- (void)drawCircles:(NSArray<NSString *> *)actions {
+    [_circles removeFromSuperview];
+    _circles = nil;
+    _circleActions = [actions copy];
+    [self setNeedsLayout];
+    if (actions.count == 0)
+        return;
+    NSMutableArray<UIView *> *columns = [NSMutableArray array];
+    for (NSString *identifier in actions) {
+        UIView *circle = [UIView new];
+        circle.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
+        circle.layer.cornerRadius = kSPKMenuPictureCircleSide / 2.0;
+        SPKPictureSize(circle, kSPKMenuPictureCircleSide, kSPKMenuPictureCircleSide);
+        CGFloat margin = (kSPKMenuPictureCircleSide - kSPKMenuPictureLineIconSide) / 2.0;
+        SPKPicturePlace(SPKPictureIcon(SPKActionMenuCircleIconName(identifier), kSPKMenuPictureLineIconSide), circle, margin, margin, margin, margin);
+        UILabel *title = SPKPictureLabel(SPKActionMenuCircleTitle(identifier), [UIFont systemFontOfSize:12.0], [SPKUtils SPKColor_InstagramPrimaryText]);
+        [columns addObject:SPKPictureColumn(@[ circle, title ], 4.0, UIStackViewAlignmentCenter)];
+    }
+    UIStackView *row = SPKPictureRow(columns, 0.0);
+    row.distribution = UIStackViewDistributionFillEqually;
+    _circles = [UIView new];
+    SPKPicturePlace(row, _circles, 0.0, 6.0, 0.0, 6.0);
+    UIView *separator = [UIView new];
+    separator.backgroundColor = [[SPKUtils SPKColor_InstagramSeparator] colorWithAlphaComponent:0.6];
+    SPKPicturePlace(separator, _circles, SPKPictureFree, 0.0, 0.0, 0.0);
+    SPKPictureSize(separator, SPKPictureFree, 1.0);
+    [_menu addSubview:_circles];
+}
+
+// Where the first line starts.
+- (CGFloat)linesTop {
+    return kSPKMenuPictureMenuPadding + (_circles ? kSPKMenuPictureCirclesHeight : 0.0);
+}
+
 - (CGFloat)menuHeight {
-    return 2.0 * kSPKMenuPictureMenuPadding + _lineViews.count * kSPKMenuPictureLineHeight;
+    return [self linesTop] + _lineViews.count * kSPKMenuPictureLineHeight + kSPKMenuPictureMenuPadding;
 }
 
 - (CGFloat)canvasHeight {
@@ -291,13 +332,14 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
 }
 
 - (void)placeLines {
-    CGFloat width = CGRectGetWidth(_menu.bounds);
+    CGFloat width = CGRectGetWidth(_menu.bounds), top = [self linesTop];
+    _circles.frame = CGRectMake(0.0, kSPKMenuPictureMenuPadding, width, kSPKMenuPictureCirclesHeight);
     [_lineViews enumerateObjectsUsingBlock:^(SPKActionMenuLineView *view, NSUInteger index, __unused BOOL *stop) {
         view.showsSeparator = index + 1 < self->_lineViews.count;
         if (view == self->_moving)
             return;
         view.bounds = CGRectMake(0.0, 0.0, width, kSPKMenuPictureLineHeight);
-        view.center = CGPointMake(width / 2.0, kSPKMenuPictureMenuPadding + (index + 0.5) * kSPKMenuPictureLineHeight);
+        view.center = CGPointMake(width / 2.0, top + (index + 0.5) * kSPKMenuPictureLineHeight);
     }];
 }
 
@@ -346,7 +388,7 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
     NSRange range = [self rangeOfKind:view.line.kind];
     if (hold.state == UIGestureRecognizerStateChanged) {
         view.center = CGPointMake(view.center.x, finger + _movingGrip);
-        CGFloat place = floor((view.center.y - kSPKMenuPictureMenuPadding) / kSPKMenuPictureLineHeight);
+        CGFloat place = floor((view.center.y - [self linesTop]) / kSPKMenuPictureLineHeight);
         NSUInteger to = (NSUInteger)MIN(MAX(place, (CGFloat)range.location), (CGFloat)(NSMaxRange(range) - 1));
         if (to == [_lineViews indexOfObject:view])
             return;

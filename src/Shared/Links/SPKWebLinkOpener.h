@@ -25,6 +25,9 @@ FOUNDATION_EXPORT NSURL *SPKWebLinkCleanedURL(NSURL *url);
 /// YES for Instagram and Facebook, which need the account of the app.
 FOUNDATION_EXPORT BOOL SPKWebLinkIsMetaOwnedURL(NSURL *url);
 
+/// YES when a link has to be confirmed before it opens.
+FOUNDATION_EXPORT BOOL SPKWebLinkConfirmationEnabled(void);
+
 /// Opens a link as chosen: inside the app, in Safari, or asks. `instagramHandler` adds
 /// Instagram's own browser to the question.
 FOUNDATION_EXPORT void SPKOpenWebLink(NSURL *url,

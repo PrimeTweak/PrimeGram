@@ -4,6 +4,7 @@
 
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
+#import "../../Shared/ActionButton/ActionButtonLookupUtils.h"
 #import "../../Shared/Messages/SPKDirectAutoSave.h"
 #import "../../Shared/Messages/SPKDirectInboxMenu.h"
 #import "../../Shared/Messages/SPKDirectSeenContext.h"
@@ -38,7 +39,6 @@ static NSMutableDictionary<NSString *, NSNumber *> *SPKSeenAutoLastTriggerTimes 
 static __weak id SPKDirectActiveMarkSeenTarget = nil;
 static NSString *SPKDirectActiveMarkSeenThreadId = nil;
 
-static id SPKKVCObject(id target, NSString *key);
 static id SPKFindDirectMarkSeenTarget(id root, NSMutableSet<NSValue *> *visited);
 
 static inline BOOL SPKDirectManualSeenRulesEnabled(void) {
@@ -470,17 +470,6 @@ static void SPKInstallDirectInboxSeenContextMenuHook(void) {
     SPKDirectInboxMenuInstallHooksIfNeeded();
 }
 
-static id SPKKVCObject(id target, NSString *key) {
-    if (!target || key.length == 0)
-        return nil;
-
-    @try {
-        return [target valueForKey:key];
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
 static void SPKPlayButtonTappedHaptic(void) {
     UISelectionFeedbackGenerator *feedback = [UISelectionFeedbackGenerator new];
     [feedback selectionChanged];
@@ -529,23 +518,21 @@ static inline BOOL SPKThreadSeenBubbleEnabled(void) {
     return SPKDirectManualSeenRulesEnabled() && SPKThreadSeenButtonAtBottom();
 }
 
+// Instagram's object that owns the message field.
+static id SPKThreadComposerController(UIViewController *controller) {
+    id context = SPKObjectForSelector([SPKUtils getIvarForObj:controller name:"_featureManager"], @"viewDidLoadContext");
+    return SPKObjectForSelector(context, @"composerController");
+}
+
+// The message field.
 static UIView *SPKThreadComposerView(UIViewController *controller) {
-    if (![controller respondsToSelector:@selector(composerView)])
-        return nil;
-    id view = ((id (*)(id, SEL))objc_msgSend)(controller, @selector(composerView));
-    // The message field.
-    return [view isKindOfClass:[UIView class]] ? view : nil;
+    UIViewController *container = SPKObjectForSelector(SPKThreadComposerController(controller), @"composerContainerViewController");
+    return [container isKindOfClass:[UIViewController class]] ? container.viewIfLoaded : nil;
 }
 
 static NSUInteger SPKThreadComposerTextLength(UIViewController *controller) {
-    if (![controller respondsToSelector:@selector(composerText)])
-        return 0;
-    id text = ((id (*)(id, SEL))objc_msgSend)(controller, @selector(composerText));
-    if ([text isKindOfClass:[NSString class]])
-        return [(NSString *)text length];
-    if ([text isKindOfClass:[NSAttributedString class]])
-        return [(NSAttributedString *)text length];
-    return 0;
+    id text = SPKObjectForSelector(SPKThreadComposerController(controller), @"composerText");
+    return [text isKindOfClass:[NSString class]] ? [(NSString *)text length] : 0;
 }
 
 static SPKChromeButton *SPKThreadSeenBubbleInnerButton(UIView *container) {
@@ -1047,7 +1034,7 @@ if ([nearestVC isKindOfClass:%c(IGDirectThreadViewController)]) {
     if (SPKThreadSeenBubbleEnabled())
         SPKUpdateThreadSeenBubbleVisibility(self, YES);
     // Marks as seen when typing starts, once.
-    if (SPKAutoSeenOnTypingEnabled() && SPKThreadComposerTextLength(self) > 0)
+    if (SPKAutoSeenOnTypingEnabled() && [text isKindOfClass:[NSString class]] && [(NSString *)text length] > 0)
         SPKTriggerAutoSeenForSource(self, @"typing");
 }
 

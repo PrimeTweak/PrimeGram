@@ -1,14 +1,32 @@
 #import "../../Utils.h"
 
+@interface IGDirectThreadCallMenuEntry : NSObject
+- (NSInteger)callType;
+@end
+
+static BOOL SPKHidesAudioCall(void) {
+    return [SPKUtils getBoolPref:@"msgs_hide_audio_call_btn"];
+}
+
+static BOOL SPKHidesVideoCall(void) {
+    return [SPKUtils getBoolPref:@"msgs_hide_video_call_btn"];
+}
+
 static BOOL SPKShouldHideDirectCallButton(UIView *button) {
     if (![button isKindOfClass:NSClassFromString(@"IGDirectCallButton")])
         return NO;
     NSString *identifier = button.accessibilityIdentifier;
     if ([identifier isEqualToString:@"audio-call"])
-        return [SPKUtils getBoolPref:@"msgs_hide_audio_call_btn"];
+        return SPKHidesAudioCall();
     if ([identifier isEqualToString:@"video-chat"])
-        return [SPKUtils getBoolPref:@"msgs_hide_video_call_btn"];
+        return SPKHidesVideoCall();
     return NO;
+}
+
+// The single button that opens a menu with both calls.
+static BOOL SPKShouldHideDirectCallMenuButton(UIView *button) {
+    return SPKHidesAudioCall() && SPKHidesVideoCall() &&
+           [SPKUtils control:(UIControl *)button hasTapActionContaining:@"_didTapConsolidatedCallingButton"];
 }
 
 static BOOL SPKViewContainsHiddenDirectCallButton(UIView *rootView) {
@@ -29,7 +47,7 @@ static NSArray<UIBarButtonItem *> *SPKFilterHiddenDirectCallBarButtonItems(NSArr
 
     return [items filteredArrayUsingPredicate:
                       [NSPredicate predicateWithBlock:^BOOL(UIBarButtonItem *item, NSDictionary *_) {
-                          return !SPKShouldHideDirectCallButton(item.customView);
+                          return !SPKShouldHideDirectCallButton(item.customView) && !SPKShouldHideDirectCallMenuButton(item.customView);
                       }]];
 }
 
@@ -65,15 +83,23 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
 %hook IGDirectThreadCallButtonsCoordinator
 
 - (void)_didTapAudioButton {
-    if ([SPKUtils getBoolPref:@"msgs_hide_audio_call_btn"])
+    if (SPKHidesAudioCall())
         return;
     %orig;
 }
 
 - (void)_didTapVideoButton {
-    if ([SPKUtils getBoolPref:@"msgs_hide_video_call_btn"])
+    if (SPKHidesVideoCall())
         return;
     %orig;
+}
+
+// The calls listed in that menu.
+- (NSArray *)buttonMenuEntries {
+    return [%orig filteredArrayUsingPredicate:
+                      [NSPredicate predicateWithBlock:^BOOL(IGDirectThreadCallMenuEntry *entry, NSDictionary *_) {
+                          return !([entry callType] == 1 ? SPKHidesAudioCall() : SPKHidesVideoCall());
+                      }]];
 }
 
 %end

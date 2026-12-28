@@ -152,14 +152,6 @@ static BOOL SPKShimmerViewSquareEnabled(UIView *view) {
 
 %end
 
-// The same choice is stored in two places.
-static BOOL (*orig_thumbnailUsesVariableAspectRatio)(id, SEL);
-static BOOL hooked_thumbnailUsesVariableAspectRatio(id self, SEL _cmd) {
-    if (SPKSquareProfileGridEnabled())
-        return NO;
-    return orig_thumbnailUsesVariableAspectRatio(self, _cmd);
-}
-
 static void (*orig_thumbnailSetUsesVariableAspectRatio)(id, SEL, BOOL);
 static void hooked_thumbnailSetUsesVariableAspectRatio(id self, SEL _cmd, BOOL uses) {
     orig_thumbnailSetUsesVariableAspectRatio(self, _cmd, SPKSquareProfileGridEnabled() ? NO : uses);
@@ -211,10 +203,6 @@ extern void SPKInstallSquareGridHooksIfEnabled(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKSquareGridHooks);
-        SPKHookInstanceMethod("IGMediaThumbnailSectionController",
-                              @selector(usesVariableAspectRatio),
-                              (IMP)hooked_thumbnailUsesVariableAspectRatio,
-                              (IMP *)&orig_thumbnailUsesVariableAspectRatio);
         SPKHookInstanceMethod("IGMediaThumbnailSectionController",
                               @selector(setUsesVariableAspectRatio:),
                               (IMP)hooked_thumbnailSetUsesVariableAspectRatio,

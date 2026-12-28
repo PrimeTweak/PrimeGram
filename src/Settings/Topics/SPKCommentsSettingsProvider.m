@@ -46,6 +46,7 @@
 
     SPKSetting *galleryUpload = SPKSwitchSetting(@"Attach from Gallery", @"sparkle_gallery", @"general_comments_gallery_upload");
     galleryUpload.helpText = @"Hold the photo button beside the comment box.";
+    galleryUpload.holdPlace = @"The photo button beside the comment box";
     galleryUpload.searchKeywords = @"attach photo to comments composer primegram gallery upload";
 
     return SPKGroupSetting(@"Comment tools", @"comment", SPKGroupWordingTools, @[ copyText, mediaActions, gifTitle, galleryUpload ]);

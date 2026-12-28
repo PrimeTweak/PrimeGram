@@ -106,18 +106,11 @@ static SPKSetting *SPKFollowListsSetting(void) {
 }
 
 + (SPKSetting *)rootSetting {
-    SPKSetting *fullRes = [SPKSetting switchCellWithTitle:@"Full-resolution photo"
-                                                     icon:SPKSettingsIcon(@"hd")
-                                              defaultsKey:@"profile_full_res_photo"
-                                          requiresRestart:YES];
-    fullRes.helpText = @"The original photo in the header, instead of Instagram's small one.";
-    fullRes.searchKeywords = @"profile picture resolution hd avatar";
-    SPKSettingApplyState(fullRes, @"The original one, in the header", @"Instagram's small one");
-
     SPKSetting *enlarge = [SPKSetting switchCellWithTitle:@"Hold photo to enlarge"
                                                      icon:SPKSettingsIcon(@"expand")
                                               defaultsKey:@"profile_photo_zoom"];
     enlarge.helpText = @"Opens the photo full screen. With Preview stories on, a story opens first.";
+    enlarge.holdPlace = @"The photo of a profile";
     enlarge.searchKeywords = @"expand photo profile picture zoom";
     SPKSettingApplyState(enlarge, @"Hold the photo of any profile", nil);
 
@@ -135,6 +128,14 @@ static SPKSetting *SPKFollowListsSetting(void) {
     };
     SPKProfilePictureRows *shown = [SPKProfilePictureRows new];
     [self addBadgeSwitchesTo:shown];
+
+    shown.fullResolution = [SPKSetting switchCellWithTitle:@"Full-resolution photo"
+                                                      icon:SPKSettingsIcon(@"hd")
+                                               defaultsKey:@"profile_full_res_photo"
+                                           requiresRestart:YES];
+    shown.fullResolution.helpText = @"The original photo in the header, instead of Instagram's small one.";
+    shown.fullResolution.searchKeywords = @"profile picture resolution hd avatar";
+    SPKSettingApplyState(shown.fullResolution, @"The original one, in the header", @"Instagram's small one");
 
     // Off keeps Instagram's gray.
     shown.coloredBadge = [SPKSetting switchCellWithTitle:@"Colored badge"
@@ -183,13 +184,14 @@ static SPKSetting *SPKFollowListsSetting(void) {
     ]);
 
     return SPKTopicNavigationSetting(@"Profile", @"user_circle", 24.0, @[
-        SPKTopicPictureSection(@[ badgeMenu, shown.coloredBadge, shown.notesBubble, shown.threadsBadge, shown.actionButton ], @[ shown.suggestedAccounts ],
+        SPKTopicPictureSection(@[
+            badgeMenu, shown.coloredBadge, shown.notesBubble, shown.threadsBadge, shown.actionButton, shown.fullResolution, shown.exactFollowers, shown.squareGrid
+        ],
+                               @[ shown.suggestedAccounts ],
                                ^SPKSettingsPictureView * {
                                    return [[SPKProfilePicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Photo", @[ enlarge, fullRes ], nil),
-        SPKTopicSection(@"Layout", @[ shown.exactFollowers, shown.squareGrid ], nil),
-        SPKTopicSection(@"Your profile", @[ SPKFollowListsSetting() ], nil),
+        SPKTopicSection(@"Behavior", @[ enlarge, SPKFollowListsSetting() ], nil),
         SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceProfile), confirmations ], nil),
     ]);
 }

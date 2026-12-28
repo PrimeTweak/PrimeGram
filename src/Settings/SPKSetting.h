@@ -75,6 +75,9 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 
 @property (nonatomic, strong) UIMenu *baseMenu;
 
+/// A switch that only turns others on or off, so it is not a change of its own.
+@property (nonatomic) BOOL drivesOthers;
+
 /// For a menu whose choice is not saved as it is picked.
 @property (nonatomic, copy, nullable) NSString * (^menuValueProvider)(void);
 @property (nonatomic, copy, nullable) void (^menuChangeHandler)(NSString *value);
@@ -121,6 +124,10 @@ FOUNDATION_EXPORT NSNotificationName const SPKSettingAccessoryTextDidChangeNotif
 @property (nonatomic, copy, nullable) void (^navigationGate)(void (^allow)(void));
 @property (nonatomic, copy, nullable) NSArray * (^searchSectionsProvider)(void);
 @property (nonatomic, copy, nullable) NSString *searchKeywords;
+/// What to hold in Instagram to use the setting. Hold gestures lists every row that has one.
+@property (nonatomic, copy, nullable) NSString *holdPlace;
+/// For a row that opens a page: what that page saves, so it can be listed among the changes.
+@property (nonatomic, copy, nullable) NSArray<NSString *> *pageKeys;
 /// Left out of the search, for one of the many actions of a menu.
 @property (nonatomic) BOOL unlisted;
 

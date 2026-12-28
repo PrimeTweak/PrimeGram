@@ -91,16 +91,15 @@ static NSDate *SPKLastActiveDateForTitleView(IGDirectLeftAlignedTitleView *title
     if ([titleView respondsToSelector:@selector(delegate)]) {
         id delegate = [titleView delegate];
         if (delegate) {
-            Ivar spIvar = class_getInstanceVariable([delegate class], "_stateProvider");
-            if (spIvar) {
-                id stateProvider = object_getIvar(delegate, spIvar);
-                SEL vmSel = NSSelectorFromString(@"viewModel");
-                if ([stateProvider respondsToSelector:vmSel]) {
-                    id viewModel = ((id (*)(id, SEL))objc_msgSend)(stateProvider, vmSel);
-                    NSDate *date = SPKValueForKeyPathSafely(viewModel, @"lastActiveTime");
-                    if (date)
-                        return date;
-                }
+            // Instagram has two bars for the top of a chat, and names it differently in each.
+            id stateProvider = [SPKUtils getIvarForObj:delegate name:"_stateProvider"]
+                                   ?: [SPKUtils getIvarForObj:delegate name:"stateProvider"];
+            SEL vmSel = NSSelectorFromString(@"viewModel");
+            if ([stateProvider respondsToSelector:vmSel]) {
+                id viewModel = ((id (*)(id, SEL))objc_msgSend)(stateProvider, vmSel);
+                NSDate *date = SPKValueForKeyPathSafely(viewModel, @"lastActiveTime");
+                if (date)
+                    return date;
             }
         }
     }

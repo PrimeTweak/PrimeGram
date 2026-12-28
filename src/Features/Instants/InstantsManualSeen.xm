@@ -91,10 +91,19 @@ static id SPKInstantsManualSeenLocateService(void) {
 
 // MARK: - Session Defaults Access
 
+/// Instagram can save the seen list later, through an object that keeps its own copy. Without
+/// that object it saves at once, so both sides read the same list.
+static void SPKInstantsManualSeenSaveAtOnce(id service) {
+    id store = [SPKUtils getIvarForObj:service name:"quickSnapStore"];
+    if ([SPKUtils getIvarForObj:store name:"offMainDefaults"])
+        [SPKUtils setIvarForObj:store name:"offMainDefaults" value:nil];
+}
+
 /// Where the seen list is saved.
 static id SPKInstantsManualSeenSessionDefaults(id service) {
     if (!service)
         return nil;
+    SPKInstantsManualSeenSaveAtOnce(service);
     id defaults = [SPKUtils getIvarForObj:service name:"sessionUserDefaults"];
     if (!defaults) {
         id store = [SPKUtils getIvarForObj:service name:"quickSnapStore"];
@@ -379,7 +388,7 @@ static id replaced_seenRequestInitWithMediaIds(id self, SEL _cmd, id ids) {
 }
 
 static void SPKInstallInstantsSeenRequestFilter(void) {
-    Class requestClass = objc_getClass("IGXDTMarkQuickSnapSeenRequest");
+    Class requestClass = objc_getClass("ITASXDTMarkQuickSnapSeenRequest");
     if (!requestClass) {
         return;
     }

@@ -132,6 +132,7 @@ static SPKSetting *SPKHiddenChatsSetting(void) {
 
     SPKSetting *hiddenChats = SPKSwitchSetting(@"Hidden chats", @"messages_off", @"msgs_hidden_chats");
     hiddenChats.helpText = @"Hold a chat to hide it. Hold the inbox title to bring them back.";
+    hiddenChats.holdPlace = @"A chat, or the inbox title to bring them back";
     hiddenChats.searchKeywords = @"hide chats conceal private inbox lock";
     SPKSettingApplyState(hiddenChats, @"Hold a chat to hide it", @"Every chat is back in the inbox");
     return SPKSettingApplyPanel(hiddenChats, @[ notifications, list ], YES, ^NSArray * {
@@ -262,19 +263,26 @@ static SPKSetting *SPKHoldMessageSetting(void) {
 
     SPKSetting *holdMessage = SPKGroupSetting(@"Hold a message", @"hand", SPKGroupWordingTools, @[ downloadVoice, gifTitle, saveGifs ]);
     holdMessage.helpText = @"More choices in the menu of a message.";
+    holdMessage.holdPlace = @"A message";
     return holdMessage;
 }
 
-static NSArray<SPKSetting *> *SPKChatRows(void) {
+static SPKSetting *SPKLastActiveSetting(void) {
     SPKSetting *lastActiveFormat = [SPKSetting menuCellWithTitle:@"Exact last-active time" icon:SPKSettingsIcon(@"clock") menu:SPKLastActiveFormatMenu()];
     lastActiveFormat.helpText = @"Smart gives the time today, and the date before that.";
     lastActiveFormat.searchKeywords = @"last active presence status smart date time exact";
+    return lastActiveFormat;
+}
 
+static SPKSetting *SPKSendHDSetting(void) {
     SPKSetting *sendHD = SPKSwitchSetting(@"Always send in HD", @"hd", @"msgs_send_hd");
     sendHD.helpText = @"Turns on HD each time you pick photos and videos. You can still turn it off there.";
     sendHD.searchKeywords = @"quality high resolution photo video send";
     SPKSettingApplyState(sendHD, @"In HD without asking", @"HD is off until you tap it");
+    return sendHD;
+}
 
+static NSArray<SPKSetting *> *SPKChatRows(void) {
     SPKSetting *sendSilently = SPKSwitchSetting(@"Send silently", @"notification_off", @"msgs_send_silently");
     sendSilently.helpText = @"They get no notification on their phone.";
     sendSilently.searchKeywords = @"silent message without notification quiet";
@@ -291,7 +299,7 @@ static NSArray<SPKSetting *> *SPKChatRows(void) {
     deletedLog.searchKeywords = @"saved messages log unsent";
     deletedLog.userInfo = @{@"accessoryText" : [NSString stringWithFormat:@"%lu", (unsigned long)deletedLogCount]};
 
-    return @[ lastActiveFormat, SPKAccurateStatusSetting(), SPKAttachmentsSetting(), SPKHoldMessageSetting(), sendHD, sendSilently, vanishSwipe, deletedLog ];
+    return @[ deletedLog, sendSilently, vanishSwipe ];
 }
 
 #pragma mark - Page
@@ -323,9 +331,11 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
                                                icon:SPKSettingsIcon(@"copy")
                                         defaultsKey:@"msgs_copy_note_text"];
     rows.noteText.helpText = @"Hold a note to copy it.";
+    rows.noteText.holdPlace = @"A note";
     SPKSettingApplyState(rows.noteText, @"Hold a note to copy it", nil);
     rows.downloadNotesAudio = SPKAudioGatedSwitch(@"Download Notes audio", @"audio_download", @"msgs_download_notes_audio");
     rows.downloadNotesAudio.helpText = @"Hold a note to save its sound. Needs Audio downloads, in Downloads.";
+    rows.downloadNotesAudio.holdPlace = @"A note with music";
     SPKSettingApplyState(rows.downloadNotesAudio, @"Hold a note to save its sound", nil);
     rows.friendsMap = SPKVisibleSwitchSetting(@"Friends map", @"map", @"msgs_hide_friends_map", @"hide friends map");
     rows.mutedIcon = SPKVisibleSwitchSetting(@"Muted icon", @"notification_off", @"msgs_hide_muted_icon", @"hide muted icon bell mute chats");
@@ -338,6 +348,12 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.audioCall = SPKVisibleSwitchSetting(@"Audio call", @"call", @"msgs_hide_audio_call_btn", elementKeywords);
     rows.videoCall = SPKVisibleSwitchSetting(@"Video call", @"video", @"msgs_hide_video_call_btn", elementKeywords);
     rows.flagButton = SPKVisibleSwitchSetting(@"Flag button", @"flag", @"msgs_hide_flag_btn", elementKeywords);
+
+    rows.lastActive = SPKLastActiveSetting();
+    rows.accurateStatus = SPKAccurateStatusSetting();
+    rows.holdMessage = SPKHoldMessageSetting();
+    rows.sendHD = SPKSendHDSetting();
+    rows.attachments = SPKAttachmentsSetting();
 
     rows.keepUnsent = [SPKSetting switchCellWithTitle:@"Unsent messages"
                                                  icon:SPKSettingsIcon(@"undo_circle")
@@ -407,17 +423,17 @@ static NSArray *SPKMessagesSettingsSections(void) {
     return @[
         SPKTopicPictureSection(@[
             shown.notesTray, shown.noteText, shown.downloadNotesAudio, shown.friendsMap, shown.reelsBlend, shown.audioCall, shown.videoCall, shown.flagButton,
-            shown.mutedIcon, shown.keepUnsent, shown.logDeleted, shown.logReactions, shown.skipExcluded, shown.backgroundNotification,
-            shown.chatMediaButton, shown.disappearingButton
+            shown.mutedIcon, shown.lastActive, shown.accurateStatus, shown.holdMessage, shown.sendHD, shown.attachments, shown.keepUnsent, shown.logDeleted,
+            shown.logReactions, shown.skipExcluded, shown.backgroundNotification, shown.chatMediaButton, shown.disappearingButton
         ],
                                @[ shown.suggestedChats ],
                                ^SPKSettingsPictureView * {
                                    return [[SPKMessagesPicture alloc] initWithRows:shown];
                                }),
-        SPKTopicSection(@"Inbox", @[ SPKHiddenChatsSetting(), SPKActivityNotificationsSetting(), SPKFakeLocationSetting() ], nil),
-        SPKTopicSection(@"Chat", SPKChatRows(), nil),
-        SPKTopicSection(@"Disappearing", @[ replayViewOnce, stayOnMessage ], nil),
-        SPKTopicSection(@"", @[ SPKActionButtonRowSetting(SPKActionButtonSourceDirect), confirmations ], nil),
+        SPKTopicSceneSection(0, @"Inbox", @[ SPKHiddenChatsSetting(), SPKActivityNotificationsSetting(), SPKFakeLocationSetting() ]),
+        SPKTopicSceneSection(1, @"Chat", SPKChatRows()),
+        SPKTopicSceneSection(2, @"Media", @[ replayViewOnce, stayOnMessage, SPKActionButtonRowSetting(SPKActionButtonSourceDirect) ]),
+        SPKTopicSection(@"", @[ confirmations ], nil),
     ];
 }
 

@@ -1,26 +1,20 @@
+// Holding a tab opens what was chosen for it in Tab editor.
+
 #import <objc/runtime.h>
 #import <substrate.h>
 
 #import "../../InstagramHeaders.h"
-#import "../../Settings/SPKSettingsViewController.h"
 #import "../../Shared/Gallery/SPKGalleryViewController.h"
 #import "../../Shared/Navigation/SPKTabConfiguration.h"
+#import "../../Shared/Navigation/SPKTabHold.h"
+#import "../../Shared/UI/SPKButtonMenu.h"
+#import "../../Shared/UI/SPKLibraryMenu.h"
 #import "../../Utils.h"
 
-static const void *kSPKHomeTabSettingsLongPressAssocKey = &kSPKHomeTabSettingsLongPressAssocKey;
-static const void *kSPKGalleryTabLongPressAssocKey = &kSPKGalleryTabLongPressAssocKey;
-static const NSTimeInterval kSPKHomeTabLongPressDuration = 0.5;
-static const NSTimeInterval kSPKGalleryTabLongPressDuration = 0.65;
-static NSString *const kSPKGalleryQuickAccessDisabledValue = @"none";
+FOUNDATION_EXPORT void SPKOpenCopiedLink(void);
 
-@interface IGTabBarButton (SPKQuickActions)
-- (void)spk_addLongPressWithAction:(SEL)action marker:(const void *)marker minimumDuration:(NSTimeInterval)minimumDuration;
-- (void)spk_removeProfileAccountPickerLongPressIfNeeded;
-- (void)spk_removeGalleryLongPressIfNeeded;
-- (void)spk_removeSettingsLongPressIfNeeded;
-- (void)handleHomeTabLongPress:(UILongPressGestureRecognizer *)sender;
-- (void)handleDirectInboxTabLongPress:(UILongPressGestureRecognizer *)sender;
-@end
+static const void *kSPKTabHoldGestureKey = &kSPKTabHoldGestureKey;
+static const NSTimeInterval kSPKTabHoldDuration = 0.5;
 
 // A light vibration when a shortcut opens. It follows the option that turns vibrations off.
 static void SPKFireShortcutHaptic(void) {
@@ -31,118 +25,96 @@ static void SPKFireShortcutHaptic(void) {
     [generator impactOccurred];
 }
 
-static NSString *SPKGalleryShortcutTabIdentifier(void) {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSString *identifier = [defaults stringForKey:@"gallery_quick_access_tab"];
-    if (identifier.length == 0) {
-        identifier = kSPKGalleryQuickAccessDisabledValue;
+// Recognized by the identifier first, since the name changes with the language.
+static NSString *SPKTabOfButton(UIView *button) {
+    NSString *identifier = button.accessibilityIdentifier ?: @"";
+    NSString *name = [NSString stringWithFormat:@"%@ %@", identifier, button.accessibilityLabel ?: @""].lowercaseString;
+    NSArray<NSArray *> *tabs = @[
+        @[ @"mainfeed-tab", SPKTabIdentifierFeed, @[ @"mainfeed", @"home" ] ],
+        @[ @"reels-tab", SPKTabIdentifierClips, @[ @"clips", @"reels" ] ],
+        @[ @"direct-inbox-tab", SPKTabIdentifierDirect, @[ @"direct", @"inbox", @"message" ] ],
+        @[ @"camera-tab", SPKTabIdentifierCreate, @[ @"create" ] ],
+        @[ @"explore-tab", SPKTabIdentifierSearch, @[ @"explore", @"search" ] ],
+        @[ @"profile-tab", SPKTabIdentifierProfile, @[ @"profile", @"tab_avatar" ] ]
+    ];
+    for (NSArray *tab in tabs) {
+        if ([identifier isEqualToString:tab[0]])
+            return tab[1];
     }
-    if ([identifier isEqualToString:kSPKGalleryQuickAccessDisabledValue])
-        return identifier;
+    for (NSArray *tab in tabs) {
+        for (NSString *word in tab[2]) {
+            if ([name containsString:word])
+                return tab[1];
+        }
+    }
+    return nil;
+}
 
-    NSString *target = identifier;
-    BOOL usesClassicTabOrdering = [[[NSUserDefaults standardUserDefaults] stringForKey:@"interface_nav_order"] isEqualToString:@"classic"];
-    if (usesClassicTabOrdering && [target isEqualToString:@"direct-inbox-tab"])
-        return @"camera-tab";
-    if (!usesClassicTabOrdering && [target isEqualToString:@"camera-tab"])
-        return @"direct-inbox-tab";
+@interface SPKTabHoldTarget : NSObject
+@end
+
+@implementation SPKTabHoldTarget
+
++ (instancetype)shared {
+    static SPKTabHoldTarget *target;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        target = [SPKTabHoldTarget new];
+    });
     return target;
 }
 
-static BOOL SPKTabButtonMatchesTarget(NSString *identifier, NSString *label, NSString *target) {
-    if (target.length == 0 || [target isEqualToString:kSPKGalleryQuickAccessDisabledValue])
-        return NO;
+- (void)tabHeld:(UILongPressGestureRecognizer *)hold {
+    if (hold.state != UIGestureRecognizerStateBegan)
+        return;
 
-    NSString *candidate = [NSString stringWithFormat:@"%@ %@", identifier ?: @"", label ?: @""].lowercaseString;
-    if ([identifier isEqualToString:target])
-        return YES;
-    if ([target isEqualToString:@"mainfeed-tab"] && ([candidate containsString:@"mainfeed"] || [candidate containsString:@"home"]))
-        return YES;
-    if ([target isEqualToString:@"reels-tab"] && ([candidate containsString:@"clips"] || [candidate containsString:@"reels"]))
-        return YES;
-    if ([target isEqualToString:@"camera-tab"] && [candidate containsString:@"create"])
-        return YES;
-    if ([target isEqualToString:@"explore-tab"] && ([candidate containsString:@"explore"] || [candidate containsString:@"search"]))
-        return YES;
-    if ([target isEqualToString:@"direct-inbox-tab"] && ([candidate containsString:@"direct"] ||
-                                                         [candidate containsString:@"inbox"] ||
-                                                         [candidate containsString:@"message"]))
-        return YES;
-    if ([target isEqualToString:@"profile-tab"] && ([candidate containsString:@"profile"] ||
-                                                    [candidate containsString:@"tab_avatar"]))
-        return YES;
-    return NO;
-}
-
-static NSArray<NSString *> *SPKShortcutTabPriority(void) {
-    return @[ @"mainfeed-tab", @"reels-tab", @"direct-inbox-tab", @"camera-tab", @"explore-tab", @"profile-tab" ];
-}
-
-static NSString *SPKSparkleTabIdentifierForAccessibilityIdentifier(NSString *identifier) {
-    if ([identifier isEqualToString:@"mainfeed-tab"]) return SPKTabIdentifierFeed;
-    if ([identifier isEqualToString:@"reels-tab"]) return SPKTabIdentifierClips;
-    if ([identifier isEqualToString:@"direct-inbox-tab"]) return SPKTabIdentifierDirect;
-    if ([identifier isEqualToString:@"camera-tab"]) return SPKTabIdentifierCreate;
-    if ([identifier isEqualToString:@"explore-tab"]) return SPKTabIdentifierSearch;
-    if ([identifier isEqualToString:@"profile-tab"]) return SPKTabIdentifierProfile;
-    return nil;
-}
-
-static BOOL SPKTabHiddenForIdentifier(NSString *identifier) {
-    BOOL usesClassic = [[SPKUtils getStringPref:@"interface_nav_order"] isEqualToString:@"classic"];
-    // "Saved" can use the place of a hidden tab, so the shortcut stays on it.
-    NSString *sparkleIdentifier = SPKSparkleTabIdentifierForAccessibilityIdentifier(identifier);
-    if (sparkleIdentifier && [sparkleIdentifier isEqualToString:SPKEffectiveSavedCarrier()])
-        return NO;
-    if ([identifier isEqualToString:@"mainfeed-tab"])
-        return [SPKUtils getBoolPref:@"interface_hide_feed_tab"];
-    if ([identifier isEqualToString:@"reels-tab"])
-        return [SPKUtils getBoolPref:@"interface_hide_reels_tab"];
-    if ([identifier isEqualToString:@"direct-inbox-tab"])
-        return usesClassic || [SPKUtils getBoolPref:@"interface_hide_msgs_tab"];
-    if ([identifier isEqualToString:@"camera-tab"])
-        return !usesClassic || [SPKUtils getBoolPref:@"interface_hide_create_tab"];
-    if ([identifier isEqualToString:@"explore-tab"])
-        return [SPKUtils getBoolPref:@"interface_hide_explore_tab"];
-    if ([identifier isEqualToString:@"profile-tab"])
-        return [SPKUtils getBoolPref:@"interface_hide_profile_tab"];
-    return NO;
-}
-
-// On Home, or on the first tab when Home is hidden.
-static NSString *SPKResolvedSettingsShortcutTabIdentifier(void) {
-    if (![SPKUtils getBoolPref:@"tools_settings_shortcut"])
-        return nil;
-    for (NSString *identifier in SPKShortcutTabPriority()) {
-        if (!SPKTabHiddenForIdentifier(identifier))
-            return identifier;
+    NSString *action = SPKTabHoldAction(SPKTabOfButton(hold.view));
+    // It vibrates only when there is something to open.
+    if ([action isEqualToString:SPKTabHoldCopiedLink]) {
+        SPKOpenCopiedLink();
+        return;
     }
-    return nil;
+    SPKFireShortcutHaptic();
+    if ([action isEqualToString:SPKTabHoldPrimeGram])
+        [SPKUtils showSettingsVC:hold.view.window];
+    else if ([action isEqualToString:SPKTabHoldGallery])
+        [SPKGalleryViewController presentGallery];
+    else if ([action isEqualToString:SPKTabHoldLibrary])
+        SPKOpenMenuNextToView(hold.view, @"Library", SPKLibraryMenuActions());
 }
 
-// When both ask for the same tab, the Gallery goes to the next one.
-static NSString *SPKResolvedGalleryShortcutTabIdentifier(void) {
-    NSString *preferred = SPKGalleryShortcutTabIdentifier();
-    if (preferred.length == 0 || [preferred isEqualToString:kSPKGalleryQuickAccessDisabledValue])
-        return nil;
-    NSString *settingsHost = SPKResolvedSettingsShortcutTabIdentifier();
-    if (![preferred isEqualToString:settingsHost])
-        return preferred;
-    for (NSString *identifier in SPKShortcutTabPriority()) {
-        if (!SPKTabHiddenForIdentifier(identifier) && ![identifier isEqualToString:settingsHost])
-            return identifier;
+@end
+
+static UILongPressGestureRecognizer *SPKAddTabHold(UIView *button) {
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:[SPKTabHoldTarget shared] action:@selector(tabHeld:)];
+    hold.minimumPressDuration = kSPKTabHoldDuration;
+    hold.cancelsTouchesInView = YES;
+    hold.delaysTouchesBegan = YES;
+    hold.delaysTouchesEnded = YES;
+    for (UIGestureRecognizer *existing in button.gestureRecognizers)
+        [existing requireGestureRecognizerToFail:hold];
+    [button addGestureRecognizer:hold];
+    objc_setAssociatedObject(button, kSPKTabHoldGestureKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return hold;
+}
+
+static void SPKApplyTabHold(UIView *button) {
+    NSString *tab = SPKTabOfButton(button);
+    NSString *action = tab ? SPKTabHoldAction(tab) : SPKTabHoldInstagram;
+    // Explore opens the copied link from Instagram's own long press.
+    BOOL onExplore = [tab isEqualToString:SPKTabIdentifierSearch] && [action isEqualToString:SPKTabHoldCopiedLink];
+    BOOL ours = !onExplore && ![action isEqualToString:SPKTabHoldInstagram];
+    UILongPressGestureRecognizer *hold = objc_getAssociatedObject(button, kSPKTabHoldGestureKey);
+    if (!ours && !hold.enabled)
+        return;
+    if (!hold)
+        hold = SPKAddTabHold(button);
+    hold.enabled = ours;
+    // Instagram's own long press would open at the same time.
+    for (UIGestureRecognizer *gesture in button.gestureRecognizers) {
+        if (gesture != hold && [gesture isKindOfClass:[UILongPressGestureRecognizer class]])
+            gesture.enabled = !ours;
     }
-    return nil;
-}
-
-static BOOL SPKTabIdentifierMatchesGalleryShortcut(NSString *identifier, NSString *label) {
-    return SPKTabButtonMatchesTarget(identifier, label, SPKResolvedGalleryShortcutTabIdentifier());
-}
-
-// Recognized by the identifier, since the name changes with the language.
-static BOOL SPKShouldReplaceProfileTabLongPress(NSString *identifier, NSString *label) {
-    return [SPKResolvedGalleryShortcutTabIdentifier() isEqualToString:@"profile-tab"] &&
-           SPKTabButtonMatchesTarget(identifier, label, @"profile-tab");
 }
 
 %group SPKSettingsShortcutsHooks
@@ -161,109 +133,14 @@ static BOOL SPKShouldReplaceProfileTabLongPress(NSString *identifier, NSString *
 
 - (void)layoutSubviews {
     %orig;
-
-    NSString *identifier = self.accessibilityIdentifier ?: @"";
-    NSString *label = self.accessibilityLabel ?: @"";
-
-    NSString *settingsHost = SPKResolvedSettingsShortcutTabIdentifier();
-    BOOL hostsSettings = settingsHost && SPKTabButtonMatchesTarget(identifier, label, settingsHost);
-    BOOL matchesGallery = !hostsSettings && SPKTabIdentifierMatchesGalleryShortcut(identifier, label);
-
-    if (hostsSettings) {
-        [self spk_addLongPressWithAction:@selector(handleHomeTabLongPress:) marker:kSPKHomeTabSettingsLongPressAssocKey minimumDuration:kSPKHomeTabLongPressDuration];
-        // Instagram's own long press would open at the same time, so it is turned off.
-        for (UIGestureRecognizer *gesture in [self.gestureRecognizers copy]) {
-            if ([gesture isKindOfClass:[UILongPressGestureRecognizer class]] &&
-                !objc_getAssociatedObject(gesture, kSPKHomeTabSettingsLongPressAssocKey))
-                [self removeGestureRecognizer:gesture];
-        }
-    } else {
-        [self spk_removeSettingsLongPressIfNeeded];
-    }
-
-    if (matchesGallery) {
-        if (SPKShouldReplaceProfileTabLongPress(identifier, label)) {
-            [self spk_removeProfileAccountPickerLongPressIfNeeded];
-        }
-        [self spk_addLongPressWithAction:@selector(handleDirectInboxTabLongPress:) marker:kSPKGalleryTabLongPressAssocKey minimumDuration:kSPKGalleryTabLongPressDuration];
-    } else {
-        [self spk_removeGalleryLongPressIfNeeded];
-    }
+    SPKApplyTabHold(self);
 }
 
-%new - (void)spk_addLongPressWithAction:(SEL)action marker:(const void *)marker minimumDuration:(NSTimeInterval)minimumDuration {
-for (UIGestureRecognizer *gesture in self.gestureRecognizers) {
-    if (![gesture isKindOfClass:[UILongPressGestureRecognizer class]])
-        continue;
-    if (objc_getAssociatedObject(gesture, marker)) {
-        return;
-    }
-}
-
-UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:action];
-longPress.minimumPressDuration = minimumDuration;
-BOOL shouldCancel = (marker == kSPKGalleryTabLongPressAssocKey || marker == kSPKHomeTabSettingsLongPressAssocKey);
-longPress.cancelsTouchesInView = shouldCancel;
-longPress.delaysTouchesBegan = shouldCancel;
-longPress.delaysTouchesEnded = shouldCancel;
-
-for (UIGestureRecognizer *existing in self.gestureRecognizers) {
-    [existing requireGestureRecognizerToFail:longPress];
-}
-
-[self addGestureRecognizer:longPress];
-objc_setAssociatedObject(longPress, marker, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
-%new - (void)spk_removeProfileAccountPickerLongPressIfNeeded {
-for (UIGestureRecognizer *gesture in [self.gestureRecognizers copy]) {
-    if (![gesture isKindOfClass:[UILongPressGestureRecognizer class]])
-        continue;
-    if (objc_getAssociatedObject(gesture, kSPKGalleryTabLongPressAssocKey))
-        continue;
-
-    UILongPressGestureRecognizer *longPress = (UILongPressGestureRecognizer *)gesture;
-    if (fabs(longPress.minimumPressDuration - 0.5) > 0.01)
-        continue;
-
-    [self removeGestureRecognizer:gesture];
-}
-}
-
-%new - (void)spk_removeGalleryLongPressIfNeeded {
-for (UIGestureRecognizer *gesture in [self.gestureRecognizers copy]) {
-    if (![gesture isKindOfClass:[UILongPressGestureRecognizer class]])
-        continue;
-    if (objc_getAssociatedObject(gesture, kSPKGalleryTabLongPressAssocKey)) {
-        [self removeGestureRecognizer:gesture];
-    }
-}
-}
-
-
-
-%new - (void)spk_removeSettingsLongPressIfNeeded {
-for (UIGestureRecognizer *gesture in [self.gestureRecognizers copy]) {
-    if ([gesture isKindOfClass:[UILongPressGestureRecognizer class]] &&
-        objc_getAssociatedObject(gesture, kSPKHomeTabSettingsLongPressAssocKey))
-        [self removeGestureRecognizer:gesture];
-}
-}
-
-%new - (void)handleHomeTabLongPress:(UILongPressGestureRecognizer *)sender {
-if (sender.state != UIGestureRecognizerStateBegan)
-    return;
-
-SPKFireShortcutHaptic();
-[SPKUtils showSettingsVC:[self window]];
-}
-
-%new - (void)handleDirectInboxTabLongPress:(UILongPressGestureRecognizer *)sender {
-if (sender.state != UIGestureRecognizerStateBegan)
-    return;
-
-SPKFireShortcutHaptic();
-[SPKGalleryViewController presentGallery];
+- (void)didMoveToWindow {
+    %orig;
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:SPKTabHoldDidChangeNotification object:nil];
+    if (self.window)
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(setNeedsLayout) name:SPKTabHoldDidChangeNotification object:nil];
 }
 %end
 

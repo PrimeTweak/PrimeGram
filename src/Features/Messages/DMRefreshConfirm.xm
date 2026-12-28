@@ -111,9 +111,10 @@ static BOOL SPKDMNotifyInboxRefreshEnded(id target) {
     if (![target isKindOfClass:[UIViewController class]])
         return NO;
 
-    SEL didFetch = NSSelectorFromString(@"pullToRefreshDidFetchInbox");
+    SEL didFetch = NSSelectorFromString(@"inboxPullToRefreshCoordinatorDidFetchInbox:");
     if ([target respondsToSelector:didFetch]) {
-        ((void (*)(id, SEL))objc_msgSend)(target, didFetch);
+        id coordinator = [SPKUtils getIvarForObj:[SPKUtils getIvarForObj:target name:"inboxSession"] name:"pullToRefreshCoordinator"];
+        ((void (*)(id, SEL, id))objc_msgSend)(target, didFetch, coordinator);
         return YES;
     }
 

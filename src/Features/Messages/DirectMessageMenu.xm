@@ -16,6 +16,7 @@
 #import "../../Shared/Messages/SPKDirectAudioResolver.h"
 #import "../../Shared/Messages/SPKDirectMenuElement.h"
 #import "../../Shared/Messages/SPKDirectReflection.h"
+#import "../../Shared/MobileConfig/SPKMobileConfigOverrides.h"
 #import "../../Shared/UI/SPKNotificationCenter.h"
 #import "../../Shared/UI/SPKSheet.h"
 #import "../../Utils.h"
@@ -521,7 +522,7 @@ static void SPKDMNoteMessageMenuViewModel(id viewModel) {
 
 %hook IGDirectComposerOverflowController
 
-- (id)_setupMenuItemGroup {
+- (id)_menuWithItems:(id)items {
     id composer = SPKDMComposerFromOverflowController(self);
     if (!SPKDMUploadMenuEnabled() || !composer) {
         return %orig;
@@ -595,6 +596,21 @@ static id SPKDMProcessMenuItems(id menuItems) {
 
 %end
 
+// Instagram has a second message field, with a + menu that cannot receive these rows. Its switch
+// answers "no" while one of them is on.
+static void SPKDMKeepClassicMessageField(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        SPKMobileConfigParamSpec const spec = {16, SPKMobileConfigParamTypeInteger};
+        unsigned long long param = 0;
+        if (!SPKMobileConfigResolveParams(110297, &spec, 1, &param))
+            return;
+        for (NSString *prefKey in @[ @"msgs_upload_audio_messages", @"msgs_upload_gallery_media", @"msgs_send_files" ]) {
+            SPKMobileConfigOverrideInteger(param, prefKey, 0);
+        }
+    });
+}
+
 extern "C" void SPKInstallDirectMessageMenuHooksIfNeeded(void) {
     // Sounds depend on the audio downloads switch; photos and files do not.
     BOOL audioFeatureEnabled = [SPKUtils getBoolPref:@"downloads_audio_enabled"] &&
@@ -604,6 +620,9 @@ extern "C" void SPKInstallDirectMessageMenuHooksIfNeeded(void) {
     BOOL uploadEnabled = [SPKUtils getBoolPref:@"msgs_upload_gallery_media"] || [SPKUtils getBoolPref:@"msgs_send_files"];
     if (!audioFeatureEnabled && !uploadEnabled && !SPKDMGifTitleEnabled() && !SPKDMGifSaveEnabled())
         return;
+    if (SPKDMUploadMenuEnabled()) {
+        SPKDMKeepClassicMessageField();
+    }
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         %init(SPKDirectMessageMenuHooks);

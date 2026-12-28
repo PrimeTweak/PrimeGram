@@ -6,6 +6,8 @@ static CGFloat const kSPKMessagesPictureHeight = 448.0;
 static CGFloat const kSPKMessagesNoteWidth = 78.0;
 static CGFloat const kSPKMessagesNoteSide = 64.0;
 static CGFloat const kSPKMessagesIconSide = 25.0;
+static CGFloat const kSPKMessagesAvatarSide = 38.0;
+static CGFloat const kSPKMessagesDotSide = 11.0;
 static CGFloat const kSPKMessagesMutedSide = 44.0;
 static CGFloat const kSPKMessagesScreenHeight = 398.0;
 
@@ -14,6 +16,7 @@ static CGFloat const kSPKMessagesScreenHeight = 398.0;
 
 @implementation SPKMessagesPicture {
     SPKMessagesPictureRows *_rows;
+    UILabel *_lastActive;
 }
 
 - (instancetype)initWithRows:(SPKMessagesPictureRows *)rows {
@@ -29,6 +32,13 @@ static CGFloat const kSPKMessagesScreenHeight = 398.0;
 
 - (SPKPictureElement *)elementNamed:(NSString *)name content:(UIView *)content rows:(NSArray<SPKSetting *> *)rows {
     return [[SPKPictureElement alloc] initWithName:name content:[[SPKPicturePart alloc] initWithContent:content rows:@[ rows.firstObject ]] rows:rows];
+}
+
+// Something Instagram always shows, with a setting of its own.
+- (SPKPictureElement *)elementOfRow:(SPKSetting *)row content:(UIView *)content {
+    SPKPictureElement *element = [[SPKPictureElement alloc] initWithName:row.title content:content rows:@[ row ]];
+    element.staysVisible = row.type != SPKTableCellMenu;
+    return element;
 }
 
 #pragma mark - Inbox
@@ -118,7 +128,9 @@ static CGFloat const kSPKMessagesScreenHeight = 398.0;
 // A complete example, so no words are put in anyone's mouth.
 - (void)buildChat:(UIView *)scene {
     SPKPicturePlace([self chatHeader], scene, 9.0, 16.0, SPKPictureFree, 4.0);
-    SPKPicturePlace([self bubble:@"See you at 6?"], scene, 71.0, 16.0, SPKPictureFree, SPKPictureFree);
+    SPKPictureElement *received = [self elementOfRow:_rows.holdMessage content:[self bubble:@"See you at 6?"]];
+    [received addSignAtTrailing:-8.0 top:-7.0];
+    SPKPicturePlace(received, scene, 71.0, 16.0, SPKPictureFree, SPKPictureFree);
     UIView *mine = SPKPictureBubble(@"On my way", [UIFont systemFontOfSize:15.0], UIColor.whiteColor, [UIColor colorWithRed:0.42 green:0.30 blue:0.96 alpha:1.0], 39.0, 15.0);
     SPKPicturePlace(mine, scene, 118.0, SPKPictureFree, SPKPictureFree, 16.0);
 
@@ -151,7 +163,7 @@ static CGFloat const kSPKMessagesScreenHeight = 398.0;
 
 - (UIView *)chatHeader {
     SPKPicturePerson *person = [SPKPictureContent exampleNamed:@"mia.cat" sample:SPKPictureSampleCat line:nil];
-    NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObjects:SPKPictureAvatar(person, 38.0), SPKPictureNames(person.name, @"Active 2h ago"), SPKPictureSpacer(), nil];
+    NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObjects:[self statusOf:person], [self lastActiveOf:person], SPKPictureSpacer(), nil];
     NSArray<NSArray *> *buttons = @[ @[ @"Flag button", @"flag", _rows.flagButton ], @[ @"Audio call", @"call", _rows.audioCall ], @[ @"Video call", @"video", _rows.videoCall ] ];
     for (NSArray *button in buttons) {
         SPKPictureElement *element = [self elementNamed:button[0] content:SPKPictureButtonArea(@[ SPKPictureIcon(button[1], kSPKMessagesIconSide) ], 48.0) rows:@[ button[2] ]];
@@ -163,13 +175,49 @@ static CGFloat const kSPKMessagesScreenHeight = 398.0;
     return header;
 }
 
+// The photo with the green dot.
+- (UIView *)statusOf:(SPKPicturePerson *)person {
+    UIView *content = [UIView new];
+    SPKPicturePlace(SPKPictureAvatar(person, kSPKMessagesAvatarSide), content, 0.0, 0.0, 0.0, 0.0);
+    UIView *dot = [UIView new];
+    dot.backgroundColor = [UIColor colorWithRed:0.11 green:0.82 blue:0.31 alpha:1.0];
+    dot.layer.cornerRadius = kSPKMessagesDotSide / 2.0;
+    SPKPictureSize(dot, kSPKMessagesDotSide, kSPKMessagesDotSide);
+    SPKPicturePlace(dot, content, SPKPictureFree, SPKPictureFree, 0.0, 0.0);
+    SPKPictureElement *status = [self elementOfRow:_rows.accurateStatus content:content];
+    [status addSignAtTrailing:-7.0 top:-4.0];
+    return status;
+}
+
+- (UIView *)lastActiveOf:(SPKPicturePerson *)person {
+    UIStackView *names = SPKPictureNames(person.name, @"Active 2h ago");
+    _lastActive = (UILabel *)names.arrangedSubviews.lastObject;
+    [_lastActive setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    SPKPictureElement *lastActive = [self elementOfRow:_rows.lastActive content:names];
+    [lastActive addSignAtTrailing:-23.0 top:17.0];
+    return lastActive;
+}
+
+// As Instagram writes it, then with each format of the setting.
+- (void)showLastActive {
+    NSString *format = [SPKUtils getStringPref:@"msgs_last_active_format"];
+    _lastActive.text = [format isEqualToString:@"smart"]      ? @"Active at 4:05 PM"
+                       : [format isEqualToString:@"datetime"] ? @"Active Dec 24 at 4:05 PM"
+                                                              : @"Active 2h ago";
+}
+
+- (void)refreshAnimated:(BOOL)animated {
+    [super refreshAnimated:animated];
+    [self showLastActive];
+}
+
 - (UIView *)messageField {
     UILabel *hint = SPKPictureLabel(@"Message", [UIFont systemFontOfSize:15.0], [SPKUtils SPKColor_InstagramSecondaryText]);
-    UIStackView *field = SPKPictureInset(SPKPictureRow(@[
-                                             hint, SPKPictureSpacer(), SPKPictureIcon(@"voice", kSPKMessagesIconSide), SPKPictureIcon(@"photo", kSPKMessagesIconSide), SPKPictureIcon(@"plus", kSPKMessagesIconSide)
-                                         ],
-                                                       13.0),
-                                         46.0, 0.0, 15.0, 0.0);
+    SPKPictureElement *photo = [self elementOfRow:_rows.sendHD content:SPKPictureButtonArea(@[ SPKPictureIcon(@"photo", kSPKMessagesIconSide) ], 46.0)];
+    [photo addSignAtTrailing:0.0 top:0.0];
+    SPKPictureElement *plus = [self elementOfRow:_rows.attachments content:SPKPictureButtonArea(@[ SPKPictureIcon(@"plus", kSPKMessagesIconSide) ], 46.0)];
+    [plus addSignAtTrailing:0.0 top:0.0];
+    UIStackView *field = SPKPictureInset(SPKPictureRow(@[ hint, SPKPictureSpacer(), SPKPictureIcon(@"voice", kSPKMessagesIconSide), photo, plus ], 3.0), 46.0, 0.0, 15.0, 0.0);
     field.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
     field.layer.cornerRadius = 23.0;
     return field;

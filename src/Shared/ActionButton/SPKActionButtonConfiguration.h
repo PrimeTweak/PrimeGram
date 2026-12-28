@@ -50,6 +50,12 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT NSString *const kSPKActionMenuTopLevelSectionIdentifier;
 FOUNDATION_EXPORT NSString *const kSPKActionMenuBulkSectionIdentifier;
 
+// The actions also drawn as circles at the top of the menu, with their name and their icon there.
+// One that is taken out of the menu loses its circle.
+FOUNDATION_EXPORT NSArray<NSString *> *SPKActionMenuCircleActions(void);
+FOUNDATION_EXPORT NSString *SPKActionMenuCircleTitle(NSString *identifier);
+FOUNDATION_EXPORT NSString *SPKActionMenuCircleIconName(NSString *identifier);
+
 FOUNDATION_EXPORT NSString *SPKActionButtonTopicKeyForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSString *SPKActionButtonTopicTitleForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonSupportedActionsForSource(SPKActionButtonSource source);

@@ -30,31 +30,44 @@ static id SPKRealStoryPeekMode(id mode) {
     return real;
 }
 
+// Someone else's story, for everyone (0) or for a few people (4). Instagram previews no other
+// type.
+static BOOL SPKStoryCanBePreviewed(id model) {
+    NSNumber *own = [SPKUtils numericValueForObj:model selectorName:@"isCurrentUserReel"];
+    NSNumber *type = [SPKUtils numericValueForObj:model selectorName:@"type"];
+    return own && !own.boolValue && type && (type.integerValue == 0 || type.integerValue == 4);
+}
+
 %group SPKUnlockStoryPreviewHooks
 
-%hook _TtC34IGConsumerSubsStoryPeekEligibility34IGConsumerSubsStoryPeekEligibility
-
-+ (BOOL)isPeekEligibleForEntryPoint:(long long)point viewModelType:(long long)type consumerSubsService:(id)service launcherSet:(id)set {
-    if (SPKUnlockStoryPreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
+// Instagram has two rows of stories and chooses one for each account. Only this one asks the
+// methods below, so it is always the one used.
+%hook _TtC28IGStoryTrayControllerFactory28IGStoryTrayControllerFactory
++ (id)makeControllerWithUserSession:(id)session
+                     dataController:(id)dataController
+                         dataSource:(id)dataSource
+                     loggingContext:(id)loggingContext
+                    loggingDelegate:(id)loggingDelegate
+                         entryPoint:(long long)entryPoint
+           traySectionConfiguration:(id)sectionConfiguration
+           storyViewerConfiguration:(id)viewerConfiguration
+               controllerDataSource:(id)controllerDataSource
+                 controllerDelegate:(id)controllerDelegate {
+    Class trayClass = objc_getClass("IGStoryTrayController_objc");
+    if (!SPKUnlockStoryPreviewEnabled() ||
+        ![trayClass instancesRespondToSelector:@selector(initWithUserSession:dataController:dataSource:loggingContext:loggingDelegate:entryPoint:traySectionConfiguration:storyViewerConfiguration:controllerDataSource:controllerDelegate:)])
+        return %orig;
+    return [[trayClass alloc] initWithUserSession:session
+                                   dataController:dataController
+                                       dataSource:dataSource
+                                   loggingContext:loggingContext
+                                  loggingDelegate:loggingDelegate
+                                       entryPoint:entryPoint
+                         traySectionConfiguration:sectionConfiguration
+                         storyViewerConfiguration:viewerConfiguration
+                             controllerDataSource:controllerDataSource
+                               controllerDelegate:controllerDelegate];
 }
-
-+ (BOOL)isUpsellPeekEligibleForEntryPoint:(long long)point viewModelType:(long long)type consumerSubsService:(id)service launcherSet:(id)set {
-    if (SPKUnlockStoryPreviewEnabled()) {
-        return NO;
-    }
-    return %orig;
-}
-
-+ (BOOL)isAnyPeekEligibleForEntryPoint:(long long)point viewModelType:(long long)type consumerSubsService:(id)service launcherSet:(id)set {
-    if (SPKUnlockStoryPreviewEnabled()) {
-        return YES;
-    }
-    return %orig;
-}
-
 %end
 
 %hook _TtC29IGConsumerSubsStoryPeekPlugin30IGConsumerSubsStoryPeekManager
@@ -69,10 +82,16 @@ static id SPKRealStoryPeekMode(id mode) {
 
 %end
 
-// The row of stories. nil means no preview for this gesture, which stays so.
+// Instagram stops offering the preview after a few holds, so its answer is only used for the
+// other cases.
 %hook _TtC23IGConsumerSubsStoryPeek35IGConsumerSubsStoryPeekModeResolver
 
 + (id)longPressModeForEntryPoint:(long long)point viewModel:(id)model userSession:(id)session {
+    if (SPKUnlockStoryPreviewEnabled() && SPKStoryCanBePreviewed(model)) {
+        id real = [SPKStoryPeekModeClass() peek];
+        if (real)
+            return real;
+    }
     return SPKRealStoryPeekMode(%orig);
 }
 

@@ -175,7 +175,8 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 - (instancetype)initWithName:(NSString *)name content:(UIView *)content rows:(NSArray<SPKSetting *> *)rows {
     if ((self = [super initWithFrame:CGRectZero])) {
         _rows = [rows copy];
-        _hidingRow = rows.firstObject.type == SPKTableCellSwitch ? rows.firstObject : nil;
+        SPKTableCell type = rows.firstObject.type;
+        _hidingRow = type == SPKTableCellSwitch || type == SPKTableCellGroup ? rows.firstObject : nil;
         SPKPicturePlace(content, self, 0.0, 0.0, 0.0, 0.0);
         NSMutableArray<SPKPicturePart *> *parts = [NSMutableArray array];
         SPKPictureCollect(self, [SPKPicturePart class], parts);
@@ -189,9 +190,12 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 }
 
 - (NSArray<SPKSetting *> *)options {
-    return [self.rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKSetting *row, __unused NSDictionary *bindings) {
-        return row != self.hidingRow && !(row.hiddenProvider && row.hiddenProvider());
-    }]];
+    NSMutableArray<SPKSetting *> *options = [SPKSettingsVisibleRows(self.rows) mutableCopy];
+    if (self.hidingRow) {
+        [options removeObject:self.hidingRow];
+        [options addObjectsFromArray:SPKSettingsVisibleRows(SPKSettingsPanelRows(self.hidingRow))];
+    }
+    return options;
 }
 
 - (BOOL)openOptionsForAccessibility {
@@ -233,7 +237,10 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
     BOOL hidden = self.hidingRow && !SPKSettingsSwitchRowIsOn(self.hidingRow);
     BOOL options = self.options.count > 0;
     [_sign showHidden:hidden options:options];
-    self.accessibilityValue = !self.hidingRow ? nil : hidden ? @"Hidden" : @"Shown";
+    if (self.staysVisible)
+        self.accessibilityValue = hidden ? @"Off" : @"On";
+    else
+        self.accessibilityValue = !self.hidingRow ? nil : hidden ? @"Hidden" : @"Shown";
     self.accessibilityCustomActions = !self.hidingRow || !options ? nil : @[ [[UIAccessibilityCustomAction alloc] initWithName:@"Options"
                                                                                                                         target:self
                                                                                                                       selector:@selector(openOptionsForAccessibility)] ];
@@ -364,11 +371,37 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
                       duration:0.2
                        options:UIViewAnimationOptionTransitionCrossDissolve
                     animations:^{
-                        [self.scenes enumerateObjectsUsingBlock:^(UIView *scene, NSUInteger index, __unused BOOL *stop) {
-                            scene.hidden = (NSInteger)index != self->_sceneControl.selectedSegmentIndex;
-                        }];
+                        [self showSelectedScene];
                     }
                     completion:nil];
+    [self.delegate pictureDidChangeScene:self];
+}
+
+- (void)showSelectedScene {
+    [self.scenes enumerateObjectsUsingBlock:^(UIView *scene, NSUInteger index, __unused BOOL *stop) {
+        scene.hidden = index != self.selectedScene;
+    }];
+}
+
+- (NSUInteger)selectedScene {
+    return (NSUInteger)MAX(0, _sceneControl.selectedSegmentIndex);
+}
+
+- (void)setSelectedScene:(NSUInteger)scene {
+    if (scene >= self.scenes.count)
+        return;
+    _sceneControl.selectedSegmentIndex = (NSInteger)scene;
+    [self showSelectedScene];
+}
+
+- (NSString *)sceneTitle {
+    return [_sceneControl titleForSegmentAtIndex:self.selectedScene];
+}
+
+- (NSArray<SPKPictureElement *> *)visibleElements {
+    return [self.elements filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKPictureElement *element, __unused NSDictionary *bindings) {
+                             return [self shows:element];
+                         }]];
 }
 
 - (CGFloat)preferredHeight {
@@ -426,7 +459,7 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 - (BOOL)hasOptions {
     for (SPKPictureElement *element in self.elements) {
-        if (!element.hidingRow || element.rows.count > 1)
+        if (!element.hidingRow || element.rows.count > 1 || SPKSettingsPanelRows(element.hidingRow).count > 0)
             return YES;
     }
     return NO;
@@ -491,8 +524,8 @@ static void SPKPictureCollect(UIView *view, Class kind, NSMutableArray *found) {
 
 // A touch on something that cannot be changed points at what can.
 - (void)canvasTapped:(UITapGestureRecognizer *)tap {
-    for (SPKPictureElement *element in self.elements) {
-        if ([self shows:element] && [element pointInside:[tap locationInView:element] withEvent:nil])
+    for (SPKPictureElement *element in self.visibleElements) {
+        if ([element pointInside:[tap locationInView:element] withEvent:nil])
             return;
     }
     [self wiggle];

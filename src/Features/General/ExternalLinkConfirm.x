@@ -1,24 +1,8 @@
 #import "../../Utils.h"
-#import "../../InstagramHeaders.h"
+#import "../../Shared/Links/SPKWebLinkOpener.h"
 
-// Asks before a link opens, and shows the real address rather than the text that was tapped.
-
-static NSString *const kSPKConfirmOpenLinkKey = @"general_confirm_open_link";
-
-static BOOL SPKConfirmOpenLinkEnabled(void) {
-    return [SPKUtils getBoolPref:kSPKConfirmOpenLinkKey];
-}
-
-// YES while the confirmed link opens, so it is not asked again.
-static BOOL SPKOpenLinkConfirmed = NO;
-
-static NSURL *SPKURLFromLinkArgument(id url) {
-    if ([url isKindOfClass:[NSURL class]])
-        return (NSURL *)url;
-    if ([url isKindOfClass:[NSString class]])
-        return [NSURL URLWithString:(NSString *)url];
-    return nil;
-}
+// Asks before a link leaves Instagram, and shows the real address rather than the text that was
+// tapped. The links that open in its own browser are asked in SPKWebLinkOpener.
 
 // Links to Instagram itself open without asking.
 static BOOL SPKLinkNeedsConfirmation(NSURL *url) {
@@ -39,25 +23,24 @@ static BOOL SPKLinkNeedsConfirmation(NSURL *url) {
 
 %group SPKExternalLinkConfirmHooks
 
-%hook IGURLHandler
+// Every link that leaves the app goes through here.
+%hook UIApplication
 
-+ (void)openURL:(id)url userSession:(id)session completionHandler:(id)handler {
-    NSURL *resolved = SPKURLFromLinkArgument(url);
-    if (SPKOpenLinkConfirmed || !SPKConfirmOpenLinkEnabled() || !SPKLinkNeedsConfirmation(resolved)) {
+- (void)openURL:(NSURL *)url options:(NSDictionary *)options completionHandler:(void (^)(BOOL success))completion {
+    if ([SPKUtils isOpeningAnsweredURL] || !SPKWebLinkConfirmationEnabled() || !SPKLinkNeedsConfirmation(url)) {
         %orig;
         return;
     }
 
-    id capturedURL = url;
-    id capturedSession = session;
-    id capturedHandler = handler;
     [SPKUtils showConfirmation:^{
-        SPKOpenLinkConfirmed = YES;
-        [%c(IGURLHandler) openURL:capturedURL userSession:capturedSession completionHandler:capturedHandler];
-        SPKOpenLinkConfirmed = NO;
+        [SPKUtils openAnsweredURL:url options:options completion:completion];
     }
-                         title:@"Open this link"
-                       message:resolved.absoluteString];
+        cancelHandler:^{
+            if (completion)
+                completion(NO);
+        }
+        title:@"Open this link"
+        message:url.absoluteString];
 }
 
 %end

@@ -138,10 +138,12 @@ static NSURL *SPKBrowserRerouteURL(UIViewController *container, NSString *mode) 
     }
     // Every tap asks again.
     SPKBrowserClearSessionMark(session);
-    if ([mode isEqualToString:SPKWebLinkOpenModeInstagram]) {
+
+    if ([mode isEqualToString:SPKWebLinkOpenModeInstagram] && !SPKWebLinkConfirmationEnabled()) {
         %orig;
         return;
     }
+
     NSURL *picked = SPKBrowserSessionPickedURL(session);
     NSURL *url = SPKBrowserSessionReroutableURL(session, picked);
     if (!url) {

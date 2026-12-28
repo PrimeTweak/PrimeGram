@@ -174,6 +174,18 @@ id SPKSundialCellMedia(id cell) {
     return !mediaClass || [media isKindOfClass:mediaClass] ? media : nil;
 }
 
+id SPKSundialSectionController(UIView *cell) {
+    // The list of reels knows which object runs each cell.
+    UIView *list = cell.superview;
+    while (list && ![list isKindOfClass:UICollectionView.class])
+        list = list.superview;
+    id adapter = [(UICollectionView *)list dataSource];
+    SEL selector = NSSelectorFromString(@"sectionControllerForView:");
+    if (![adapter respondsToSelector:selector])
+        return nil;
+    return ((id (*)(id, SEL, id))objc_msgSend)(adapter, selector, cell);
+}
+
 static NSString *SPKShallowUsernameFromObject(id object);
 
 static BOOL SPKRelationNameLooksRelevant(NSString *name) {
@@ -802,11 +814,7 @@ id SPKDirectCurrentMessageFromController(UIViewController *controller) {
     if (!dataSource)
         dataSource = SPKKVCObject(controller, @"dataSource");
 
-    id message = [SPKUtils getIvarForObj:dataSource name:"_currentMessage"];
-    if (!message)
-        message = SPKKVCObject(dataSource, @"currentMessage");
-
-    return message;
+    return [SPKUtils getIvarForObj:dataSource name:"currentMessage"];
 }
 
 static NSArray *SPKItemsFromMediaContainer(id media) {

@@ -33,7 +33,7 @@ static NSUInteger SPKCountRows(NSArray<SPKSetting *> *rows) {
     for (SPKSetting *row in SPKSettingsVisibleRows(rows)) {
         if (row.enabledProvider && !row.enabledProvider())
             continue;
-        if (row.type == SPKTableCellSwitch && SPKSettingsSwitchRowIsActive(row))
+        if (row.type == SPKTableCellSwitch && !row.drivesOthers && SPKSettingsSwitchRowIsActive(row))
             count++;
         count += SPKCountRows(SPKSettingsPanelRows(row));
     }
