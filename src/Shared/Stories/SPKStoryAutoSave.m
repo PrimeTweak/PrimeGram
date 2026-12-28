@@ -33,7 +33,7 @@ SPKAutoSaveFilterConfig *SPKStoryAutoSaveFilterConfig(void) {
         config.includedKey = @"stories_auto_save_included";
         config.identityField = @"pk";
         config.sortField = @"username";
-        config.subjectPlural = @"users";
+        config.subjectPlural = @"people";
         config.ruleNotificationIdentifier = kSPKNotificationStoryAutoSaveUserRule;
     });
     return config;
@@ -231,10 +231,10 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
         self.infoText = allUsers
                             ? @"Every story you watch is saved, except from these people."
                             : @"Only the stories of these people are saved.";
-        self.emptyTitle = @"No users yet";
+        self.emptyTitle = @"No one yet";
         self.emptySubtitle = allUsers
-                                 ? @"Add users whose stories should never be auto-saved."
-                                 : @"Add users whose stories should be saved automatically as you watch them.";
+                                 ? @"Add the people whose stories should never be saved."
+                                 : @"Add the people whose stories should be saved as you watch them.";
     }
     return self;
 }
@@ -275,8 +275,8 @@ BOOL SPKStoryToggleAutoSaveCurrentUser(SPKStoryContext *context, NSString **noti
 - (void)didTapAdd {
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentTextInputFromController:self
-                                                           title:@"Add user"
-                                                         message:@"Enter the Instagram username whose stories should be auto-saved."
+                                                           title:@"Add someone"
+                                                         message:@"Enter the Instagram username whose stories should be saved."
                                                      placeholder:@"username"
                                                      initialText:nil
                                                  autocapitalized:NO

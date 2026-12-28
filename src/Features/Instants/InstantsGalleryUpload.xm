@@ -659,7 +659,7 @@ static void SPKInstantsPresentVideoForPositioning(NSURL *videoURL) {
                                                   if (!result)
                                                       return;
                                                   [SPKTrimSaveCoordinator renderResult:result
-                                                      progressTitle:@"Preparing instant..."
+                                                      progressTitle:@"Preparing Instant..."
                                                        existingPill:nil
                                                               store:^(NSURL *renderedURL, SPKTrimStoreCompletion done) {
                                                                   NSURL *destination = SPKInstantsPendingVideoURL();

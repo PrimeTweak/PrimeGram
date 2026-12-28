@@ -29,8 +29,8 @@ static NSArray *SPKMessagesSettingsSections(void);
 // The passcode belongs to the phone, not to one account.
 static NSArray<SPKSetting *> *SPKHiddenChatsLockRows(void) {
     SPKSetting *lockSwitch = SPKSwitchSetting(@"Passcode lock", @"lock", @"");
-    lockSwitch.helpText = @"Asks for Face ID, Touch ID or a passcode before showing hidden chats. Its passcode is separate from the others.";
-    SPKSettingApplyState(lockSwitch, @"Asks before showing them", @"Opens without a code");
+    lockSwitch.helpText = @"Asks for Face ID, Touch ID or a passcode before showing hidden chats. This passcode is separate from PrimeGram's and the Gallery's.";
+    SPKSettingApplyState(lockSwitch, @"Asks for a passcode", @"Shows them without a passcode");
     lockSwitch.searchKeywords = @"require authentication face id touch id";
     lockSwitch.switchValueProvider = ^BOOL {
         return [SPKDirectHiddenChatsLockManager sharedManager].isLockEnabled;
@@ -54,7 +54,7 @@ static NSArray<SPKSetting *> *SPKHiddenChatsLockRows(void) {
         if (!enabled && manager.isLockEnabled) {
             [SPKDialog presentFromController:presenter
                                        title:@"Turn off the hidden chats passcode"
-                                     message:@"Revealing hidden chats will no longer ask for authentication."
+                                     message:@"Hidden chats show without a passcode. They stay hidden until you hold the inbox title."
                                      actions:@[
                                          [SPKDialogAction actionWithTitle:@"Cancel"
                                                                     style:SPKDialogActionStyleCancel
@@ -99,7 +99,7 @@ static SPKSetting *SPKHiddenChatsSetting(void) {
         SPKDirectHiddenChatsSyncNativeMute([SPKUtils getBoolPref:@"msgs_hidden_chats_mute_notifications"]);
     };
 
-    SPKSetting *badge = SPKSwitchSetting(@"Badge", @"messages", @"msgs_hidden_chats_exclude_badge");
+    SPKSetting *badge = SPKSwitchSetting(@"Unread badge", @"messages", @"msgs_hidden_chats_exclude_badge");
     badge.helpText = @"Leaves hidden chats out of the unread messages badge.";
     badge.icon = SPKSettingsSystemIcon(@"app.badge", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular);
     badge.searchKeywords = @"exclude from badge unread";
@@ -179,7 +179,7 @@ static SPKSetting *SPKActivityNotificationsSetting(void) {
     master.helpText = @"Tells you when the people you choose come online, leave, type or read your message.";
     master.searchKeywords = @"presence online offline typing read seen track";
     master.action = askForNotifications;
-    SPKSettingApplyState(master, @"When people come or go", @"You are no longer told");
+    SPKSettingApplyState(master, @"When the people you choose are active", @"You are not told");
     return SPKSettingApplyPanel(master, [events subarrayWithRange:NSMakeRange(0, 2)], YES, ^NSArray * {
         return @[ SPKPanelCircles(@"When someone", events), SPKTopicSection(@"", @[ people, background ], nil) ];
     });
@@ -250,8 +250,8 @@ static SPKSetting *SPKAttachmentsSetting(void) {
 }
 
 static SPKSetting *SPKHoldMessageSetting(void) {
-    SPKSetting *downloadVoice = SPKAudioGatedSwitch(@"Download voice", @"audio_download", @"msgs_download_audio_messages");
-    downloadVoice.helpText = @"Adds a menu to save, share or play a voice message.";
+    SPKSetting *downloadVoice = SPKAudioGatedSwitch(@"Download voice messages", @"audio_download", @"msgs_download_audio_messages");
+    downloadVoice.helpText = @"Adds options to save, share or play a voice message.";
     downloadVoice.searchKeywords = @"download voice messages audio save";
 
     SPKSetting *gifTitle = SPKSwitchSetting(@"GIF title", @"gif", @"msgs_gif_title");
@@ -259,11 +259,11 @@ static SPKSetting *SPKHoldMessageSetting(void) {
     gifTitle.searchKeywords = @"gif name title channel giphy copy";
 
     SPKSetting *saveGifs = SPKSwitchSetting(@"Save GIFs and stickers", @"sticker", @"msgs_save_gifs");
-    saveGifs.helpText = @"Adds Save to the menu of a GIF or sticker. It goes to Photos.";
+    saveGifs.helpText = @"Adds Save to the menu of a GIF or sticker, to keep it in Photos.";
     saveGifs.searchKeywords = @"download gif sticker giphy save";
 
-    SPKSetting *holdMessage = SPKGroupSetting(@"Hold a message", @"hand", SPKGroupWordingTools, @[ downloadVoice, gifTitle, saveGifs ]);
-    holdMessage.helpText = @"Adds choices for voice messages, GIFs and stickers to the menu of a message.";
+    SPKSetting *holdMessage = SPKGroupSetting(@"Message tools", @"hand", SPKGroupWordingTools, @[ downloadVoice, gifTitle, saveGifs ]);
+    holdMessage.helpText = @"Adds options for voice messages, GIFs and stickers to the menu you get by holding a message.";
     holdMessage.holdPlace = @"A message";
     return holdMessage;
 }
@@ -277,7 +277,7 @@ static SPKSetting *SPKLastActiveSetting(void) {
 
 static SPKSetting *SPKSendHDSetting(void) {
     SPKSetting *sendHD = SPKSwitchSetting(@"Always send in HD", @"hd", @"msgs_send_hd");
-    sendHD.helpText = @"Turns HD on each time you pick photos and videos. You can still remove it before sending.";
+    sendHD.helpText = @"Turns HD on each time you pick photos and videos. You can still turn it off before sending.";
     sendHD.searchKeywords = @"quality high resolution photo video send";
     SPKSettingApplyState(sendHD, @"In HD without asking", @"HD is off until you tap it");
     return sendHD;
@@ -291,7 +291,7 @@ static NSArray<SPKSetting *> *SPKChatRows(void) {
 
     SPKSetting *vanishSwipe = SPKVisibleSwitchSetting(@"Vanish mode swipe", @"arrow_up", @"msgs_disable_vanish_swipe_up", @"disable vanish mode swipe swipe-up gesture");
     vanishSwipe.helpText = @"Opens vanish mode when you swipe up in a chat.";
-    SPKSettingApplyState(vanishSwipe, @"Swipe up turns it on", @"Swiping up does nothing");
+    SPKSettingApplyState(vanishSwipe, @"Swiping up turns it on", @"Swiping up does nothing");
 
     // Counted once per visit, since reading the log takes time.
     NSString *ownerPK = SPKAccountManager.currentAccountPK;
@@ -334,7 +334,7 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.noteText.helpText = @"Adds Copy text to the menu you get by holding a note.";
     rows.noteText.holdPlace = @"A note";
     SPKSettingApplyState(rows.noteText, @"Hold a note to copy it", nil);
-    rows.downloadNotesAudio = SPKAudioGatedSwitch(@"Download Notes audio", @"audio_download", @"msgs_download_notes_audio");
+    rows.downloadNotesAudio = SPKAudioGatedSwitch(@"Download note audio", @"audio_download", @"msgs_download_notes_audio");
     rows.downloadNotesAudio.helpText = @"Adds Save audio to the menu you get by holding a note. Needs Audio downloads, in Downloads.";
     rows.downloadNotesAudio.holdPlace = @"A note with music";
     SPKSettingApplyState(rows.downloadNotesAudio, @"Hold a note to save its sound", nil);
@@ -343,14 +343,14 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.mutedIcon = SPKVisibleSwitchSetting(@"Muted icon", @"notification_off", @"msgs_hide_muted_icon", @"hide muted icon bell mute chats");
     rows.mutedIcon.helpText = @"Shows the crossed-out bell on muted chats.";
     // The same switch as on Ads & suggestions.
-    rows.suggestedChats = SPKVisibleSwitchSetting(@"Suggested chats", @"messages", @"msgs_hide_suggested_chats", nil);
-    rows.suggestedChats.helpText = @"Shows the channels Instagram suggests in the inbox.";
+    rows.suggestedChats = SPKVisibleSwitchSetting(@"Suggested chats", @"messages", @"msgs_hide_suggested_chats", @"hide suggested channels");
+    rows.suggestedChats.helpText = @"Shows the chats Instagram suggests in Messages, such as channels.";
 
     NSString *elementKeywords = @"hide chat elements reels blend audio video call flag button";
     rows.reelsBlend = SPKVisibleSwitchSetting(@"Reels blend", @"blend", @"msgs_hide_reels_blend", elementKeywords);
-    rows.reelsBlend.helpText = @"Shows the Blend button of a chat, for the reels Instagram picks for both of you.";
-    rows.audioCall = SPKVisibleSwitchSetting(@"Audio call", @"call", @"msgs_hide_audio_call_btn", elementKeywords);
-    rows.videoCall = SPKVisibleSwitchSetting(@"Video call", @"video", @"msgs_hide_video_call_btn", elementKeywords);
+    rows.reelsBlend.helpText = @"Shows the Blend button of a chat, which opens the reels picked for both of you.";
+    rows.audioCall = SPKVisibleSwitchSetting(@"Audio call button", @"call", @"msgs_hide_audio_call_btn", elementKeywords);
+    rows.videoCall = SPKVisibleSwitchSetting(@"Video call button", @"video", @"msgs_hide_video_call_btn", elementKeywords);
     rows.flagButton = SPKVisibleSwitchSetting(@"Flag button", @"flag", @"msgs_hide_flag_btn", elementKeywords);
     rows.flagButton.helpText = @"Shows the flag button at the top of a chat, which marks it for later.";
 
@@ -367,17 +367,17 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.keepUnsent.searchKeywords = @"keep unsent deleted messages unsend";
 
     rows.logDeleted = [SPKSetting switchCellWithTitle:@"Log deleted messages" icon:SPKSettingsIcon(@"logs") defaultsKey:@"msgs_deleted_log"];
-    rows.logDeleted.helpText = @"Saves unsent messages in a log, view-once photos and videos included.";
+    rows.logDeleted.helpText = @"Saves the messages people unsend in Deleted messages, disappearing photos and videos included.";
     SPKSettingApplyState(rows.logDeleted, @"Kept until you clear the log", @"Nothing new is kept");
     rows.logReactions = [SPKSetting switchCellWithTitle:@"Log removed reactions" icon:SPKSettingsIcon(@"reactions") defaultsKey:@"msgs_deleted_log_reactions"];
-    rows.logReactions.helpText = @"Saves the reactions people take back in the log too.";
+    rows.logReactions.helpText = @"Also saves the reactions people take back.";
     SPKSettingApplyState(rows.logReactions, @"Kept with the messages", nil);
     rows.skipExcluded = [SPKSetting switchCellWithTitle:@"Skip excluded chats" icon:SPKSettingsIcon(@"circle_off") defaultsKey:@"msgs_deleted_log_respect_seen_list"];
-    rows.skipExcluded.helpText = @"Leaves out of the log the chats you excluded in Privacy.";
+    rows.skipExcluded.helpText = @"Leaves the chats you excluded in Privacy out of the log.";
     SPKSettingApplyState(rows.skipExcluded, @"Excluded chats are left out", @"Every chat is kept");
     rows.backgroundNotification = [SPKSetting switchCellWithTitle:@"Notify in background" icon:SPKSettingsIcon(@"notification") defaultsKey:@"msgs_unsent_background_notification"];
     rows.backgroundNotification.helpText = @"Tells you when someone unsends a message while you use another app. It stops if you close Instagram.";
-    SPKSettingApplyState(rows.backgroundNotification, @"When someone unsends", nil);
+    SPKSettingApplyState(rows.backgroundNotification, @"While you use another app", @"Only inside Instagram");
     // Runs after the preference is written.
     rows.backgroundNotification.action = ^{
         if ([SPKUtils getBoolPref:@"msgs_unsent_background_notification"])
@@ -395,7 +395,7 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.chatMediaButton.icon = SPKSettingsIcon(@"photo");
     rows.chatMediaButton.helpText = @"Replaces Instagram's Save button with the action button, on photos and videos opened from a chat.";
     rows.disappearingButton = SPKActionButtonSwitchSetting(kSPKMessagesActionButtonEnabledKey);
-    rows.disappearingButton.helpText = @"Adds the action button above the message field, on photos and videos that disappear once seen.";
+    rows.disappearingButton.helpText = @"Adds the action button above the message box, on disappearing photos and videos.";
     rows.disappearingButton.title = @"Action button on disappearing photos";
     rows.disappearingButton.icon = SPKSettingsIcon(@"view_once");
     return rows;
@@ -403,25 +403,25 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
 
 static NSArray *SPKMessagesSettingsSections(void) {
     SPKSetting *replayViewOnce = SPKSwitchSetting(@"Replay view-once media", @"view_once", @"msgs_disable_view_once");
-    replayViewOnce.helpText = @"Lets you replay photos and videos sent to view once.";
+    replayViewOnce.helpText = @"Lets you replay the photos and videos people send with View once.";
     replayViewOnce.searchKeywords = @"disable view-once limitations replay view twice limit";
-    SPKSettingApplyState(replayViewOnce, @"Can be opened again", @"Opens once, then it is gone");
+    SPKSettingApplyState(replayViewOnce, @"View once can be replayed", @"View once opens only once");
 
-    SPKSetting *stayOnMessage = SPKSwitchSetting(@"Stay on current message", @"autoplay_off", @"msgs_stop_visual_auto_advance");
-    stayOnMessage.helpText = @"Keeps a disappearing video on screen when it ends.";
+    SPKSetting *stayOnMessage = SPKSwitchSetting(@"Stay on current video", @"autoplay_off", @"msgs_stop_visual_auto_advance");
+    stayOnMessage.helpText = @"Keeps a disappearing video on screen when it ends, instead of moving to the next one.";
     stayOnMessage.searchKeywords = @"stop next replay end vanishing";
-    SPKSettingApplyState(stayOnMessage, @"Waits for your tap", @"Jumps to the next one");
+    SPKSettingApplyState(stayOnMessage, @"Never moves on by itself", @"Moves on when it ends");
 
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Audio call", @"call", kSPKMessagesAudioCallConfirmKey),
         SPKSwitchSetting(@"Video call", @"video", kSPKMessagesVideoCallConfirmKey),
-        SPKSwitchSetting(@"Inbox refresh", @"arrow_cw", @"msgs_confirm_refresh"),
+        SPKSwitchSetting(@"Refresh inbox", @"arrow_cw", @"msgs_confirm_refresh"),
         SPKSwitchSetting(@"Double tap", @"hand_point", @"msgs_confirm_double_tap"),
         SPKSwitchSetting(@"Reactions", @"reactions", @"msgs_confirm_reaction"),
         SPKSwitchSetting(@"Send reel to chat", @"reels", @"msgs_confirm_reel_send_to_thread"),
         SPKSwitchSetting(@"Voice messages", @"voice", @"msgs_confirm_voice_msg"),
         SPKSwitchSetting(@"Vanish mode", @"vanish", @"msgs_confirm_vanish_mode"),
-        SPKSwitchSetting(@"Theme change", @"palette", @"msgs_confirm_theme_change")
+        SPKSwitchSetting(@"Change theme", @"palette", @"msgs_confirm_theme_change")
     ]);
 
     SPKMessagesPictureRows *shown = SPKMessagesPictureSettings();

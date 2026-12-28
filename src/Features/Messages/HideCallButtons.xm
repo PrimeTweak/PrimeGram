@@ -51,6 +51,30 @@ static NSArray<UIBarButtonItem *> *SPKFilterHiddenDirectCallBarButtonItems(NSArr
                       }]];
 }
 
+// Marks a group of buttons hidden or moved here, so the others stay as iOS placed them.
+static char kSPKCallPlatterHiddenKey;
+static char kSPKCallPlatterMovedKey;
+
+static void SPKSetPlatterHidden(UIView *platter, BOOL hidden) {
+    if (hidden) {
+        platter.hidden = YES;
+        objc_setAssociatedObject(platter, &kSPKCallPlatterHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (objc_getAssociatedObject(platter, &kSPKCallPlatterHiddenKey)) {
+        platter.hidden = NO;
+        objc_setAssociatedObject(platter, &kSPKCallPlatterHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+static void SPKMovePlatter(UIView *platter, CGFloat distance) {
+    if (distance > 0.0) {
+        platter.transform = CGAffineTransformMakeTranslation(distance, 0.0);
+        objc_setAssociatedObject(platter, &kSPKCallPlatterMovedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (objc_getAssociatedObject(platter, &kSPKCallPlatterMovedKey)) {
+        platter.transform = CGAffineTransformIdentity;
+        objc_setAssociatedObject(platter, &kSPKCallPlatterMovedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 static void SPKRepackNavigationBarPlatters(UIView *container) {
     NSMutableArray<UIView *> *platters = [NSMutableArray array];
     for (UIView *subview in container.subviews) {
@@ -62,19 +86,16 @@ static void SPKRepackNavigationBarPlatters(UIView *container) {
     CGFloat hiddenWidth = 0.0;
     NSMutableArray<UIView *> *visiblePlatters = [NSMutableArray array];
     for (UIView *platter in platters) {
-        if (SPKViewContainsHiddenDirectCallButton(platter)) {
+        BOOL hidden = SPKViewContainsHiddenDirectCallButton(platter);
+        SPKSetPlatterHidden(platter, hidden);
+        if (hidden)
             hiddenWidth += CGRectGetWidth(platter.frame);
-            platter.hidden = YES;
-        } else {
-            platter.hidden = NO;
+        else
             [visiblePlatters addObject:platter];
-        }
     }
 
     for (UIView *platter in visiblePlatters) {
-        platter.transform = (hiddenWidth > 0.0 && CGRectGetMinX(platter.frame) >= 60.0)
-                                ? CGAffineTransformMakeTranslation(hiddenWidth, 0.0)
-                                : CGAffineTransformIdentity;
+        SPKMovePlatter(platter, CGRectGetMinX(platter.frame) >= 60.0 ? hiddenWidth : 0.0);
     }
 }
 

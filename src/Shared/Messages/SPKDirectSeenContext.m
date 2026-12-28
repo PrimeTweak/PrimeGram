@@ -993,8 +993,8 @@ BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString 
         self.infoText = SPKDirectManualSeenListHelpText(_manualSeenEnabled);
         self.emptyTitle = @"No chats yet";
         self.emptySubtitle = _manualSeenEnabled
-                                 ? @"Add chats that should keep Instagram's normal seen behavior."
-                                 : @"Add chats that require the eye button to mark seen.";
+                                 ? @"Add the chats that should always see that you read them."
+                                 : @"Add the chats that should not see that you read, until you tap the eye button.";
     }
     return self;
 }

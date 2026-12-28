@@ -33,7 +33,7 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     };
 
     rows.posts = SPKVisibleSwitchSetting(@"Posts", @"feed", @"feed_hide_entire_feed", @"hide entire feed posts");
-    rows.posts.helpText = @"Shows every post in the feed.";
+    rows.posts.helpText = @"Shows the posts in the feed.";
     rows.tapToPlay = [SPKSetting switchCellWithTitle:@"Tap to play videos"
                                                 icon:SPKSettingsIcon(@"autoplay_off")
                                          defaultsKey:@"feed_disable_autoplay"
@@ -64,7 +64,9 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     rows.actionButton = SPKActionButtonSwitchSetting(kSPKFeedActionButtonEnabledKey);
 
     rows.ads = SPKVisibleSwitchSetting(@"Ads", @"ads", @"general_hide_ads_feed", nil);
+    rows.ads.helpText = @"Shows the ads in the feed.";
     rows.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_feed", nil);
+    rows.suggestedAccounts.helpText = @"Shows the accounts Instagram suggests in the feed.";
     return rows;
 }
 
@@ -75,9 +77,9 @@ static NSString *const kSPKFeedActionButtonEnabledKey = @"feed_action_btn";
     SPKSettingApplyState(keepFeed, @"Stays where you left it", @"Reloads when you come back");
 
     SPKSetting *saveOnLike = SPKSwitchSetting(@"Save liked posts", @"save", @"feed_save_on_like");
-    saveOnLike.helpText = @"Saves every post you like. Unliking a post doesn't unsave it.";
+    saveOnLike.helpText = @"Adds every post you like to Saved, on Instagram. Unliking a post doesn't remove it.";
     saveOnLike.searchKeywords = @"auto save on like bookmark collection";
-    SPKSettingApplyState(saveOnLike, @"A like also saves the post", @"A like no longer saves the post");
+    SPKSettingApplyState(saveOnLike, @"A like also adds it to Saved", @"A like only likes the post");
 
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Like", @"heart", @"feed_confirm_post_like"),

@@ -453,7 +453,7 @@ void SPKPresenceToggleChat(SPKDirectThreadContext *context) {
 - (void)didTapAdd {
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentTextInputFromController:self
-                                        title:@"Add user"
+                                        title:@"Add someone"
                                       message:@"Enter the Instagram username of the person."
                                   placeholder:@"username"
                                   initialText:nil

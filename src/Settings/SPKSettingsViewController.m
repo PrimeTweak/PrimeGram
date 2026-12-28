@@ -519,7 +519,7 @@ UIFont *SPKSettingsValueFont(void) {
     [self rememberOpenPage];
 }
 
-// PrimeGram opens again on the page that was left.
+// After a restart, PrimeGram opens on the page that was left.
 - (void)rememberOpenPage {
     if (self.pagePath)
         [NSUserDefaults.standardUserDefaults setObject:@{ @"path" : self.pagePath, @"scene" : @(self.picture.selectedScene) } forKey:kSPKOpenPageKey];
@@ -603,7 +603,7 @@ UIFont *SPKSettingsValueFont(void) {
         restart.tintColor = [SPKUtils SPKColor_InstagramPrimaryText];
         [trailingGroups addObject:@[ restart ]];
     }
-    // Leaves from any page, since PrimeGram opens again on it.
+    // Leaves from any page.
     if (self.pagePath.count > 0)
         [trailingGroups addObject:@[ SPKSettingsCloseBarButtonItem(self, @selector(closeTapped)) ]];
     SPKMediaChromeSetTrailingTopBarItemGroups(self.navigationItem, trailingGroups);
@@ -639,7 +639,9 @@ UIFont *SPKSettingsValueFont(void) {
     self.definesPresentationContext = YES;
 }
 
+// Closed by hand, PrimeGram opens next time on the main page.
 - (void)closeTapped {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kSPKOpenPageKey];
     [self.navigationController dismissViewControllerAnimated:YES completion:nil];
 }
 

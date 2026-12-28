@@ -16,9 +16,9 @@
     direction.requirementText = @"Turn on Swipe to close";
     direction.hiddenProvider = hiddenWhileOff;
 
-    SPKSetting *closeFully = SPKSwitchSetting(@"Close fully", @"arrow_down", @"general_comments_swipe_close_fully");
-    closeFully.helpText = @"Closes the comments in one swipe, without stopping halfway.";
-    SPKSettingApplyState(closeFully, @"Closes in one swipe", @"Stops at half height first");
+    SPKSetting *closeFully = SPKSwitchSetting(@"Close in one swipe", @"arrow_down", @"general_comments_swipe_close_fully");
+    closeFully.helpText = @"Closes the comments completely, without stopping halfway.";
+    SPKSettingApplyState(closeFully, @"Closes completely", @"Stops at half height first");
     closeFully.searchKeywords = @"expanded full height half sheet dismiss";
     closeFully.requirementText = @"Turn on Swipe to close";
     closeFully.hiddenProvider = hiddenWhileOff;
@@ -38,7 +38,7 @@
     copyText.searchKeywords = @"clipboard comment menu copy comment";
 
     SPKSetting *mediaActions = SPKSwitchSetting(@"GIF and photo actions", @"action", @"general_comments_media_actions");
-    mediaActions.helpText = @"Adds a menu to save, share or copy the GIFs and photos in comments.";
+    mediaActions.helpText = @"Adds options to save, share or copy the GIFs and photos in comments.";
     mediaActions.searchKeywords = @"media actions comment gif photos share gallery link";
 
     SPKSetting *gifTitle = SPKSwitchSetting(@"GIF title", @"gif", @"general_comments_gif_title");

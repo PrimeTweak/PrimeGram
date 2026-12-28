@@ -69,8 +69,8 @@ static SPKSetting *SPKFollowIndicatorPartSetting(NSString *title, NSString *icon
 
 // A setting of the Instagram account: the switch asks Instagram for it.
 static SPKSetting *SPKFollowListsSetting(void) {
-    SPKSetting *row = [SPKSetting switchCellWithTitle:@"Follower lists" icon:SPKSettingsIcon(@"users") defaultsKey:@""];
-    row.helpText = @"Lets other people open your follower lists. This changes your Instagram account.";
+    SPKSetting *row = [SPKSetting switchCellWithTitle:@"Follower and following lists" icon:SPKSettingsIcon(@"users") defaultsKey:@""];
+    row.helpText = @"Lets other people see who you follow and who follows you. This changes your Instagram account.";
     row.searchKeywords = @"hide followers following list private";
     row.invertsSwitchValue = YES;
     SPKSettingApplyState(row, @"Others can open them", @"Nobody else can open them");
@@ -82,7 +82,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
             SPKSettingsRefreshOpenPages();
             [SPKDialog presentFromController:SPKSettingsTopPresenter()
                                        title:@"Nothing changed"
-                                     message:@"Instagram refused to change who can see your follower lists."
+                                     message:@"Instagram refused to change who can see your follower and following lists."
                                      actions:@[ [SPKDialogAction actionWithTitle:@"OK" style:SPKDialogActionStyleCancel handler:nil] ]];
         });
     };
@@ -135,7 +135,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
                                            requiresRestart:YES];
     shown.fullResolution.helpText = @"Shows the original photo of a profile instead of Instagram's small one.";
     shown.fullResolution.searchKeywords = @"profile picture resolution hd avatar";
-    SPKSettingApplyState(shown.fullResolution, @"The original one, in the header", @"Instagram's small one");
+    SPKSettingApplyState(shown.fullResolution, @"The original photo", @"Instagram's small photo");
 
     // Off keeps Instagram's gray.
     shown.coloredBadge = [SPKSetting switchCellWithTitle:@"Colored badge"
@@ -162,6 +162,7 @@ static SPKSetting *SPKFollowListsSetting(void) {
     shown.threadsBadge.helpText = @"Shows the Threads badge at the top of a profile.";
     // The same switch as on Ads & suggestions.
     shown.suggestedAccounts = SPKVisibleSwitchSetting(@"Suggested accounts", @"users", @"general_hide_suggested_users_profile", nil);
+    shown.suggestedAccounts.helpText = @"Shows the accounts Instagram suggests on a profile.";
     shown.actionButton = SPKActionButtonSwitchSetting(@"profile_action_btn");
 
     shown.exactFollowers = [SPKSetting switchCellWithTitle:@"Exact follower count"

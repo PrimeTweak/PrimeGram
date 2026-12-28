@@ -457,7 +457,7 @@ void SPKDirectHiddenChatsToggleThread(SPKDirectThreadContext *context) {
 - (void)spk_applyEmptyState {
     self.emptyTitle = self.spk_locked ? @"Locked"
                                       : @"No hidden chats yet";
-    self.emptySubtitle = self.spk_locked ? @"Authenticate to see your hidden chats."
+    self.emptySubtitle = self.spk_locked ? @"Unlock to see your hidden chats."
                                          : @"Hold a chat in your inbox and choose Hide chat.";
 }
 

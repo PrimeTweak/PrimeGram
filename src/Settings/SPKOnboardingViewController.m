@@ -14,7 +14,7 @@
                                         @{ @"icon": @"sparkle_gallery", @"text": @"Save media to a private Gallery" },
                                         @{ @"icon": @"profile_analyzer", @"text": @"Track followers, unfollowers, and profile changes" },
                                         @{ @"icon": @"channels", @"text": @"Keep messages even after they're deleted" },
-                                        @{ @"icon": @"eye", @"text": @"Control read receipts and typing status" },
+                                        @{ @"icon": @"eye", @"text": @"Control read receipts and the typing indicator" },
                                         @{ @"icon": @"ads", @"text": @"Get rid of ads and annoyances" },
                                         @{ @"icon": @"", @"text": @"... and so much more!" },
                                     ]],

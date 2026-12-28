@@ -17,6 +17,7 @@
         metaPromotions,
         SPKVisibleSwitchSetting(@"Reels shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", @"cta shop")
     ]);
+    ads.helpText = @"Shows ads in these places.";
     ads.searchKeywords = @"hide ads advertising sponsored promoted";
     return ads;
 }
@@ -35,6 +36,7 @@
         SPKVisibleSwitchSetting(@"Followers & following", @"users", @"general_hide_suggested_users_follow_lists", @"follow lists"),
         SPKVisibleSwitchSetting(@"Subscriptions", @"star", @"general_hide_suggested_users_subscriptions", nil)
     ]);
+    accounts.helpText = @"Shows the accounts Instagram suggests you follow.";
     accounts.searchKeywords = @"hide suggested users suggestions recommended accounts";
     return accounts;
 }
@@ -46,8 +48,8 @@
         SPKVisibleSwitchSetting(@"Threads", @"threads", @"feed_hide_suggested_threads", nil),
         SPKVisibleSwitchSetting(@"Chats", @"messages", @"msgs_hide_suggested_chats", nil)
     ]);
-    content.helpText = @"Shows what Instagram suggests: posts, reels and threads in the feed, channels in Messages.";
-    content.searchKeywords = @"hide suggested posts reels threads chats feed inbox recommendations";
+    content.helpText = @"Shows what Instagram suggests: posts, reels and threads in the feed, chats in Messages.";
+    content.searchKeywords = @"hide suggested posts reels threads chats channels feed inbox recommendations";
     return content;
 }
 
@@ -63,6 +65,7 @@
         SPKVisibleSwitchSetting(@"Creation tools", @"camera", @"general_hide_meta_ai_creation", nil),
         otherScreens
     ]);
+    metaAI.helpText = @"Shows Meta AI, Instagram's assistant.";
     metaAI.searchKeywords = @"hide ai assistant llama global direct";
     return metaAI;
 }

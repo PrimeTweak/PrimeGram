@@ -123,7 +123,7 @@ static UIImage *SPKNotificationPreviewPicture(void) {
 
 + (NSArray *)sections {
     SPKSetting *primeGramBanners = SPKGroupSetting(@"PrimeGram banners", @"notification", SPKGroupWordingBanners, [self spk_sectionRowsAlone:NO]);
-    primeGramBanners.helpText = @"Chooses the PrimeGram banners you see.";
+    primeGramBanners.helpText = @"Chooses which PrimeGram banners you see.";
     primeGramBanners.searchKeywords = @"show for notifications toast";
 
     SPKSetting *settingChanges = [self spk_sectionRowsAlone:YES].firstObject;

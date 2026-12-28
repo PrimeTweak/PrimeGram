@@ -135,6 +135,7 @@ SPKSetting *SPKSwitchSetting(NSString *title, NSString *iconName, NSString *key)
 
 SPKSetting *SPKConfirmationsSetting(NSArray<SPKSetting *> *choices) {
     SPKSetting *group = SPKGroupSetting(@"Confirmations", @"circle_check", SPKGroupWordingConfirmations, choices);
+    group.helpText = @"Asks before these actions, in case of a tap by mistake.";
     group.searchKeywords = @"confirm ask before";
     return group;
 }
@@ -261,7 +262,7 @@ SPKSetting *SPKTopicNavigationSetting(NSString *title, NSString *iconName, CGFlo
 
 SPKSetting *SPKActionButtonSwitchSetting(NSString *enabledKey) {
     SPKSetting *row = SPKSwitchSetting(@"Action button", @"action", enabledKey);
-    row.helpText = @"Adds a PrimeGram button to save, share or copy. The row below sets it up.";
+    row.helpText = @"Adds a PrimeGram button to save, share or copy. Its menu is set in Action button, lower on the page.";
     row.searchKeywords = @"show hide action button shortcut long press";
     return row;
 }
@@ -364,16 +365,16 @@ UIMenu *SPKLiquidGlassTabBarStateMenu(void) {
     ]];
 }
 
-// Only "Off" needs a restart.
+// Only "Default", which is Instagram's own, needs a restart.
 UIMenu *SPKScrollEdgeStyleMenu(void) {
     return [UIMenu menuWithChildren:@[
-        SPKChoiceCommand(@"Off", nil, kSPKPrefInterfaceScrollEdgeStyle, @"off", YES),
+        SPKChoiceCommand(@"Default", nil, kSPKPrefInterfaceScrollEdgeStyle, @"off", YES),
         [UIMenu menuWithTitle:@""
                         image:nil
                    identifier:nil
                       options:UIMenuOptionsDisplayInline
                      children:@[
-                         SPKChoiceCommand(@"Default", nil, kSPKPrefInterfaceScrollEdgeStyle, @"default", NO),
+                         SPKChoiceCommand(@"Automatic", nil, kSPKPrefInterfaceScrollEdgeStyle, @"default", NO),
                          SPKChoiceCommand(@"Soft", nil, kSPKPrefInterfaceScrollEdgeStyle, @"soft", NO),
                          SPKChoiceCommand(@"Hard", nil, kSPKPrefInterfaceScrollEdgeStyle, @"hard", NO)
                      ]]

@@ -164,7 +164,7 @@ static CGFloat const kSPKMessagesScreenHeight = 398.0;
 - (UIView *)chatHeader {
     SPKPicturePerson *person = [SPKPictureContent exampleNamed:@"mia.cat" sample:SPKPictureSampleCat line:nil];
     NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObjects:[self statusOf:person], [self lastActiveOf:person], SPKPictureSpacer(), nil];
-    NSArray<NSArray *> *buttons = @[ @[ @"Flag button", @"flag", _rows.flagButton ], @[ @"Audio call", @"call", _rows.audioCall ], @[ @"Video call", @"video", _rows.videoCall ] ];
+    NSArray<NSArray *> *buttons = @[ @[ @"Flag button", @"flag", _rows.flagButton ], @[ @"Audio call button", @"call", _rows.audioCall ], @[ @"Video call button", @"video", _rows.videoCall ] ];
     for (NSArray *button in buttons) {
         SPKPictureElement *element = [self elementNamed:button[0] content:SPKPictureButtonArea(@[ SPKPictureIcon(button[1], kSPKMessagesIconSide) ], 48.0) rows:@[ button[2] ]];
         [element addSignAtTrailing:1.0 top:1.0];

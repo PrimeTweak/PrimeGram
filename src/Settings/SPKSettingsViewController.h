@@ -29,7 +29,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)switchChanged:(UISwitch *)sender;
 - (SPKSetting *)settingForSender:(id)sender;
 - (void)replaceSections:(NSArray *)sections;
-/// Puts back the page that was open last time, on top of the main one.
+/// Puts back the page that was open before a restart, on top of the main one.
 - (void)reopenLastPage;
 /// Opens a panel over the page, which saves the changes made in it.
 - (void)openPanel:(SPKSettingsPanelViewController *)panel;

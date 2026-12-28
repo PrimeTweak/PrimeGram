@@ -154,8 +154,8 @@ NSString *SPKDirectAutoSaveCurrentThreadConfirmationMessage(SPKDirectThreadConte
         return nil;
     NSString *name = SPKDirectAutoSaveThreadDisplayName(context);
     return SPKDirectAutoSaveAppliesToThread(threadId)
-               ? [NSString stringWithFormat:@"View-once media from %@ stops being saved automatically.", name]
-               : [NSString stringWithFormat:@"Every view-once photo and video from %@ is saved automatically.", name];
+               ? [NSString stringWithFormat:@"Disappearing photos and videos from %@ stop being saved automatically.", name]
+               : [NSString stringWithFormat:@"Every disappearing photo and video from %@ is saved automatically.", name];
 }
 
 BOOL SPKDirectToggleAutoSaveCurrentThread(SPKDirectThreadContext *context,
@@ -215,12 +215,12 @@ void SPKDirectPresentAutoSaveThreadRuleToggle(SPKDirectThreadContext *context) {
         BOOL allChats = SPKDirectAutoSaveAllChatsMode();
         self.showsAddButton = YES;
         self.infoText = allChats
-                            ? @"Every view-once photo and video you open is saved, except in these chats."
-                            : @"Only the view-once photos and videos of these chats are saved.";
+                            ? @"Every disappearing photo and video you open is saved, except in these chats."
+                            : @"Only the disappearing photos and videos of these chats are saved.";
         self.emptyTitle = @"No chats yet";
         self.emptySubtitle = allChats
-                                 ? @"Add chats whose view-once media should never be auto-saved."
-                                 : @"Add chats whose view-once media should be saved automatically as you open it.";
+                                 ? @"Add the chats whose disappearing photos and videos should never be saved."
+                                 : @"Add the chats whose disappearing photos and videos should be saved as you open them.";
     }
     return self;
 }

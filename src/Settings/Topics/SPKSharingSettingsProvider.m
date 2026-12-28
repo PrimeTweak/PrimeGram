@@ -58,7 +58,7 @@
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         send,
         SPKSwitchSetting(@"Create group", @"group", @"general_confirm_create_group"),
-        SPKSwitchSetting(@"Opening a link", @"external_link", @"general_confirm_open_link")
+        SPKSwitchSetting(@"Open a link", @"external_link", @"general_confirm_open_link")
     ]);
 
     return SPKTopicNavigationSetting(@"Sharing & links", @"share", 24.0, @[

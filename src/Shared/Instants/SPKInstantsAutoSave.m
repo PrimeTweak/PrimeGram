@@ -30,7 +30,7 @@ SPKAutoSaveFilterConfig *SPKInstantsAutoSaveFilterConfig(void) {
         config.includedKey = @"instants_auto_save_included";
         config.identityField = @"username";
         config.sortField = @"username";
-        config.subjectPlural = @"users";
+        config.subjectPlural = @"people";
         config.ruleNotificationIdentifier = kSPKNotificationInstantsAutoSaveUserRule;
     });
     return config;
@@ -123,7 +123,7 @@ NSString *SPKInstantsAutoSaveConfirmationMessageForUsername(NSString *username) 
         return nil;
     return SPKInstantsAutoSaveAppliesToUsername(normalized)
                ? [NSString stringWithFormat:@"Instants from @%@ are no longer saved as you open them.", normalized]
-               : [NSString stringWithFormat:@"Every instant from @%@ is saved as you open it.", normalized];
+               : [NSString stringWithFormat:@"Every Instant from @%@ is saved as you open it.", normalized];
 }
 
 BOOL SPKInstantsToggleAutoSaveForUsername(NSString *username,
@@ -231,12 +231,12 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
         self.infoText = allUsers
                             ? @"Every Instant you open is saved, except from these people."
                             : @"Only the Instants of these people are saved.";
-        self.emptyTitle = @"No users yet";
+        self.emptyTitle = @"No one yet";
         self.emptySubtitle = allUsers
-                                 ? @"Add users whose instants should never be auto-saved, here or from the instant "
-                                   @"action menu."
-                                 : @"Add users whose instants should be saved automatically as you open them, here or "
-                                   @"from the instant action menu.";
+                                 ? @"Add the people whose Instants should never be saved, here or from the action "
+                                   @"menu of an Instant."
+                                 : @"Add the people whose Instants should be saved as you open them, here or from "
+                                   @"the action menu of an Instant.";
     }
     return self;
 }
@@ -277,8 +277,8 @@ void SPKInstantsAutoSaveConsiderSnap(id snap, NSString *username, NSString *snap
 - (void)didTapAdd {
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentTextInputFromController:self
-                                                           title:@"Add user"
-                                                         message:@"Enter the Instagram username whose instants should be auto-saved."
+                                                           title:@"Add someone"
+                                                         message:@"Enter the Instagram username whose Instants should be saved."
                                                      placeholder:@"username"
                                                      initialText:nil
                                                  autocapitalized:NO

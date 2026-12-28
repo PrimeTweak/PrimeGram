@@ -332,7 +332,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
     if (!loggingEnabled && !hasAnyData) {
         self.emptyStateIcon.image = [SPKAssetUtils instagramIconNamed:@"messages_empty" pointSize:96.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
         self.emptyStateTitle.text = @"Logging is off";
-        self.emptyStateSubtitle.text = @"In the Messages settings, hold Unsent messages and turn on Log deleted messages to start capturing them.";
+        self.emptyStateSubtitle.text = @"In the Messages settings, hold Unsent messages and turn on Log deleted messages to keep them here.";
     } else if (hasAnyData && hasFiltersActive) {
         self.emptyStateTitle.text = @"No matches";
         self.emptyStateSubtitle.text = @"No deleted messages match the current filters.";
@@ -471,7 +471,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
 - (void)confirmClearAll {
     [SPKDialog presentFromController:self
                                                   title:@"Clear deleted messages"
-                                                message:@"The log and the captured files for this account are removed."
+                                                message:@"The messages of this account and their media are deleted."
                                                 actions:@[
                                                     [SPKDialogAction actionWithTitle:@"Cancel"
                                                                                 style:SPKDialogActionStyleCancel

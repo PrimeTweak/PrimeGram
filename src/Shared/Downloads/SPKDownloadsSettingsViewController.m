@@ -34,7 +34,7 @@
         if (!isOn && [[SPKUtils getStringPref:@"downloads_photo_quality"] isEqualToString:@"max"])
             SPKPreferenceSetObject(@"high", @"downloads_photo_quality");
     };
-    SPKSetting *photos = [SPKSetting menuCellWithTitle:@"Photos" icon:SPKSettingsIcon(@"photo") menu:SPKMediaPhotoQualityMenu()];
+    SPKSetting *photos = [SPKSetting menuCellWithTitle:@"Photo quality" icon:SPKSettingsIcon(@"photo") menu:SPKMediaPhotoQualityMenu()];
     photos.helpText = @"Chooses the quality of downloaded photos, or asks each time.";
     photos.searchKeywords = @"default photo quality download";
     SPKSettingApplyPanel(photos, nil, NO, ^NSArray * {
@@ -54,7 +54,7 @@
         return [SPKMediaQualityManager encodingSettingsSearchSections];
     };
     encoding.userInfo = @{@"enabled" : @(ffmpegAvailable)};
-    SPKSetting *videos = [SPKSetting menuCellWithTitle:@"Videos"
+    SPKSetting *videos = [SPKSetting menuCellWithTitle:@"Video quality"
                                               subtitle:(ffmpegAvailable ? @"" : @"Requires FFmpegKit")
                                                   icon:SPKSettingsIcon(@"video")
                                                   menu:SPKMediaVideoQualityMenu()];
@@ -68,7 +68,7 @@
     SPKSetting *resolution = SPKSwitchSetting(@"Higher-resolution media", @"hd", @"downloads_enhanced_media_resolution");
     resolution.helpText = @"Loads larger photos and videos everywhere in Instagram, except in messages.";
     resolution.searchKeywords = @"enhanced media resolution hd sharper";
-    SPKSettingApplyState(resolution, @"In everything you view", @"The usual size");
+    SPKSettingApplyState(resolution, @"Larger photos and videos", @"The usual size");
 
     return @[ photos, videos, resolution ];
 }
@@ -85,7 +85,7 @@
     });
     SPKSetting *album = SPKSwitchSetting(@"Save to custom album", @"photo_gallery", @"downloads_photos_album_enabled");
     album.helpText = @"Puts everything saved to Photos in one album.";
-    SPKSettingApplyState(album, @"Photos and videos together", nil);
+    SPKSettingApplyState(album, @"Photos and videos go in one album", nil);
     SPKSettingApplyPanel(album, @[ albumName ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ albumName ], nil) ];
     });
@@ -98,7 +98,7 @@
     parallel.searchKeywords = @"concurrent";
 
     SPKSetting *notify = SPKSwitchSetting(@"Notify when finished", @"notification", kSPKDownloadBackgroundNotificationKey);
-    notify.helpText = @"Tells you when a download ends while you are away from Instagram. Tap it to open Download history.";
+    notify.helpText = @"Tells you when a download ends while you are away from Instagram. Tap the notification to open Download history.";
     SPKSettingApplyState(notify, @"While you are away from Instagram", nil);
     // Asks for permission only when it is turned on.
     notify.action = ^{
@@ -124,17 +124,17 @@
 // The switch turns every audio action on or off.
 + (SPKSetting *)audioSetting {
     SPKSetting *pageButton = SPKSwitchSetting(@"Button on audio pages", @"audio_page", @"downloads_audio_page_button");
-    pageButton.helpText = @"Adds a download button to the page of a sound.";
+    pageButton.helpText = @"Adds a download button to audio pages.";
     pageButton.searchKeywords = @"audio page button song";
-    SPKSetting *buttonTap = [SPKSetting menuCellWithTitle:@"Audio button tap" icon:SPKSettingsIcon(@"hand_point") menu:[self audioPageDefaultActionMenu]];
-    buttonTap.helpText = @"Chooses what a tap on the button of an audio page does.";
+    SPKSetting *buttonTap = [SPKSetting menuCellWithTitle:@"Tap on audio button" icon:SPKSettingsIcon(@"hand_point") menu:[self audioPageDefaultActionMenu]];
+    buttonTap.helpText = @"Chooses what a tap on the button of audio pages does.";
     buttonTap.searchKeywords = @"audio page default action";
     SPKSettingsApplyCondition(@[ pageButton, buttonTap ], @"Turn on Audio downloads", ^BOOL {
         return [SPKUtils getBoolPref:@"downloads_audio_enabled"];
     });
 
     SPKSetting *audio = SPKSwitchSetting(@"Audio downloads", @"audio_download", @"downloads_audio_enabled");
-    audio.helpText = @"Adds audio downloads to the menus and the audio pages. Download voice and Download Notes audio, in Messages, need it.";
+    audio.helpText = @"Adds audio downloads to the menus and the audio pages. Download voice messages and Download note audio, in Messages, need it.";
     SPKSettingApplyState(audio, @"In menus and audio pages", nil);
     return SPKSettingApplyPanel(audio, @[ pageButton, buttonTap ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ pageButton, buttonTap ], nil) ];

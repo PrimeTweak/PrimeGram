@@ -244,7 +244,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     lockSwitch.switchChangeHandler = ^(BOOL isOn) {
         [weakSelf setLockRow:weakLockSwitch enabled:isOn];
     };
-    SPKSettingApplyState(lockSwitch, @"Asks for a code to open", @"Opens without a code");
+    SPKSettingApplyState(lockSwitch, @"Asks for a passcode", @"Opens without a passcode");
     SPKSettingApplyPanel(lockSwitch, @[ changePasscode ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ changePasscode ], nil) ];
     });
@@ -363,7 +363,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     }
 
     [SPKDialog presentFromController:[self spk_presenter]
-                                                  title:@"Turn off the gallery passcode"
+                                                  title:@"Turn off the Gallery passcode"
                                                 message:@"The Gallery opens without a passcode. No file is deleted."
                                                 actions:@[
                                                     [SPKDialogAction actionWithTitle:@"Cancel"

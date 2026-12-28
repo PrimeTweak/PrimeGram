@@ -65,7 +65,7 @@ static NSArray *SPKInstantsSettingsSections(void) {
     shown.cameraButton = [SPKSetting switchCellWithTitle:@"PrimeGram button"
                                                     icon:SPKSettingsIcon(SPKActionButtonOpenMenuIconName())
                                              defaultsKey:@"instants_camera_btn"];
-    shown.cameraButton.helpText = @"Adds a button to send an Instant from Photos, the Gallery or Files.";
+    shown.cameraButton.helpText = @"Adds a button to send an Instant from Photos, PrimeGram's Gallery or Files.";
     shown.cameraButton.searchKeywords = @"primegram button on camera view upload gallery";
 
     BOOL cameraControlAvailable = SPKPrefIsAvailable(@"instants_disable_camera_control");
@@ -76,18 +76,18 @@ static NSArray *SPKInstantsSettingsSections(void) {
     cameraControl.invertsSwitchValue = YES;
     cameraControl.helpText = @"Takes an Instant with the camera button of the iPhone.";
     if (cameraControlAvailable)
-        SPKSettingApplyState(cameraControl, @"Takes the Instant", @"Takes nothing in this camera");
+        SPKSettingApplyState(cameraControl, @"The button takes an Instant", @"The button does nothing here");
     cameraControl.searchKeywords = @"ignore disable camera control button hardware";
 
     shown.actionButton = SPKActionButtonSwitchSetting(kSPKInstantsActionButtonEnabledKey);
 
     SPKSetting *video = SPKSwitchSetting(@"Video Instant", @"video", @"instants_confirm_capture");
-    video.helpText = @"Asks before sending a video Instant, not a photo. It also blocks Camera Control.";
+    video.helpText = @"Asks before sending a video Instant. Photos are sent right away, and Camera Control stops working.";
     // The camera follows right away.
     video.action = ^{
         [[NSNotificationCenter defaultCenter] postNotificationName:@"SPKQuickSnapCreationPrefChangedNotification" object:nil];
     };
-    SPKSetting *confirmations = SPKConfirmationsSetting(@[ SPKSwitchSetting(@"Reaction", @"reactions", @"instants_confirm_reaction"), video ]);
+    SPKSetting *confirmations = SPKConfirmationsSetting(@[ SPKSwitchSetting(@"Reactions", @"reactions", @"instants_confirm_reaction"), video ]);
 
     return @[
         SPKTopicPictureSection(@[ shown.inInbox, shown.cameraButton, shown.actionButton ], @[],

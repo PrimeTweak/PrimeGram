@@ -14,7 +14,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
 + (SPKStoriesPictureRows *)pictureRows {
     SPKStoriesPictureRows *rows = [SPKStoriesPictureRows new];
     rows.playbackControls = SPKSwitchSetting(@"Playback controls", @"playback", @"stories_playback_controls");
-    rows.playbackControls.helpText = @"Adds speed, seeking and pause to video stories.";
+    rows.playbackControls.helpText = @"Adds a button to video stories for speed, seeking and pause.";
     rows.playbackControls.searchKeywords = @"speed seek pause playback rate faster slower";
 
     rows.keepSpeed = [SPKSetting menuCellWithTitle:@"Keep speed for" icon:SPKSettingsIcon(@"clock") menu:SPKPlaybackSpeedScopeMenu(@"stories_playback_speed_scope")];
@@ -38,7 +38,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     rows.mentionsButton.searchKeywords = @"show story mentions tagged accounts";
 
     rows.mentionCount = SPKSwitchSetting(@"Mention count", @"hashtag", @"stories_mentions_count_badge");
-    rows.mentionCount.helpText = @"Shows the number of people mentioned on the mentions button.";
+    rows.mentionCount.helpText = @"Shows on the mentions button how many people are mentioned.";
     rows.mentionCount.searchKeywords = @"show mention count number";
     rows.mentionCount.hiddenProvider = ^BOOL {
         return ![SPKUtils getBoolPref:@"stories_mentions_btn"];
@@ -49,8 +49,8 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     rows.pollVotes.helpText = @"Shows how many votes each answer of a poll has.";
     rows.pollVotes.searchKeywords = @"show poll vote counts";
 
-    rows.exactTime = SPKSwitchSetting(@"Exact time", @"clock", @"stories_exact_time");
-    rows.exactTime.helpText = @"Shows the full time, \"3h 12m\" instead of \"3h\". Highlights show their date.";
+    rows.exactTime = SPKSwitchSetting(@"Exact story time", @"clock", @"stories_exact_time");
+    rows.exactTime.helpText = @"Shows how long ago a story was posted, to the minute: \"3h 12m\" instead of \"3h\". Highlights show their date.";
     rows.exactTime.searchKeywords = @"story time minutes posted date age";
 
     rows.actionButton = SPKActionButtonSwitchSetting(kSPKStoriesActionButtonEnabledKey);
@@ -59,7 +59,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
 
 // What Instagram adds around stories.
 + (SPKSetting *)extrasSetting {
-    SPKSetting *highlights = SPKVisibleSwitchSetting(@"Highlights in tray", @"highlights", @"stories_hide_recent_highlights", @"hide highlights recent resurfaced tray");
+    SPKSetting *highlights = SPKVisibleSwitchSetting(@"Recent highlights", @"highlights", @"stories_hide_recent_highlights", @"hide highlights recent resurfaced tray");
     highlights.helpText = @"Shows the old highlights Instagram brings back among new stories.";
 
     SPKSetting *suggestionCards = SPKVisibleSwitchSetting(@"Suggestion cards", @"carousel", @"stories_hide_join_trending", @"hide suggestion cards trending prompts join add yours recommended");
@@ -68,7 +68,7 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     SPKSetting *audioMessage = SPKVisibleSwitchSetting(@"Audio unavailable", @"volume_none", @"stories_hide_audio_unavailable_toast", @"hide audio unavailable toast region music sound");
     audioMessage.helpText = @"Shows the message that says the sound of a story isn't available.";
 
-    SPKSetting *plusButton = SPKVisibleSwitchSetting(@"Instagram Plus", @"aura", @"stories_hide_ig_plus_button", @"hide instagram plus button");
+    SPKSetting *plusButton = SPKVisibleSwitchSetting(@"Instagram Plus button", @"aura", @"stories_hide_ig_plus_button", @"hide instagram plus button");
     plusButton.helpText = @"Shows the Instagram Plus button in the viewer list of your story.";
 
     SPKSetting *extras = SPKGroupSetting(@"Story extras", @"star", SPKGroupWordingThings, @[ highlights, suggestionCards, audioMessage, plusButton ]);
@@ -80,12 +80,12 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
     SPKSetting *videoSticker = SPKSwitchSetting(@"Videos in photo sticker", @"video", @"stories_allow_video_sticker");
     videoSticker.helpText = @"Lets you add videos with the photo sticker, not only photos.";
 
-    SPKSetting *gallerySticker = SPKSwitchSetting(@"Gallery in stickers", @"sparkle_gallery", @"stories_gallery_upload_sticker");
-    gallerySticker.helpText = @"Adds PrimeGram's Gallery to the photo sticker.";
+    SPKSetting *gallerySticker = SPKSwitchSetting(@"Gallery in photo sticker", @"sparkle_gallery", @"stories_gallery_upload_sticker");
+    gallerySticker.helpText = @"Adds a button to the photo sticker that opens PrimeGram's Gallery.";
     gallerySticker.searchKeywords = @"show gallery upload button sticker primegram";
 
     SPKSetting *colorPicker = SPKSwitchSetting(@"Full color picker", @"palette", @"stories_detailed_color_picker");
-    colorPicker.helpText = @"Opens every color when you hold the eyedropper.";
+    colorPicker.helpText = @"Opens a picker with every color when you hold the eyedropper.";
     colorPicker.holdPlace = @"The eyedropper of a story";
     colorPicker.searchKeywords = @"use detailed color picker colour eyedropper";
 
@@ -104,9 +104,9 @@ static NSString *const kSPKStoriesActionButtonEnabledKey = @"stories_action_btn"
 
     SPKSetting *confirmations = SPKConfirmationsSetting(@[
         SPKSwitchSetting(@"Like", @"heart", @"stories_confirm_like"),
-        SPKSwitchSetting(@"Quick reaction", @"reactions", @"stories_confirm_quick_reaction"),
-        SPKSwitchSetting(@"Sticker tap", @"sticker", @"stories_confirm_sticker"),
-        SPKSwitchSetting(@"Mark seen", @"eye", @"stories_confirm_mark_seen")
+        SPKSwitchSetting(@"Quick reactions", @"reactions", @"stories_confirm_quick_reaction"),
+        SPKSwitchSetting(@"Tap a sticker", @"sticker", @"stories_confirm_sticker"),
+        SPKSwitchSetting(@"Mark as seen", @"eye", @"stories_confirm_mark_seen")
     ]);
 
     SPKStoriesPictureRows *shown = [self pictureRows];

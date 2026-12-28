@@ -1560,7 +1560,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                                  icon:SPKSettingsIcon(@"slider")
                                           defaultsKey:@"downloads_adv_encoding"];
     row.helpText = @"Sets every detail of HD videos, trims and crops yourself.";
-    return SPKSettingApplyState(row, @"Every option is yours", @"One choice of speed");
+    return SPKSettingApplyState(row, @"Shows every encoding option", @"Shows only the encoding speed");
 }
 
 - (SPKSetting *)speedRow {
@@ -1582,7 +1582,7 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     codec.helpText = @"Chooses what converts the video. Software looks best for its size, Hardware is much faster.";
     codec.searchKeywords = @"libx264 videotoolbox encoder";
     SPKSetting *preset = [SPKSetting menuCellWithTitle:@"Preset" subtitle:nil icon:SPKSettingsIcon(@"speed") menu:[self presetMenu]];
-    preset.helpText = @"Chooses how much time is spent on the video. Slower makes smaller files.";
+    preset.helpText = @"Chooses how fast videos are made. Slower makes smaller files.";
     SPKSetting *profile = [SPKSetting menuCellWithTitle:@"H.264 profile" subtitle:nil icon:SPKSettingsIcon(@"device_mixed") menu:[self profileMenu]];
     profile.helpText = @"Chooses the devices that can play the video. High works on all but very old ones.";
     SPKSetting *level = [SPKSetting menuCellWithTitle:@"H.264 level" subtitle:nil icon:SPKSettingsIcon(@"size_info") menu:[self levelMenu]];

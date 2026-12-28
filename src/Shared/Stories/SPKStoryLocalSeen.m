@@ -266,7 +266,7 @@ static void SPKStoryLocalSeenResetRecordKeys(NSArray<NSString *> *keys) {
 
 - (NSArray<UIBarButtonItem *> *)additionalTrailingBarItems {
     self.resetAllItem = SPKMediaChromeTopBarButtonItemWithTint(@"trash", self, @selector(spk_resetAllTapped), [SPKUtils SPKColor_InstagramDestructive],
-                                                               @"Reset local seen");
+                                                               @"Reset grayed-out stories");
     return @[ self.resetAllItem ];
 }
 
@@ -304,8 +304,8 @@ static void SPKStoryLocalSeenResetRecordKeys(NSArray<NSString *> *keys) {
 - (void)spk_resetAllTapped {
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentFromController:self
-                               title:@"Reset local seen"
-                             message:@"All stories you've seen locally will appear unseen again. This can't be undone."
+                               title:@"Reset grayed-out stories"
+                             message:@"Every story you turned gray looks unseen again. This can't be undone."
                              actions:@[
                                  [SPKDialogAction actionWithTitle:@"Cancel" style:SPKDialogActionStyleCancel handler:nil],
                                  [SPKDialogAction actionWithTitle:@"Reset"

@@ -762,7 +762,7 @@ void SPKStoryToggleUserForCurrentManualSeenMode(NSString *pk, NSString *username
 }
 
 NSString *SPKStoryManualSeenListTitle(BOOL manualSeenEnabled) {
-    return manualSeenEnabled ? @"Excluded users" : @"Included users";
+    return manualSeenEnabled ? @"Excluded people" : @"Included people";
 }
 
 static NSString *SPKStoryManualSeenListModeTitle(BOOL manualSeenEnabled) {
@@ -789,10 +789,10 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
         self.title = SPKStoryManualSeenListTitle(_manualSeenEnabled);
         self.showsAddButton = YES;
         self.infoText = SPKStoryManualSeenListHelpText(_manualSeenEnabled);
-        self.emptyTitle = @"No users yet";
+        self.emptyTitle = @"No one yet";
         self.emptySubtitle = _manualSeenEnabled
-                                 ? @"Add users whose stories should keep Instagram's normal seen behavior."
-                                 : @"Add users whose stories require the eye button to mark seen.";
+                                 ? @"Add the people who should always see that you watched their stories."
+                                 : @"Add the people who should not see that you watched, until you tap the eye button.";
     }
     return self;
 }
@@ -859,7 +859,7 @@ static NSString *SPKStoryManualSeenListHelpText(BOOL manualSeenEnabled) {
 - (void)didTapAdd {
     __weak typeof(self) weakSelf = self;
     [SPKDialog presentTextInputFromController:self
-                                                           title:@"Add user"
+                                                           title:@"Add someone"
                                                          message:@"Enter the Instagram username to add."
                                                      placeholder:@"username"
                                                      initialText:nil

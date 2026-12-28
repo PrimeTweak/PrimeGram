@@ -1,22 +1,24 @@
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
 
+static char kSPKCopyTextLongPressKey;
+
 %group SPKCopyDescriptionHooks
 
 %hook IGCoreTextView
 - (void)didMoveToSuperview {
     %orig;
 
-    if ([SPKUtils getBoolPref:@"general_copy_text"]) {
+    // Once per text, since the same one moves from post to post.
+    if ([SPKUtils getBoolPref:@"general_copy_text"] && !objc_getAssociatedObject(self, &kSPKCopyTextLongPressKey)) {
         [self addHandleLongPress];
     }
-
-    return;
 }
 %new - (void)addHandleLongPress {
 UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
 longPress.minimumPressDuration = 0.5;
 [self addGestureRecognizer:longPress];
+objc_setAssociatedObject(self, &kSPKCopyTextLongPressKey, longPress, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 %new - (void)handleLongPress:(UILongPressGestureRecognizer *)sender {

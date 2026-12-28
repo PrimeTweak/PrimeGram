@@ -22,7 +22,7 @@
     squareGrid.searchKeywords = @"square grid tiles explore 3:4 ratio";
 
     SPKSetting *trendingSearches = SPKVisibleSwitchSetting(@"Trending searches", @"trending", @"interface_hide_trending_searches", @"hide trending searches");
-    trendingSearches.helpText = @"Shows the popular searches Instagram suggests.";
+    trendingSearches.helpText = @"Shows the row of suggestions at the top of Explore.";
     trendingSearches.requiresRestart = YES;
 
     SPKSetting *recentSearches = SPKVisibleSwitchSetting(@"Recent searches", @"search", @"general_no_recent_searches", @"turn off hide recent searches no history log recent");

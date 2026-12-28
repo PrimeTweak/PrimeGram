@@ -43,7 +43,7 @@ static CGFloat const kSPKReelsHiddenAlpha = 0.5;
     UIView *area = [UIView new];
     SPKPicturePlace(title, area, 0.0, 2.0, 0.0, 16.0);
     SPKPictureSize(area, SPKPictureFree, 46.0);
-    SPKPictureElement *header = [[SPKPictureElement alloc] initWithName:@"Header" content:[self part:area rows:@[ _rows.header ]] rows:@[ _rows.header ]];
+    SPKPictureElement *header = [[SPKPictureElement alloc] initWithName:@"Reel header" content:[self part:area rows:@[ _rows.header ]] rows:@[ _rows.header ]];
     [header addSignAtTrailing:-1.0 top:2.0];
     return header;
 }
@@ -81,7 +81,7 @@ static CGFloat const kSPKReelsHiddenAlpha = 0.5;
                      rows:@[ _rows.repostButton, _rows.repostCount, _rows.repostDate ]],
         [self buttonNamed:@"Share" icon:[self icon:@"messages"] count:_reel.shares countRows:@[ _rows.shareCount ] rows:@[ _rows.shareCount, _rows.holdSend ]],
         [self buttonNamed:@"Save count" icon:[self icon:@"save"] count:_reel.saves countRows:@[ _rows.saveCount ] rows:@[ _rows.saveCount ]],
-        [self buttonNamed:@"Visual search" icon:[self part:[self icon:@"visual_search"] rows:@[ _rows.visualSearch ]] count:nil countRows:@[] rows:@[ _rows.visualSearch ]],
+        [self buttonNamed:@"Visual search button" icon:[self part:[self icon:@"visual_search"] rows:@[ _rows.visualSearch ]] count:nil countRows:@[] rows:@[ _rows.visualSearch ]],
         more,
     ],
                             4.0, UIStackViewAlignmentCenter);

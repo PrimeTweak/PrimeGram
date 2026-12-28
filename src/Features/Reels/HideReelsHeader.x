@@ -1,9 +1,10 @@
 #import "HideReelsHeader.h"
+#import <objc/message.h>
 #import "../../Utils.h"
 
 NSNotificationName const SPKHideReelsHeaderDidChangeNotification = @"SPKHideReelsHeaderDidChangeNotification";
 
-// Marks a header hidden here, so only that is shown again.
+// Marks a view hidden here, so only that is shown again.
 static char kSPKReelsHeaderHiddenKey;
 
 // The headers seen so far.
@@ -16,22 +17,53 @@ static NSHashTable<UIView *> *SPKLiveReelsHeaders(void) {
     return headers;
 }
 
-// Hidden, not removed: it could not be put back in its place.
-static void SPKApplyReelsHeaderVisibility(UIView *bar) {
-    BOOL hide = [SPKUtils getBoolPref:@"reels_hide_header"];
-    BOOL hiddenBySparkle = [objc_getAssociatedObject(bar, &kSPKReelsHeaderHiddenKey) boolValue];
+// The button that closes a photo or a reel opened from another page. The Reels tab has none.
+static UIView *SPKReelsHeaderBackButton(UIView *bar) {
+    if (![bar respondsToSelector:@selector(dismissButton)])
+        return nil;
+    UIView *button = ((id (*)(id, SEL))objc_msgSend)(bar, @selector(dismissButton));
+    return [button isDescendantOfView:bar] ? button : nil;
+}
 
-    if (hide && !hiddenBySparkle) {
-        bar.hidden = YES;
-        objc_setAssociatedObject(bar, &kSPKReelsHeaderHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    } else if (!hide && hiddenBySparkle) {
-        bar.hidden = NO;
-        objc_setAssociatedObject(bar, &kSPKReelsHeaderHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+static BOOL SPKHidesWholeReelsHeader(UIView *bar) {
+    return [SPKUtils getBoolPref:@"reels_hide_header"] && !SPKReelsHeaderBackButton(bar);
+}
+
+static void SPKMarkReelsHeaderView(UIView *view, BOOL hidden) {
+    objc_setAssociatedObject(view, &kSPKReelsHeaderHiddenKey, hidden ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// Hidden, not removed: it could not be put back in its place.
+static void SPKSetReelsHeaderViewHidden(UIView *view, BOOL hide) {
+    if (hide && !view.hidden) {
+        SPKMarkReelsHeaderView(view, YES);
+        view.hidden = YES;
+    } else if (!hide && objc_getAssociatedObject(view, &kSPKReelsHeaderHiddenKey)) {
+        SPKMarkReelsHeaderView(view, NO);
+        view.hidden = NO;
     }
 }
 
-static void SPKTrackReelsHeader(UIView *bar) {
+// Everything but the back button and the views that hold it.
+static void SPKSetReelsHeaderHiddenAround(UIView *backButton, UIView *container, BOOL hide) {
+    for (UIView *subview in container.subviews) {
+        if (subview == backButton)
+            continue;
+        BOOL holdsButton = [backButton isDescendantOfView:subview];
+        SPKSetReelsHeaderViewHidden(subview, hide && !holdsButton);
+        if (holdsButton)
+            SPKSetReelsHeaderHiddenAround(backButton, subview, hide);
+    }
+}
 
+static void SPKApplyReelsHeaderVisibility(UIView *bar) {
+    UIView *backButton = SPKReelsHeaderBackButton(bar);
+    BOOL hide = [SPKUtils getBoolPref:@"reels_hide_header"];
+    SPKSetReelsHeaderViewHidden(bar, hide && !backButton);
+    SPKSetReelsHeaderHiddenAround(backButton, bar, hide && backButton);
+}
+
+static void SPKTrackReelsHeader(UIView *bar) {
     [SPKLiveReelsHeaders() addObject:bar];
     SPKApplyReelsHeaderVisibility(bar);
 }
@@ -45,9 +77,15 @@ static void SPKTrackReelsHeader(UIView *bar) {
     SPKTrackReelsHeader(self);
 }
 
+- (void)layoutSubviews {
+    %orig;
+    SPKApplyReelsHeaderVisibility(self);
+}
+
 // Instagram shows its header again by itself, so it is hidden again.
 - (void)setHidden:(BOOL)hidden {
-    if (!hidden && [SPKUtils getBoolPref:@"reels_hide_header"]) {
+    if (!hidden && SPKHidesWholeReelsHeader(self)) {
+        SPKMarkReelsHeaderView(self, YES);
         return %orig(YES);
     }
     %orig;

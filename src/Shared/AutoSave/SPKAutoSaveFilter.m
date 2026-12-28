@@ -8,7 +8,7 @@
 @implementation SPKAutoSaveFilterConfig
 @end
 
-#pragma mark - Filter mode
+#pragma mark - Who it applies to
 
 NSString *SPKAutoSaveFilterNormalizedUsername(NSString *username) {
     NSString *trimmed = [SPKStringFromValue(username) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].lowercaseString;

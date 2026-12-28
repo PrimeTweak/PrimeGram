@@ -53,8 +53,8 @@ static SPKSetting *SPKSettingsLockSetting(void) {
         }
         if (!enabled && currentManager.isLockEnabled) {
             [SPKDialog presentFromController:presenter
-                                       title:@"Turn off the settings passcode"
-                                     message:@"PrimeGram settings open without a passcode. Nothing is deleted."
+                                       title:@"Turn off the PrimeGram passcode"
+                                     message:@"PrimeGram opens without a passcode. Nothing is deleted."
                                      actions:@[
                                          [SPKDialogAction actionWithTitle:@"Cancel"
                                                                     style:SPKDialogActionStyleCancel
@@ -71,7 +71,7 @@ static SPKSetting *SPKSettingsLockSetting(void) {
                                      ]];
         }
     };
-    SPKSettingApplyState(lockSwitch, @"Asks for a code to open", @"Opens without a code");
+    SPKSettingApplyState(lockSwitch, @"Asks for a passcode", @"Opens without a passcode");
     return SPKSettingApplyPanel(lockSwitch, @[ changePasscode ], NO, ^NSArray * {
         return @[ SPKTopicSection(@"", @[ changePasscode ], nil) ];
     });
@@ -86,7 +86,7 @@ static SPKSetting *SPKPerAccountSetting(void) {
                        @"account starts with your current ones.\n\n"
                        @"Shared by all accounts:\n"
                        @"•  Feed: Default feed, Tap to play videos\n"
-                       @"•  Reels: Start muted, Reel swiping, Limit Reels per session\n"
+                       @"•  Reels: Start muted, Reel swiping, Limit reels per session\n"
                        @"•  Explore: Posts grid, Trending searches\n"
                        @"•  Messages: the saved places of Fake location\n"
                        @"•  Interface: the tabs, what holding them opens, When scrolling, App font, App icon, Pure black dark mode, Pure black glass, "
@@ -179,7 +179,7 @@ static SPKSetting *SPKSafeModeSetting(void) {
 static NSArray<SPKSetting *> *SPKToolsInstagramRows(void) {
     SPKSetting *fixDuplicates = SPKSwitchSetting(@"Fix duplicate notifications", @"notification", @"tools_fix_duplicate_notifications");
     fixDuplicates.helpText = @"Removes the second notification when a message notifies twice, on sideloaded installs.";
-    SPKSettingApplyState(fixDuplicates, @"The second one is dropped", @"The same one can come twice");
+    SPKSettingApplyState(fixDuplicates, @"Each notification comes once", @"A notification can come twice");
     NSMutableArray<SPKSetting *> *rows = [@[ fixDuplicates, SPKFlexSetting(), SPKSafeModeSetting() ] mutableCopy];
 #if SPK_DEV
     // Always on in a release. A test build can turn it off.

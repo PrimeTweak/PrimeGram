@@ -61,8 +61,8 @@ static SPKSetting *SPKTabHoldSetting(NSString *title, NSString *iconName, NSStri
 }
 
 static NSDictionary *SPKTabHoldSection(NSArray<SPKSetting *> *tabRows, NSArray<NSString *> * (^tabs)(void)) {
-    SPKSetting *usernames = SPKSwitchSetting(@"Copied usernames too", @"mention", @"interface_open_clipboard_username");
-    usernames.helpText = @"Opens the profile of a username you copied, with the Copied link shortcut.";
+    SPKSetting *usernames = SPKSwitchSetting(@"Open copied usernames", @"mention", @"interface_open_clipboard_username");
+    usernames.helpText = @"Opens the profile of a username you copied, when you use the Copied link shortcut.";
     SPKSettingApplyState(usernames, @"Opens the profile you copied", nil);
     usernames.searchKeywords = @"open clipboard copied username handle profile paste long press";
     SPKSettingsApplyCondition(@[ usernames ], @"Choose Copied link for a tab", ^BOOL {
@@ -93,7 +93,7 @@ static NSDictionary *SPKTapAgainSection(void) {
 }
 
 static SPKSetting *SPKSwipeUpSetting(void) {
-    SPKSetting *swipeUp = SPKSwitchSetting(@"Swipe up to switch account", @"user_circle", @"interface_swipe_up_accounts");
+    SPKSetting *swipeUp = SPKSwitchSetting(@"Swipe up to switch accounts", @"user_circle", @"interface_swipe_up_accounts");
     swipeUp.helpText = @"Opens your accounts when you swipe up on the tab bar.";
     swipeUp.searchKeywords = @"account switcher gesture change profile multiple accounts";
     return SPKSettingApplyState(swipeUp, @"On the tab bar", nil);
@@ -457,11 +457,13 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
 
 // A choice that waits for Apply, like the others.
 - (SPKSetting *)spk_choiceRowWithTitle:(NSString *)title
+                                  help:(NSString *)help
                                   icon:(NSString *)iconName
                                choices:(NSArray<UICommand *> *)choices
                                current:(NSString * (^)(void))current
                                   pick:(void (^)(NSString *value))pick {
     SPKSetting *row = [SPKSetting menuCellWithTitle:title icon:SPKSettingsIcon(iconName) menu:[UIMenu menuWithChildren:choices]];
+    row.helpText = help;
     row.menuValueProvider = current;
     __weak typeof(self) weakSelf = self;
     row.menuChangeHandler = ^(NSString *value) {
@@ -479,6 +481,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
     NSString *launch = SPKTabIdentifierForLaunchPreference(self.launchTab);
     __weak typeof(self) weakSelf = self;
     return [self spk_choiceRowWithTitle:@"Launch tab"
+                                   help:@"Chooses the tab Instagram opens on. Default follows Instagram."
                                    icon:launch ? SPKTabIconName(launch) : @"home"
                                 choices:choices
                                 current:^NSString * {
@@ -495,6 +498,7 @@ static NSDictionary *SPKTabEditorSnapshot(NSString *layout, NSArray *order, NSSe
         [choices addObject:SPKChoiceCommand(SPKTabEditorSwipeTitle(mode), nil, @"", mode, NO)];
     __weak typeof(self) weakSelf = self;
     return [self spk_choiceRowWithTitle:@"Swipe between tabs"
+                                   help:@"Moves to the next tab when you swipe sideways. Default follows Instagram."
                                    icon:@"left_right"
                                 choices:choices
                                 current:^NSString * {

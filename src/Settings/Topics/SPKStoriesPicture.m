@@ -62,7 +62,7 @@ static CGFloat const kSPKStoriesHiddenAlpha = 0.5;
     SPKPicturePart *minutes = [[SPKPicturePart alloc] initWithContent:SPKPictureLabel(@"12m", font, UIColor.whiteColor) rows:@[ _rows.exactTime ]];
     minutes.hiddenAlpha = kSPKStoriesHiddenAlpha;
     UIStackView *text = SPKPictureInset(SPKPictureRow(@[ hours, minutes ], 4.0), 44.0, 0.0, 0.0, 0.0);
-    SPKPictureElement *age = [[SPKPictureElement alloc] initWithName:@"Exact time" content:text rows:@[ _rows.exactTime ]];
+    SPKPictureElement *age = [[SPKPictureElement alloc] initWithName:@"Exact story time" content:text rows:@[ _rows.exactTime ]];
     [age addSignAtTrailing:-14.0 top:-1.0];
     return age;
 }

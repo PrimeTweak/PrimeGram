@@ -27,8 +27,8 @@ static SPKSetting *SPKAutoSaveSourceSetting(NSString *title, NSString *iconName,
 
     // Each mode has a list of its own, so the row of the list is made again with the mode.
     NSArray<SPKSetting *> * (^options)(void) = ^NSArray<SPKSetting *> * {
-        SPKSetting *mode = [SPKSetting menuCellWithTitle:@"Filter mode" icon:SPKSettingsIcon(@"filter") menu:SPKAutoSaveFilterModeMenu(filter.filterModeKey, filter.subjectPlural)];
-        mode.helpText = @"Chooses who it applies to: everyone except a list, or only a list.";
+        SPKSetting *mode = [SPKSetting menuCellWithTitle:@"Applies to" icon:SPKSettingsIcon(@"filter") menu:SPKAutoSaveFilterModeMenu(filter.filterModeKey, filter.subjectPlural)];
+        mode.helpText = @"Chooses who is saved: everyone except a list, or only the ones you select.";
         SPKSetting *list = [SPKSetting navigationCellWithTitle:SPKAutoSaveFilterListTitle(filter) subtitle:nil icon:SPKSettingsIcon(@"list") viewController:nil];
         list.navViewControllerProvider = listProvider;
         list.accessoryTextProvider = ^NSString * {
@@ -53,8 +53,8 @@ static NSArray<SPKSetting *> *SPKAutoSaveSourceRows(void) {
                                  SPKStoryAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKStoryAutoSaveListViewController();
                                  }),
-        SPKAutoSaveSourceSetting(@"Messages", @"messages", @"View-once media, as you open it",
-                                 @"Saves the photos and videos that open once or twice, except those you already have.",
+        SPKAutoSaveSourceSetting(@"Messages", @"messages", @"Disappearing photos and videos, as you open them",
+                                 @"Saves disappearing photos and videos, sent with View once or Allow replay, except those you already have.",
                                  SPKDirectAutoSaveFilterConfig(), ^UIViewController * {
                                      return SPKDirectAutoSaveListViewController();
                                  }),
