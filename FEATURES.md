@@ -12,7 +12,7 @@ When a row has more options, a small round icon shows the first one, ••• s
 tap on the row opens them at the bottom of the screen. Only the switch itself turns a row on or off. The
 switch of a row with several places turns them all on or off.
 
-Each page has a button to close PrimeGram, which then opens on the main page. After a restart, it opens on the page that was left.
+Each page has a button to close PrimeGram, which always opens on the main page. Only the Restart button brings back the page that was open, once.
 
 **Search** stays at the top of the main page. Before anything is typed, it shows:
 

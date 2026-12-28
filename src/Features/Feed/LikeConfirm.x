@@ -555,24 +555,6 @@ static void SPKHookedStoryQuickReaction(id self, SEL _cmd, id view, id sourceBut
     SPKStoryReplySideEffects();
 }
 
-static void (*orig_storyPrivateEmojiQuick)(id, SEL, id);
-static void SPKHookedStoryPrivateEmojiQuick(id self, SEL _cmd, id button) {
-    if (SPKStoryQuickReactionConfirmEnabled()) {
-        [SPKUtils
-            showConfirmation:^{
-                if (orig_storyPrivateEmojiQuick)
-                    orig_storyPrivateEmojiQuick(self, _cmd, button);
-                SPKStoryReplySideEffects();
-            }
-                       title:@"Send the reaction"
-                     message:@"They see it right away."];
-        return;
-    }
-    if (orig_storyPrivateEmojiQuick)
-        orig_storyPrivateEmojiQuick(self, _cmd, button);
-    SPKStoryReplySideEffects();
-}
-
 // A typed reply, then a reply with a photo or a GIF.
 static void (*orig_storyFooterSendText)(id, SEL, id, id, id, id, id, id);
 static void SPKHookedStoryFooterSendText(id self, SEL _cmd, id inputView, id text, id quoted, id emojiRanges, id powerups, id glyphs) {
@@ -656,11 +638,6 @@ static void SPKInstallStoryReplyHooksIfNeeded(void) {
         SEL quickReactionSelector = NSSelectorFromString(@"quickReactionsView:sourceEmojiButton:didTapEmoji:");
         if (quickReactionClass && class_getInstanceMethod(quickReactionClass, quickReactionSelector)) {
             MSHookMessageEx(quickReactionClass, quickReactionSelector, (IMP)SPKHookedStoryQuickReaction, (IMP *)&orig_storyQuickReaction);
-        }
-
-        SEL privateQuickSelector = NSSelectorFromString(@"_didTapEmojiQuickReactionButton:");
-        if (footerClass && class_getInstanceMethod(footerClass, privateQuickSelector)) {
-            MSHookMessageEx(footerClass, privateQuickSelector, (IMP)SPKHookedStoryPrivateEmojiQuick, (IMP *)&orig_storyPrivateEmojiQuick);
         }
 
         SEL sendTextSelector = @selector(inputView:didTapSendButtonWithText:quotedContent:animatedEmojiCharacterRanges:defaultPowerupsMetadata:imageGlyphLocations:);

@@ -7,8 +7,6 @@
 
 // Hides the recent searches and stops Instagram from saving new ones.
 
-static BOOL gSPKHideRecentSearchesActive = NO;
-
 static BOOL SPKHideRecentSearchesPreferenceEnabled(void) {
     return [SPKUtils getBoolPref:@"general_no_recent_searches"];
 }
@@ -17,7 +15,7 @@ static BOOL SPKHideRecentSearchesPreferenceEnabled(void) {
 
 static id (*orig_searchRouterInit3)(id, SEL, id, id, BOOL) = NULL;
 static id replaced_searchRouterInit3(id self, SEL _cmd, id session, id module, BOOL shouldAddToRecents) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         shouldAddToRecents = NO;
     }
     return orig_searchRouterInit3(self, _cmd, session, module, shouldAddToRecents);
@@ -25,7 +23,7 @@ static id replaced_searchRouterInit3(id self, SEL _cmd, id session, id module, B
 
 static id (*orig_searchRouterInit4)(id, SEL, id, id, BOOL, long long) = NULL;
 static id replaced_searchRouterInit4(id self, SEL _cmd, id session, id module, BOOL shouldAddToRecents, long long mode) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         shouldAddToRecents = NO;
     }
     return orig_searchRouterInit4(self, _cmd, session, module, shouldAddToRecents, mode);
@@ -35,7 +33,7 @@ static id replaced_searchRouterInit4(id self, SEL _cmd, id session, id module, B
 
 static BOOL (*orig_recentStoreAddItem)(id, SEL, id) = NULL;
 static BOOL replaced_recentStoreAddItem(id self, SEL _cmd, id item) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return NO;
     }
     return orig_recentStoreAddItem(self, _cmd, item);
@@ -44,7 +42,7 @@ static BOOL replaced_recentStoreAddItem(id self, SEL _cmd, id item) {
 // Searches already saved are hidden, not deleted.
 static id (*orig_recentStoreRecentItems)(id, SEL) = NULL;
 static id replaced_recentStoreRecentItems(id self, SEL _cmd) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return @[];
     }
     return orig_recentStoreRecentItems(self, _cmd);
@@ -52,7 +50,7 @@ static id replaced_recentStoreRecentItems(id self, SEL _cmd) {
 
 static id (*orig_recentStoreAllItems)(id, SEL) = NULL;
 static id replaced_recentStoreAllItems(id self, SEL _cmd) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return @[];
     }
     return orig_recentStoreAllItems(self, _cmd);
@@ -60,7 +58,7 @@ static id replaced_recentStoreAllItems(id self, SEL _cmd) {
 
 static id (*orig_recentStoreSetOfAllItems)(id, SEL) = NULL;
 static id replaced_recentStoreSetOfAllItems(id self, SEL _cmd) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return [NSMutableOrderedSet orderedSet];
     }
     return orig_recentStoreSetOfAllItems(self, _cmd);
@@ -71,18 +69,17 @@ static id replaced_recentStoreSetOfAllItems(id self, SEL _cmd) {
 // The main search reads its list from here.
 static id (*orig_blendedStoreRecentItems)(id, SEL) = NULL;
 static id replaced_blendedStoreRecentItems(id self, SEL _cmd) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return @[];
     }
     return orig_blendedStoreRecentItems(self, _cmd);
 }
 
-
 #pragma mark - IGDirectRecipientRecentSearchStorage (DM recipient search bar)
 
 static void (*orig_directProcessRecents)(id, SEL, id) = NULL;
 static void replaced_directProcessRecents(id self, SEL _cmd, id recipients) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return;
     }
     orig_directProcessRecents(self, _cmd, recipients);
@@ -91,7 +88,7 @@ static void replaced_directProcessRecents(id self, SEL _cmd, id recipients) {
 // The recent people of the message search.
 static BOOL (*orig_directIsEmpty)(id, SEL) = NULL;
 static BOOL replaced_directIsEmpty(id self, SEL _cmd) {
-    if (gSPKHideRecentSearchesActive) {
+    if (SPKHideRecentSearchesPreferenceEnabled()) {
         return YES;
     }
     return orig_directIsEmpty(self, _cmd);
@@ -102,7 +99,7 @@ static BOOL replaced_directIsEmpty(id self, SEL _cmd) {
 // Instagram asks its server for the recent music searches, unless this value is off.
 static void (*orig_audioSearchViewDidLoad)(id, SEL) = NULL;
 static void replaced_audioSearchViewDidLoad(id self, SEL _cmd) {
-    Ivar enabled = gSPKHideRecentSearchesActive ? class_getInstanceVariable(object_getClass(self), "_recentsEnabled") : NULL;
+    Ivar enabled = SPKHideRecentSearchesPreferenceEnabled() ? class_getInstanceVariable(object_getClass(self), "_recentsEnabled") : NULL;
     if (enabled)
         *(BOOL *)((uint8_t *)(__bridge void *)self + ivar_getOffset(enabled)) = NO;
     orig_audioSearchViewDidLoad(self, _cmd);
@@ -113,6 +110,8 @@ static void replaced_audioSearchViewDidLoad(id self, SEL _cmd) {
 static void (*orig_audioNullStateLayout)(id, SEL) = NULL;
 static void replaced_audioNullStateLayout(id self, SEL _cmd) {
     orig_audioNullStateLayout(self, _cmd);
+    if (!SPKHideRecentSearchesPreferenceEnabled())
+        return;
 
     UIView *title = [SPKUtils getIvarForObj:self name:"recentsHeader"];
     UIView *nextTitle = [SPKUtils getIvarForObj:self name:"vibesHeader"];
@@ -157,7 +156,6 @@ void SPKInstallHideRecentSearchesHooksIfEnabled(void) {
 
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        gSPKHideRecentSearchesActive = YES;
         // A search is never added to the recents.
         Class routerClass = SPKResolveIGClass(@"IGSearchEntityRouter.IGSearchEntityRouter");
         SPKHookIfPresent(routerClass,
@@ -195,6 +193,5 @@ void SPKInstallHideRecentSearchesHooksIfEnabled(void) {
                          (IMP)replaced_audioSearchViewDidLoad, &orig_audioSearchViewDidLoad);
         SPKHookIfPresent(SPKResolveIGClass(@"IGAudioBrowserSearch.IGAudioBrowserSearchNullStateViewController"), @"viewDidLayoutSubviews",
                          (IMP)replaced_audioNullStateLayout, &orig_audioNullStateLayout);
-
     });
 }

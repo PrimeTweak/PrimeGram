@@ -1348,7 +1348,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     SPKPresentSettingsAfterUnlock(presenter, ^{
         SPKSettingsViewController *settingsViewController = [SPKSettingsViewController new];
         UINavigationController *navigationController = [[SPKSettingsNavigationController alloc] initWithRootViewController:settingsViewController];
-        [settingsViewController reopenLastPage];
+        [settingsViewController reopenPageAfterRestart];
         navigationController.modalPresentationStyle = UIModalPresentationFullScreen;
         [presenter presentViewController:navigationController animated:YES completion:nil];
     });
@@ -1360,7 +1360,7 @@ static NSDate *SPKScanObjectForPostedDate(id target, NSInteger depth) {
     SPKPresentSettingsAfterUnlock(rootController, ^{
         SPKSettingsViewController *settingsViewController = [SPKSettingsViewController new];
         UINavigationController *navigationController = [[SPKSettingsNavigationController alloc] initWithRootViewController:settingsViewController];
-        [settingsViewController reopenLastPage];
+        [settingsViewController reopenPageAfterRestart];
         navigationController.modalPresentationStyle = UIModalPresentationFullScreen;
         [rootController presentViewController:navigationController animated:YES completion:nil];
     });
@@ -2344,6 +2344,7 @@ static BOOL SPKInstagramRouteLandsInHomeFeed(NSURL *url) {
                                  [SPKDialogAction actionWithTitle:@"Restart"
                                                             style:SPKDialogActionStyleDefault
                                                           handler:^{
+                                                              [SPKSettingsViewController keepPageForRestart];
                                                               exit(0);
                                                           }],
                              ]];

@@ -15,32 +15,34 @@ static char kSPKCopyTextLongPressKey;
     }
 }
 %new - (void)addHandleLongPress {
-UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
-longPress.minimumPressDuration = 0.5;
-[self addGestureRecognizer:longPress];
-objc_setAssociatedObject(self, &kSPKCopyTextLongPressKey, longPress, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
+    longPress.minimumPressDuration = 0.5;
+    // A delay would lose quick taps on names and links.
+    longPress.delaysTouchesEnded = NO;
+    [self addGestureRecognizer:longPress];
+    objc_setAssociatedObject(self, &kSPKCopyTextLongPressKey, longPress, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 %new - (void)handleLongPress:(UILongPressGestureRecognizer *)sender {
-if (sender.state != UIGestureRecognizerStateBegan)
-    return;
+    if (sender.state != UIGestureRecognizerStateBegan)
+        return;
 
-// Removes the hashtags at the end.
-NSRegularExpression *regex =
-    [NSRegularExpression regularExpressionWithPattern:@"\\s*(?:#[^\\s]+\\s*)+$"
-                                              options:0
-                                                error:nil];
+    // Removes the hashtags at the end.
+    NSRegularExpression *regex =
+        [NSRegularExpression regularExpressionWithPattern:@"\\s*(?:#[^\\s]+\\s*)+$"
+                                                  options:0
+                                                    error:nil];
 
-NSString *result = [[regex stringByReplacingMatchesInString:self.text
-                                                    options:0
-                                                      range:NSMakeRange(0, self.text.length)
-                                               withTemplate:@""]
-    stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *result = [[regex stringByReplacingMatchesInString:self.text
+                                                        options:0
+                                                          range:NSMakeRange(0, self.text.length)
+                                                   withTemplate:@""]
+        stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
-UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
-pasteboard.string = result;
+    UIPasteboard *pasteboard = [UIPasteboard generalPasteboard];
+    pasteboard.string = result;
 
-SPKNotify(kSPKNotificationCopyDescription, @"Copied text", nil, @"copy", SPKNotificationToneSuccess);
+    SPKNotify(kSPKNotificationCopyDescription, @"Copied text", nil, @"copy", SPKNotificationToneSuccess);
 }
 %end
 

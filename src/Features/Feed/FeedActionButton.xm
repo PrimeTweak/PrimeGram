@@ -188,6 +188,9 @@ static UIView *SPKFeedFirstRightButtonFromBarView(UIView *barView) {
 
     for (NSString *selectorName in @[ @"visualSearchButton", @"saveButton" ]) {
         id candidate = SPKObjectForSelector(barView, selectorName);
+        // The row with the counts gives no access to its save button.
+        if (!candidate && [selectorName isEqualToString:@"saveButton"])
+            candidate = [SPKUtils getIvarForObj:barView name:"_saveButton"];
         if ([candidate isKindOfClass:[UIView class]]) {
             UIView *view = (UIView *)candidate;
             if (!view.hidden && view.superview)

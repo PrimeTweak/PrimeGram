@@ -52,11 +52,8 @@ static NSArray<NSDictionary *> *SPKTextLinkRanges(NSString *text) {
 }
 
 static IGCoreTextView *SPKFeedHeaderCoreTextView(id view) {
-    @try {
-        return [view valueForKey:@"coreTextView"];
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
+    id textView = [SPKUtils getIvarForObj:view name:"$__lazy_storage_$_coreTextView"];
+    return [textView isKindOfClass:objc_getClass("IGCoreTextView")] ? textView : nil;
 }
 
 // The screen on top, since the one that holds the text can be behind it.
@@ -416,7 +413,6 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
 }
 %end
 
-
 %hook IGUnifiedVideoCaptionView
 - (void)setViewModel:(id)viewModel {
     %orig;
@@ -446,7 +442,6 @@ static BOOL SPKIsSupportedCaptionLinkHandler(id handler) {
     %orig;
 }
 %end
-
 
 %hook IGCommentRichCaptionView
 - (void)configureWith:(id)viewModel {

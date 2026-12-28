@@ -118,7 +118,10 @@ static CGFloat const SPKUI_StoragePartGap     = 2.0;
 
 static char rowStaticRef[] = "row";
 
-static NSString *const kSPKOpenPageKey = @"app_open_page";
+// The page to open once after a restart.
+static NSString *const kSPKRestartPageKey = @"app_restart_page";
+// The page on screen. Empty once PrimeGram is closed.
+static __weak SPKSettingsViewController *sSPKOpenPage = nil;
 
 @interface SPKSettingsViewController () <UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating, UISearchControllerDelegate, UITextFieldDelegate,
                                          SPKSettingsPictureDelegate, SPKSettingsPanelDelegate>
@@ -516,20 +519,29 @@ UIFont *SPKSettingsValueFont(void) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self presentIntroSheetsIfNeeded];
-    [self rememberOpenPage];
-}
-
-// After a restart, PrimeGram opens on the page that was left.
-- (void)rememberOpenPage {
     if (self.pagePath)
-        [NSUserDefaults.standardUserDefaults setObject:@{ @"path" : self.pagePath, @"scene" : @(self.picture.selectedScene) } forKey:kSPKOpenPageKey];
+        sSPKOpenPage = self;
 }
 
-- (void)reopenLastPage {
++ (void)keepPageForRestart {
+    SPKSettingsViewController *page = sSPKOpenPage;
+    if (page.pagePath.count == 0)
+        return;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setObject:@{ @"path" : page.pagePath, @"scene" : @(page.picture.selectedScene) } forKey:kSPKRestartPageKey];
+    // Written now, since the app is about to close.
+    [defaults synchronize];
+}
+
+- (void)reopenPageAfterRestart {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSDictionary *saved = [defaults dictionaryForKey:kSPKRestartPageKey];
+    if (!saved)
+        return;
+    [defaults removeObjectForKey:kSPKRestartPageKey];
     // The welcome screen and What's New belong to the main page.
     if (SPKCoreOnboardingPending() || SPKCoreWhatsNewPending())
         return;
-    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:kSPKOpenPageKey];
     NSMutableArray<UIViewController *> *pages = [NSMutableArray arrayWithObject:self];
     SPKSettingsViewController *page = self;
     for (NSString *title in saved[@"path"]) {
@@ -639,9 +651,7 @@ UIFont *SPKSettingsValueFont(void) {
     self.definesPresentationContext = YES;
 }
 
-// Closed by hand, PrimeGram opens next time on the main page.
 - (void)closeTapped {
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:kSPKOpenPageKey];
     [self.navigationController dismissViewControllerAnimated:YES completion:nil];
 }
 
@@ -1378,7 +1388,6 @@ UIFont *SPKSettingsValueFont(void) {
 }
 
 - (void)pictureDidChangeScene:(SPKSettingsPictureView *)picture {
-    [self rememberOpenPage];
     CGPoint offset = self.tableView.contentOffset;
     [UIView transitionWithView:self.tableView
                       duration:0.2
