@@ -61,3 +61,5 @@ plans/
 modules/*
 !modules/OpenInstagramSafariExtension.appex/
 !modules/SPKSideloadFix/
+!modules/FLEX/
+modules/FLEX/fleXD/

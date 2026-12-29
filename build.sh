@@ -61,20 +61,10 @@ inject_ffmpeg_frameworks() {
     rm -rf "$temp_dir"
 }
 
-ensure_flexing_submodule() {
-    if [ -z "$(ls -A modules/FLEXing 2>/dev/null)" ]; then
-        echo -e '\033[1m\033[0;31mFLEXing submodule not found.\nThis command downloads it:\n\n\033[0m    git submodule update --init --recursive'
-        exit 1
-    fi
-}
-
-# Builds libFLEX.dylib for a package scheme: rootless, or empty for rootful. On the command
-# line, because the Makefile of FLEXing sets its own.
 build_flex_library() {
-    local scheme="$1"
     echo -e '\033[1m\033[32mBuilding libFLEX.dylib...\033[0m'
-    make -C "$ROOT_DIR/modules/FLEXing/libflex" clean
-    make -C "$ROOT_DIR/modules/FLEXing/libflex" DEBUG=0 FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="$scheme"
+    make -C "$ROOT_DIR/modules/FLEX" clean
+    make -C "$ROOT_DIR/modules/FLEX" DEBUG=0 FINALPACKAGE=1
 }
 
 build_sideload_fix_library() {
@@ -89,8 +79,8 @@ theos_dylib_path() {
         for path in \
             ".theos/obj/${name}.dylib" \
             ".theos/obj/debug/${name}.dylib" \
-            "modules/FLEXing/libflex/.theos/obj/${name}.dylib" \
-            "modules/FLEXing/libflex/.theos/obj/debug/${name}.dylib"; do
+            "modules/FLEX/.theos/obj/${name}.dylib" \
+            "modules/FLEX/.theos/obj/debug/${name}.dylib"; do
             if [ -f "$path" ]; then
                 echo "$path"
                 return 0
@@ -450,10 +440,6 @@ then
         MAKEARGS='SIDELOAD=1 DEV=1'
     fi
 
-    if [ "$OPT_FLEX" -eq 1 ]; then
-        ensure_flexing_submodule
-    fi
-
     if [ "$OPT_INJECT" -eq 1 ] && [ "$OPT_PREBUILT" -eq 0 ]; then
         if [ "$OPT_DEV" -eq 0 ]; then
             rm -rf "packages/cache"
@@ -492,7 +478,7 @@ then
             make $MAKEARGS
         fi
         if [ "$OPT_FLEX" -eq 1 ]; then
-            build_flex_library rootless
+            build_flex_library
         fi
         if [ "$OPT_PATCH" -eq 1 ]; then
             build_sideload_fix_library
@@ -602,8 +588,7 @@ then
     make clean
     rm -rf .theos
 
-    ensure_flexing_submodule
-    build_flex_library rootless
+    build_flex_library
 
     echo -e '\033[1m\033[32mBuilding PrimeGram for rootless\033[0m'
 
@@ -622,8 +607,7 @@ then
     make clean
     rm -rf .theos
 
-    ensure_flexing_submodule
-    build_flex_library ""
+    build_flex_library
 
     echo -e '\033[1m\033[32mBuilding PrimeGram for rootful\033[0m'
 
