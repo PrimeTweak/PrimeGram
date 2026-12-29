@@ -103,6 +103,10 @@ static NSArray<NSString *> *SPKFlexCandidatePaths(void) {
     SPKAppendFlexPath(paths, @"/var/jb/Library/MobileSubstrate/DynamicLibraries/libFLEX.dylib");
     SPKAppendFlexPath(paths, @"/Library/MobileSubstrate/DynamicLibraries/libFLEX.dylib");
 
+    // Where the deb of PrimeGram puts it.
+    SPKAppendFlexPath(paths, @"/var/jb/Library/Application Support/Sparkle.bundle/libFLEX.dylib");
+    SPKAppendFlexPath(paths, @"/Library/Application Support/Sparkle.bundle/libFLEX.dylib");
+
     return paths;
 }
 
@@ -184,7 +188,7 @@ static BOOL SPKFlexShouldSuppressDuplicateShow(NSString *trigger) {
 
 static void SPKFlexShowMissingPill(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        NSString *subtitle = @"Rebuild with --with-flex";
+        NSString *subtitle = @"Missing from this build";
         if (sSPKFlexLoadError.length > 0 && ![sSPKFlexLoadError isEqualToString:@"libFLEX.dylib was not bundled"]) {
             subtitle = sSPKFlexLoadError;
         }

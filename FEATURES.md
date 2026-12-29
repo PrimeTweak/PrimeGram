@@ -246,7 +246,7 @@ Compares the followers and the following lists of an account, saved on the phone
 - **Open settings at launch**, **Passcode lock**
 - **Per-account settings** **(restart)**: each Instagram account has its own
 - **Fix duplicate notifications**: on sideloaded installs
-- **FLEX**: **Three-finger hold**, **App launch**, **Coming back**, **Open FLEX now**. Only in a build that includes it
+- **FLEX**: **Three-finger hold**, **App launch**, **Coming back**, **Open FLEX now**
 - **Safe mode**: turns the features off after several crashes at launch; a tap brings them back
 
 ## Storage & backup

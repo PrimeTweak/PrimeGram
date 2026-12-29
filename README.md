@@ -212,7 +212,7 @@ The essentials, in the order of the settings. [`FEATURES.md`](FEATURES.md) lists
 <tbody><tr><td nowrap><img src="images/icons/account.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><img align="right" src="images/icon.png" alt="" width="5000" height="0"><b>Per-account settings</b><br>Each Instagram account has its own.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/lock.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Passcode lock</b><br>Asks for a passcode before PrimeGram opens.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/shield.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Safe mode</b><br>Turns the features off after several crashes at launch. A tap brings them back.</td></tr></tbody>
-<tbody><tr><td nowrap><img src="images/icons/flex.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>FLEX</b><br>A developer tool that inspects what is on screen. Only in a build that includes it.</td></tr></tbody>
+<tbody><tr><td nowrap><img src="images/icons/flex.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>FLEX</b><br>A developer tool that inspects what is on screen.</td></tr></tbody>
 </table>
 
 ### Storage & backup

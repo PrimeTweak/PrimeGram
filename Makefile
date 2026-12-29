@@ -44,3 +44,4 @@ after-stage::
 		done; \
 		ldid -S "$$fw/$$name"; \
 	done
+	@cp -a modules/FLEXing/libflex/.theos/obj/libFLEX.dylib $(THEOS_STAGING_DIR)/Library/Application\ Support/Sparkle.bundle/

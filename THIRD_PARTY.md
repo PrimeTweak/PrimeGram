@@ -76,7 +76,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## FLEXing
 
-[FLEXing](https://github.com/SoCuul/FLEXing) by Tanner Bennett and SoCuul. The FLEX explorer, only in a build that includes it. Its `Licenses` folder holds the notices of its own parts.
+[FLEXing](https://github.com/SoCuul/FLEXing) by Tanner Bennett and SoCuul. The FLEX explorer. Its `Licenses` folder holds the notices of its own parts.
 
 ```text
 Copyright (c) 2016, Tanner Bennett

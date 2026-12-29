@@ -8,10 +8,6 @@ on:
         description: "Decrypted Instagram IPA link"
         type: string
         required: true
-      flex:
-        description: "Include FLEX explorer"
-        type: boolean
-        default: false
       sidestore:
         description: "Build for SideStore"
         type: boolean
@@ -35,7 +31,6 @@ jobs:
       run:
         shell: bash
     env:
-      FLEX: ${{ inputs.flex }}
       SIDESTORE: ${{ inputs.sidestore }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       THEOS: ${{ github.workspace }}/theos
@@ -158,10 +153,7 @@ jobs:
 
       - name: Build dylib
         working-directory: main
-        run: |
-          flags=(--release --buildonly --dev)
-          if [ "$FLEX" = "true" ]; then flags+=(--flex); fi
-          ./build.sh ipa "${flags[@]}"
+        run: ./build.sh ipa --release --buildonly --dev
 
       - name: Install cyan
         run: |
@@ -180,7 +172,6 @@ jobs:
           BUNDLE_ID: ${{ inputs.bundle_id }}
         run: |
           flags=(--release --prebuilt --dev)
-          if [ "$FLEX" = "true" ]; then flags+=(--flex); fi
           if [ "$SIDESTORE" = "true" ]; then flags+=(--sidestore); fi
           if [ -n "$BUNDLE_ID" ]; then flags+=(--bundle-id "$BUNDLE_ID"); fi
           ./build.sh ipa "${flags[@]}"
@@ -189,7 +180,6 @@ jobs:
         working-directory: main
         run: |
           suffix="-debug"
-          if [ "$FLEX" = "true" ]; then suffix+="-flex"; fi
           if [ "$SIDESTORE" = "true" ]; then suffix+="-sidestore"; fi
 
           dist="$GITHUB_WORKSPACE/dist"
@@ -220,11 +210,7 @@ jobs:
           [ -n "$app" ] || fail "The IPA has no app."
           grep -qE '/Sparkle\.dylib$' <<< "$entries" || fail "Sparkle.dylib is missing from the IPA."
           grep -qF "${app}Frameworks/ffmpegkit.framework/" <<< "$entries" || fail "FFmpegKit is missing from the IPA."
-          if [ "$FLEX" = "true" ]; then
-            grep -qE '/libFLEX\.dylib$' <<< "$entries" || fail "libFLEX.dylib is missing from the IPA."
-          elif grep -qE '/libFLEX\.dylib$' <<< "$entries"; then
-            fail "libFLEX.dylib is in an IPA built without FLEX."
-          fi
+          grep -qE '/libFLEX\.dylib$' <<< "$entries" || fail "libFLEX.dylib is missing from the IPA."
           if [ "$SIDESTORE" = "true" ] && grep -qE '\.appex/' <<< "$entries"; then
             fail "A SideStore IPA must have no app extension."
           fi
@@ -273,8 +259,7 @@ jobs:
           echo "::endgroup::"
           echo "::group::Build outputs"
           ls -la main/packages "$GITHUB_WORKSPACE/dist"
-          find main/.theos/obj main/modules/SPKSideloadFix/.theos/obj main/modules/FLEXing/libflex/.theos/obj \
-            -maxdepth 2 -name '*.dylib'
+          find main -path '*/.theos/obj/*' -name '*.dylib'
           ls main/modules/ffmpegkit
           echo "::endgroup::"
           df -h "$GITHUB_WORKSPACE" | tail -n 1

@@ -68,10 +68,13 @@ ensure_flexing_submodule() {
     fi
 }
 
+# Builds libFLEX.dylib for a package scheme: rootless, or empty for rootful. On the command
+# line, because the Makefile of FLEXing sets its own.
 build_flex_library() {
+    local scheme="$1"
     echo -e '\033[1m\033[32mBuilding libFLEX.dylib...\033[0m'
     make -C "$ROOT_DIR/modules/FLEXing/libflex" clean
-    make -C "$ROOT_DIR/modules/FLEXing/libflex" DEBUG=0 FINALPACKAGE=1
+    make -C "$ROOT_DIR/modules/FLEXing/libflex" DEBUG=0 FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="$scheme"
 }
 
 build_sideload_fix_library() {
@@ -400,6 +403,7 @@ then
             --release)
                 OPT_INJECT=1
                 OPT_FFMPEG=1
+                OPT_FLEX=1
                 OPT_PATCH=1
                 ;;
             --inject) OPT_INJECT=1 ;;
@@ -410,6 +414,7 @@ then
             --sidestore)
                 OPT_INJECT=1
                 OPT_FFMPEG=1
+                OPT_FLEX=1
                 OPT_PATCH=1
                 OPT_STRIP_EXTENSIONS=1
                 OPT_SIDESTORE=1
@@ -487,7 +492,7 @@ then
             make $MAKEARGS
         fi
         if [ "$OPT_FLEX" -eq 1 ]; then
-            build_flex_library
+            build_flex_library rootless
         fi
         if [ "$OPT_PATCH" -eq 1 ]; then
             build_sideload_fix_library
@@ -597,6 +602,9 @@ then
     make clean
     rm -rf .theos
 
+    ensure_flexing_submodule
+    build_flex_library rootless
+
     echo -e '\033[1m\033[32mBuilding PrimeGram for rootless\033[0m'
 
     # On the command line, because the Theos settings file replaces an exported value.
@@ -613,6 +621,9 @@ then
 
     make clean
     rm -rf .theos
+
+    ensure_flexing_submodule
+    build_flex_library ""
 
     echo -e '\033[1m\033[32mBuilding PrimeGram for rootful\033[0m'
 
@@ -636,7 +647,7 @@ else
     echo '  ipa      - Build a patched IPA'
     echo
     echo 'When building an IPA, use at least one of the following flags:'
-    echo '  --release         equivalent to --inject --ffmpeg --patch'
+    echo '  --release         equivalent to --inject --ffmpeg --flex --patch'
     echo '  --inject          include Sparkle.dylib'
     echo '  --ffmpeg          include FFmpegKit frameworks'
     echo '  --flex            include libFLEX.dylib'
@@ -650,7 +661,6 @@ else
     echo
     echo 'Examples:'
     echo '    ./build.sh ipa --release'
-    echo '    ./build.sh ipa --release --flex'
     echo '    ./build.sh ipa --sidestore'
     echo '    ./build.sh ipa --ffmpeg    (FFmpeg in IPA only)'
     echo
