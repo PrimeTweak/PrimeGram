@@ -5,6 +5,8 @@
 #import <substrate.h>
 
 #import "../../AssetUtils.h"
+#import "../../Shared/ActionButton/ActionButtonCore.h"
+#import "../../Shared/ActionButton/SPKActionDescriptor.h"
 #import "../../Shared/Audio/SPKAudioDownloadCoordinator.h"
 #import "../../Shared/Audio/SPKAudioItem.h"
 #import "../../Shared/Gallery/SPKGallerySaveMetadata.h"
@@ -12,7 +14,7 @@
 #import "../../Shared/UI/SPKSheet.h"
 #import "../../Utils.h"
 
-// Adds "Copy text" and "Save audio" to the menu of a note. Instagram offers no way to add rows
+// Adds "Copy text" and "Audio" to the menu of a note. Instagram offers no way to add rows
 // to this menu, so they are added to it on screen.
 
 #pragma mark - Reflection helpers
@@ -201,17 +203,17 @@ static void SPKNotesPresentAudioActions(NSArray *audioCandidates, id noteModel,
     metadata.sourceMediaURLString = item.sourceURLString ?: item.url.absoluteString;
 
     UIViewController *host = presenter ?: topMostController();
-    SPKSetting * (^action)(NSString *, NSString *, SPKAudioAction, NSString *) = ^SPKSetting *(NSString *title, NSString *iconName, SPKAudioAction audioAction, NSString *banner) {
-        return SPKSheetAction(title, SPKSettingsIcon(iconName), ^{
+    SPKSetting * (^action)(NSString *, SPKAudioAction, NSString *) = ^SPKSetting *(NSString *identifier, SPKAudioAction audioAction, NSString *banner) {
+        return SPKSheetAction(SPKActionButtonTitleForIdentifier(identifier), SPKSettingsIcon(SPKActionDescriptorIconName(identifier)), ^{
             [SPKAudioDownloadCoordinator performAction:audioAction item:item presenter:host sourceView:sourceView metadata:metadata notificationIdentifier:banner];
         });
     };
-    SPKPresentActionSheet(host, @"Note audio", @[
-        action(@"Save to Files", @"folder", SPKAudioActionSaveToFiles, kSPKNotificationDownloadAudio),
-        action(@"Save to Gallery", @"sparkle_gallery", SPKAudioActionConvertAndSaveToGallery, kSPKNotificationDownloadAudioGallery),
-        action(@"Share", @"share", SPKAudioActionConvertAndShare, kSPKNotificationDownloadAudioShare),
-        action(@"Play", @"play", SPKAudioActionPlay, kSPKNotificationPlayAudio),
-        action(@"Copy link", @"link", SPKAudioActionCopyURL, kSPKNotificationCopyAudioURL)
+    SPKPresentActionSheet(host, @"Audio", @[
+        action(kSPKActionDownloadAudio, SPKAudioActionSaveToFiles, kSPKNotificationDownloadAudio),
+        action(kSPKActionDownloadAudioShare, SPKAudioActionConvertAndShare, kSPKNotificationDownloadAudioShare),
+        action(kSPKActionDownloadAudioGallery, SPKAudioActionConvertAndSaveToGallery, kSPKNotificationDownloadAudioGallery),
+        action(kSPKActionPlayAudio, SPKAudioActionPlay, kSPKNotificationPlayAudio),
+        action(kSPKActionCopyAudioURL, SPKAudioActionCopyURL, kSPKNotificationCopyAudioURL)
     ]);
 }
 
@@ -235,7 +237,7 @@ static void SPKNotesBuildActionLists(id trayViewModel, NSMutableArray<NSString *
     if (audioCandidates) {
         NSArray *capturedAudio = audioCandidates;
         id capturedNote = noteModel;
-        [titles addObject:@"Save audio"];
+        [titles addObject:@"Audio"];
         [handlers addObject:[^{
                       SPKNotesPresentAudioActions(capturedAudio, capturedNote, topMostController(), nil);
                   } copy]];

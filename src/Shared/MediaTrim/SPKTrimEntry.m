@@ -260,7 +260,7 @@
     config.doneOptions = @[
         [SPKTrimDoneOption optionWithTitle:@"Save to Photos"
                                 identifier:@"photos"
-                                  iconName:@"download"],
+                                  iconName:@"photo"],
         [SPKTrimDoneOption optionWithTitle:@"Share"
                                 identifier:@"share"
                                   iconName:@"share"],

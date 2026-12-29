@@ -1,6 +1,7 @@
 #import "SPKActionButtonMenuPicture.h"
 
 #import "../Shared/ActionButton/SPKActionButtonConfiguration.h"
+#import "../Shared/ActionButton/SPKActionDescriptor.h"
 #import "../Utils.h"
 #import "SPKSettingsPicture.h"
 
@@ -36,7 +37,7 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
 
 - (BOOL)looksLike:(SPKActionMenuLine *)line {
     NSString *(^look)(SPKActionMenuLine *) = ^NSString *(SPKActionMenuLine *drawn) {
-        return [NSString stringWithFormat:@"%ld|%@|%@|%@|%@|%d", (long)drawn.kind, drawn.identifier, drawn.title, drawn.iconName, drawn.detail, drawn.pale];
+        return [NSString stringWithFormat:@"%ld|%@|%@|%@|%@|%d|%d", (long)drawn.kind, drawn.identifier, drawn.title, drawn.iconName, drawn.detail, drawn.hasChoices, drawn.pale];
     };
     return [look(self) isEqualToString:look(line)];
 }
@@ -71,7 +72,7 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
         NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObjects:icon, title, SPKPictureSpacer(), detail, nil];
         if (!adds) {
             SPKPictureSign *sign = [SPKPictureSign new];
-            [sign showHidden:NO options:line.kind != SPKActionMenuLineAction];
+            [sign showHidden:NO options:line.kind != SPKActionMenuLineAction || line.hasChoices];
             [views addObject:sign];
         }
         UIStackView *row = SPKPictureRow(views, 10.0);
@@ -116,6 +117,69 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
 
 @end
 
+#pragma mark - Circles
+
+// The icons at the top of the menu, edited together.
+@interface SPKActionMenuCirclesView : UIControl
+- (instancetype)initWithActions:(NSArray<NSString *> *)actions;
+@end
+
+@implementation SPKActionMenuCirclesView
+
+- (instancetype)initWithActions:(NSArray<NSString *> *)actions {
+    if ((self = [super initWithFrame:CGRectZero])) {
+        NSMutableArray<UIView *> *columns = [NSMutableArray array];
+        NSMutableArray<NSString *> *names = [NSMutableArray array];
+        for (NSString *identifier in actions) {
+            [columns addObject:[self columnOfAction:identifier]];
+            [names addObject:SPKActionMenuCircleTitle(identifier)];
+        }
+        UIView *icons = nil;
+        if (columns.count > 0) {
+            UIStackView *circles = SPKPictureRow(columns, 0.0);
+            circles.distribution = UIStackViewDistributionFillEqually;
+            icons = circles;
+        } else {
+            icons = SPKPictureLabel(@"Quick actions", [UIFont systemFontOfSize:16.0], [SPKUtils SPKColor_InstagramPrimaryText]);
+            icons.alpha = 0.35;
+        }
+        SPKPictureSign *sign = [SPKPictureSign new];
+        [sign showHidden:NO options:YES];
+        UIStackView *row = SPKPictureRow(@[ icons, sign ], 4.0);
+        row.userInteractionEnabled = NO;
+        SPKPicturePlace(row, self, 0.0, columns.count > 0 ? 6.0 : 14.0, 0.0, 10.0);
+
+        UIView *separator = [UIView new];
+        separator.backgroundColor = [[SPKUtils SPKColor_InstagramSeparator] colorWithAlphaComponent:0.6];
+        SPKPicturePlace(separator, self, SPKPictureFree, 0.0, 0.0, 0.0);
+        SPKPictureSize(separator, SPKPictureFree, 1.0);
+
+        self.isAccessibilityElement = YES;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+        self.accessibilityLabel = @"Quick actions";
+        self.accessibilityValue = [names componentsJoinedByString:@", "];
+    }
+    return self;
+}
+
+- (UIView *)columnOfAction:(NSString *)identifier {
+    UIView *circle = [UIView new];
+    circle.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
+    circle.layer.cornerRadius = kSPKMenuPictureCircleSide / 2.0;
+    SPKPictureSize(circle, kSPKMenuPictureCircleSide, kSPKMenuPictureCircleSide);
+    CGFloat margin = (kSPKMenuPictureCircleSide - kSPKMenuPictureLineIconSide) / 2.0;
+    SPKPicturePlace(SPKPictureIcon(SPKActionDescriptorIconName(identifier), kSPKMenuPictureLineIconSide), circle, margin, margin, margin, margin);
+    UILabel *title = SPKPictureLabel(SPKActionMenuCircleTitle(identifier), [UIFont systemFontOfSize:12.0], [SPKUtils SPKColor_InstagramPrimaryText]);
+    return SPKPictureColumn(@[ circle, title ], 4.0, UIStackViewAlignmentCenter);
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.backgroundColor = highlighted ? [SPKUtils SPKColor_InstagramPressedBackground] : UIColor.clearColor;
+}
+
+@end
+
 #pragma mark - Picture
 
 @implementation SPKActionButtonMenuPicture {
@@ -123,7 +187,7 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
     UIView *_canvas;
     UIView *_menu;
     UILabel *_caption;
-    UIView *_circles;
+    SPKActionMenuCirclesView *_circles;
     NSArray<NSString *> *_circleActions;
     NSMutableArray<SPKActionMenuLineView *> *_lineViews;
     // The line being moved, its place before that, and where the finger holds it.
@@ -158,7 +222,7 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
         _caption.textAlignment = NSTextAlignmentCenter;
         _caption.adjustsFontSizeToFitWidth = YES;
         _caption.minimumScaleFactor = 0.8;
-        _caption.accessibilityLabel = @"Tap a line to edit it. Hold it to move it.";
+        _caption.accessibilityLabel = @"Tap a line or the icons at the top to edit them. Hold a line to move it.";
         [self addSubview:_caption];
         [self applyAppearance];
     }
@@ -276,36 +340,20 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
 
 - (void)drawCircles:(NSArray<NSString *> *)actions {
     [_circles removeFromSuperview];
-    _circles = nil;
     _circleActions = [actions copy];
-    [self setNeedsLayout];
-    if (actions.count == 0)
-        return;
-    NSMutableArray<UIView *> *columns = [NSMutableArray array];
-    for (NSString *identifier in actions) {
-        UIView *circle = [UIView new];
-        circle.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryBackground];
-        circle.layer.cornerRadius = kSPKMenuPictureCircleSide / 2.0;
-        SPKPictureSize(circle, kSPKMenuPictureCircleSide, kSPKMenuPictureCircleSide);
-        CGFloat margin = (kSPKMenuPictureCircleSide - kSPKMenuPictureLineIconSide) / 2.0;
-        SPKPicturePlace(SPKPictureIcon(SPKActionMenuCircleIconName(identifier), kSPKMenuPictureLineIconSide), circle, margin, margin, margin, margin);
-        UILabel *title = SPKPictureLabel(SPKActionMenuCircleTitle(identifier), [UIFont systemFontOfSize:12.0], [SPKUtils SPKColor_InstagramPrimaryText]);
-        [columns addObject:SPKPictureColumn(@[ circle, title ], 4.0, UIStackViewAlignmentCenter)];
-    }
-    UIStackView *row = SPKPictureRow(columns, 0.0);
-    row.distribution = UIStackViewDistributionFillEqually;
-    _circles = [UIView new];
-    SPKPicturePlace(row, _circles, 0.0, 6.0, 0.0, 6.0);
-    UIView *separator = [UIView new];
-    separator.backgroundColor = [[SPKUtils SPKColor_InstagramSeparator] colorWithAlphaComponent:0.6];
-    SPKPicturePlace(separator, _circles, SPKPictureFree, 0.0, 0.0, 0.0);
-    SPKPictureSize(separator, SPKPictureFree, 1.0);
+    _circles = [[SPKActionMenuCirclesView alloc] initWithActions:actions];
+    [_circles addTarget:self action:@selector(circlesTapped) forControlEvents:UIControlEventTouchUpInside];
     [_menu addSubview:_circles];
+    [self setNeedsLayout];
+}
+
+- (CGFloat)circlesHeight {
+    return _circleActions.count > 0 ? kSPKMenuPictureCirclesHeight : kSPKMenuPictureLineHeight;
 }
 
 // Where the first line starts.
 - (CGFloat)linesTop {
-    return kSPKMenuPictureMenuPadding + (_circles ? kSPKMenuPictureCirclesHeight : 0.0);
+    return kSPKMenuPictureMenuPadding + [self circlesHeight];
 }
 
 - (CGFloat)menuHeight {
@@ -333,7 +381,7 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
 
 - (void)placeLines {
     CGFloat width = CGRectGetWidth(_menu.bounds), top = [self linesTop];
-    _circles.frame = CGRectMake(0.0, kSPKMenuPictureMenuPadding, width, kSPKMenuPictureCirclesHeight);
+    _circles.frame = CGRectMake(0.0, kSPKMenuPictureMenuPadding, width, [self circlesHeight]);
     [_lineViews enumerateObjectsUsingBlock:^(SPKActionMenuLineView *view, NSUInteger index, __unused BOOL *stop) {
         view.showsSeparator = index + 1 < self->_lineViews.count;
         if (view == self->_moving)
@@ -341,6 +389,11 @@ static NSTimeInterval const kSPKMenuPictureHoldDuration = 0.3;
         view.bounds = CGRectMake(0.0, 0.0, width, kSPKMenuPictureLineHeight);
         view.center = CGPointMake(width / 2.0, top + (index + 0.5) * kSPKMenuPictureLineHeight);
     }];
+}
+
+- (void)circlesTapped {
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self.delegate menuPictureDidTapCircles:self];
 }
 
 - (void)lineTapped:(SPKActionMenuLineView *)view {

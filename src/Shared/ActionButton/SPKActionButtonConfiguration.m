@@ -17,15 +17,25 @@ static NSArray<NSString *> *SPKFilteredUniqueActionArray(NSArray *values, NSArra
     return SPKFilteredActionArray(values, supported);
 }
 
+NSString *const kSPKActionMenuQuickSectionIdentifier = @"quick";
 NSString *const kSPKActionMenuTopLevelSectionIdentifier = @"menu";
 NSString *const kSPKActionMenuBulkSectionIdentifier = @"bulk";
 
 // The version of the saved menu, so an older one is converted once.
 static NSString *const kSPKActionConfigModelVersionKey = @"model_version";
-static const NSInteger kSPKActionConfigModelVersion = 2;
+static const NSInteger kSPKActionConfigFirstLevelVersion = 2;  // the first one with a first level
+static const NSInteger kSPKActionConfigModelVersion = 3;       // each action has a single place
+
+NSUInteger const SPKActionMenuMaxCircles = 4;
+
+static NSArray<NSString *> *SPKActionMenuDefaultCircleActions(void) {
+    return @[ kSPKActionDownloadLibrary, kSPKActionDownloadGallery, kSPKActionDownloadShare, kSPKActionCopyDownloadLink ];
+}
 
 NSArray<NSString *> *SPKActionMenuCircleActions(void) {
-    return @[ kSPKActionDownloadLibrary, kSPKActionDownloadGallery, kSPKActionDownloadShare, kSPKActionCopyDownloadLink ];
+    return [SPKActionMenuDefaultCircleActions() arrayByAddingObjectsFromArray:@[
+        kSPKActionCopyMedia, kSPKActionCopyCaption, kSPKActionEditSave, kSPKActionTrimSave, kSPKActionExpand
+    ]];
 }
 
 NSString *SPKActionMenuCircleTitle(NSString *identifier) {
@@ -33,12 +43,21 @@ NSString *SPKActionMenuCircleTitle(NSString *identifier) {
         kSPKActionDownloadLibrary : @"Photos",
         kSPKActionDownloadGallery : @"Gallery",
         kSPKActionDownloadShare : @"Share",
-        kSPKActionCopyDownloadLink : @"Link"
+        kSPKActionCopyDownloadLink : @"Link",
+        kSPKActionCopyMedia : @"Copy",
+        kSPKActionCopyCaption : @"Caption",
+        kSPKActionEditSave : @"Edit",
+        kSPKActionTrimSave : @"Trim",
+        kSPKActionExpand : @"Expand",
+        kSPKActionDownloadAllLibrary : @"Photos",
+        kSPKActionDownloadAllGallery : @"Gallery",
+        kSPKActionDownloadAllShare : @"Share",
+        kSPKActionDownloadAllLinks : @"Link"
     }[identifier] ?: @"";
 }
 
-NSString *SPKActionMenuCircleIconName(NSString *identifier) {
-    return [identifier isEqualToString:kSPKActionDownloadLibrary] ? @"photo" : SPKActionDescriptorIconName(identifier);
+BOOL SPKActionMenuBulkActionIsCircle(NSString *identifier) {
+    return SPKActionMenuCircleTitle(identifier).length > 0;
 }
 
 NSString *SPKActionButtonTopicKeyForSource(SPKActionButtonSource source) {
@@ -219,115 +238,71 @@ static NSString *SPKBulkAllIdentifierForBaseAction(NSString *identifier) {
     return nil;
 }
 
-// For each action on one photo, the one for several, in the same order.
-static NSArray<NSString *> *SPKDerivedBulkActionsForSource(SPKActionButtonSource source, NSArray<NSString *> *supportedBulk) {
-    if (supportedBulk.count == 0)
-        return @[];
-    SPKActionButtonConfiguration *configuration =
-        [SPKActionButtonConfiguration configurationForSource:source
-                                                  topicTitle:SPKActionButtonTopicTitleForSource(source)
-                                            supportedActions:SPKActionButtonSupportedActionsForSource(source)
-                                             defaultSections:SPKActionButtonDefaultSectionsForSource(source)];
-    NSMutableOrderedSet<NSString *> *result = [NSMutableOrderedSet orderedSet];
-    for (SPKActionMenuSection *section in [configuration visibleSections]) {
-        for (NSString *identifier in section.actions) {
-            NSString *bulk = SPKBulkAllIdentifierForBaseAction(identifier);
-            if (bulk && [supportedBulk containsObject:bulk]) {
-                [result addObject:bulk];
-            }
-        }
-    }
-    return result.array;
+// A part of the menu, with the actions this page has.
+static SPKActionMenuSection *SPKMenuPart(NSString *identifier, NSString *title, NSString *iconName, BOOL collapsible, NSArray<NSString *> *actions, SPKActionButtonSource source) {
+    return [SPKActionMenuSection sectionWithIdentifier:identifier title:title iconName:iconName collapsible:collapsible actions:SPKFilteredActionArray(actions, SPKActionButtonSupportedActionsForSource(source))];
 }
 
-NSArray<NSString *> *SPKActionButtonConfiguredBulkDownloadActionsForSource(SPKActionButtonSource source) {
-    return SPKDerivedBulkActionsForSource(source, SPKActionButtonBulkDownloadSupportedActionsForSource(source));
+static SPKActionMenuSection *SPKQuickPart(NSArray<NSString *> *actions, SPKActionButtonSource source) {
+    return SPKMenuPart(kSPKActionMenuQuickSectionIdentifier, @"Quick actions", @"action", NO, actions, source);
 }
 
-NSArray<NSString *> *SPKActionButtonConfiguredBulkCopyActionsForSource(SPKActionButtonSource source) {
-    return SPKDerivedBulkActionsForSource(source, SPKActionButtonBulkCopySupportedActionsForSource(source));
+static SPKActionMenuSection *SPKFirstLevelPart(NSArray<NSString *> *actions, SPKActionButtonSource source) {
+    return SPKMenuPart(kSPKActionMenuTopLevelSectionIdentifier, @"Menu", @"action", NO, actions, source);
 }
 
-NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActionButtonSource source) {
-    NSMutableArray<SPKActionMenuSection *> *sections = [NSMutableArray array];
-    NSArray<NSString *> *downloadActions = @[
-        kSPKActionDownloadLibrary,
-        kSPKActionDownloadShare,
-        kSPKActionDownloadGallery,
-        kSPKActionEditSave,
-        kSPKActionTrimSave
+static SPKActionMenuSection *SPKAudioPart(SPKActionButtonSource source) {
+    return SPKMenuPart(@"audio", @"Audio", @"audio_upload", YES, @[ kSPKActionDownloadAudio, kSPKActionDownloadAudioShare, kSPKActionDownloadAudioGallery, kSPKActionPlayAudio, kSPKActionCopyAudioURL ], source);
+}
+
+// The actions about a person, a chat or a story, before what closes "More".
+static SPKActionMenuSection *SPKMorePart(NSArray<NSString *> *first, NSArray<NSString *> *last, SPKActionButtonSource source) {
+    NSArray<NSString *> *actions = @[
+        kSPKActionStoryMentionsSheet, kSPKActionToggleStorySeenUserRule, kSPKActionToggleStoryAutoSaveUserRule,
+        kSPKActionDeletedMessagesLog, kSPKActionToggleDirectAutoSaveThreadRule,
+        kSPKActionToggleProfileStorySeenUserRule, kSPKActionToggleProfileMessagesSeenUserRule,
+        kSPKActionToggleInstantsAutoSaveUserRule
     ];
-    NSArray<NSString *> *audioActions = (source == SPKActionButtonSourceFeed ||
-                                         source == SPKActionButtonSourceReels ||
-                                         source == SPKActionButtonSourceStories ||
-                                         source == SPKActionButtonSourceDirect)
-                                            ? @[
-                                                  kSPKActionDownloadAudio,
-                                                  kSPKActionDownloadAudioShare,
-                                                  kSPKActionDownloadAudioGallery,
-                                                  kSPKActionPlayAudio,
-                                                  kSPKActionCopyAudioURL
-                                              ]
-                                            : @[];
-    // Zoom: open and view the cover. A profile has no cover.
-    NSArray<NSString *> *zoomActions = (source == SPKActionButtonSourceProfile)
-                                           ? @[ kSPKActionExpand ]
-                                           : @[ kSPKActionExpand, kSPKActionViewThumbnail ];
-    NSArray<NSString *> *copyActions = (source == SPKActionButtonSourceProfile)
-                                           ? @[ kSPKActionCopyDownloadLink, kSPKActionCopyMedia, kSPKActionProfileCopyInfo ]
-                                           : ((source == SPKActionButtonSourceFeed || source == SPKActionButtonSourceReels)
-                                                  ? @[ kSPKActionCopyDownloadLink, kSPKActionCopyMedia, kSPKActionCopyCaption ]
-                                                  : ((source == SPKActionButtonSourceStories)
-                                                         ? @[ kSPKActionCopyLink, kSPKActionCopyDownloadLink, kSPKActionCopyMedia ]
-                                                         : @[ kSPKActionCopyDownloadLink, kSPKActionCopyMedia ]));
-    NSArray<NSString *> *moreActions;
-    if (source == SPKActionButtonSourceFeed || source == SPKActionButtonSourceReels) {
-        moreActions = @[ kSPKActionRepost, kSPKActionOpenTopicSettings ];
-    } else if (source == SPKActionButtonSourceStories) {
-        moreActions = @[ kSPKActionStoryMentionsSheet, kSPKActionToggleStorySeenUserRule, kSPKActionToggleStoryAutoSaveUserRule, kSPKActionOpenTopicSettings ];
-    } else if (source == SPKActionButtonSourceDirect) {
-        moreActions = @[ kSPKActionDeletedMessagesLog, kSPKActionToggleDirectAutoSaveThreadRule, kSPKActionOpenTopicSettings ];
-    } else if (source == SPKActionButtonSourceProfile) {
-        moreActions = @[ kSPKActionToggleProfileStorySeenUserRule, kSPKActionToggleProfileMessagesSeenUserRule, kSPKActionOpenTopicSettings ];
-    } else if (source == SPKActionButtonSourceInstants) {
-        moreActions = @[ kSPKActionToggleInstantsAutoSaveUserRule, kSPKActionOpenTopicSettings ];
-    } else {
-        moreActions = @[ kSPKActionOpenTopicSettings ];
-    }
+    actions = [[first arrayByAddingObjectsFromArray:actions] arrayByAddingObjectsFromArray:last];
+    return SPKMenuPart(@"more", @"More", @"more", YES, actions, source);
+}
 
-    // The most used first: Download, Copy, More, then Audio and Zoom.
-    [sections addObject:[SPKActionMenuSection sectionWithIdentifier:@"download"
-                                                              title:@"Download"
-                                                           iconName:@"download"
-                                                        collapsible:YES
-                                                            actions:downloadActions]];
-    [sections addObject:[SPKActionMenuSection sectionWithIdentifier:@"copy"
-                                                              title:@"Copy"
-                                                           iconName:@"copy"
-                                                        collapsible:YES
-                                                            actions:copyActions]];
-    if (moreActions.count > 0) {
-        [sections addObject:[SPKActionMenuSection sectionWithIdentifier:@"more"
-                                                                  title:@"More"
-                                                               iconName:@"more"
-                                                            collapsible:YES
-                                                                actions:moreActions]];
+static NSArray<SPKActionMenuSection *> *SPKMenuWithoutEmptyParts(NSArray<SPKActionMenuSection *> *parts) {
+    return [parts filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SPKActionMenuSection *part, __unused NSDictionary *bindings) {
+                      return !part.collapsible || part.actions.count > 0;
+                  }]];
+}
+
+// The icons, then the actions on a line of their own, then the submenus. Repost is only in "Add",
+// since Instagram already has its button on the post.
+NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActionButtonSource source) {
+    NSMutableArray<NSString *> *lines = [@[ kSPKActionEditSave, kSPKActionTrimSave, kSPKActionExpand ] mutableCopy];
+    SPKActionMenuSection *copies = SPKMenuPart(@"copy", @"Copy", @"copy", YES, @[ kSPKActionCopyLink, kSPKActionCopyMedia, kSPKActionCopyCaption ], source);
+    // Not a submenu for a single action.
+    if (copies.actions.count == 1) {
+        [lines addObjectsFromArray:copies.actions];
+        [copies.actions removeAllObjects];
     }
-    if (audioActions.count > 0) {
-        [sections addObject:[SPKActionMenuSection sectionWithIdentifier:@"audio"
-                                                                  title:@"Audio"
-                                                               iconName:@"audio_upload"
-                                                            collapsible:YES
-                                                                actions:audioActions]];
-    }
-    if (zoomActions.count > 0) {
-        [sections addObject:[SPKActionMenuSection sectionWithIdentifier:@"zoom"
-                                                                  title:@"Zoom"
-                                                               iconName:@"zoom"
-                                                            collapsible:YES
-                                                                actions:zoomActions]];
-    }
-    return sections;
+    [lines addObject:kSPKActionProfileCopyInfo];
+    return SPKMenuWithoutEmptyParts(@[
+        SPKQuickPart(SPKActionMenuDefaultCircleActions(), source),
+        SPKFirstLevelPart(lines, source),
+        copies,
+        SPKAudioPart(source),
+        SPKMorePart(@[], @[ kSPKActionViewThumbnail, kSPKActionOpenTopicSettings ], source)
+    ]);
+}
+
+// The default menu of version 2, to know the saved ones nobody changed.
+static NSArray<SPKActionMenuSection *> *SPKFormerDefaultSectionsForSource(SPKActionButtonSource source) {
+    return SPKMenuWithoutEmptyParts(@[
+        SPKFirstLevelPart(@[], source),
+        SPKMenuPart(@"download", @"Download", @"download", YES, @[ kSPKActionDownloadLibrary, kSPKActionDownloadShare, kSPKActionDownloadGallery, kSPKActionEditSave, kSPKActionTrimSave ], source),
+        SPKMenuPart(@"copy", @"Copy", @"copy", YES, @[ kSPKActionCopyLink, kSPKActionCopyDownloadLink, kSPKActionCopyMedia, kSPKActionCopyCaption, kSPKActionProfileCopyInfo ], source),
+        SPKMorePart(@[ kSPKActionRepost ], @[ kSPKActionOpenTopicSettings ], source),
+        SPKAudioPart(source),
+        SPKMenuPart(@"zoom", @"Zoom", @"zoom", YES, @[ kSPKActionExpand, kSPKActionViewThumbnail ], source)
+    ]);
 }
 
 @implementation SPKActionButtonConfiguration
@@ -355,14 +330,14 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
                 [configuration.sections addObject:section];
         }
         [configuration.disabledActions addObjectsFromArray:SPKFilteredActionArray(stored[@"disabled_actions"], configuration.supportedActions)];
-        [configuration.unassignedActions addObjectsFromArray:SPKFilteredActionArray(stored[@"unassigned_actions"], configuration.supportedActions)];
         for (id value in ([stored[@"excluded_bulk_actions"] isKindOfClass:[NSArray class]] ? stored[@"excluded_bulk_actions"] : @[])) {
             if ([value isKindOfClass:[NSString class]] && ![configuration.excludedBulkActions containsObject:value])
                 [configuration.excludedBulkActions addObject:value];
         }
     }
 
-    if (configuration.sections.count == 0) {
+    BOOL isSavedMenu = configuration.sections.count > 0;
+    if (!isSavedMenu) {
         for (SPKActionMenuSection *section in (defaultSections.count > 0 ? defaultSections : SPKActionButtonDefaultSectionsForSource(source))) {
             [configuration.sections addObject:[section copy]];
         }
@@ -391,8 +366,10 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     }
 
     NSNumber *storedVersion = [stored[kSPKActionConfigModelVersionKey] isKindOfClass:[NSNumber class]] ? stored[kSPKActionConfigModelVersionKey] : nil;
-    if (storedVersion.integerValue < kSPKActionConfigModelVersion)
+    if (isSavedMenu && storedVersion.integerValue < kSPKActionConfigFirstLevelVersion)
         [configuration migrateToConfigureMenuModel];
+    if (isSavedMenu && storedVersion.integerValue < kSPKActionConfigModelVersion)
+        [configuration giveEachActionOnePlace];
 
     [configuration seedBulkSectionIfNeeded];
     [configuration normalize];
@@ -418,14 +395,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
             [risingActions addObjectsFromArray:section.actions];   // this group becomes the first level
     }
 
-    SPKActionMenuSection *top = existingTop;
-    if (!top) {
-        top = [SPKActionMenuSection sectionWithIdentifier:kSPKActionMenuTopLevelSectionIdentifier
-                                                    title:@"Menu"
-                                                 iconName:@"action"
-                                              collapsible:NO
-                                                  actions:@[]];
-    }
+    SPKActionMenuSection *top = existingTop ?: SPKFirstLevelPart(@[], self.source);
     top.collapsible = NO;
     for (NSString *identifier in risingActions) {
         if (![top.actions containsObject:identifier])
@@ -439,13 +409,41 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     self.sections = ordered;
 
     // An action turned off is taken out of the menu.
-    for (NSString *identifier in [self.disabledActions copy]) {
-        for (SPKActionMenuSection *section in self.sections)
-            [section.actions removeObject:identifier];
-        if (![self.unassignedActions containsObject:identifier])
-            [self.unassignedActions addObject:identifier];
-    }
+    for (SPKActionMenuSection *section in self.sections)
+        [section.actions removeObjectsInArray:self.disabledActions];
     [self.disabledActions removeAllObjects];
+}
+
+// Converts the menus where an icon at the top was also in a submenu. A menu nobody changed becomes
+// the new default. In the others the icons leave the submenus, and everything else keeps its place.
+- (void)giveEachActionOnePlace {
+    SPKActionMenuSection *bulk = [self bulkSection];
+    NSMutableArray<SPKActionMenuSection *> *parts = [self.sections mutableCopy];
+    [parts removeObject:bulk];
+    NSArray *former = [SPKFormerDefaultSectionsForSource(self.source) valueForKey:@"dictionaryRepresentation"];
+    if ([[parts valueForKey:@"dictionaryRepresentation"] isEqualToArray:former]) {
+        parts = [SPKActionButtonDefaultSectionsForSource(self.source) mutableCopy];
+    } else {
+        NSMutableArray<NSString *> *icons = [NSMutableArray array];
+        for (NSString *identifier in SPKActionMenuDefaultCircleActions()) {
+            if ([self sectionIdentifierForAction:identifier])
+                [icons addObject:identifier];
+        }
+        for (SPKActionMenuSection *part in [parts copy]) {
+            BOOL hadActions = part.actions.count > 0;
+            [part.actions removeObjectsInArray:icons];
+            if (part.collapsible && hadActions && part.actions.count == 0)
+                [parts removeObject:part];
+        }
+        [parts insertObject:SPKQuickPart(icons, self.source) atIndex:0];
+    }
+    if (bulk) {
+        // Its icons in the same order as the ones at the top, unless that was changed too.
+        if ([bulk.actions isEqualToArray:@[ kSPKActionDownloadAllLibrary, kSPKActionDownloadAllShare, kSPKActionDownloadAllGallery, kSPKActionDownloadAllLinks, kSPKActionDownloadAllClipboard ]])
+            [bulk.actions exchangeObjectAtIndex:1 withObjectAtIndex:2];
+        [parts addObject:bulk];
+    }
+    self.sections = parts;
 }
 
 - (NSString *)configDefaultsKey {
@@ -460,7 +458,6 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     return @{
         @"sections" : sectionDictionaries,
         @"disabled_actions" : [self.disabledActions copy] ?: @[],
-        @"unassigned_actions" : [self.unassignedActions copy] ?: @[],
         @"excluded_bulk_actions" : [self.excludedBulkActions copy] ?: @[],
         kSPKActionConfigModelVersionKey : @(kSPKActionConfigModelVersion)
     };
@@ -515,24 +512,26 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     self.sections = normalizedSections;
     self.disabledActions = [SPKFilteredActionArray(self.disabledActions, supported) mutableCopy];
 
-    // The actions taken out of the menu have a list of their own.
-    NSMutableOrderedSet<NSString *> *unassigned = [NSMutableOrderedSet orderedSetWithArray:SPKFilteredActionArray(self.unassignedActions, supported)];
-    for (NSString *identifier in seen.array) {
-        [unassigned removeObject:identifier];
-    }
-    self.unassignedActions = unassigned.array.mutableCopy;
+    // Every action that is in no part of the menu.
+    self.unassignedActions = [supported mutableCopy];
+    [self.unassignedActions removeObjectsInArray:seen.array];
 }
 
 // MARK: - Parts of the menu
 
+- (SPKActionMenuSection *)quickSection {
+    SPKActionMenuSection *quick = [self sectionWithIdentifier:kSPKActionMenuQuickSectionIdentifier];
+    if (!quick) {
+        quick = SPKQuickPart(@[], self.source);
+        [self.sections insertObject:quick atIndex:0];
+    }
+    return quick;
+}
+
 - (SPKActionMenuSection *)topLevelSection {
     SPKActionMenuSection *top = [self sectionWithIdentifier:kSPKActionMenuTopLevelSectionIdentifier];
     if (!top) {
-        top = [SPKActionMenuSection sectionWithIdentifier:kSPKActionMenuTopLevelSectionIdentifier
-                                                    title:@"Menu"
-                                                 iconName:@"action"
-                                              collapsible:NO
-                                                  actions:@[]];
+        top = SPKFirstLevelPart(@[], self.source);
         [self.sections insertObject:top atIndex:0];
     }
     return top;
@@ -540,12 +539,10 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
 
 - (NSArray<SPKActionMenuSection *> *)submenuSections {
     NSMutableArray<SPKActionMenuSection *> *submenus = [NSMutableArray array];
+    NSArray<NSString *> *others = @[ kSPKActionMenuQuickSectionIdentifier, kSPKActionMenuTopLevelSectionIdentifier, kSPKActionMenuBulkSectionIdentifier ];
     for (SPKActionMenuSection *section in self.sections) {
-        if ([section.identifier isEqualToString:kSPKActionMenuTopLevelSectionIdentifier])
-            continue;
-        if ([section.identifier isEqualToString:kSPKActionMenuBulkSectionIdentifier])
-            continue;
-        [submenus addObject:section];
+        if (![others containsObject:section.identifier])
+            [submenus addObject:section];
     }
     return submenus;
 }
@@ -558,6 +555,11 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
 - (NSArray<NSString *> *)bulkActionsInOrder {
     SPKActionMenuSection *bulk = [self bulkSection];
     return bulk ? [bulk.actions copy] : @[];
+}
+
+- (NSArray<NSString *> *)bulkSelectionActions {
+    NSArray<NSString *> *chosen = [self bulkActionsInOrder];
+    return chosen.count > 0 ? chosen : [self supportedBulkActions];
 }
 
 // Uses this menu only. Loading another one here would start again without end.
@@ -624,7 +626,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     return submenu;
 }
 
-// The first level stays first and "Bulk" last.
+// The icons and the first level stay first, and "Bulk" last.
 - (void)moveSubmenuFromIndex:(NSInteger)sourceIndex toIndex:(NSInteger)destinationIndex {
     NSArray<SPKActionMenuSection *> *submenus = [self submenuSections];
     if (sourceIndex < 0 || destinationIndex < 0 ||
@@ -636,7 +638,7 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     [reordered removeObjectAtIndex:(NSUInteger)sourceIndex];
     [reordered insertObject:moved atIndex:(NSUInteger)destinationIndex];
 
-    NSMutableArray<SPKActionMenuSection *> *ordered = [NSMutableArray arrayWithObject:[self topLevelSection]];
+    NSMutableArray<SPKActionMenuSection *> *ordered = [NSMutableArray arrayWithObjects:[self quickSection], [self topLevelSection], nil];
     [ordered addObjectsFromArray:reordered];
     SPKActionMenuSection *bulk = [self bulkSection];
     if (bulk)
@@ -689,18 +691,8 @@ NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActi
     for (SPKActionMenuSection *section in self.sections) {
         [section.actions removeObject:identifier];
     }
-    [self.unassignedActions removeObject:identifier];
-
-    if (sectionIdentifier.length > 0) {
-        SPKActionMenuSection *section = [self sectionWithIdentifier:sectionIdentifier];
-        if (section && ![section.actions containsObject:identifier]) {
-            [section.actions addObject:identifier];
-        }
-    } else {
-        if (![self.unassignedActions containsObject:identifier]) {
-            [self.unassignedActions addObject:identifier];
-        }
-    }
+    if (sectionIdentifier.length > 0)
+        [[self sectionWithIdentifier:sectionIdentifier].actions addObject:identifier];
     [self normalize];
 }
 

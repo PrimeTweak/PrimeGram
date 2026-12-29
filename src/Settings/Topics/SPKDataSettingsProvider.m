@@ -87,20 +87,6 @@ static SPKSetting *SPKBackupSetting(NSString *title, NSString *iconName, NSStrin
     return backup;
 }
 
-SPKSetting *SPKGalleryBackupSetting(void) {
-    SPKBackupSelection *selection = [SPKBackupSelection new];
-    selection.content = SPKBackupContentGallery;
-    NSArray<SPKSetting *> *rows = [selection rows];
-    SPKSetting *start = [selection startRowWithTitle:@"Export" importing:NO];
-
-    SPKSetting *backup = [SPKSetting buttonCellWithTitle:@"Back up Gallery" subtitle:nil icon:SPKSettingsIcon(@"arrow_up") action:^{
-    }];
-    backup.helpText = @"Saves the Gallery to one file. You can add the settings and the rest.";
-    return SPKSettingApplyPanel(backup, nil, NO, ^NSArray * {
-        return @[ SPKPanelCircles(@"Include", rows), SPKTopicSection(@"", @[ start ], nil) ];
-    });
-}
-
 #pragma mark - Storage
 
 static NSString *SPKStorageText(NSDictionary<NSString *, NSNumber *> *breakdown, NSString *key) {
@@ -191,8 +177,8 @@ static NSArray *SPKDataSections(NSDictionary<NSString *, NSNumber *> *breakdown,
     autoClearCache.searchKeywords = @"foreground launch active schedule";
 
     SPKSetting *exportBackup = SPKBackupSetting(@"Export backup", @"arrow_up", @"Export", NO);
-    exportBackup.helpText = @"Saves everything you pick to one file.";
-    exportBackup.searchKeywords = @"export settings save file";
+    exportBackup.helpText = @"Saves everything you pick to one file, or only the Gallery.";
+    exportBackup.searchKeywords = @"back up gallery export settings save file";
     SPKSetting *importBackup = SPKBackupSetting(@"Import backup", @"arrow_down", @"Choose a file", YES);
     importBackup.helpText = @"Brings back a backup. Your settings are replaced, the rest is added.";
     importBackup.searchKeywords = @"import settings restore file";

@@ -9,13 +9,15 @@
 + (SPKSetting *)adsSetting {
     SPKSetting *metaPromotions = SPKVisibleSwitchSetting(@"Meta promotions", @"ads", @"feed_hide_meta_promotions", @"verified facebook");
     metaPromotions.helpText = @"Shows the ads for Meta's own products.";
+    SPKSetting *shoppingButton = SPKVisibleSwitchSetting(@"Shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", @"reels cta shop");
+    shoppingButton.helpText = @"Shows the shopping button Instagram adds to a reel.";
     SPKSetting *ads = SPKGroupSetting(@"Ads", @"ads", SPKGroupWordingThings, @[
         SPKVisibleSwitchSetting(@"Feed", @"feed", @"general_hide_ads_feed", nil),
         SPKVisibleSwitchSetting(@"Stories", @"story", @"general_hide_ads_stories", nil),
         SPKVisibleSwitchSetting(@"Reels", @"reels", @"general_hide_ads_reels", nil),
         SPKVisibleSwitchSetting(@"Explore", @"explore_grid", @"general_hide_ads_explore", nil),
         metaPromotions,
-        SPKVisibleSwitchSetting(@"Reels shopping button", @"shopping_bag", @"general_hide_reels_shopping_cta", @"cta shop")
+        shoppingButton
     ]);
     ads.helpText = @"Shows ads in these places.";
     ads.searchKeywords = @"hide ads advertising sponsored promoted";

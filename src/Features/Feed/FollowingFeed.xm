@@ -1,4 +1,5 @@
-// Based on InstaSane by Edoardo (@n3d1117): https://github.com/n3d1117/InstaSane
+// Opens Home on the Following feed, newest first. The idea comes from InstaSane by Edoardo
+// (@n3d1117): https://github.com/n3d1117/InstaSane
 
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
@@ -8,6 +9,11 @@
 
 #import "../../InstagramHeaders.h"
 #import "../../Utils.h"
+
+// Values Instagram gives to its feeds: the Following lane, a load by date, the usual ring size.
+static const NSInteger kSPKFollowingLane = 1;
+static const NSInteger kSPKLoadByDate = 3;
+static const double kSPKHomeRingAdjustment = 28.5;
 
 static BOOL SPKFollowingFeedEnabled(void) {
     return [[SPKUtils getStringPref:@"feed_mode"] isEqualToString:@"following"];
@@ -89,18 +95,14 @@ static NSArray *SPKFollowingFirst(NSArray *menuItems) {
 
 %hook IGDSAGatingManager
 
-// 1 is Following.
 - (NSInteger)feedStickyContentLaneSelection {
-    if (!SPKFollowingFeedEnabled())
-        return %orig;
-    return 1;
+    return SPKFollowingFeedEnabled() ? kSPKFollowingLane : %orig;
 }
 
 %end
 
 %hook IGMainFeedRequestConfigFactory
 
-// Reason 3 loads the Following feed by date.
 - (id)generateHeadLoadRequestConfigWithReason:(NSInteger)reason
                                  trackingWith:(id)tracking
                            cancelOngoingFetch:(BOOL)cancel
@@ -114,10 +116,9 @@ static NSArray *SPKFollowingFirst(NSArray *menuItems) {
                              paginationSource:(id)paginationSource
                           secondaryFeedFilter:(id)secondaryFeedFilter
                                   vpvdSeenIds:(id)seenIds {
-    if (SPKFollowingFeedEnabled() && [paginationSource isEqual:@"following"]) {
-        reason = 3;
-    }
-    return %orig;
+    BOOL byDate = SPKFollowingFeedEnabled() && [paginationSource isEqual:@"following"];
+    return %orig(byDate ? kSPKLoadByDate : reason, tracking, cancel, hoistedMediaID, shortcode, deeplinkURL,
+                 isNonFeedSurface, params, prewarmConfig, containerModule, paginationSource, secondaryFeedFilter, seenIds);
 }
 
 %end
@@ -130,7 +131,7 @@ static NSArray *SPKFollowingFirst(NSArray *menuItems) {
     if (SPKFollowingFeedEnabled() && [self respondsToSelector:@selector(module)]) {
         NSString *module = ((NSString * (*)(id, SEL)) objc_msgSend)(self, @selector(module));
         if ([module isKindOfClass:[NSString class]] && [module hasPrefix:@"feed_timeline"]) {
-            return 28.5;
+            return kSPKHomeRingAdjustment;
         }
     }
     return %orig;

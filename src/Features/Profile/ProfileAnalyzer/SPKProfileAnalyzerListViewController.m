@@ -2,7 +2,6 @@
 #import "SPKProfileAnalyzerListViewController.h"
 #import "../../../AssetUtils.h"
 #import "../../../Networking/SPKInstagramAPI.h"
-#import "../../../Shared/Avatars/SPKAvatarCache.h"
 #import "../../../Shared/UI/SPKFollowButton.h"
 #import "../../../Shared/UI/SPKMediaChrome.h"
 #import "../../../Utils.h"
@@ -383,35 +382,23 @@ typedef NS_ENUM(NSInteger, SPKPASortMode) {
 
 - (void)installSortItem {
     UIBarButtonItem *sortItem = SPKMediaChromeTopBarMenuButtonItem(@"sort", [self sortMenu], @"Sort");
-    UIBarButtonItem *moreItem = SPKMediaChromeTopBarMenuButtonItem(@"more", [self moreMenu], @"More");
-    SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, @[ sortItem, moreItem ]);
+    NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray arrayWithObject:sortItem];
+    // Only the visits have more to offer.
+    if (self.kind == SPKPAListKindVisited)
+        [items addObject:SPKMediaChromeTopBarMenuButtonItem(@"more", [self moreMenu], @"More")];
+    SPKMediaChromeSetTrailingTopBarItems(self.navigationItem, items);
 }
 
 - (UIMenu *)moreMenu {
     __weak typeof(self) weakSelf = self;
-    UIAction *refreshAvatars = [UIAction actionWithTitle:@"Refresh profile pictures"
-                                                   image:[SPKAssetUtils menuIconNamed:@"user_circle"]
-                                              identifier:nil
-                                                 handler:^(__unused UIAction *action) {
-                                                     [[SPKAvatarCache shared] purge];
-                                                     [weakSelf.tableView reloadData];
-                                                 }];
-
-    NSMutableArray<UIMenuElement *> *children = [NSMutableArray arrayWithObject:refreshAvatars];
-
-    // Only the visits can be cleared at once.
-    if (self.kind == SPKPAListKindVisited) {
-        UIAction *clearHistory = [UIAction actionWithTitle:@"Clear history"
-                                                     image:[SPKAssetUtils menuIconNamed:@"trash"]
-                                                identifier:nil
-                                                   handler:^(__unused UIAction *action) {
-                                                       [weakSelf confirmClearHistory];
-                                                   }];
-        clearHistory.attributes = UIMenuElementAttributesDestructive;
-        [children addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ clearHistory ]]];
-    }
-
-    return [UIMenu menuWithTitle:@"" children:children];
+    UIAction *clearHistory = [UIAction actionWithTitle:@"Clear history"
+                                                 image:[SPKAssetUtils menuIconNamed:@"trash"]
+                                            identifier:nil
+                                               handler:^(__unused UIAction *action) {
+                                                   [weakSelf confirmClearHistory];
+                                               }];
+    clearHistory.attributes = UIMenuElementAttributesDestructive;
+    return [UIMenu menuWithTitle:@"" children:@[ clearHistory ]];
 }
 
 - (void)confirmClearHistory {

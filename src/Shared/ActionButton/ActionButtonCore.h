@@ -114,7 +114,6 @@ BOOL SPKResolveGalleryDownloadForMedia(id _Nullable media,
                                        NSURL *_Nullable *_Nullable outPhotoURL,
                                        NSURL *_Nullable *_Nullable outVideoURL,
                                        SPKGallerySaveMetadata *_Nullable *_Nullable outMetadata);
-NSArray<NSString *> *SPKConfiguredBulkActionIdentifiersForSource(SPKActionButtonSource source);
 /// Downloads several photos or videos, such as a carousel, with the usual quality options. NO
 /// when one of them cannot be found.
 BOOL SPKPerformBulkDownloadForMediaObjects(NSArray *mediaObjects,

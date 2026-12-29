@@ -2,7 +2,6 @@
 #import "SPKDeletedMessagesViewController.h"
 
 #import "../../../AssetUtils.h"
-#import "../../../Shared/Avatars/SPKAvatarCache.h"
 #import "../../../Shared/UI/SPKMediaChrome.h"
 #import "../../../Utils.h"
 #import "SPKDeletedMessagesChipBar.h"
@@ -436,14 +435,6 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
                                                     [weakSelf.navigationController pushViewController:[SPKDeletedMessagesStorageViewController new] animated:YES];
                                                 }];
 
-    UIAction *refreshAvatarsAction = [UIAction actionWithTitle:@"Refresh profile pictures"
-                                                         image:[SPKAssetUtils menuIconNamed:@"user_circle"]
-                                                    identifier:nil
-                                                       handler:^(__unused UIAction *a) {
-                                                           [[SPKAvatarCache shared] purge];
-                                                           [weakSelf.tableView reloadData];
-                                                       }];
-
     UIAction *clearFiltersAction = [UIAction actionWithTitle:@"Clear filters"
                                                        image:[SPKAssetUtils menuIconNamed:@"filter"]
                                                   identifier:nil
@@ -454,34 +445,7 @@ static SPKDeletedMessageKind SPKDMChipKindForIndex(NSInteger index) {
                                                          [weakSelf applyFilter];
                                                      }];
 
-    UIAction *clearAllAction = [UIAction actionWithTitle:@"Clear all messages"
-                                                   image:[SPKAssetUtils menuIconNamed:@"trash"]
-                                              identifier:nil
-                                                 handler:^(__unused UIAction *a) {
-                                                     [weakSelf confirmClearAll];
-                                                 }];
-    /// iOS chooses this red.
-    clearAllAction.attributes = UIMenuElementAttributesDestructive;
-
-    UIMenu *destructiveSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ clearAllAction ]];
-
-    return @[ storageAction, refreshAvatarsAction, clearFiltersAction, destructiveSection ];
-}
-
-- (void)confirmClearAll {
-    [SPKDialog presentFromController:self
-                                                  title:@"Clear deleted messages"
-                                                message:@"The messages of this account and their media are deleted."
-                                                actions:@[
-                                                    [SPKDialogAction actionWithTitle:@"Cancel"
-                                                                                style:SPKDialogActionStyleCancel
-                                                                              handler:nil],
-                                                    [SPKDialogAction actionWithTitle:@"Clear"
-                                                                                style:SPKDialogActionStyleDestructive
-                                                                              handler:^{
-                                                                                  [SPKDeletedMessagesStorage resetForOwnerPK:self.ownerPK];
-                                                                              }],
-                                                ]];
+    return @[ storageAction, clearFiltersAction ];
 }
 
 - (void)confirmDeleteGroup:(SPKDeletedMessageGroup *)group {

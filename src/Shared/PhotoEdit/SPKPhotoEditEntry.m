@@ -158,7 +158,7 @@
     config.doneOptions = @[
         [SPKPhotoEditorDoneOption optionWithTitle:@"Save to Photos"
                                        identifier:@"photos"
-                                         iconName:@"download"],
+                                         iconName:@"photo"],
         [SPKPhotoEditorDoneOption optionWithTitle:@"Share"
                                        identifier:@"share"
                                          iconName:@"share"],

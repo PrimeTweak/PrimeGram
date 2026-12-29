@@ -357,7 +357,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     _editFrameButton.tintColor = [SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor];
     [_editFrameButton setImage:SPKTrimPlayerIcon(@"crop", 24.0) forState:UIControlStateNormal];
     [_editFrameButton addTarget:self action:@selector(editFrameTapped) forControlEvents:UIControlEventTouchUpInside];
-    _editFrameButton.accessibilityLabel = @"Edit Frame";
+    _editFrameButton.accessibilityLabel = @"Edit frame";
     _editFrameButton.hidden = YES;
     [_bottomContent addSubview:_editFrameButton];
 
@@ -367,7 +367,7 @@ static NSString *SPKTrimFormatTime(NSTimeInterval seconds) {
     _revertFrameButton.tintColor = [SPKUtils SPKColor_InstagramPrimaryText] ?: [UIColor whiteColor];
     [_revertFrameButton setImage:SPKTrimPlayerIcon(@"arrow_ccw", 24.0) forState:UIControlStateNormal];
     [_revertFrameButton addTarget:self action:@selector(revertFrameTapped) forControlEvents:UIControlEventTouchUpInside];
-    _revertFrameButton.accessibilityLabel = @"Revert Edit";
+    _revertFrameButton.accessibilityLabel = @"Revert edit";
     _revertFrameButton.hidden = YES;
     [_bottomContent addSubview:_revertFrameButton];
 

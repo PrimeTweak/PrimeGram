@@ -184,7 +184,7 @@ static void SPKHiddenChatsToggleReveal(void) {
         // A message rather than nothing, since no chat is hidden.
         SPKNotify(kSPKNotificationDirectHiddenChat,
                   @"No hidden chats",
-                  @"Long-press a chat to hide it",
+                  @"Hold a chat to hide it",
                   @"eye_off",
                   SPKNotificationToneInfo);
         return;
@@ -554,7 +554,7 @@ static void SPKHiddenChatsToggleShareReveal(UIView *source) {
     if (SPKDirectHiddenChatCount() == 0 && !SPKHiddenChatsShareRevealed) {
         SPKNotify(kSPKNotificationDirectHiddenChat,
                   @"No hidden chats",
-                  @"Long-press a chat to hide it",
+                  @"Hold a chat to hide it",
                   @"eye_off",
                   SPKNotificationToneInfo);
         return;

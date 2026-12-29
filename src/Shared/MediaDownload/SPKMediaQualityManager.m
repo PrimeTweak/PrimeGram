@@ -1890,6 +1890,9 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
     BOOL previewable = (option.kind == SPKMediaOptionKindPhotoProgressive ||
                         option.kind == SPKMediaOptionKindAudioDash);
     cell.previewButton.userInteractionEnabled = previewable;
+    cell.previewButton.accessibilityLabel = !previewable ? nil
+                                            : option.kind == SPKMediaOptionKindAudioDash ? @"Play audio"
+                                                                                         : @"View photo";
     if (previewable) {
         [cell.previewButton addTarget:self
                                action:@selector(previewTapped:)
@@ -1984,28 +1987,6 @@ static NSString *SPKMediaCodecBadge(NSString *codec) {
                                   [UIPasteboard generalPasteboard].string =
                                       option.qualityInfo ?: @"";
                               }]];
-
-    if (option.kind == SPKMediaOptionKindPhotoProgressive) {
-        [children
-            addObject:[UIAction
-                          actionWithTitle:@"View image"
-                                    image:SPKMediaIcon(@"photo")
-                               identifier:nil
-                                  handler:^(__unused UIAction *action) {
-                                      [SPKFullScreenMediaPlayer
-                                          showRemoteImageURLPreview:option.primaryURL];
-                                  }]];
-    } else if (option.kind == SPKMediaOptionKindAudioDash) {
-        [children
-            addObject:[UIAction
-                          actionWithTitle:@"Play audio"
-                                    image:SPKMediaIcon(@"play")
-                               identifier:nil
-                                  handler:^(__unused UIAction *action) {
-                                      [self previewOption:option];
-                                  }]];
-    }
-    // A video can only be copied.
 
     return [UIMenu menuWithChildren:children];
 }

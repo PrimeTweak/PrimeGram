@@ -1131,7 +1131,7 @@ static void SPKApplyStatusBadge(SPKDownloadHistoryCell *cell, SPKDownloadState s
                                                                          }];
         copy.image = [SPKAssetUtils menuIconNamed:@"copy"];
         copy.backgroundColor = [SPKUtils SPKColor_InstagramSecondaryText];
-        copy.accessibilityLabel = @"Copy Link";
+        copy.accessibilityLabel = @"Copy link";
         [actions addObject:copy];
     }
 

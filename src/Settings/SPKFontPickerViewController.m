@@ -679,7 +679,7 @@ static NSUInteger const kSPKFontSpecimenFaceLimit = 6;
                                               }];
     deleteAction.image = [SPKAssetUtils menuIconNamed:@"trash"];
     deleteAction.backgroundColor = [SPKUtils SPKColor_InstagramDestructive];
-    deleteAction.accessibilityLabel = @"Delete Font File";
+    deleteAction.accessibilityLabel = @"Delete font file";
     UISwipeActionsConfiguration *configuration = [UISwipeActionsConfiguration configurationWithActions:@[ deleteAction ]];
     configuration.performsFirstActionWithFullSwipe = YES;
     return configuration;

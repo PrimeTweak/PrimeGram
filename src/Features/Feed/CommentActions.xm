@@ -212,7 +212,7 @@ static NSArray<UIMenuElement *> *SPKCommentMediaActionItems(id comment, NSURL *u
     };
 
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
-    [actions addObject:SPKCommentAction(@"Save to Photos", @"download", ^{
+    [actions addObject:SPKCommentAction(@"Save to Photos", @"photo", ^{
                  performDownload(SPKDownloadDestinationPhotos);
              })];
     [actions addObject:SPKCommentAction(@"Share", @"share", ^{

@@ -4,6 +4,7 @@
 
 #import "../../AssetUtils.h"
 #import "../../InstagramHeaders.h"
+#import "../../Shared/Stories/SPKStoryButtonPlacement.h"
 #import "../../Shared/Stories/SPKStoryDynamicRange.h"
 #import "../../Shared/Stories/SPKStoryMentions.h"
 #import "../../Shared/UI/SPKChrome.h"
@@ -20,7 +21,6 @@ void SPKApplyButtonStyle(UIButton *button, NSInteger source);
 
 static NSString *const kSPKStoryMentionsBarIconResource = @"mention";
 static NSInteger const kSPKActionButtonSourceDirect = 4;
-static NSInteger const kSPKStoryMentionsButtonTag = 926002;
 
 // The badge is hidden from screenshots with its button, so it has no tag of its own for that.
 static NSInteger const kSPKStoryMentionsBadgeTag = 927001;
@@ -170,7 +170,7 @@ static void SPKApplyStoryMentionsButtonStyle(UIButton *button) {
 }
 
 void SPKRemoveStoryMentionsButton(UIView *overlayView) {
-    UIButton *mentionsButton = (UIButton *)[overlayView viewWithTag:kSPKStoryMentionsButtonTag];
+    UIButton *mentionsButton = (UIButton *)[overlayView viewWithTag:SPKStoryMentionsButtonTag];
     [mentionsButton removeFromSuperview];
 }
 
@@ -178,10 +178,10 @@ void SPKUpdateStoryMentionsButton(UIView *overlayView, CGFloat x, CGFloat y, CGF
     // The same list as the sheet, so the button never opens an empty one.
     NSUInteger mentionCount = SPKStoryMentionCountForOverlay(overlayView);
     BOOL showMentionsButton = SPKStoryMentionsButtonEnabled() && mentionCount > 0;
-    UIButton *mentionsButton = (UIButton *)[overlayView viewWithTag:kSPKStoryMentionsButtonTag];
+    UIButton *mentionsButton = (UIButton *)[overlayView viewWithTag:SPKStoryMentionsButtonTag];
 
     if (showMentionsButton && !mentionsButton) {
-        mentionsButton = SPKStorySeenButtonWithTag(overlayView, kSPKStoryMentionsButtonTag);
+        mentionsButton = SPKStorySeenButtonWithTag(overlayView, SPKStoryMentionsButtonTag);
         [mentionsButton addTarget:overlayView action:@selector(spk_storyMentionsButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
 
         UIImage *mentionsImage = [SPKAssetUtils instagramIconNamed:kSPKStoryMentionsBarIconResource pointSize:24.0];

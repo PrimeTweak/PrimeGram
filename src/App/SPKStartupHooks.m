@@ -144,6 +144,7 @@ FOUNDATION_EXPORT void SPKInstallSendHDHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallHideMutedIconHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallSwipeUpAccountsHooksIfEnabled(void);
 FOUNDATION_EXPORT void SPKInstallInstagramBannerHooksIfEnabled(void);
+FOUNDATION_EXPORT void SPKInstallHeaderTapReportHooks(void);
 
 // YES when PrimeGram is off in Tools: no feature is installed, but the settings stay
 // reachable.
@@ -168,6 +169,8 @@ static void SPKInstallEssentialAccessHooks(void) {
     } while (0)
 
 void SPKInstallLaunchCriticalHooks(void) {
+    // Temporary. Also there when PrimeGram is off, to compare.
+    SPKInstallHeaderTapReportHooks();
     if (SPKShouldSuppressFeatureHooks()) {
         SPKInstallEssentialAccessHooks();
         return;

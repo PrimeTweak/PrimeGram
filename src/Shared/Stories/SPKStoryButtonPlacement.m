@@ -3,6 +3,15 @@
 #import "../../Utils.h"
 #import "../ActionButton/ActionButtonLookupUtils.h"
 
+NSInteger const SPKStoryActionButtonTag = 921343;
+NSInteger const SPKStorySeenButtonTag = 926001;
+NSInteger const SPKStoryMentionsButtonTag = 926002;
+
+BOOL SPKStoryShowsButton(UIView *overlayView, NSInteger tag) {
+    UIView *button = [overlayView viewWithTag:tag];
+    return button && !button.hidden;
+}
+
 static CGFloat SPKStoryTrailingButtonX(UIView *overlayView, CGFloat size) {
     CGFloat width = CGRectGetWidth(overlayView.bounds);
     UIEdgeInsets safeInsets = overlayView.safeAreaInsets;

@@ -2,7 +2,6 @@
 #import "SPKDeletedMessagesUserDetailViewController.h"
 
 #import "../../../AssetUtils.h"
-#import "../../../Shared/Avatars/SPKAvatarCache.h"
 #import "../../../Shared/MediaPreview/SPKFullScreenMediaPlayer.h"
 #import "../../../Shared/UI/SPKMediaChrome.h"
 #import "../../../Utils.h"
@@ -370,7 +369,7 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     __weak typeof(self) weakSelf = self;
 
     BOOL isGroup = self.group.isGroup;
-    NSString *noun = isGroup ? @"Chat" : @"Sender";
+    NSString *noun = isGroup ? @"chat" : @"sender";
 
     UIAction *pinAction = [UIAction actionWithTitle:[NSString stringWithFormat:@"%@ %@", self.group.isPinned ? @"Unpin" : @"Pin", noun]
                                               image:[SPKAssetUtils menuIconNamed:(self.group.isPinned ? @"pin_filled" : @"pin_outline")]
@@ -417,14 +416,6 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
 
     UIMenu *destructiveSection = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[ deleteAction ]];
 
-    UIAction *refreshAvatarsAction = [UIAction actionWithTitle:@"Refresh profile pictures"
-                                                         image:[SPKAssetUtils menuIconNamed:@"user_circle"]
-                                                    identifier:nil
-                                                       handler:^(__unused UIAction *a) {
-                                                           [[SPKAvatarCache shared] purge];
-                                                           [weakSelf.tableView reloadData];
-                                                       }];
-
     if (!isGroup && self.group.senderUsername.length) {
         NSString *username = self.group.senderUsername;
         // The number of the account opens the profile faster.
@@ -435,15 +426,15 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
                                                          handler:^(__unused UIAction *a) {
                                                              [SPKUtils openInstagramProfileForUser:nil pk:senderPK username:username fromViewController:weakSelf];
                                                          }];
-        return @[ openProfileAction, pinAction, blockAction, refreshAvatarsAction, destructiveSection ];
+        return @[ openProfileAction, pinAction, blockAction, destructiveSection ];
     }
 
-    return @[ pinAction, blockAction, refreshAvatarsAction, destructiveSection ];
+    return @[ pinAction, blockAction, destructiveSection ];
 }
 
 #pragma mark - Profile header (1:1 only)
 
-// The header of a chat with one person: picture, name and "Open Profile".
+// The header of a chat with one person: picture and name.
 - (UIView *)buildProfileHeaderView {
     UIView *container = [UIView new];
     container.backgroundColor = [SPKUtils SPKColor_InstagramBackground];
@@ -482,41 +473,6 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     textStack.alignment = UIStackViewAlignmentLeading;
     [container addSubview:textStack];
 
-    // "Open Profile", when the username is known
-    if (self.group.senderUsername.length) {
-        NSString *username = self.group.senderUsername;
-        // With the number of the account, the profile opens right away.
-        NSString *senderPK = self.group.isGroup ? nil : self.group.senderPk;
-        UIButton *openBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        openBtn.translatesAutoresizingMaskIntoConstraints = NO;
-        UIImage *icon = [SPKAssetUtils instagramIconNamed:@"external_link" pointSize:18.0 renderingMode:UIImageRenderingModeAlwaysTemplate];
-        if (!icon)
-            icon = [UIImage systemImageNamed:@"arrow.up.right"];
-        [openBtn setImage:icon forState:UIControlStateNormal];
-        openBtn.tintColor = [SPKUtils SPKColor_InstagramSecondaryText];
-        openBtn.accessibilityLabel = @"Open Profile";
-        [openBtn addAction:[UIAction actionWithTitle:@""
-                                               image:nil
-                                          identifier:nil
-                                             handler:^(__unused UIAction *a) {
-                                                 [SPKUtils openInstagramProfileForUser:nil pk:senderPK username:username fromViewController:self];
-                                             }]
-            forControlEvents:UIControlEventTouchUpInside];
-        [container addSubview:openBtn];
-
-        [NSLayoutConstraint activateConstraints:@[
-            [openBtn.trailingAnchor constraintEqualToAnchor:container.trailingAnchor
-                                                   constant:-16.0],
-            [openBtn.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor],
-            [openBtn.widthAnchor constraintEqualToConstant:30.0],
-            [openBtn.heightAnchor constraintEqualToConstant:30.0],
-            [textStack.trailingAnchor constraintLessThanOrEqualToAnchor:openBtn.leadingAnchor
-                                                               constant:-8.0],
-        ]];
-    } else {
-        [textStack.trailingAnchor constraintLessThanOrEqualToAnchor:container.trailingAnchor constant:-16.0].active = YES;
-    }
-
     // The line at the bottom
     UIView *separator = [UIView new];
     separator.translatesAutoresizingMaskIntoConstraints = NO;
@@ -524,6 +480,8 @@ static SPKDeletedMessageKind SPKDMDetailChipKindForIndex(NSInteger index) {
     [container addSubview:separator];
 
     [NSLayoutConstraint activateConstraints:@[
+        [textStack.trailingAnchor constraintLessThanOrEqualToAnchor:container.trailingAnchor
+                                                           constant:-16.0],
         [avatar.leadingAnchor constraintEqualToAnchor:container.leadingAnchor
                                              constant:16.0],
         [avatar.centerYAnchor constraintEqualToAnchor:container.centerYAnchor],

@@ -169,17 +169,6 @@ static NSString *SPKAudioPageIconForAction(NSString *action) {
     return @"action";
 }
 
-static UIImage *SPKAudioPageMenuIcon(NSString *iconName) {
-    return [[[SPKAssetUtils menuIconNamed:iconName] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] imageWithTintColor:[UIColor labelColor] renderingMode:UIImageRenderingModeAlwaysOriginal];
-}
-
-static UIImage *SPKAudioPageActionIcon(NSString *identifier, NSString *fallbackIconName) {
-    UIImage *actionButtonIcon = SPKActionButtonMenuIconForIdentifier(identifier);
-    if (actionButtonIcon)
-        return actionButtonIcon;
-    return SPKAudioPageMenuIcon(fallbackIconName);
-}
-
 static NSDictionary *SPKAudioPageResolvedPayload(UIView *sourceView) {
     UIViewController *vc = SPKAudioPageControllerForView(sourceView);
     id asset = SPKAudioPageReadIvar(vc, "_audioAsset") ?: SPKAudioPageReadIvar(vc, "_music") ?
@@ -211,9 +200,10 @@ static NSDictionary *SPKAudioPageResolvedPayload(UIView *sourceView) {
     return @{@"url" : url, @"metadata" : metadata};
 }
 
-static UIAction *SPKAudioPageMenuAction(NSString *title, NSString *action, NSString *iconIdentifier, NSString *fallbackIconName, UIView *sourceView) {
-    return [UIAction actionWithTitle:title
-                               image:SPKAudioPageActionIcon(iconIdentifier, fallbackIconName)
+// The name and the icon are the ones of the action button.
+static UIAction *SPKAudioPageMenuAction(NSString *action, NSString *identifier, UIView *sourceView) {
+    return [UIAction actionWithTitle:SPKActionButtonTitleForIdentifier(identifier)
+                               image:SPKActionButtonMenuIconForIdentifier(identifier)
                           identifier:nil
                              handler:^(__unused UIAction *menuAction) {
                                  NSDictionary *payload = SPKAudioPageResolvedPayload(sourceView);
@@ -227,11 +217,11 @@ static UIAction *SPKAudioPageMenuAction(NSString *title, NSString *action, NSStr
 
 static NSArray<UIMenuElement *> *SPKAudioPageMenuElements(UIButton *button) {
     return @[
-        SPKAudioPageMenuAction(@"Save to Files", kSPKAudioPageActionFiles, kSPKActionDownloadAudio, @"audio_download", button),
-        SPKAudioPageMenuAction(@"Save to Gallery", kSPKAudioPageActionGallery, kSPKActionDownloadAudioGallery, @"sparkle_gallery", button),
-        SPKAudioPageMenuAction(@"Share", kSPKAudioPageActionShare, kSPKActionDownloadAudioShare, @"share", button),
-        SPKAudioPageMenuAction(@"Play", kSPKAudioPageActionPlay, kSPKActionPlayAudio, @"play", button),
-        SPKAudioPageMenuAction(@"Copy link", kSPKAudioPageActionCopyURL, kSPKActionCopyAudioURL, @"link", button)
+        SPKAudioPageMenuAction(kSPKAudioPageActionFiles, kSPKActionDownloadAudio, button),
+        SPKAudioPageMenuAction(kSPKAudioPageActionShare, kSPKActionDownloadAudioShare, button),
+        SPKAudioPageMenuAction(kSPKAudioPageActionGallery, kSPKActionDownloadAudioGallery, button),
+        SPKAudioPageMenuAction(kSPKAudioPageActionPlay, kSPKActionPlayAudio, button),
+        SPKAudioPageMenuAction(kSPKAudioPageActionCopyURL, kSPKActionCopyAudioURL, button)
     ];
 }
 

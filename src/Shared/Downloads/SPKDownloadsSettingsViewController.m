@@ -17,8 +17,8 @@
     return [UIMenu menuWithChildren:@[
         SPKChoiceCommand(@"Open menu", nil, key, @"none", NO),
         SPKChoiceCommand(@"Save audio to Files", nil, key, @"files", NO),
-        SPKChoiceCommand(@"Save audio to Gallery", nil, key, @"gallery", NO),
         SPKChoiceCommand(@"Share audio", nil, key, @"share", NO),
+        SPKChoiceCommand(@"Save audio to Gallery", nil, key, @"gallery", NO),
         SPKChoiceCommand(@"Play audio", nil, key, @"play", NO),
         SPKChoiceCommand(@"Copy audio link", nil, key, @"copy_url", NO)
     ]];

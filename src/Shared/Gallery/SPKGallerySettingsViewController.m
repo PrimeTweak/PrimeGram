@@ -3,10 +3,8 @@
 #import "SPKGallerySettingsViewController.h"
 #import "../../AssetUtils.h"
 #import "../../Settings/SPKTopicSettingsSupport.h"
-#import "../../Settings/Topics/SPKDataSettingsProvider.h"
 #import "../../Utils.h"
 #import "../Account/SPKAccountManager.h"
-#import "../AutoSave/SPKAutoSaveSettingsViewController.h"
 #import "SPKGalleryCoreDataStack.h"
 #import "SPKGalleryDeleteViewController.h"
 #import "SPKGalleryFile.h"
@@ -148,7 +146,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
         return [NSString stringWithFormat:@"%ld file%@", (long)count, count == 1 ? @"" : @"s"];
     };
 
-    return @[ openGallery, SPKAutoSaveRowSetting() ];
+    return @[ openGallery ];
 }
 
 // What the Gallery shows and how it moves.
@@ -283,7 +281,7 @@ static SPKSetting *SPKGalleryControlSwitch(NSString *title, NSString *iconName, 
     delete.tintColor = [SPKUtils SPKColor_InstagramDestructive];
     delete.iconTintColor = [SPKUtils SPKColor_InstagramDestructive];
 
-    return @[ replaceOriginal, import, SPKGalleryBackupSetting(), delete ];
+    return @[ replaceOriginal, import, delete ];
 }
 
 - (SPKSetting *)storageBar {

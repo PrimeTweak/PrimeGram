@@ -31,9 +31,6 @@ void SPKRemoveStoryMentionsButton(UIView *overlayView);
 
 static NSString *const kSPKSeenMessagesBarIconResource = @"eye";
 static NSInteger const kSPKActionButtonSourceDirect = 4;
-static NSInteger const kSPKStorySeenButtonTag = 926001;
-static NSInteger const kSPKStoryMentionsButtonTag = 926002;
-static NSInteger const kSPKStoriesActionButtonTag = 921343;
 static const void *kSPKStoryOverlayObservedFooterAssocKey = &kSPKStoryOverlayObservedFooterAssocKey;
 static const void *kSPKStoryOverlayHasObserverAssocKey = &kSPKStoryOverlayHasObserverAssocKey;
 static void *kSPKStoryOverlayAlphaObserverContext = &kSPKStoryOverlayAlphaObserverContext;
@@ -133,9 +130,9 @@ static void SPKUpdateStoryButtonsAlpha(UIView *overlayView, CGFloat alpha) {
     // Looks only at the first level, since this runs for each image of a transition.
     for (UIView *subview in overlayView.subviews) {
         NSInteger tag = subview.tag;
-        if (tag == kSPKStoriesActionButtonTag || tag == kSPKStorySeenButtonTag || tag == kSPKStoryMentionsButtonTag) {
+        if (tag == SPKStoryActionButtonTag || tag == SPKStorySeenButtonTag || tag == SPKStoryMentionsButtonTag) {
             // The menu decides how visible its button is until it has closed.
-            if (tag == kSPKStoriesActionButtonTag && SPKActionButtonMenuIsTransitioning(subview))
+            if (tag == SPKStoryActionButtonTag && SPKActionButtonMenuIsTransitioning(subview))
                 continue;
             if (ABS(subview.alpha - alpha) > 0.001)
                 subview.alpha = alpha;
@@ -283,7 +280,7 @@ static void SPKToggleStorySeenReceiptsFromOverlay(UIView *overlayView) {
             SPKStorySetSeenReceiptsSessionViewer(nil);
             SPKNotify(kSPKNotificationStoryMarkSeen, @"Stories stay unseen", nil, @"eye_off", SPKNotificationToneSuccess);
         }
-        SPKUpdateStorySeenButtonIcon((UIButton *)[overlay viewWithTag:kSPKStorySeenButtonTag]);
+        SPKUpdateStorySeenButtonIcon((UIButton *)[overlay viewWithTag:SPKStorySeenButtonTag]);
         [overlay setNeedsLayout];
     };
 
@@ -321,7 +318,7 @@ UIView *SPKActiveStoryOverlayForInteractions(void) {
     SPKStorySetActiveOverlay(overlayView);
     SPKEnsureStoryOverlayAlphaObserver(overlayView);
 
-    UIButton *seenButton = (UIButton *)[(UIView *)self viewWithTag:kSPKStorySeenButtonTag];
+    UIButton *seenButton = (UIButton *)[(UIView *)self viewWithTag:SPKStorySeenButtonTag];
     if (SPKOverlayIsDirectVisualOverlay((UIView *)self)) {
         [seenButton removeFromSuperview];
         SPKRemoveStoryMentionsButton(overlayView);
@@ -355,7 +352,7 @@ UIView *SPKActiveStoryOverlayForInteractions(void) {
     }
 
     if (showSeenButton && !seenButton) {
-        seenButton = SPKStorySeenButtonWithTag((UIView *)self, kSPKStorySeenButtonTag);
+        seenButton = SPKStorySeenButtonWithTag((UIView *)self, SPKStorySeenButtonTag);
         [seenButton addTarget:self action:@selector(spk_storySeenButtonTapped:) forControlEvents:UIControlEventTouchUpInside];
         UILongPressGestureRecognizer *longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(spk_storySeenButtonLongPressed:)];
         longPress.minimumPressDuration = 0.5;
@@ -370,7 +367,7 @@ UIView *SPKActiveStoryOverlayForInteractions(void) {
     }
 
     // From the place of the action button, not the button itself, which its menu moves.
-    UIButton *storyActionButton = (UIButton *)[overlayView viewWithTag:kSPKStoriesActionButtonTag];
+    UIButton *storyActionButton = (UIButton *)[overlayView viewWithTag:SPKStoryActionButtonTag];
     BOOL actionVisible = [storyActionButton isKindOfClass:[UIButton class]] && storyActionButton.superview == overlayView &&
                          (!storyActionButton.hidden || SPKActionButtonMenuIsTransitioning(storyActionButton));
     CGRect baseFrame = SPKStorySeenBaseFrame(overlayView);

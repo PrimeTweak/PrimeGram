@@ -23,10 +23,15 @@ NS_ASSUME_NONNULL_BEGIN
                        defaultSections:(NSArray<SPKActionMenuSection *> *)defaultSections;
 
 - (NSString *)configDefaultsKey;
+/// The icons at the top of the menu.
+- (SPKActionMenuSection *)quickSection;
 - (SPKActionMenuSection *)topLevelSection;
 - (NSArray<SPKActionMenuSection *> *)submenuSections;
 - (nullable SPKActionMenuSection *)bulkSection;
 - (NSArray<NSString *> *)bulkActionsInOrder;
+/// What can be done with the photos chosen in "Select media": the actions of "Bulk", or all of them
+/// when "Bulk" has none.
+- (NSArray<NSString *> *)bulkSelectionActions;
 /// Every action "Bulk" can hold here. None on a profile.
 - (NSArray<NSString *> *)supportedBulkActions;
 - (void)setBulkActions:(NSArray<NSString *> *)actions;
@@ -45,16 +50,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-// The parts of the menu: "menu" is the first level, the others are submenus, and "bulk" is for
-// several photos. An action can also be in none of them.
+// The parts of the menu: "quick" is the icons at the top, "menu" the first level and "bulk" the one
+// for several photos. The others are submenus. An action is in one part, or in none.
+FOUNDATION_EXPORT NSString *const kSPKActionMenuQuickSectionIdentifier;
 FOUNDATION_EXPORT NSString *const kSPKActionMenuTopLevelSectionIdentifier;
 FOUNDATION_EXPORT NSString *const kSPKActionMenuBulkSectionIdentifier;
 
-// The actions also drawn as circles at the top of the menu, with their name and their icon there.
-// One that is taken out of the menu loses its circle.
+// The most icons the top of the menu can have.
+FOUNDATION_EXPORT NSUInteger const SPKActionMenuMaxCircles;
+// The actions that can be an icon at the top, with their short name there.
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionMenuCircleActions(void);
 FOUNDATION_EXPORT NSString *SPKActionMenuCircleTitle(NSString *identifier);
-FOUNDATION_EXPORT NSString *SPKActionMenuCircleIconName(NSString *identifier);
+// YES for an action of "Bulk" that is drawn as an icon at its top.
+FOUNDATION_EXPORT BOOL SPKActionMenuBulkActionIsCircle(NSString *identifier);
 
 FOUNDATION_EXPORT NSString *SPKActionButtonTopicKeyForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSString *SPKActionButtonTopicTitleForSource(SPKActionButtonSource source);
@@ -62,9 +70,6 @@ FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonSupportedActionsForSource(
 FOUNDATION_EXPORT NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonBulkDownloadSupportedActionsForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonBulkCopySupportedActionsForSource(SPKActionButtonSource source);
-// The actions for several photos, taken from the ones for a single photo.
-FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonConfiguredBulkDownloadActionsForSource(SPKActionButtonSource source);
-FOUNDATION_EXPORT NSArray<NSString *> *SPKActionButtonConfiguredBulkCopyActionsForSource(SPKActionButtonSource source);
 
 FOUNDATION_EXPORT NSArray<NSString *> *SPKProfileCopyInfoSupportedActions(void);
 FOUNDATION_EXPORT NSArray<NSString *> *SPKProfileConfiguredCopyInfoActions(void);

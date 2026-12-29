@@ -99,6 +99,7 @@ static UIImage *SPKTapActionIcon(NSString *identifier) {
 static NSArray *SPKTapActionSections(SPKActionButtonSource source) {
     NSMutableOrderedSet<NSString *> *identifiers = [NSMutableOrderedSet orderedSetWithObject:kSPKActionNone];
     SPKActionButtonConfiguration *configuration = SPKActionButtonSavedConfiguration(source);
+    [identifiers addObjectsFromArray:[configuration quickSection].actions];
     [identifiers addObjectsFromArray:[configuration topLevelSection].actions];
     for (SPKActionMenuSection *submenu in [configuration submenuSections])
         [identifiers addObjectsFromArray:submenu.actions];
@@ -208,12 +209,15 @@ static SPKSetting *SPKCopyInfoRow(void) {
 }
 
 - (void)showConfiguration {
-    [self.menuPicture showLines:[self menuLines] circles:[self circleActions]];
+    [self.menuPicture showLines:[self menuLines] circles:[self.configuration quickSection].actions];
     [self replaceSections:[self pageSections]];
 }
 
 - (NSArray *)pageSections {
-    NSArray<SPKSetting *> *holdRows = self.source == SPKActionButtonSourceProfile ? @[ self.menuRow, SPKCopyInfoRow() ] : @[ self.menuRow ];
+    NSArray<SPKSetting *> *holdRows = @[ self.menuRow ];
+    // Its line in the menu opens the same choices.
+    if (self.source == SPKActionButtonSourceProfile && ![[self.configuration topLevelSection].actions containsObject:kSPKActionProfileCopyInfo])
+        holdRows = [holdRows arrayByAddingObject:SPKCopyInfoRow()];
 
     __weak typeof(self) weakSelf = self;
     SPKSetting *reset = [SPKSetting buttonCellWithTitle:@"Reset to default" subtitle:nil icon:SPKSettingsIcon(@"arrow_ccw") action:^{
@@ -224,7 +228,7 @@ static SPKSetting *SPKCopyInfoRow(void) {
     reset.userInfo = @{ @"hidesDisclosure" : @YES };
     return @[
         SPKTopicSection(@"Tap", @[ SPKTapActionRow(self.source) ], @"Chooses what a tap on the button does."),
-        SPKTopicSection(@"Hold", holdRows, @"Sets the menu that opens when you hold the button. Tap a line to edit it, hold it to move it. An action you remove also leaves the circles at the top."),
+        SPKTopicSection(@"Hold", holdRows, @"Sets the menu that opens when you hold the button. Tap a line or the icons at the top to edit them. Hold a line to move it."),
         SPKTopicSection(@"", @[ reset ], nil)
     ];
 }
@@ -251,21 +255,12 @@ static SPKSetting *SPKCopyInfoRow(void) {
 
 #pragma mark Menu lines
 
-// As in Instagram: only what the menu still has, and never one alone.
-- (NSArray<NSString *> *)circleActions {
-    NSMutableArray<NSString *> *actions = [NSMutableArray array];
-    for (NSString *identifier in SPKActionMenuCircleActions()) {
-        if ([self.configuration sectionIdentifierForAction:identifier])
-            [actions addObject:identifier];
-    }
-    return actions.count > 1 ? actions : @[];
-}
-
 - (NSArray<SPKActionMenuLine *> *)menuLines {
     NSMutableArray<SPKActionMenuLine *> *lines = [NSMutableArray array];
     for (NSString *identifier in [self.configuration topLevelSection].actions) {
         SPKActionMenuLine *line = [SPKActionMenuLine lineOfKind:SPKActionMenuLineAction title:[self titleOfAction:identifier] iconName:SPKActionDescriptorIconName(identifier)];
         line.identifier = identifier;
+        line.hasChoices = [identifier isEqualToString:kSPKActionProfileCopyInfo];
         [lines addObject:line];
     }
     for (SPKActionMenuSection *submenu in [self.configuration submenuSections])
@@ -289,11 +284,17 @@ static SPKSetting *SPKCopyInfoRow(void) {
     return SPKActionDescriptorDisplayTitle(identifier, self.configuration.topicTitle);
 }
 
+- (void)menuPictureDidTapCircles:(SPKActionButtonMenuPicture *)picture {
+    [self openQuickActions];
+}
+
 - (void)menuPicture:(SPKActionButtonMenuPicture *)picture didTapLine:(SPKActionMenuLine *)line {
     switch (line.kind) {
     case SPKActionMenuLineAction:
-        [self.configuration setAction:line.identifier assignedToSectionIdentifier:nil];
-        [self.configuration save];
+        if (line.hasChoices)
+            [self openCopyInfo];
+        else
+            [self removeAction:line.identifier];
         break;
     case SPKActionMenuLineSubmenu:
         [self openSubmenu:line.identifier adding:NO];
@@ -305,6 +306,11 @@ static SPKSetting *SPKCopyInfoRow(void) {
         [self openAdd];
         break;
     }
+}
+
+- (void)removeAction:(NSString *)identifier {
+    [self.configuration setAction:identifier assignedToSectionIdentifier:nil];
+    [self.configuration save];
 }
 
 - (void)menuPicture:(SPKActionButtonMenuPicture *)picture didMoveLinesOfKind:(SPKActionMenuLineKind)kind from:(NSUInteger)from to:(NSUInteger)to {
@@ -334,6 +340,51 @@ static SPKSetting *SPKCopyInfoRow(void) {
     return [@"In " stringByAppendingString:[self.configuration sectionWithIdentifier:place].title];
 }
 
+// The icons at the top of the menu. The ones in use come first.
+- (void)openQuickActions {
+    SPKActionButtonConfiguration *configuration = self.configuration;
+    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:[configuration quickSection].actions];
+    for (NSString *identifier in SPKActionMenuCircleActions()) {
+        if ([configuration.supportedActions containsObject:identifier])
+            [all addObject:identifier];
+    }
+    NSMutableArray<NSString *> *order = [all.array mutableCopy];
+    __weak typeof(self) weakSelf = self;
+    [self openPanelTitled:[configuration quickSection].title
+                     help:@"Chooses the icons at the top of the menu, 4 at most. Hold one to move it."
+                 sections:^NSArray<NSDictionary *> * {
+                     NSUInteger count = [configuration quickSection].actions.count;
+                     NSString *title = [NSString stringWithFormat:@"%lu of %lu", (unsigned long)count, (unsigned long)SPKActionMenuMaxCircles];
+                     NSDictionary *circles = [weakSelf circlesOfPart:kSPKActionMenuQuickSectionIdentifier titled:title order:order];
+                     [circles[@"rows"] enumerateObjectsUsingBlock:^(SPKSetting *circle, NSUInteger index, __unused BOOL *stop) {
+                         NSString *identifier = order[index];
+                         circle.title = SPKActionMenuCircleTitle(identifier);
+                         circle.icon = SPKSettingsIcon(SPKActionDescriptorIconName(identifier));
+                         circle.enabledProvider = ^BOOL {
+                             NSArray<NSString *> *used = [configuration quickSection].actions;
+                             return used.count < SPKActionMenuMaxCircles || [used containsObject:identifier];
+                         };
+                     }];
+                     return circles ? @[ circles ] : @[];
+                 }];
+}
+
+// What Copy info holds, and its removal from the menu.
+- (void)openCopyInfo {
+    SPKSetting *copyInfo = SPKCopyInfoRow();
+    __weak typeof(self) weakSelf = self;
+    SPKSetting *remove = [SPKSetting buttonCellWithTitle:@"Remove from menu" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
+        [weakSelf removeAction:kSPKActionProfileCopyInfo];
+    }];
+    remove.tintColor = [SPKUtils SPKColor_InstagramDestructive];
+    remove.userInfo = @{ @"hidesDisclosure" : @YES };
+    [self openPanelTitled:copyInfo.title
+                     help:copyInfo.helpText
+                 sections:^NSArray<NSDictionary *> * {
+                     return [SPKSettingsPanelSections(copyInfo) arrayByAddingObject:SPKPanelIconRows(@[ remove ])];
+                 }];
+}
+
 - (void)openSubmenu:(NSString *)submenuIdentifier adding:(BOOL)adding {
     NSMutableArray<NSString *> *order = [[self.configuration sectionWithIdentifier:submenuIdentifier].actions mutableCopy];
     __block BOOL offersOthers = adding;
@@ -347,20 +398,26 @@ static SPKSetting *SPKCopyInfoRow(void) {
                  }];
 }
 
-- (NSArray<NSDictionary *> *)sectionsOfSubmenu:(NSString *)submenuIdentifier order:(NSMutableArray<NSString *> *)order offersOthers:(BOOL)offersOthers offerOthers:(void (^)(void))offerOthers {
+// The actions of `order`, on while they are in this part of the menu.
+- (NSDictionary *)circlesOfPart:(NSString *)partIdentifier titled:(NSString *)title order:(NSMutableArray<NSString *> *)order {
     SPKActionButtonConfiguration *configuration = self.configuration;
     NSArray<NSString *> * (^actions)(void) = ^NSArray<NSString *> * {
-        return [configuration sectionWithIdentifier:submenuIdentifier].actions;
+        return [configuration sectionWithIdentifier:partIdentifier].actions;
     };
-    NSDictionary *included = SPKActionCircles(@"Included", self.source, order, actions, ^(NSArray<NSString *> *kept) {
+    return SPKActionCircles(title, self.source, order, actions, ^(NSArray<NSString *> *kept) {
         for (NSString *identifier in order) {
             BOOL isIn = [actions() containsObject:identifier], belongs = [kept containsObject:identifier];
             if (isIn != belongs)
-                [configuration setAction:identifier assignedToSectionIdentifier:belongs ? submenuIdentifier : nil];
+                [configuration setAction:identifier assignedToSectionIdentifier:belongs ? partIdentifier : nil];
         }
-        [configuration arrangeActionsInSectionIdentifier:submenuIdentifier like:order];
+        [configuration arrangeActionsInSectionIdentifier:partIdentifier like:order];
         [configuration save];
     });
+}
+
+- (NSArray<NSDictionary *> *)sectionsOfSubmenu:(NSString *)submenuIdentifier order:(NSMutableArray<NSString *> *)order offersOthers:(BOOL)offersOthers offerOthers:(void (^)(void))offerOthers {
+    SPKActionButtonConfiguration *configuration = self.configuration;
+    NSDictionary *included = [self circlesOfPart:submenuIdentifier titled:@"Included" order:order];
 
     NSMutableArray<NSDictionary *> *sections = [NSMutableArray array];
     if (offersOthers) {

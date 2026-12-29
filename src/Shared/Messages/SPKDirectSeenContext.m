@@ -3,6 +3,7 @@
 
 #import <objc/message.h>
 
+#import "../../App/SPKStartupHooks.h"
 #import "../../AssetUtils.h"
 #import "../../Networking/SPKInstagramAPI.h"
 #import "../../Shared/UI/SPKMediaChrome.h"
@@ -696,6 +697,11 @@ void SPKDirectSetManualSeenThreadList(NSArray<NSDictionary *> *threads, BOOL man
     SPKPreferenceSetObject(normalized, baseKey);
     SPKDirectManualSeenCachedKey = SPKEffectivePreferenceKey(baseKey);
     SPKDirectUpdateManualSeenThreadCaches(normalized);
+    // The first chat of this list turns the feature on, without a restart.
+    if (!manualSeenEnabled && normalized.count == 1)
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SPKInstallEnabledFeatureHooks();
+        });
 }
 
 BOOL SPKDirectManualSeenListContainsThreadId(NSString *threadId, BOOL manualSeenEnabled) {
@@ -942,7 +948,7 @@ NSString *SPKDirectCurrentThreadRuleActionTitle(SPKDirectThreadContext *context)
     if (!context)
         return nil;
     BOOL applies = SPKDirectManualSeenAppliesToSource(context);
-    return applies ? @"Start marking as seen" : @"Stop marking as seen";
+    return applies ? @"Mark messages as seen" : @"Stop marking messages";
 }
 
 BOOL SPKDirectToggleCurrentThreadRule(SPKDirectThreadContext *context, NSString **notificationTitle, NSString **notificationSubtitle) {

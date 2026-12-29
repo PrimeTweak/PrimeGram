@@ -7,6 +7,8 @@
 // written in other files.
 
 #import "../../AssetUtils.h"
+#import "../../Shared/ActionButton/ActionButtonCore.h"
+#import "../../Shared/ActionButton/SPKActionDescriptor.h"
 #import "../../Shared/Audio/SPKAudioDMUploadCoordinator.h"
 #import "../../Shared/Audio/SPKAudioDownloadCoordinator.h"
 #import "../../Shared/Audio/SPKAudioItem.h"
@@ -75,7 +77,7 @@ static id SPKDMUploadAudioMenuItemForComposer(id composer) {
     }
 
     __weak id weakComposer = composer;
-    return SPKDMMenuItem(@"Upload audio", [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0], ^(__unused id item) {
+    return SPKDMMenuItem(@"Audio files", [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0], ^(__unused id item) {
         id strongComposer = weakComposer;
         if (!strongComposer)
             return;
@@ -95,7 +97,7 @@ static id SPKDMUploadMediaMenuItemForComposer(id composer) {
     }
 
     __weak id weakComposer = composer;
-    return SPKDMMenuItem(@"Upload photo", [SPKAssetUtils instagramIconNamed:@"photo" pointSize:24.0], ^(__unused id item) {
+    return SPKDMMenuItem(@"Gallery", [SPKAssetUtils instagramIconNamed:@"sparkle_gallery" pointSize:24.0], ^(__unused id item) {
         id strongComposer = weakComposer;
         if (!strongComposer)
             return;
@@ -134,13 +136,6 @@ static NSArray *SPKDMComposerExtraMenuItems(id composer) {
     NSMutableArray *items = [NSMutableArray array];
     BOOL audioPref = [SPKUtils getBoolPref:@"msgs_upload_audio_messages"];
     BOOL mediaPref = [SPKUtils getBoolPref:@"msgs_upload_gallery_media"];
-    if (audioPref && !sSPKDMComposerAudioInjected && !SPKDirectPrismSubmenuAvailable()) {
-        id audioItem = SPKDMUploadAudioMenuItemForComposer(composer);
-        if (audioItem) {
-            [items addObject:audioItem];
-            sSPKDMComposerAudioInjected = YES;
-        }
-    }
     if (mediaPref && !sSPKDMComposerMediaInjected) {
         id mediaItem = SPKDMUploadMediaMenuItemForComposer(composer);
         if (mediaItem) {
@@ -150,12 +145,19 @@ static NSArray *SPKDMComposerExtraMenuItems(id composer) {
     }
     void (^fileHandler)(void) = SPKDMUploadFileHandler(composer);
     if (fileHandler) {
-        id fileItem = SPKDMMenuItem(@"Upload file", SPKDMUploadFileIcon(), ^(__unused id item) {
+        id fileItem = SPKDMMenuItem(@"Files", SPKDMUploadFileIcon(), ^(__unused id item) {
             fileHandler();
         });
         if (fileItem) {
             [items addObject:fileItem];
             sSPKDMComposerFileInjected = YES;
+        }
+    }
+    if (audioPref && !sSPKDMComposerAudioInjected && !SPKDirectPrismSubmenuAvailable()) {
+        id audioItem = SPKDMUploadAudioMenuItemForComposer(composer);
+        if (audioItem) {
+            [items addObject:audioItem];
+            sSPKDMComposerAudioInjected = YES;
         }
     }
     return items;
@@ -167,21 +169,20 @@ static void SPKDMRunAudioAction(id viewModel, SPKAudioAction action, NSString *n
 static NSArray<SPKDirectMenuAction *> *SPKDMAudioActionsForViewModel(id viewModel) {
     __strong id capturedViewModel = viewModel;
     NSArray<NSArray *> *specs = @[
-        @[ @"Save audio to Files", @"audio_download", @(SPKAudioActionSaveToFiles), kSPKNotificationDownloadAudio ],
-        @[ @"Share audio", @"share", @(SPKAudioActionConvertAndShare), kSPKNotificationDownloadAudioShare ],
-        @[ @"Save audio to Gallery", @"sparkle_gallery", @(SPKAudioActionConvertAndSaveToGallery), kSPKNotificationDownloadAudioGallery ],
-        @[ @"Play audio", @"play", @(SPKAudioActionPlay), kSPKNotificationPlayAudio ],
-        @[ @"Copy audio download URL", @"link", @(SPKAudioActionCopyURL), kSPKNotificationCopyAudioURL ],
+        @[ kSPKActionDownloadAudio, @(SPKAudioActionSaveToFiles), kSPKNotificationDownloadAudio ],
+        @[ kSPKActionDownloadAudioShare, @(SPKAudioActionConvertAndShare), kSPKNotificationDownloadAudioShare ],
+        @[ kSPKActionDownloadAudioGallery, @(SPKAudioActionConvertAndSaveToGallery), kSPKNotificationDownloadAudioGallery ],
+        @[ kSPKActionPlayAudio, @(SPKAudioActionPlay), kSPKNotificationPlayAudio ],
+        @[ kSPKActionCopyAudioURL, @(SPKAudioActionCopyURL), kSPKNotificationCopyAudioURL ],
     ];
 
     NSMutableArray<SPKDirectMenuAction *> *actions = [NSMutableArray arrayWithCapacity:specs.count];
     for (NSArray *spec in specs) {
-        NSString *title = spec[0];
-        SPKAudioAction action = (SPKAudioAction)[spec[2] integerValue];
-        NSString *notificationIdentifier = spec[3];
+        SPKAudioAction action = (SPKAudioAction)[spec[1] integerValue];
+        NSString *notificationIdentifier = spec[2];
         SPKDirectMenuAction *menuAction =
-            [SPKDirectMenuAction actionWithTitle:title
-                                           image:[SPKAssetUtils instagramIconNamed:spec[1] pointSize:24.0]
+            [SPKDirectMenuAction actionWithTitle:SPKActionButtonTitleForIdentifier(spec[0])
+                                           image:[SPKAssetUtils instagramIconNamed:SPKActionDescriptorIconName(spec[0]) pointSize:24.0]
                                          handler:^{
                                              SPKDMRunAudioAction(capturedViewModel, action, notificationIdentifier);
                                          }];
@@ -244,8 +245,8 @@ static id SPKDMPrismAudioDownloadElement(id templateElement, id viewModel) {
 
     // Opens inside the menu, like Instagram's own "More".
     id submenu = SPKDirectPrismSubmenuElement(templateElement,
-                                              @"Audio actions",
-                                              [SPKAssetUtils instagramIconNamed:@"action" pointSize:24.0],
+                                              @"Audio",
+                                              [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0],
                                               SPKDMAudioActionsForViewModel(viewModel));
     if (submenu)
         return submenu;
@@ -266,8 +267,8 @@ static id SPKDMPrismAudioDownloadElement(id templateElement, id viewModel) {
         SPKDMPresentDownloadAudioActionsForViewModel(capturedViewModel);
     };
 
-    id builder = ((id (*)(id, SEL, id))objc_msgSend)([builderClass alloc], initSelector, @"Audio actions");
-    builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, imageSelector, [SPKAssetUtils instagramIconNamed:@"action" pointSize:24.0]);
+    id builder = ((id (*)(id, SEL, id))objc_msgSend)([builderClass alloc], initSelector, @"Audio");
+    builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, imageSelector, [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0]);
     builder = ((id (*)(id, SEL, id))objc_msgSend)(builder, handlerSelector, handler);
     id menuItem = ((id (*)(id, SEL))objc_msgSend)(builder, buildSelector);
     if (!menuItem)
@@ -325,44 +326,13 @@ static NSArray *SPKDMPrismUploadElementsForComposer(id composer, id templateElem
     id senderTarget = SPKDMComposerSenderTarget(composer);
     NSMutableArray *elements = [NSMutableArray array];
 
-    if (!sSPKDMComposerAudioInjected &&
-        [SPKUtils getBoolPref:@"msgs_upload_audio_messages"] &&
-        [SPKAudioDMUploadCoordinator senderTargetSupportsAudioUpload:senderTarget]) {
-        __weak id weakComposer = composer;
-        // The sources open inside the menu.
-        id audioElement = SPKDirectPrismSubmenuElement(templateElement,
-                                                       @"Upload audio",
-                                                       [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0],
-                                                       SPKDMAudioUploadSourceActionsForComposer(composer, senderTarget));
-        if (!audioElement) {
-            audioElement = SPKDirectPrismMenuElement(templateElement,
-                                                @"Upload audio",
-                                                [SPKAssetUtils instagramIconNamed:@"audio_upload"
-                                                                        pointSize:24.0],
-                                                ^{
-                                                    id strongComposer = weakComposer;
-                                                    if (!strongComposer)
-                                                        return;
-                                                    UIView *composerView = [strongComposer isKindOfClass:UIView.class] ? (UIView *)strongComposer : nil;
-                                                    UIViewController *presenter = (composerView ? [SPKUtils viewControllerForAncestralView:composerView] : nil) ?: topMostController();
-                                                    [SPKAudioDMUploadCoordinator presentUploadPickerForSenderTarget:senderTarget
-                                                                                                          presenter:presenter
-                                                                                                         sourceView:composerView];
-                                                });
-        }
-        if (audioElement) {
-            [elements addObject:audioElement];
-            sSPKDMComposerAudioInjected = YES;
-        }
-    }
-
     if (!sSPKDMComposerMediaInjected &&
         [SPKUtils getBoolPref:@"msgs_upload_gallery_media"] &&
         [SPKMediaDMUploadCoordinator senderTargetSupportsMediaUpload:senderTarget]) {
         __weak id weakComposer = composer;
         id mediaElement = SPKDirectPrismMenuElement(templateElement,
-                                                @"Upload photo",
-                                                [SPKAssetUtils instagramIconNamed:@"photo"
+                                                @"Gallery",
+                                                [SPKAssetUtils instagramIconNamed:@"sparkle_gallery"
                                                                         pointSize:24.0],
                                                 ^{
                                                     id strongComposer = weakComposer;
@@ -381,10 +351,41 @@ static NSArray *SPKDMPrismUploadElementsForComposer(id composer, id templateElem
     }
 
     void (^fileHandler)(void) = SPKDMUploadFileHandler(composer);
-    id fileElement = fileHandler ? SPKDirectPrismMenuElement(templateElement, @"Upload file", SPKDMUploadFileIcon(), fileHandler) : nil;
+    id fileElement = fileHandler ? SPKDirectPrismMenuElement(templateElement, @"Files", SPKDMUploadFileIcon(), fileHandler) : nil;
     if (fileElement) {
         [elements addObject:fileElement];
         sSPKDMComposerFileInjected = YES;
+    }
+
+    if (!sSPKDMComposerAudioInjected &&
+        [SPKUtils getBoolPref:@"msgs_upload_audio_messages"] &&
+        [SPKAudioDMUploadCoordinator senderTargetSupportsAudioUpload:senderTarget]) {
+        __weak id weakComposer = composer;
+        // The sources open inside the menu.
+        id audioElement = SPKDirectPrismSubmenuElement(templateElement,
+                                                       @"Audio files",
+                                                       [SPKAssetUtils instagramIconNamed:@"audio_upload" pointSize:24.0],
+                                                       SPKDMAudioUploadSourceActionsForComposer(composer, senderTarget));
+        if (!audioElement) {
+            audioElement = SPKDirectPrismMenuElement(templateElement,
+                                                @"Audio files",
+                                                [SPKAssetUtils instagramIconNamed:@"audio_upload"
+                                                                        pointSize:24.0],
+                                                ^{
+                                                    id strongComposer = weakComposer;
+                                                    if (!strongComposer)
+                                                        return;
+                                                    UIView *composerView = [strongComposer isKindOfClass:UIView.class] ? (UIView *)strongComposer : nil;
+                                                    UIViewController *presenter = (composerView ? [SPKUtils viewControllerForAncestralView:composerView] : nil) ?: topMostController();
+                                                    [SPKAudioDMUploadCoordinator presentUploadPickerForSenderTarget:senderTarget
+                                                                                                          presenter:presenter
+                                                                                                         sourceView:composerView];
+                                                });
+        }
+        if (audioElement) {
+            [elements addObject:audioElement];
+            sSPKDMComposerAudioInjected = YES;
+        }
     }
 
     return elements;

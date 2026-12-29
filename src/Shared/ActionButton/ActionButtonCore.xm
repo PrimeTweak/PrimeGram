@@ -27,6 +27,7 @@
 #import "../Messages/SPKDirectUserResolver.h"
 #import "../PhotoEdit/SPKPhotoEditEntry.h"
 #import "../Stories/SPKStoryAutoSave.h"
+#import "../Stories/SPKStoryButtonPlacement.h"
 #import "../Stories/SPKStoryContext.h"
 #import "../Stories/SPKStoryDynamicRange.h"
 #import "../UI/SPKChrome.h"
@@ -495,307 +496,6 @@ static NSURL *SPKProfileURL(id user) {
     if (encoded.length == 0)
         return nil;
     return [NSURL URLWithString:[NSString stringWithFormat:@"https://www.instagram.com/%@/", encoded]];
-}
-
-static NSNumber *SPKProfileNumberValue(id value) {
-    if (!value)
-        return nil;
-    if ([value isKindOfClass:[NSNumber class]])
-        return value;
-    if ([value respondsToSelector:@selector(integerValue)])
-        return @([value integerValue]);
-    for (NSString *key in @[ @"value", @"number", @"count" ]) {
-        id nested = SPKKVCObject(value, key);
-        if (nested && nested != value) {
-            NSNumber *number = SPKProfileNumberValue(nested);
-            if (number)
-                return number;
-        }
-    }
-    return nil;
-}
-
-static NSNumber *SPKProfileNumericSelectorValue(id target, SEL selector) {
-    if (!target || !selector || ![target respondsToSelector:selector])
-        return nil;
-    NSMethodSignature *signature = [target methodSignatureForSelector:selector];
-    if (!signature || signature.numberOfArguments != 2)
-        return nil;
-
-    const char *type = signature.methodReturnType;
-    while (type && (*type == 'r' || *type == 'n' || *type == 'N' || *type == 'o' || *type == 'O' || *type == 'R' || *type == 'V')) {
-        type++;
-    }
-    if (!type)
-        return nil;
-
-    switch (type[0]) {
-    case '@':
-        return SPKProfileNumberValue(((id (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'q':
-        return @(((long long (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'Q':
-        return @(((unsigned long long (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'i':
-        return @(((int (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'I':
-        return @(((unsigned int (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'l':
-        return @(((long (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'L':
-        return @(((unsigned long (*)(id, SEL))objc_msgSend)(target, selector));
-    case 's':
-        return @(((short (*)(id, SEL))objc_msgSend)(target, selector));
-    case 'S':
-        return @(((unsigned short (*)(id, SEL))objc_msgSend)(target, selector));
-    default:
-        return nil;
-    }
-}
-
-static BOOL SPKProfileNameMatchesCountKind(NSString *name, BOOL followers) {
-    NSString *lower = name.lowercaseString;
-    if (![lower containsString:@"count"])
-        return NO;
-    if (followers) {
-        return ([lower containsString:@"follower"] ||
-                [lower containsString:@"followedby"] ||
-                [lower containsString:@"followed_by"]) &&
-               ![lower containsString:@"following"];
-    }
-    return [lower containsString:@"following"] ||
-           [lower containsString:@"followings"] ||
-           [lower containsString:@"edgefollow"];
-}
-
-static NSNumber *SPKProfileIvarNumberValue(id object, Ivar ivar) {
-    if (!object || !ivar)
-        return nil;
-    const char *type = ivar_getTypeEncoding(ivar);
-    if (!type)
-        return nil;
-    while (*type == 'r' || *type == 'n' || *type == 'N' || *type == 'o' || *type == 'O' || *type == 'R' || *type == 'V') {
-        type++;
-    }
-    if (type[0] == '@') {
-        @try {
-            return SPKProfileNumberValue(object_getIvar(object, ivar));
-        } @catch (__unused NSException *exception) {
-            return nil;
-        }
-    }
-
-    ptrdiff_t offset = ivar_getOffset(ivar);
-    const uint8_t *bytes = (const uint8_t *)(__bridge const void *)object;
-    const void *slot = bytes + offset;
-    switch (type[0]) {
-    case 'q':
-        return @(*(const long long *)slot);
-    case 'Q':
-        return @(*(const unsigned long long *)slot);
-    case 'i':
-        return @(*(const int *)slot);
-    case 'I':
-        return @(*(const unsigned int *)slot);
-    case 'l':
-        return @(*(const long *)slot);
-    case 'L':
-        return @(*(const unsigned long *)slot);
-    case 's':
-        return @(*(const short *)slot);
-    case 'S':
-        return @(*(const unsigned short *)slot);
-    default:
-        return nil;
-    }
-}
-
-static NSString *SPKProfileInfoString(NSNumber *value) {
-    if (!value)
-        return nil;
-    NSNumberFormatter *formatter = [[NSNumberFormatter alloc] init];
-    formatter.numberStyle = NSNumberFormatterDecimalStyle;
-    return [formatter stringFromNumber:value];
-}
-
-static NSString *SPKProfilePrivacyText(id user) {
-    NSNumber *privacyStatus = SPKProfileNumberValue(SPKKVCObject(user, @"privacyStatus"));
-    if (privacyStatus) {
-        if (privacyStatus.integerValue == 2)
-            return @"Private profile";
-        if (privacyStatus.integerValue == 1)
-            return @"Public profile";
-    }
-
-    id privateValue = SPKKVCObject(user, @"isPrivate");
-    if (!privateValue)
-        privateValue = SPKKVCObject(user, @"isPrivateAccount");
-    if ([privateValue respondsToSelector:@selector(boolValue)]) {
-        return [privateValue boolValue] ? @"Private profile" : @"Public profile";
-    }
-
-    return nil;
-}
-
-static UIAction *SPKProfileDisabledInfoAction(NSString *title, NSString *resourceName) {
-    UIAction *action = [UIAction actionWithTitle:title
-                                           image:[SPKAssetUtils menuIconNamed:(resourceName.length > 0 ? resourceName : @"info")]
-                                      identifier:nil
-                                         handler:^(__unused UIAction *menuAction){
-                                         }];
-    action.attributes = UIMenuElementAttributesDisabled;
-    return action;
-}
-
-static NSNumber *SPKProfileFollowerCount(id user);
-static NSNumber *SPKProfileFollowingCount(id user);
-
-static NSArray<UIMenuElement *> *SPKProfileInfoMenuElements(id user) {
-    if (!user)
-        return @[];
-
-    NSMutableArray<UIMenuElement *> *infoItems = [NSMutableArray array];
-    NSString *privacyText = SPKProfilePrivacyText(user);
-    if (privacyText.length > 0) {
-        [infoItems addObject:SPKProfileDisabledInfoAction(privacyText, [privacyText containsString:@"Private"] ? @"lock" : @"unlock")];
-    }
-
-    NSString *followers = SPKProfileInfoString(SPKProfileFollowerCount(user));
-    if (followers.length > 0) {
-        [infoItems addObject:SPKProfileDisabledInfoAction([NSString stringWithFormat:@"Followers: %@", followers], @"users")];
-    }
-
-    NSString *following = SPKProfileInfoString(SPKProfileFollowingCount(user));
-    if (following.length > 0) {
-        [infoItems addObject:SPKProfileDisabledInfoAction([NSString stringWithFormat:@"Following: %@", following], @"users")];
-    }
-
-    return infoItems;
-}
-
-static NSArray *SPKProfileCountCandidates(id user) {
-    if (!user)
-        return @[];
-
-    NSMutableArray *candidates = [NSMutableArray arrayWithObject:user];
-    NSMutableSet<NSValue *> *seen = [NSMutableSet setWithObject:[NSValue valueWithNonretainedObject:user]];
-    NSArray<NSString *> *keys = @[
-        @"userGQL", @"profileUser", @"user", @"profile", @"profileContext", @"profileHeader",
-        @"header", @"model", @"viewModel", @"userInfo", @"data", @"fieldCache", @"additionalData",
-        @"profileData"
-    ];
-
-    for (NSUInteger depth = 0; depth < 2; depth++) {
-        NSArray *snapshot = [candidates copy];
-        for (id candidate in snapshot) {
-            for (NSString *key in keys) {
-                id nested = SPKKVCObject(candidate, key) ?: SPKObjectForSelector(candidate, key);
-                if (!nested ||
-                    [nested isKindOfClass:[NSString class]] ||
-                    [nested isKindOfClass:[NSNumber class]] ||
-                    [nested isKindOfClass:[NSURL class]]) {
-                    continue;
-                }
-                NSValue *seenKey = [NSValue valueWithNonretainedObject:nested];
-                if ([seen containsObject:seenKey])
-                    continue;
-                [seen addObject:seenKey];
-                [candidates addObject:nested];
-            }
-        }
-    }
-
-    return candidates;
-}
-
-static NSNumber *SPKProfileCountForUser(id user, NSArray<NSString *> *keys) {
-    for (id candidate in SPKProfileCountCandidates(user)) {
-        for (NSString *key in keys) {
-            NSNumber *value = [SPKUtils numericValueForObj:candidate selectorName:key];
-            if (value)
-                return value;
-            value = SPKProfileNumberValue(SPKObjectForSelector(candidate, key));
-            if (value)
-                return value;
-            value = SPKProfileNumberValue(SPKKVCObject(candidate, key));
-            if (value)
-                return value;
-        }
-    }
-    return nil;
-}
-
-static NSNumber *SPKProfileRuntimeCountForUser(id user, BOOL followers) {
-    for (id candidate in SPKProfileCountCandidates(user)) {
-        for (Class cls = [candidate class]; cls && cls != [NSObject class]; cls = class_getSuperclass(cls)) {
-            unsigned int methodCount = 0;
-            Method *methods = class_copyMethodList(cls, &methodCount);
-            for (unsigned int index = 0; index < methodCount; index++) {
-                SEL selector = method_getName(methods[index]);
-                NSString *name = NSStringFromSelector(selector);
-                if (!SPKProfileNameMatchesCountKind(name, followers))
-                    continue;
-                NSNumber *value = SPKProfileNumericSelectorValue(candidate, selector);
-                if (value) {
-                    free(methods);
-                    return value;
-                }
-            }
-            free(methods);
-
-            unsigned int ivarCount = 0;
-            Ivar *ivars = class_copyIvarList(cls, &ivarCount);
-            for (unsigned int index = 0; index < ivarCount; index++) {
-                NSString *name = [NSString stringWithUTF8String:ivar_getName(ivars[index]) ?: ""];
-                if (!SPKProfileNameMatchesCountKind(name, followers))
-                    continue;
-                NSNumber *value = SPKProfileIvarNumberValue(candidate, ivars[index]);
-                if (value) {
-                    free(ivars);
-                    return value;
-                }
-            }
-            free(ivars);
-        }
-    }
-    return nil;
-}
-
-static NSNumber *SPKProfileFollowerCount(id user) {
-    NSNumber *value = SPKProfileCountForUser(user, @[
-        @"followerCount",
-        @"followersCount",
-        @"follower_count",
-        @"followers_count",
-        @"edge_followed_by",
-        @"followed_by_count"
-    ]);
-    return value ?: SPKProfileRuntimeCountForUser(user, YES);
-}
-
-static NSNumber *SPKProfileFollowingCount(id user) {
-    NSNumber *value = SPKProfileCountForUser(user, @[
-        @"followingCount",
-        @"following_count",
-        @"followings_count",
-        @"edge_follow",
-        @"followCount"
-    ]);
-    return value ?: SPKProfileRuntimeCountForUser(user, NO);
-}
-
-static NSString *SPKProfileInfoSignature(id user) {
-    NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    NSString *privacy = SPKProfilePrivacyText(user);
-    if (privacy.length > 0)
-        [parts addObject:privacy];
-    NSString *followers = SPKProfileInfoString(SPKProfileFollowerCount(user));
-    if (followers.length > 0)
-        [parts addObject:[NSString stringWithFormat:@"followers:%@", followers]];
-    NSString *following = SPKProfileInfoString(SPKProfileFollowingCount(user));
-    if (following.length > 0)
-        [parts addObject:[NSString stringWithFormat:@"following:%@", following]];
-    return [parts componentsJoinedByString:@"|"];
 }
 
 static NSString *SPKProfileDefaultCopyInfoIdentifier(void) {
@@ -2148,54 +1848,11 @@ static NSArray<NSString *> *SPKBulkDownloadLinksFromEntries(NSArray<SPKResolvedM
     return links.array;
 }
 
-NSArray<NSString *> *SPKConfiguredBulkActionIdentifiersForSource(SPKActionButtonSource source) {
-    NSMutableOrderedSet<NSString *> *ordered = [NSMutableOrderedSet orderedSet];
-    [ordered addObjectsFromArray:SPKActionButtonConfiguredBulkDownloadActionsForSource(source)];
-    [ordered addObjectsFromArray:SPKActionButtonConfiguredBulkCopyActionsForSource(source)];
-    return ordered.array;
-}
-
-static NSArray<UIMenuElement *> *SPKBulkActionMenuElementsForIdentifiers(NSArray<NSString *> *identifiers,
-                                                                         void (^selectionHandler)(NSString *identifier)) {
-    NSMutableArray<UIMenuElement *> *elements = [NSMutableArray array];
-    for (NSString *identifier in identifiers) {
-        UIImage *image = SPKActionButtonMenuIconForIdentifier(identifier);
-        NSString *title = SPKActionButtonTitleForIdentifier(identifier);
-        [elements addObject:[UIAction actionWithTitle:title
-                                                image:image
-                                           identifier:nil
-                                              handler:^(__unused UIAction *action) {
-                                                  selectionHandler(identifier);
-                                              }]];
-    }
-    return elements;
-}
-
-static UIMenu *SPKBulkActionMenuForContext(SPKActionButtonContext *context,
-                                           NSArray<SPKResolvedMediaEntry *> *entries,
-                                           NSArray<NSString *> *configuredIdentifiers) {
-    NSArray<SPKResolvedMediaEntry *> *downloadableEntries = SPKDownloadableEntries(entries);
-    if (downloadableEntries.count < 2) {
-        return nil;
-    }
-
-    __weak SPKActionButtonContext *weakContext = context;
-    NSArray<UIMenuElement *> *children = SPKBulkActionMenuElementsForIdentifiers(configuredIdentifiers, ^(NSString *identifier) {
-        SPKActionButtonContext *strongContext = weakContext;
-        if (strongContext) {
-            SPKExecuteActionIdentifier(identifier, strongContext, NO);
-        }
-    });
-    if (children.count == 0)
-        return nil;
-    return [UIMenu menuWithTitle:@"" children:children];
-}
-
 // A submenu, or the action itself when there is only one.
 static UIMenuElement *SPKSubmenuOrSingleElement(NSString *title, UIImage *image, NSArray<UIMenuElement *> *children) {
     if (children.count == 0)
         return nil;
-    if (children.count == 1)
+    if (children.count == 1 && ![children.firstObject isKindOfClass:[UIMenu class]])
         return children.firstObject;
     return [UIMenu menuWithTitle:title ?: @""
                            image:image
@@ -2399,6 +2056,23 @@ static NSArray<NSString *> *SPKVisibleActionsForContext(SPKActionButtonContext *
     return visible;
 }
 
+// The actions of the menu. A line leaves while its own button is on the story, unless the menu would
+// be empty without it.
+static NSArray<NSString *> *SPKMenuActionsForContext(SPKActionButtonContext *context,
+                                                     SPKActionButtonConfiguration *configuration,
+                                                     NSArray<NSString *> *visibleActions) {
+    if (context.source != SPKActionButtonSourceStories)
+        return visibleActions;
+    NSMutableArray<NSString *> *actions = [visibleActions mutableCopy];
+    if (SPKStoryShowsButton(context.view, SPKStoryMentionsButtonTag))
+        [actions removeObject:kSPKActionStoryMentionsSheet];
+    if (SPKStoryShowsButton(context.view, SPKStorySeenButtonTag))
+        [actions removeObject:kSPKActionToggleStorySeenUserRule];
+    // A tap can run an action that is not in the menu.
+    NSSet<NSString *> *outOfMenu = [NSSet setWithArray:configuration.unassignedActions];
+    return [[NSSet setWithArray:actions] isSubsetOfSet:outOfMenu] ? visibleActions : actions;
+}
+
 static NSString *SPKResolvedDefaultActionIdentifier(NSArray<NSString *> *visibleIdentifiers, SPKActionButtonSource source) {
     if (visibleIdentifiers.count == 0)
         return nil;
@@ -2443,12 +2117,9 @@ static NSString *SPKActionButtonMenuSignature(SPKActionButtonContext *context,
     NSString *dynamicProfileMessagesRuleTitle = [visibleActions containsObject:kSPKActionToggleProfileMessagesSeenUserRule]
                                                     ? SPKActionButtonDisplayTitleForContext(kSPKActionToggleProfileMessagesSeenUserRule, context, nil)
                                                     : @"";
-    NSString *profileInfoSignature = (context.source == SPKActionButtonSourceProfile)
-                                         ? SPKProfileInfoSignature(SPKResolveMediaForContext(context))
-                                         : @"";
     id media = SPKResolveMediaForContext(context);
     NSInteger currentIndex = SPKResolveCurrentIndexForContext(context);
-    return [NSString stringWithFormat:@"%@|%@|%@|bulk:%lu|%@|%@|%@|%@|%@|%@|%@|%@|%p|idx:%ld",
+    return [NSString stringWithFormat:@"%@|%@|%@|bulk:%lu|%@|%@|%@|%@|%@|%@|%@|%p|idx:%ld",
                                       SPKActionButtonTopicKeyForSource(context.source),
                                       defaultIdentifier ?: @"",
                                       [visibleActions componentsJoinedByString:@","],
@@ -2459,7 +2130,6 @@ static NSString *SPKActionButtonMenuSignature(SPKActionButtonContext *context,
                                       dynamicInstantsAutoSaveTitle ?: @"",
                                       dynamicProfileStoryRuleTitle ?: @"",
                                       dynamicProfileMessagesRuleTitle ?: @"",
-                                      profileInfoSignature ?: @"",
                                       configuration.dictionaryRepresentation.description ?: @"",
                                       media,
                                       (long)currentIndex];
@@ -3178,17 +2848,18 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
     BOOL listed = (existingEntry != nil);
     BOOL applies = manualSeenEnabled ? !listed : listed;
 
+    NSString *person = fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username];
     NSString *title = applies ? @"Mark messages as seen" : @"Stop marking messages";
     NSString *message = applies
-                            ? [NSString stringWithFormat:@"Messages from %@ are marked as seen from now on.", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])]
-                            : [NSString stringWithFormat:@"Messages from %@ stop being marked as seen.", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])];
+                            ? [NSString stringWithFormat:@"Messages from %@ are marked as seen from now on.", person]
+                            : [NSString stringWithFormat:@"Messages from %@ stop being marked as seen.", person];
+    NSString *notificationTitle = [NSString stringWithFormat:applies ? @"Messages seen on for %@" : @"Messages seen off for %@", person];
+    NSString *notificationSubtitle = SPKDirectManualSeenListTitle(manualSeenEnabled);
     [SPKUtils
         showConfirmation:^{
             if (listed) {
                 NSString *threadId = existingEntry[@"threadId"];
                 SPKDirectRemoveManualSeenThreadId(threadId, manualSeenEnabled);
-                NSString *notificationTitle = [NSString stringWithFormat:@"Messages seen off for %@", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])];
-                NSString *notificationSubtitle = SPKDirectManualSeenListTitle(manualSeenEnabled);
                 SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
                 [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
             } else {
@@ -3221,8 +2892,6 @@ static BOOL SPKExecuteToggleProfileMessagesSeenUserRuleAction(SPKActionButtonCon
                                                     },
                                                                                               manualSeenEnabled);
 
-                                                    NSString *notificationTitle = [NSString stringWithFormat:@"Messages seen on for %@", (fullName.length > 0 ? fullName : [@"@" stringByAppendingString:username])];
-                                                    NSString *notificationSubtitle = SPKDirectManualSeenListTitle(manualSeenEnabled);
                                                     SPKNotify(kSPKNotificationProfileMessagesSeenUserRule, notificationTitle, notificationSubtitle, @"eye", SPKNotificationToneSuccess);
                                                     [[NSNotificationCenter defaultCenter] postNotificationName:SPKActionButtonConfigurationDidChangeNotification object:nil];
                                                 });
@@ -3515,7 +3184,7 @@ static NSArray<SPKBulkSelectionDestination *> *SPKBulkSelectionDestinationsForCo
     id media = SPKResolveMediaForContext(context);
     NSArray<SPKResolvedMediaEntry *> *entries = SPKEntriesFromMedia(media);
     NSInteger currentIndex = SPKResolveCurrentIndexForContext(context);
-    NSArray<NSString *> *configuredBulkIdentifiers = SPKConfiguredBulkActionIdentifiersForSource(context.source);
+    NSArray<NSString *> *bulkIdentifiers = [configuration bulkSelectionActions];
     NSArray<NSString *> *selectMediaOrder = @[
         kSPKActionDownloadAllLibrary,
         kSPKActionDownloadAllShare,
@@ -3525,7 +3194,7 @@ static NSArray<SPKBulkSelectionDestination *> *SPKBulkSelectionDestinationsForCo
     ];
     NSMutableArray<SPKBulkSelectionDestination *> *destinations = [NSMutableArray array];
     for (NSString *identifier in selectMediaOrder) {
-        if (![configuredBulkIdentifiers containsObject:identifier])
+        if (![bulkIdentifiers containsObject:identifier])
             continue;
         if (SPKIsActionVisible(context, configuration, identifier, media, entries, currentIndex)) {
             [destinations addObject:[SPKBulkSelectionDestination destinationWithIdentifier:identifier
@@ -3566,6 +3235,32 @@ static void SPKPresentBulkMediaSelection(SPKActionButtonContext *context,
                                                                                                                 }];
                                                         }
 
+// The actions of "Bulk" that are icons at its top, or the other ones.
+static NSArray<NSString *> *SPKBulkActions(SPKActionButtonConfiguration *configuration, BOOL circles) {
+    return [[configuration bulkActionsInOrder] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *identifier, __unused NSDictionary *bindings) {
+                                                   return SPKActionMenuBulkActionIsCircle(identifier) == circles;
+                                               }]];
+}
+
+// Side by side since iOS 16, with their icon alone. Before, one line each. nil without any.
+static UIMenu *SPKCirclesMenu(NSArray<NSString *> *identifiers, void (^run)(NSString *identifier)) {
+    if (identifiers.count == 0)
+        return nil;
+    NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
+    for (NSString *identifier in identifiers) {
+        [children addObject:[UIAction actionWithTitle:SPKActionButtonTitleForIdentifier(identifier)
+                                                image:[SPKAssetUtils menuIconNamed:SPKActionDescriptorIconName(identifier)]
+                                           identifier:nil
+                                              handler:^(__unused UIAction *action) {
+                                                  run(identifier);
+                                              }]];
+    }
+    UIMenu *circles = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:children];
+    if (@available(iOS 16.0, *))
+        circles.preferredElementSize = UIMenuElementSizeSmall;
+    return circles;
+}
+
 static NSArray<UIMenuElement *> *SPKBuildBulkMenuChildren(SPKActionButtonConfiguration *configuration,
                                                           SPKActionButtonContext *context,
                                                           NSString *sectionTitle,
@@ -3576,11 +3271,22 @@ static NSArray<UIMenuElement *> *SPKBuildBulkMenuChildren(SPKActionButtonConfigu
     if (bulkEntries.count <= 1)
         return @[];
 
-    // The chosen actions, in the chosen order.
+    // The chosen actions, in the chosen order, with the icons first.
+    void (^run)(NSString *) = ^(NSString *identifier) {
+        SPKExecuteActionIdentifier(identifier, context, NO);
+    };
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    UIMenu *flatBulkMenu = SPKBulkActionMenuForContext(context, bulkEntries, [configuration bulkActionsInOrder]);
-    if (flatBulkMenu.children.count > 0)
-        [children addObjectsFromArray:flatBulkMenu.children];
+    UIMenu *circles = SPKCirclesMenu(SPKBulkActions(configuration, YES), run);
+    if (circles)
+        [children addObject:circles];
+    for (NSString *identifier in SPKBulkActions(configuration, NO)) {
+        [children addObject:[UIAction actionWithTitle:SPKActionButtonTitleForIdentifier(identifier)
+                                                image:SPKActionButtonMenuIconForIdentifier(identifier)
+                                           identifier:nil
+                                              handler:^(__unused UIAction *action) {
+                                                  run(identifier);
+                                              }]];
+    }
 
     NSArray<SPKBulkSelectionDestination *> *destinations = SPKBulkSelectionDestinationsForContext(context, configuration);
     if (destinations.count > 0) {
@@ -3618,12 +3324,11 @@ static NSString *SPKActionMenuDateTitle(SPKActionButtonContext *context) {
     return [SPKUtils spk_formattedDateHeader:postedDate] ?: @"";
 }
 
-// The ways to save that are one tap away, at the top of the menu. A single one stays in its line.
+// The icons at the top of the menu that make sense for what is on the screen.
 static NSArray<NSString *> *SPKVisibleCircleActions(SPKActionButtonConfiguration *configuration, NSArray<NSString *> *visibleActions) {
-    NSArray<NSString *> *circles = [SPKActionMenuCircleActions() filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *identifier, __unused NSDictionary *bindings) {
-                                                                     return [visibleActions containsObject:identifier] && [configuration sectionIdentifierForAction:identifier];
-                                                                 }]];
-    return circles.count > 1 ? circles : @[];
+    return [[configuration quickSection].actions filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *identifier, __unused NSDictionary *bindings) {
+                                                             return [visibleActions containsObject:identifier];
+                                                         }]];
 }
 
 static void SPKRunPickedAction(NSString *identifier, SPKActionButtonContext *context, UIButton *button) {
@@ -3633,6 +3338,19 @@ static void SPKRunPickedAction(NSString *identifier, SPKActionButtonContext *con
 }
 
 #pragma mark - The tweak's own menu
+
+// nil without any.
+static SPKActionMenuNode *SPKCirclesNode(NSArray<NSString *> *identifiers, void (^run)(NSString *identifier)) {
+    NSMutableArray<SPKActionMenuNode *> *circles = [NSMutableArray array];
+    for (NSString *identifier in identifiers) {
+        [circles addObject:[SPKActionMenuNode leafWithTitle:SPKActionMenuCircleTitle(identifier)
+                                                      image:[SPKAssetUtils menuIconNamed:SPKActionDescriptorIconName(identifier)]
+                                                    handler:^{
+                                                        run(identifier);
+                                                    }]];
+    }
+    return circles.count > 0 ? [SPKActionMenuNode circlesOfNodes:circles] : nil;
+}
 
 // The same actions as the iOS menu, in the same order.
 static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonContext *context,
@@ -3644,20 +3362,15 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
     SPKResolvedMediaEntry *currentEntry = nil;
     if (entries.count > 0)
         currentEntry = entries[SPKClampedIndex(currentIndex, (NSInteger)entries.count)];
-    NSArray<NSString *> *visibleActions = SPKVisibleActionsForContext(context, media, entries, currentIndex);
+    NSArray<NSString *> *visibleActions = SPKMenuActionsForContext(context, configuration, SPKVisibleActionsForContext(context, media, entries, currentIndex));
 
     NSMutableArray<SPKActionMenuNode *> *nodes = [NSMutableArray array];
 
-    NSMutableArray<SPKActionMenuNode *> *circles = [NSMutableArray array];
-    for (NSString *identifier in SPKVisibleCircleActions(configuration, visibleActions)) {
-        [circles addObject:[SPKActionMenuNode leafWithTitle:SPKActionMenuCircleTitle(identifier)
-                                                      image:[SPKAssetUtils menuIconNamed:SPKActionMenuCircleIconName(identifier)]
-                                                    handler:^{
-                                                        SPKRunPickedAction(identifier, context, weakButton);
-                                                    }]];
-    }
-    if (circles.count > 0)
-        [nodes addObject:[SPKActionMenuNode circlesOfNodes:circles]];
+    SPKActionMenuNode *circles = SPKCirclesNode(SPKVisibleCircleActions(configuration, visibleActions), ^(NSString *identifier) {
+        SPKRunPickedAction(identifier, context, weakButton);
+    });
+    if (circles)
+        [nodes addObject:circles];
 
     SPKActionMenuNode * (^leafForIdentifier)(NSString *) = ^SPKActionMenuNode *(NSString *identifier) {
         return [SPKActionMenuNode leafWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
@@ -3675,17 +3388,25 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
     }
 
     for (SPKActionMenuSection *orderedSection in configuration.sections) {
-        if ([orderedSection.identifier isEqualToString:@"bulk"]) {
+        if ([orderedSection.identifier isEqualToString:kSPKActionMenuQuickSectionIdentifier])
+            continue;
+        if ([orderedSection.identifier isEqualToString:kSPKActionMenuBulkSectionIdentifier]) {
             id bulkMedia = SPKResolveBulkMediaForContext(context);
             NSArray<SPKResolvedMediaEntry *> *bulkEntries = SPKDownloadableEntries(SPKEntriesFromMedia(bulkMedia));
             if (bulkEntries.count <= 1)
                 continue;   // only for a carousel
             NSMutableArray<SPKActionMenuNode *> *bulkNodes = [NSMutableArray array];
-            for (NSString *bulkIdentifier in [configuration bulkActionsInOrder]) {
+            void (^runBulk)(NSString *) = ^(NSString *identifier) {
+                SPKExecuteActionIdentifier(identifier, context, NO);
+            };
+            SPKActionMenuNode *bulkCircles = SPKCirclesNode(SPKBulkActions(configuration, YES), runBulk);
+            if (bulkCircles)
+                [bulkNodes addObject:bulkCircles];
+            for (NSString *bulkIdentifier in SPKBulkActions(configuration, NO)) {
                 [bulkNodes addObject:[SPKActionMenuNode leafWithTitle:SPKActionButtonTitleForIdentifier(bulkIdentifier)
                                                                 image:SPKActionButtonMenuIconForIdentifier(bulkIdentifier)
                                                               handler:^{
-                    SPKExecuteActionIdentifier(bulkIdentifier, context, NO);
+                    runBulk(bulkIdentifier);
                 }]];
             }
             NSArray<SPKBulkSelectionDestination *> *destinations = SPKBulkSelectionDestinationsForContext(context, configuration);
@@ -3744,29 +3465,6 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
         }
     }
 
-    // On a profile, its details at the end.
-    if (context.source == SPKActionButtonSourceProfile) {
-        id user = SPKResolveMediaForContext(context);
-        NSString *privacyText = SPKProfilePrivacyText(user);
-        if (privacyText.length > 0) {
-            [nodes addObject:[SPKActionMenuNode leafWithTitle:privacyText
-                                                        image:[SPKAssetUtils menuIconNamed:([privacyText containsString:@"Private"] ? @"lock" : @"unlock")]
-                                                      handler:nil]];
-        }
-        NSString *followers = SPKProfileInfoString(SPKProfileFollowerCount(user));
-        if (followers.length > 0) {
-            [nodes addObject:[SPKActionMenuNode leafWithTitle:[NSString stringWithFormat:@"Followers: %@", followers]
-                                                        image:[SPKAssetUtils menuIconNamed:@"users"]
-                                                      handler:nil]];
-        }
-        NSString *following = SPKProfileInfoString(SPKProfileFollowingCount(user));
-        if (following.length > 0) {
-            [nodes addObject:[SPKActionMenuNode leafWithTitle:[NSString stringWithFormat:@"Following: %@", following]
-                                                        image:[SPKAssetUtils menuIconNamed:@"users"]
-                                                      handler:nil]];
-        }
-    }
-
     return nodes;
 }
 
@@ -3793,9 +3491,15 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
     if (entries.count > 0) {
         currentEntry = entries[SPKClampedIndex(currentIndex, (NSInteger)entries.count)];
     }
-    NSArray<NSString *> *visibleActions = SPKVisibleActionsForContext(context, media, entries, currentIndex);
+    NSArray<NSString *> *visibleActions = SPKMenuActionsForContext(context, configuration, SPKVisibleActionsForContext(context, media, entries, currentIndex));
 
     NSMutableArray<UIMenuElement *> *menuElements = [NSMutableArray array];
+    UIMenu *circles = SPKCirclesMenu(SPKVisibleCircleActions(configuration, visibleActions), ^(NSString *identifier) {
+        SPKRunPickedAction(identifier, context, weakButton);
+    });
+    if (circles)
+        [menuElements addObject:circles];
+
     NSArray<SPKActionMenuSection *> *visibleSectionsList = [configuration visibleSections];
     NSMutableDictionary<NSString *, SPKActionMenuSection *> *visibleSectionsByID = [NSMutableDictionary dictionary];
     for (SPKActionMenuSection *visibleSection in visibleSectionsList) {
@@ -3803,7 +3507,9 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
             visibleSectionsByID[visibleSection.identifier] = visibleSection;
     }
     for (SPKActionMenuSection *orderedSection in configuration.sections) {
-        if ([orderedSection.identifier isEqualToString:@"bulk"]) {
+        if ([orderedSection.identifier isEqualToString:kSPKActionMenuQuickSectionIdentifier])
+            continue;
+        if ([orderedSection.identifier isEqualToString:kSPKActionMenuBulkSectionIdentifier]) {
             NSString *bulkTitle = orderedSection.title;
             NSString *bulkIconName = orderedSection.iconName;
             BOOL bulkCollapsible = orderedSection.collapsible;
@@ -3822,7 +3528,6 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
             continue;
 
         NSMutableArray<UIMenuElement *> *groupElements = [NSMutableArray array];
-        UIMenuElement *profileCopyInfoElement = nil; // after the other copies
         for (NSString *identifier in identifiers) {
             if (![visibleActions containsObject:identifier])
                 continue;
@@ -3837,9 +3542,11 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                                                   SPKRunPickedAction(copyIdentifier, context, weakButton);
                                                               }]];
                 }
-                profileCopyInfoElement = SPKSubmenuOrSingleElement(SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry),
-                                                                   SPKActionButtonMenuIconForContext(identifier, context),
-                                                                   copyChildren);
+                UIMenuElement *copyInfo = SPKSubmenuOrSingleElement(SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry),
+                                                                    SPKActionButtonMenuIconForContext(identifier, context),
+                                                                    copyChildren);
+                if (copyInfo)
+                    [groupElements addObject:copyInfo];
             } else {
                 UIAction *menuAction = [UIAction actionWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
                                                            image:SPKActionButtonMenuIconForContext(identifier, context)
@@ -3849,11 +3556,6 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
                                                          }];
                 [groupElements addObject:menuAction];
             }
-        }
-
-        // On a profile, "Copy info" closes the group.
-        if (profileCopyInfoElement) {
-            [groupElements addObject:profileCopyInfoElement];
         }
 
         if (groupElements.count == 0)
@@ -3876,14 +3578,6 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
         }
     }
 
-    if (context.source == SPKActionButtonSourceProfile) {
-        UIDeferredMenuElement *deferred = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
-            id freshMedia = SPKResolveMediaForContext(context);
-            completion(SPKProfileInfoMenuElements(freshMedia));
-        }];
-        [menuElements addObject:deferred];
-    }
-
     if (menuElements.count == 0) {
         for (NSString *identifier in visibleActions) {
             [menuElements addObject:[UIAction actionWithTitle:SPKActionButtonDisplayTitleForContext(identifier, context, currentEntry)
@@ -3895,24 +3589,6 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
         }
     }
 
-    // Side by side since iOS 16, with their icon alone.
-    NSArray<NSString *> *circles = SPKVisibleCircleActions(configuration, visibleActions);
-    if (@available(iOS 16.0, *)) {
-        if (circles.count > 0) {
-            NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-            for (NSString *identifier in circles) {
-                [children addObject:[UIAction actionWithTitle:SPKActionMenuCircleTitle(identifier)
-                                                        image:[SPKAssetUtils menuIconNamed:SPKActionMenuCircleIconName(identifier)]
-                                                   identifier:nil
-                                                      handler:^(__unused UIAction *action) {
-                                                          SPKRunPickedAction(identifier, context, weakButton);
-                                                      }]];
-            }
-            UIMenu *row = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:children];
-            row.preferredElementSize = UIMenuElementSizeSmall;
-            [menuElements insertObject:row atIndex:0];
-        }
-    }
     return menuElements;
 }
 
@@ -3997,8 +3673,9 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
         return;
     }
     [SPKActionMenu setNodes:nil ofButton:button opensOnTap:NO];
-    // Built when it opens, so nothing is counted now.
-    BOOL defersMenu = context.source == SPKActionButtonSourceFeed || context.source == SPKActionButtonSourceInstants;
+    // Built when it opens: the photo on the screen, or the buttons of a story, can have changed.
+    BOOL defersMenu = context.source == SPKActionButtonSourceFeed || context.source == SPKActionButtonSourceInstants ||
+                      context.source == SPKActionButtonSourceStories;
     NSUInteger bulkEntryCount = 0;
     if (context.source != SPKActionButtonSourceInstants) {
         id bulkMedia = SPKResolveBulkMediaForContext(context);

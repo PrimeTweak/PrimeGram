@@ -4,6 +4,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+#import "../../App/SPKStartupHooks.h"
 #import "../../Networking/SPKInstagramAPI.h"
 #import "../../Shared/UI/SPKMediaChrome.h"
 #import "../../Shared/UI/SPKUserListViewController.h"
@@ -632,6 +633,11 @@ NSArray *SPKStoryManualSeenUserList(BOOL manualSeenEnabled) {
 void SPKStorySetManualSeenUserList(NSArray *users, BOOL manualSeenEnabled) {
     NSArray *normalized = SPKStoryManualSeenUserListFromRawValue(users);
     SPKPreferenceSetObject(normalized, SPKStoryManualSeenListKey(manualSeenEnabled));
+    // The first person of this list turns the feature on, without a restart.
+    if (!manualSeenEnabled && normalized.count == 1)
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SPKInstallEnabledFeatureHooks();
+        });
 }
 
 BOOL SPKStoryManualSeenListContainsUser(NSString *pk, BOOL manualSeenEnabled) {

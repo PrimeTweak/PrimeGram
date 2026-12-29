@@ -221,7 +221,7 @@ typedef NS_ENUM(NSInteger, SPKDetailsEditRow) {
             selectedBackground.backgroundColor = [SPKUtils SPKColor_InstagramPressedBackground];
             cell.selectedBackgroundView = selectedBackground;
             cell.accessibilityTraits |= UIAccessibilityTraitButton;
-            cell.accessibilityHint = @"Copy Link";
+            cell.accessibilityHint = @"Copy link";
         }
     }
     return cell;

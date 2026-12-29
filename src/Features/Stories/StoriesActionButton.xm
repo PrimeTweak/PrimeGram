@@ -8,8 +8,6 @@
 #import "../../Shared/Stories/SPKStoryDynamicRange.h"
 #import "../../Utils.h"
 
-static NSInteger const kSPKStoriesActionButtonTag = 921343;
-
 static id SPKStorySectionControllerFromOverlay(UIView *overlayView) {
     SPKStoryContext *sharedContext = SPKStoryContextFromOverlay(overlayView);
     if (sharedContext.sectionController)
@@ -196,12 +194,12 @@ static void SPKInstallStoriesActionButton(UIView *overlayView) {
         return;
 
     if (SPKIsDirectVisualViewerAncestor(overlayView)) {
-        UIButton *existing = (UIButton *)[overlayView viewWithTag:kSPKStoriesActionButtonTag];
+        UIButton *existing = (UIButton *)[overlayView viewWithTag:SPKStoryActionButtonTag];
         [existing removeFromSuperview];
         return;
     }
 
-    UIButton *button = (UIButton *)[overlayView viewWithTag:kSPKStoriesActionButtonTag];
+    UIButton *button = (UIButton *)[overlayView viewWithTag:SPKStoryActionButtonTag];
     // Touching the button while its menu moves would make it vanish. It is updated when the
     // menu has closed.
     if (SPKActionButtonMenuIsTransitioning(button))
@@ -231,7 +229,7 @@ static void SPKInstallStoriesActionButton(UIView *overlayView) {
         return;
     }
 
-    button = SPKActionButtonWithTag(overlayView, kSPKStoriesActionButtonTag);
+    button = SPKActionButtonWithTag(overlayView, SPKStoryActionButtonTag);
     button.translatesAutoresizingMaskIntoConstraints = YES;
     SPKConfigureActionButton(button, SPKStoriesActionContext(overlayView));
     objc_setAssociatedObject(button, kSPKStoriesActionButtonMediaKey, currentMedia, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

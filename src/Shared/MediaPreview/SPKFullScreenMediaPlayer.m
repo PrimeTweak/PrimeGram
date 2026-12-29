@@ -8,6 +8,7 @@
 #import "../../Networking/SPKInstagramAPI.h"
 #import "../../Utils.h"
 #import "../ActionButton/ActionButtonCore.h"
+#import "../ActionButton/SPKActionButtonConfiguration.h"
 #import "../ActionButton/SPKActionDescriptor.h"
 #import "../ActionButton/SPKBulkMediaSelectionViewController.h"
 #import "../Audio/SPKAudioDownloadCoordinator.h"
@@ -730,7 +731,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     SPKMediaChromeConfigureBottomToolbar(nav.toolbar);
 
     _savePhotosItem = SPKMediaChromeBottomBarButtonItem(
-        @"download", @"Save to Photos", self, @selector(saveToPhotos));
+        @"photo", @"Save to Photos", self, @selector(saveToPhotos));
     _saveFilesItem = SPKMediaChromeBottomBarButtonItem(
         @"audio_download", @"Save audio to Files", self, @selector(saveAudioToFiles));
     _shareItem = SPKMediaChromeBottomBarButtonItem(@"share", @"Share", self,
@@ -749,7 +750,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
                                                            target:nil
                                                            action:nil];
         _bulkActionsItem.tintColor = [UIColor labelColor];
-        _bulkActionsItem.accessibilityLabel = @"Download All";
+        _bulkActionsItem.accessibilityLabel = @"Download all";
     }
 
     if (_isFromGallery) {
@@ -1498,7 +1499,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Copy audio" identifier:@"clipboard" iconName:@"copy"]];
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Save audio to Gallery" identifier:@"gallery" iconName:@"sparkle_gallery"]];
         } else {
-            [options addObject:[SPKTrimDoneOption optionWithTitle:@"Save to Photos" identifier:@"photos" iconName:@"download"]];
+            [options addObject:[SPKTrimDoneOption optionWithTitle:@"Save to Photos" identifier:@"photos" iconName:@"photo"]];
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Share" identifier:@"share" iconName:@"share"]];
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Copy" identifier:@"clipboard" iconName:@"copy"]];
             [options addObject:[SPKTrimDoneOption optionWithTitle:@"Save to Gallery" identifier:@"gallery" iconName:@"sparkle_gallery"]];
@@ -1613,7 +1614,7 @@ static CGPoint SPKCenterForBounds(CGRect bounds) {
     config.doneOptions = @[
         [SPKPhotoEditorDoneOption optionWithTitle:@"Save to Photos"
                                        identifier:@"photos"
-                                         iconName:@"download"],
+                                         iconName:@"photo"],
         [SPKPhotoEditorDoneOption optionWithTitle:@"Share"
                                        identifier:@"share"
                                          iconName:@"share"],
@@ -2209,16 +2210,21 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
 
     SPKActionButtonSource source =
         SPKActionButtonSourceForPlaybackSource(self.playbackSource);
-    NSArray<NSString *> *identifiers =
-        SPKConfiguredBulkActionIdentifiersForSource(source);
-    if (identifiers.count == 0)
+    // The same choices as "Bulk" in the menu of the action button.
+    SPKActionButtonConfiguration *configuration =
+        [SPKActionButtonConfiguration configurationForSource:source
+                                                  topicTitle:SPKActionButtonTopicTitleForSource(source)
+                                            supportedActions:SPKActionButtonSupportedActionsForSource(source)
+                                             defaultSections:SPKActionButtonDefaultSectionsForSource(source)];
+    NSArray<NSString *> *selectionIdentifiers = [configuration bulkSelectionActions];
+    if (selectionIdentifiers.count == 0)
         return nil;
 
     SPKDownloadSourceSurface surface =
         SPKDownloadSurfaceForPlaybackSource(self.playbackSource);
     __weak typeof(self) weakSelf = self;
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
-    for (NSString *identifier in identifiers) {
+    for (NSString *identifier in [configuration bulkActionsInOrder]) {
         NSString *title = SPKActionButtonTitleForIdentifier(identifier);
         UIImage *image = SPKActionButtonMenuIconForIdentifier(identifier);
         UIAction *action = [UIAction
@@ -2259,7 +2265,7 @@ static SPKAudioSource SPKAudioSourceForGallerySource(SPKGallerySource source) {
                     typeof(self) strongSelf = weakSelf;
                     if (strongSelf)
                         [strongSelf presentBulkSelectionForItems:bulkItems
-                                                     identifiers:identifiers
+                                                     identifiers:selectionIdentifiers
                                                    sourceSurface:surface];
                 }];
     UIMenu *selectGroup = [UIMenu menuWithTitle:@""

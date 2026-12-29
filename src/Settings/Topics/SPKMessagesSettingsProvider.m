@@ -251,7 +251,7 @@ static SPKSetting *SPKAttachmentsSetting(void) {
 
 static SPKSetting *SPKHoldMessageSetting(void) {
     SPKSetting *downloadVoice = SPKAudioGatedSwitch(@"Download voice messages", @"audio_download", @"msgs_download_audio_messages");
-    downloadVoice.helpText = @"Adds options to save, share or play a voice message.";
+    downloadVoice.helpText = @"Adds Audio to the menu of a voice message, to save, share or play it.";
     downloadVoice.searchKeywords = @"download voice messages audio save";
 
     SPKSetting *gifTitle = SPKSwitchSetting(@"GIF title", @"gif", @"msgs_gif_title");
@@ -335,7 +335,7 @@ static SPKMessagesPictureRows *SPKMessagesPictureSettings(void) {
     rows.noteText.holdPlace = @"A note";
     SPKSettingApplyState(rows.noteText, @"Hold a note to copy it", nil);
     rows.downloadNotesAudio = SPKAudioGatedSwitch(@"Download note audio", @"audio_download", @"msgs_download_notes_audio");
-    rows.downloadNotesAudio.helpText = @"Adds Save audio to the menu you get by holding a note. Needs Audio downloads, in Downloads.";
+    rows.downloadNotesAudio.helpText = @"Adds Audio to the menu you get by holding a note, to save, share or play its sound. Needs Audio downloads, in Downloads.";
     rows.downloadNotesAudio.holdPlace = @"A note with music";
     SPKSettingApplyState(rows.downloadNotesAudio, @"Hold a note to save its sound", nil);
     rows.friendsMap = SPKVisibleSwitchSetting(@"Friends map", @"map", @"msgs_hide_friends_map", @"hide friends map");

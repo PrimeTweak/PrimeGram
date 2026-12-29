@@ -134,8 +134,8 @@ static NSString *SPKDMStorageOwnerPK(void) {
                                                 [weakSelf confirmDeleteRecoveryCache];
                                             }];
 
-    SPKSetting *clear = [SPKSetting buttonCellWithTitle:@"Clear the log" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
-        [weakSelf confirmClearLog];
+    SPKSetting *clear = [SPKSetting buttonCellWithTitle:@"Clear all messages" subtitle:nil icon:SPKSettingsIcon(@"trash") action:^{
+        [weakSelf confirmClearAllMessages];
     }];
     clear.helpText = @"Deletes the messages of this account and their media. The recovery cache stays.";
     clear.tintColor = [SPKUtils SPKColor_InstagramDestructive];
@@ -181,8 +181,8 @@ static NSString *SPKDMStorageOwnerPK(void) {
            }];
 }
 
-- (void)confirmClearLog {
-    [self askTo:@"Clear the log"
+- (void)confirmClearAllMessages {
+    [self askTo:@"Clear all messages"
         message:@"The messages of this account and their media are deleted."
            verb:@"Clear"
            then:^{

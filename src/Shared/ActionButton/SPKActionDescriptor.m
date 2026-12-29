@@ -20,7 +20,7 @@
         descriptors = @[
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionDownloadLibrary
                                                     title:@"Save to Photos"
-                                                 iconName:@"download"],
+                                                 iconName:@"photo"],
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionDownloadShare
                                                     title:@"Share"
                                                  iconName:@"share"],
@@ -56,7 +56,7 @@
                                                  iconName:@"link"],
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionDownloadAllLibrary
                                                     title:@"Save all to Photos"
-                                                 iconName:@"download"],
+                                                 iconName:@"photo"],
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionDownloadAllShare
                                                     title:@"Share all"
                                                  iconName:@"share"],

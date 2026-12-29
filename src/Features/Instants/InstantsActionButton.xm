@@ -283,7 +283,7 @@ static void SPKInstantsPlaceMarkSeenButton(UIView *header) {
         button.translatesAutoresizingMaskIntoConstraints = YES;
         button.tintColor = UIColor.whiteColor;
         button.adjustsImageWhenHighlighted = YES;
-        button.accessibilityLabel = @"Mark as Seen";
+        button.accessibilityLabel = @"Mark as seen";
         [button setImage:[SPKAssetUtils instagramIconNamed:@"eye"
                                                 pointSize:24.0
                                             renderingMode:UIImageRenderingModeAlwaysTemplate]

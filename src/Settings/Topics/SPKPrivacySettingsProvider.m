@@ -71,6 +71,17 @@ static SPKSetting *SPKStoryViewsSetting(void) {
     userList.holdPlace = @"The eye button of a story";
     userList.helpText = @"Lists the people who always see that you watched.";
 
+    // The list used while people see that you watch.
+    SPKSetting *includedList = [SPKSetting navigationCellWithTitle:SPKStoryManualSeenListTitle(NO) subtitle:nil icon:SPKSettingsIcon(@"users") viewController:nil];
+    includedList.navViewControllerProvider = userList.navViewControllerProvider;
+    includedList.accessoryTextProvider = ^NSString * {
+        return [NSString stringWithFormat:@"%lu", (unsigned long)SPKStoryManualSeenUserList(NO).count];
+    };
+    includedList.helpText = @"Lists the only people who don't see that you watched. You can also add someone with Stop marking stories, in the action button of a story or a profile.";
+    SPKSettingsApplyCondition(@[ includedList ], @"Turn on Story views", ^BOOL {
+        return !SPKStoryManualSeenEnabled();
+    });
+
     NSArray<SPKSetting *> *options = [@[ eyeStaysOn, grayWatched, userList ] arrayByAddingObjectsFromArray:markSeenOn];
     SPKSettingsApplyCondition([options arrayByAddingObjectsFromArray:nextStoryAfter], requirement, whileHidden);
     // Concerns one story at a time, so not a button that stays on.
@@ -98,7 +109,7 @@ static SPKSetting *SPKStoryViewsSetting(void) {
         return @[
             SPKPanelCircles(@"Mark as seen on", markSeenOn),
             SPKPanelCircles(@"Next story after", nextStoryAfter),
-            SPKTopicSection(@"", @[ eyeStaysOn, grayWatched, grayedOut, userList ], nil)
+            SPKTopicSection(@"", @[ eyeStaysOn, grayWatched, grayedOut, userList, includedList ], nil)
         ];
     });
 }
@@ -139,12 +150,23 @@ static SPKSetting *SPKReadReceiptsSetting(void) {
         return [SPKUtils getBoolPref:@"msgs_manual_seen"];
     });
 
+    // The list used while people see that you read.
+    SPKSetting *includedList = [SPKSetting navigationCellWithTitle:SPKDirectManualSeenListTitle(NO) subtitle:nil icon:SPKSettingsIcon(@"users") viewController:nil];
+    includedList.navViewControllerProvider = chatList.navViewControllerProvider;
+    includedList.accessoryTextProvider = ^NSString * {
+        return [NSString stringWithFormat:@"%lu", (unsigned long)SPKDirectManualSeenThreadCount(NO)];
+    };
+    includedList.helpText = @"Lists the only chats that don't see that you read them. You can also add a chat by holding it in the inbox.";
+    SPKSettingsApplyCondition(@[ includedList ], @"Turn on Read receipts", ^BOOL {
+        return ![SPKUtils getBoolPref:@"msgs_manual_seen"];
+    });
+
     SPKSetting *readReceipts = SPKVisibleSwitchSetting(@"Read receipts", @"check", @"msgs_manual_seen", @"manually mark chats seen manual eye button");
     readReceipts.helpText = @"Lets people see that you read their messages.";
     readReceipts.panelTitle = kSPKEyeButtonTitle;
     SPKSettingApplyState(readReceipts, @"They see that you read it", @"Nobody sees that you read it");
     return SPKSettingApplyPanel(readReceipts, @[ SPKEyeButtonRound(@"Tap it in a chat to show that you read it.") ], YES, ^NSArray * {
-        return @[ SPKPanelCircles(@"Mark as seen on", markSeenOn), SPKTopicSection(@"", @[ asBubble, chatList ], nil) ];
+        return @[ SPKPanelCircles(@"Mark as seen on", markSeenOn), SPKTopicSection(@"", @[ asBubble, chatList, includedList ], nil) ];
     });
 }
 
