@@ -243,6 +243,6 @@ The essentials, in the order of the settings. [`FEATURES.md`](FEATURES.md) lists
 ## Credits
 
 - [**Sparkle for Instagram**](https://github.com/efibalogh/sparkle-ig) by efibalogh — the tweak PrimeGram is based on.
-- [**InstaSane**](https://github.com/n3d1117/InstaSane) by n3d1117 — the Following feed.
+- [**InstaSane**](https://github.com/n3d1117/InstaSane) by n3d1117 — the idea of the Following feed.
 - [**FFmpegKit**](https://github.com/arthenica/ffmpeg-kit) by arthenica — the video conversion.
 - [**FLEXing**](https://github.com/SoCuul/FLEXing) by SoCuul — the FLEX explorer.

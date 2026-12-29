@@ -9,6 +9,7 @@
 #import "SPKOnboardingViewController.h"
 #import "SPKPreferences.h"
 #import "SPKWhatsNewViewController.h"
+#import "SPKSettingsFooterView.h"
 #import "SPKSettingsHelpSheetViewController.h"
 #import "SPKSettingsPanelViewController.h"
 #import "SPKSettingsPicture.h"
@@ -142,8 +143,12 @@ static __weak SPKSettingsViewController *sSPKOpenPage = nil;
 @property (nonatomic) NSUInteger startingScene;
 /// What the search shows before anything is typed, while it is open.
 @property (nonatomic, copy, nullable) NSArray *searchStartSections;
+/// The end of the main page. Nil on the others.
+@property (nonatomic, strong, nullable) SPKSettingsFooterView *footer;
 
 @end
+
+static NSString *const kSPKPictureHelp = @"Tap an element to hide it or show it. Hold the ones marked ••• for more options. Pale elements are hidden.";
 
 // With a subtitle, the icon sits higher, beside the title: it is drawn in a taller empty image.
 static UIImage *SPKSettingsIconRaisedForSubtitle(UIImage *icon, CGFloat side, CGFloat rise) {
@@ -486,6 +491,11 @@ UIFont *SPKSettingsValueFont(void) {
     [self setupPicture];
     [self setupNavigationItems];
     [self setupSearchController];
+    if (self.searchesAllSettings) {
+        self.footer = [[SPKSettingsFooterView alloc] initWithFrame:self.view.bounds];
+        [self.footer.howItWorks addTarget:self action:@selector(howItWorksTapped) forControlEvents:UIControlEventTouchUpInside];
+        self.tableView.tableFooterView = self.footer;
+    }
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(spk_settingsDidChange:)
@@ -1112,6 +1122,8 @@ UIFont *SPKSettingsValueFont(void) {
         return;
     self.searchStartSections = SPKSettingsSearchStartSections();
     self.sections = [self visibleSections];
+    // The search only shows its results.
+    self.tableView.tableFooterView = nil;
     [self.tableView reloadData];
 }
 
@@ -1120,6 +1132,7 @@ UIFont *SPKSettingsValueFont(void) {
         return;
     self.searchStartSections = nil;
     self.sections = [self visibleSections];
+    self.tableView.tableFooterView = self.footer;
     [self.tableView reloadData];
 }
 
@@ -1423,11 +1436,29 @@ UIFont *SPKSettingsValueFont(void) {
                   outcome:[NSString stringWithFormat:@"%@%@", shown ? @"shown" : @"hidden", waits ? @" after a restart" : @""]];
 }
 
+- (void)howItWorksTapped {
+    NSArray<NSArray<NSString *> *> *entries = @[
+        @[ @"Switches", @"switch.2", @"On means you have what the switch names. Off means you don’t." ],
+        @[ @"Pictures", @"hand.tap", kSPKPictureHelp ],
+        @[ @"Info buttons", @"info.circle", @"The info button next to a section title explains its options." ],
+        @[ @"Restart", @"arrow.clockwise", @"Some changes need a restart. A Restart button then shows at the top." ]
+    ];
+    NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
+    for (NSArray<NSString *> *entry in entries) {
+        SPKSetting *row = [SPKSetting staticCellWithTitle:entry[0]
+                                                 subtitle:@""
+                                                     icon:SPKSettingsSystemIcon(entry[1], SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
+        row.helpText = entry[2];
+        [rows addObject:row];
+    }
+    [SPKSettingsHelpSheetViewController presentForSectionTitle:@"How it works" rows:rows fromViewController:self];
+}
+
 - (void)pictureDidTapInfo:(SPKSettingsPictureView *)picture {
     SPKSetting *howItWorks = [SPKSetting staticCellWithTitle:@"How it works"
                                                     subtitle:@""
                                                         icon:SPKSettingsSystemIcon(@"hand.tap", SPKSettingsCellIconPointSize, UIImageSymbolWeightRegular)];
-    howItWorks.helpText = @"Tap an element to hide it or show it. Hold the ones marked ••• for more options. Pale elements are hidden.";
+    howItWorks.helpText = kSPKPictureHelp;
     NSMutableArray<SPKSetting *> *rows = [NSMutableArray array];
     for (SPKPictureElement *element in picture.visibleElements)
         [rows addObjectsFromArray:element.rows];
