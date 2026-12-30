@@ -11,5 +11,6 @@ Makes a sideloaded Instagram work like the App Store one. Based on
 - **Keychain**: the requests use the keychain group of the signature, so a sign-in stays saved.
 - **Bundle identifier**: inside the app only, Instagram reads its original identifier. The
   extensions keep their own, without which iOS cannot reach them.
+- **Links**: mentions and collaborators open even when the signing app removed the URL schemes.
 
 `build.sh ipa --patch` builds it and adds it to the IPA.

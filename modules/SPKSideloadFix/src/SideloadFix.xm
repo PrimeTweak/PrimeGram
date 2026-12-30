@@ -105,3 +105,22 @@ BOOL isAppExtensionProcess(void) {
 	return value;
 }
 %end
+
+// Instagram opens its own links itself only when their scheme is in Info.plist. A signing app can
+// remove that list, and then no mention or collaborator opens. These are the original ones.
+%hook NSURL
+- (BOOL)ig_isInternal {
+	if (%orig) return YES;
+
+	static NSSet<NSString *> *instagramSchemes;
+	static dispatch_once_t onceToken;
+	dispatch_once(&onceToken, ^{
+		instagramSchemes = [NSSet setWithArray:@[
+			@"instagram", @"instagram-auth", @"instagram-capture", @"instagram-notes-sharing", @"instagram-reels",
+			@"instagram-secure-share", @"instagram-stories", @"fb124024574287414production"
+		]];
+	});
+	NSString *scheme = self.scheme.lowercaseString;
+	return scheme != nil && [instagramSchemes containsObject:scheme];
+}
+%end
