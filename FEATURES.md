@@ -33,15 +33,15 @@ and its page sets it:
 
 - **Tap**: what one touch runs, or the menu
 - **Hold**: the menu itself. Each action has a single place in it. A tap on a line edits it, holding it moves it, and **Add** puts an action on its own line or makes a new submenu. Repost starts out of the menu, in **Add**
-- **Quick actions**: the icons at the top of the menu, 4 at most. They start as **Photos**, **Gallery**, **Share** and **Link**, and can also be **Copy**, **Caption**, **Edit**, **Trim** or **Expand**
+- **Quick actions**: the icons at the top of the menu, 4 at most. They start as **Photos**, **Gallery**, **Share** and **Copy**, and can also be **Link**, **Caption**, **Edit**, **Trim** or **Expand**
 - A submenu has its actions, a **Name** and an **Icon**
 - **Bulk**: the actions for several photos at once, with the same icons at its top
 - **Reset to default**
 
 What it can do:
 
-- On every page: **Save to Photos**, **Save to Gallery**, **Share**, **Copy media**, **Copy download link**, **Edit & save**, **Expand**, **Settings**
-- Everywhere but Profile: **Trim & save**, **View thumbnail**
+- On every page: **Save to Photos**, **Save to Gallery**, **Share**, **Copy media**, **Copy download link**, **Edit**, **Expand** (out of the menu in Feed and Profile while holding the photo opens it), **Settings**
+- Everywhere but Profile: **Trim**, **View thumbnail**
 - Feed, Stories, Reels and Messages: **Save audio to Files**, **Save audio to Gallery**, **Share audio**, **Play audio**, **Copy audio link**
 - Feed and Reels: **Copy caption**, **Repost**
 - Stories: **Copy story link**, **Story mentions**, **Mark stories as seen**, **Auto-save stories**
@@ -212,8 +212,8 @@ A private library for saved photos, videos and sounds, with folders, a search an
 - **Import media**: from Files, or from a Regram backup
 - **Ask to replace original**: when a file is edited
 - **Delete files**: by type, by source, by person, or everything, with the space each one takes
-- **Trim & save**: cuts and crops a video, or keeps one image or only its sound
-- **Edit & save**: crops, turns and flips a photo
+- **Trim**: cuts and crops a video before it is saved, or keeps one image or only its sound
+- **Edit**: crops, turns and flips a photo before it is saved
 
 ## Downloads
 

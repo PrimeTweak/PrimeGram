@@ -5,7 +5,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// "Trim & save": gets the video, opens the editor, then saves the result where it was asked.
+/// "Trim": gets the video, opens the editor, then saves the result where it was asked.
 @interface SPKTrimEntry : NSObject
 
 + (void)beginTrimAndSaveForMediaObject:(nullable id)mediaObject

@@ -5,7 +5,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// "Edit & save": gets the photo, opens the editor, then saves it where it was asked.
+/// "Edit": gets the photo, opens the editor, then saves it where it was asked.
 @interface SPKPhotoEditEntry : NSObject
 
 + (void)beginEditAndSaveForMediaObject:(nullable id)mediaObject

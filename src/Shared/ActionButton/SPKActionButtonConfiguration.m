@@ -20,21 +20,27 @@ static NSArray<NSString *> *SPKFilteredUniqueActionArray(NSArray *values, NSArra
 NSString *const kSPKActionMenuQuickSectionIdentifier = @"quick";
 NSString *const kSPKActionMenuTopLevelSectionIdentifier = @"menu";
 NSString *const kSPKActionMenuBulkSectionIdentifier = @"bulk";
+static NSString *const kSPKActionMenuAudioSectionIdentifier = @"audio";
 
 // The version of the saved menu, so an older one is converted once.
 static NSString *const kSPKActionConfigModelVersionKey = @"model_version";
 static const NSInteger kSPKActionConfigFirstLevelVersion = 2;  // the first one with a first level
-static const NSInteger kSPKActionConfigModelVersion = 3;       // each action has a single place
+static const NSInteger kSPKActionConfigOnePlaceVersion = 3;    // each action has a single place
+static const NSInteger kSPKActionConfigModelVersion = 4;       // two submenus instead of three
 
 NSUInteger const SPKActionMenuMaxCircles = 4;
 
 static NSArray<NSString *> *SPKActionMenuDefaultCircleActions(void) {
-    return @[ kSPKActionDownloadLibrary, kSPKActionDownloadGallery, kSPKActionDownloadShare, kSPKActionCopyDownloadLink ];
+    return @[ kSPKActionDownloadLibrary, kSPKActionDownloadGallery, kSPKActionDownloadShare, kSPKActionCopyMedia ];
+}
+
+static NSArray<NSString *> *SPKActionMenuAudioCircleActions(void) {
+    return @[ kSPKActionDownloadAudio, kSPKActionDownloadAudioGallery, kSPKActionDownloadAudioShare, kSPKActionCopyAudioURL ];
 }
 
 NSArray<NSString *> *SPKActionMenuCircleActions(void) {
     return [SPKActionMenuDefaultCircleActions() arrayByAddingObjectsFromArray:@[
-        kSPKActionCopyMedia, kSPKActionCopyCaption, kSPKActionEditSave, kSPKActionTrimSave, kSPKActionExpand
+        kSPKActionCopyDownloadLink, kSPKActionCopyCaption, kSPKActionEditSave, kSPKActionTrimSave, kSPKActionExpand
     ]];
 }
 
@@ -52,12 +58,23 @@ NSString *SPKActionMenuCircleTitle(NSString *identifier) {
         kSPKActionDownloadAllLibrary : @"Photos",
         kSPKActionDownloadAllGallery : @"Gallery",
         kSPKActionDownloadAllShare : @"Share",
-        kSPKActionDownloadAllLinks : @"Link"
+        kSPKActionDownloadAllClipboard : @"Copy",
+        kSPKActionDownloadAudio : @"Files",
+        kSPKActionDownloadAudioGallery : @"Gallery",
+        kSPKActionDownloadAudioShare : @"Share",
+        kSPKActionCopyAudioURL : @"Link"
     }[identifier] ?: @"";
 }
 
 BOOL SPKActionMenuBulkActionIsCircle(NSString *identifier) {
     return SPKActionMenuCircleTitle(identifier).length > 0;
+}
+
+NSArray<NSString *> *SPKActionMenuCirclesOfSubmenu(SPKActionMenuSection *submenu, NSArray<NSString *> *visibleActions) {
+    if (!submenu.collapsible || ![submenu.identifier isEqualToString:kSPKActionMenuAudioSectionIdentifier])
+        return @[];
+    NSArray<NSString *> *circles = SPKFilteredActionArray(SPKFilteredActionArray(submenu.actions, SPKActionMenuAudioCircleActions()), visibleActions);
+    return circles.count > 1 ? circles : @[];
 }
 
 NSString *SPKActionButtonTopicKeyForSource(SPKActionButtonSource source) {
@@ -251,8 +268,8 @@ static SPKActionMenuSection *SPKFirstLevelPart(NSArray<NSString *> *actions, SPK
     return SPKMenuPart(kSPKActionMenuTopLevelSectionIdentifier, @"Menu", @"action", NO, actions, source);
 }
 
-static SPKActionMenuSection *SPKAudioPart(SPKActionButtonSource source) {
-    return SPKMenuPart(@"audio", @"Audio", @"audio_upload", YES, @[ kSPKActionDownloadAudio, kSPKActionDownloadAudioShare, kSPKActionDownloadAudioGallery, kSPKActionPlayAudio, kSPKActionCopyAudioURL ], source);
+static SPKActionMenuSection *SPKAudioPart(NSArray<NSString *> *actions, SPKActionButtonSource source) {
+    return SPKMenuPart(kSPKActionMenuAudioSectionIdentifier, @"Audio", @"audio_upload", YES, actions, source);
 }
 
 // The actions about a person, a chat or a story, before what closes "More".
@@ -273,35 +290,48 @@ static NSArray<SPKActionMenuSection *> *SPKMenuWithoutEmptyParts(NSArray<SPKActi
                   }]];
 }
 
-// The icons, then the actions on a line of their own, then the submenus. Repost is only in "Add",
+// The icons, then what changes the photo or video, then the submenus. Repost is only in "Add",
 // since Instagram already has its button on the post.
 NSArray<SPKActionMenuSection *> *SPKActionButtonDefaultSectionsForSource(SPKActionButtonSource source) {
+    return SPKMenuWithoutEmptyParts(@[
+        SPKQuickPart(SPKActionMenuDefaultCircleActions(), source),
+        SPKFirstLevelPart(@[ kSPKActionEditSave, kSPKActionTrimSave, kSPKActionProfileCopyInfo ], source),
+        SPKAudioPart([SPKActionMenuAudioCircleActions() arrayByAddingObject:kSPKActionPlayAudio], source),
+        SPKMorePart(@[ kSPKActionExpand, kSPKActionViewThumbnail, kSPKActionCopyCaption, kSPKActionCopyLink, kSPKActionCopyDownloadLink ], @[ kSPKActionOpenTopicSettings ], source)
+    ]);
+}
+
+static NSArray<NSString *> *SPKFormerAudioActions(void) {
+    return @[ kSPKActionDownloadAudio, kSPKActionDownloadAudioShare, kSPKActionDownloadAudioGallery, kSPKActionPlayAudio, kSPKActionCopyAudioURL ];
+}
+
+// The default menu of version 2, to know the saved ones nobody changed.
+static NSArray<SPKActionMenuSection *> *SPKSecondDefaultSectionsForSource(SPKActionButtonSource source) {
+    return SPKMenuWithoutEmptyParts(@[
+        SPKFirstLevelPart(@[], source),
+        SPKMenuPart(@"download", @"Download", @"download", YES, @[ kSPKActionDownloadLibrary, kSPKActionDownloadShare, kSPKActionDownloadGallery, kSPKActionEditSave, kSPKActionTrimSave ], source),
+        SPKMenuPart(@"copy", @"Copy", @"copy", YES, @[ kSPKActionCopyLink, kSPKActionCopyDownloadLink, kSPKActionCopyMedia, kSPKActionCopyCaption, kSPKActionProfileCopyInfo ], source),
+        SPKMorePart(@[ kSPKActionRepost ], @[ kSPKActionOpenTopicSettings ], source),
+        SPKAudioPart(SPKFormerAudioActions(), source),
+        SPKMenuPart(@"zoom", @"Zoom", @"zoom", YES, @[ kSPKActionExpand, kSPKActionViewThumbnail ], source)
+    ]);
+}
+
+// The one of version 3, for the same reason.
+static NSArray<SPKActionMenuSection *> *SPKThirdDefaultSectionsForSource(SPKActionButtonSource source) {
     NSMutableArray<NSString *> *lines = [@[ kSPKActionEditSave, kSPKActionTrimSave, kSPKActionExpand ] mutableCopy];
     SPKActionMenuSection *copies = SPKMenuPart(@"copy", @"Copy", @"copy", YES, @[ kSPKActionCopyLink, kSPKActionCopyMedia, kSPKActionCopyCaption ], source);
-    // Not a submenu for a single action.
     if (copies.actions.count == 1) {
         [lines addObjectsFromArray:copies.actions];
         [copies.actions removeAllObjects];
     }
     [lines addObject:kSPKActionProfileCopyInfo];
     return SPKMenuWithoutEmptyParts(@[
-        SPKQuickPart(SPKActionMenuDefaultCircleActions(), source),
+        SPKQuickPart(@[ kSPKActionDownloadLibrary, kSPKActionDownloadGallery, kSPKActionDownloadShare, kSPKActionCopyDownloadLink ], source),
         SPKFirstLevelPart(lines, source),
         copies,
-        SPKAudioPart(source),
+        SPKAudioPart(SPKFormerAudioActions(), source),
         SPKMorePart(@[], @[ kSPKActionViewThumbnail, kSPKActionOpenTopicSettings ], source)
-    ]);
-}
-
-// The default menu of version 2, to know the saved ones nobody changed.
-static NSArray<SPKActionMenuSection *> *SPKFormerDefaultSectionsForSource(SPKActionButtonSource source) {
-    return SPKMenuWithoutEmptyParts(@[
-        SPKFirstLevelPart(@[], source),
-        SPKMenuPart(@"download", @"Download", @"download", YES, @[ kSPKActionDownloadLibrary, kSPKActionDownloadShare, kSPKActionDownloadGallery, kSPKActionEditSave, kSPKActionTrimSave ], source),
-        SPKMenuPart(@"copy", @"Copy", @"copy", YES, @[ kSPKActionCopyLink, kSPKActionCopyDownloadLink, kSPKActionCopyMedia, kSPKActionCopyCaption, kSPKActionProfileCopyInfo ], source),
-        SPKMorePart(@[ kSPKActionRepost ], @[ kSPKActionOpenTopicSettings ], source),
-        SPKAudioPart(source),
-        SPKMenuPart(@"zoom", @"Zoom", @"zoom", YES, @[ kSPKActionExpand, kSPKActionViewThumbnail ], source)
     ]);
 }
 
@@ -368,7 +398,8 @@ static NSArray<SPKActionMenuSection *> *SPKFormerDefaultSectionsForSource(SPKAct
     NSNumber *storedVersion = [stored[kSPKActionConfigModelVersionKey] isKindOfClass:[NSNumber class]] ? stored[kSPKActionConfigModelVersionKey] : nil;
     if (isSavedMenu && storedVersion.integerValue < kSPKActionConfigFirstLevelVersion)
         [configuration migrateToConfigureMenuModel];
-    if (isSavedMenu && storedVersion.integerValue < kSPKActionConfigModelVersion)
+    if (isSavedMenu && storedVersion.integerValue < kSPKActionConfigModelVersion && ![configuration becomesDefaultIfUnchanged] &&
+        storedVersion.integerValue < kSPKActionConfigOnePlaceVersion)
         [configuration giveEachActionOnePlace];
 
     [configuration seedBulkSectionIfNeeded];
@@ -414,36 +445,53 @@ static NSArray<SPKActionMenuSection *> *SPKFormerDefaultSectionsForSource(SPKAct
     [self.disabledActions removeAllObjects];
 }
 
-// Converts the menus where an icon at the top was also in a submenu. A menu nobody changed becomes
-// the new default. In the others the icons leave the submenus, and everything else keeps its place.
+// Gives the new default to a menu nobody changed. The others stay as they were made.
+- (BOOL)becomesDefaultIfUnchanged {
+    SPKActionMenuSection *bulk = [self bulkSection];
+    NSMutableArray<SPKActionMenuSection *> *parts = [self.sections mutableCopy];
+    [parts removeObject:bulk];
+    NSArray *current = [parts valueForKey:@"dictionaryRepresentation"];
+    if (![current isEqualToArray:[SPKSecondDefaultSectionsForSource(self.source) valueForKey:@"dictionaryRepresentation"]] &&
+        ![current isEqualToArray:[SPKThirdDefaultSectionsForSource(self.source) valueForKey:@"dictionaryRepresentation"]])
+        return NO;
+    parts = [SPKActionButtonDefaultSectionsForSource(self.source) mutableCopy];
+    if (bulk) {
+        [self orderFormerBulk:bulk];
+        [parts addObject:bulk];
+    }
+    self.sections = parts;
+    return YES;
+}
+
+// Converts the menus where an icon at the top was also in a submenu. The icons leave the submenus,
+// and everything else keeps its place.
 - (void)giveEachActionOnePlace {
     SPKActionMenuSection *bulk = [self bulkSection];
     NSMutableArray<SPKActionMenuSection *> *parts = [self.sections mutableCopy];
     [parts removeObject:bulk];
-    NSArray *former = [SPKFormerDefaultSectionsForSource(self.source) valueForKey:@"dictionaryRepresentation"];
-    if ([[parts valueForKey:@"dictionaryRepresentation"] isEqualToArray:former]) {
-        parts = [SPKActionButtonDefaultSectionsForSource(self.source) mutableCopy];
-    } else {
-        NSMutableArray<NSString *> *icons = [NSMutableArray array];
-        for (NSString *identifier in SPKActionMenuDefaultCircleActions()) {
-            if ([self sectionIdentifierForAction:identifier])
-                [icons addObject:identifier];
-        }
-        for (SPKActionMenuSection *part in [parts copy]) {
-            BOOL hadActions = part.actions.count > 0;
-            [part.actions removeObjectsInArray:icons];
-            if (part.collapsible && hadActions && part.actions.count == 0)
-                [parts removeObject:part];
-        }
-        [parts insertObject:SPKQuickPart(icons, self.source) atIndex:0];
+    NSMutableArray<NSString *> *icons = [NSMutableArray array];
+    for (NSString *identifier in SPKActionMenuDefaultCircleActions()) {
+        if ([self sectionIdentifierForAction:identifier])
+            [icons addObject:identifier];
     }
+    for (SPKActionMenuSection *part in [parts copy]) {
+        BOOL hadActions = part.actions.count > 0;
+        [part.actions removeObjectsInArray:icons];
+        if (part.collapsible && hadActions && part.actions.count == 0)
+            [parts removeObject:part];
+    }
+    [parts insertObject:SPKQuickPart(icons, self.source) atIndex:0];
     if (bulk) {
-        // Its icons in the same order as the ones at the top, unless that was changed too.
-        if ([bulk.actions isEqualToArray:@[ kSPKActionDownloadAllLibrary, kSPKActionDownloadAllShare, kSPKActionDownloadAllGallery, kSPKActionDownloadAllLinks, kSPKActionDownloadAllClipboard ]])
-            [bulk.actions exchangeObjectAtIndex:1 withObjectAtIndex:2];
+        [self orderFormerBulk:bulk];
         [parts addObject:bulk];
     }
     self.sections = parts;
+}
+
+// The icons of "Bulk" in the same order as the ones at the top, unless that was changed too.
+- (void)orderFormerBulk:(SPKActionMenuSection *)bulk {
+    if ([bulk.actions isEqualToArray:@[ kSPKActionDownloadAllLibrary, kSPKActionDownloadAllShare, kSPKActionDownloadAllGallery, kSPKActionDownloadAllLinks, kSPKActionDownloadAllClipboard ]])
+        [bulk.actions exchangeObjectAtIndex:1 withObjectAtIndex:2];
 }
 
 - (NSString *)configDefaultsKey {

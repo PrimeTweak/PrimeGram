@@ -32,7 +32,7 @@ The essentials, in the order of the settings. [`FEATURES.md`](FEATURES.md) lists
 
 <table>
 <tbody><tr><td nowrap><img src="images/icons/action.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><img align="right" src="images/icon.png" alt="" width="5000" height="0"><b>Action button</b><br>A button on posts, stories, reels, chats, Instants and profiles. A tap runs the action you choose, holding it opens the menu.</td></tr></tbody>
-<tbody><tr><td nowrap><img src="images/icons/quick.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Quick actions</b><br>Up to four icons at the top of the menu: <em>Photos</em>, <em>Gallery</em>, <em>Share</em>, <em>Link</em>, <em>Copy</em>, <em>Caption</em>, <em>Edit</em>, <em>Trim</em> or <em>Expand</em>.</td></tr></tbody>
+<tbody><tr><td nowrap><img src="images/icons/quick.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Quick actions</b><br>Up to four icons at the top of the menu: <em>Photos</em>, <em>Gallery</em>, <em>Share</em>, <em>Copy</em>, <em>Link</em>, <em>Caption</em>, <em>Edit</em>, <em>Trim</em> or <em>Expand</em>.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/menu.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Your own menu</b><br>Move the lines, group them in submenus, then name each one and pick its icon.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/stack.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Bulk</b><br>Save, share or copy every photo of a post at once, or only the ones you pick.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/confirm.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Confirmations</b><br>Asks before a like, a follow, a call, a repost or any other tap you would regret.</td></tr></tbody>
@@ -181,8 +181,8 @@ The essentials, in the order of the settings. [`FEATURES.md`](FEATURES.md) lists
 
 <table>
 <tbody><tr><td nowrap><img src="images/icons/library.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><img align="right" src="images/icon.png" alt="" width="5000" height="0"><b>Gallery</b><br>A private library inside Instagram, with folders, a search, filters and labels.</td></tr></tbody>
-<tbody><tr><td nowrap><img src="images/icons/trim.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Trim &amp; save</b><br>Cuts and crops a video, or keeps one image or only its sound.</td></tr></tbody>
-<tbody><tr><td nowrap><img src="images/icons/crop.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Edit &amp; save</b><br>Crops, turns and flips a photo.</td></tr></tbody>
+<tbody><tr><td nowrap><img src="images/icons/trim.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Trim</b><br>Cuts and crops a video before it is saved, or keeps one image or only its sound.</td></tr></tbody>
+<tbody><tr><td nowrap><img src="images/icons/crop.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Edit</b><br>Crops, turns and flips a photo before it is saved.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/import.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Import media</b><br>Adds files from the Files app or a Regram backup.</td></tr></tbody>
 <tbody><tr><td nowrap><img src="images/icons/lock.svg" alt="" width="36">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td><b>Passcode lock</b><br>Asks for a passcode before it opens.</td></tr></tbody>
 </table>

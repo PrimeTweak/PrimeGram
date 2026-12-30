@@ -34,10 +34,10 @@
                                                     title:@"Save to Gallery"
                                                  iconName:@"sparkle_gallery"],
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionTrimSave
-                                                    title:@"Trim & save"
+                                                    title:@"Trim"
                                                  iconName:@"trim"],
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionEditSave
-                                                    title:@"Edit & save"
+                                                    title:@"Edit"
                                                  iconName:@"crop"],
             [SPKActionDescriptor descriptorWithIdentifier:kSPKActionDownloadAudio
                                                     title:@"Save audio to Files"

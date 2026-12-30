@@ -63,6 +63,8 @@ FOUNDATION_EXPORT NSArray<NSString *> *SPKActionMenuCircleActions(void);
 FOUNDATION_EXPORT NSString *SPKActionMenuCircleTitle(NSString *identifier);
 // YES for an action of "Bulk" that is drawn as an icon at its top.
 FOUNDATION_EXPORT BOOL SPKActionMenuBulkActionIsCircle(NSString *identifier);
+// The actions of a submenu that are icons at its top: the ones that save, share and copy the audio.
+FOUNDATION_EXPORT NSArray<NSString *> *SPKActionMenuCirclesOfSubmenu(SPKActionMenuSection *submenu, NSArray<NSString *> *visibleActions);
 
 FOUNDATION_EXPORT NSString *SPKActionButtonTopicKeyForSource(SPKActionButtonSource source);
 FOUNDATION_EXPORT NSString *SPKActionButtonTopicTitleForSource(SPKActionButtonSource source);

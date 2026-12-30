@@ -2056,17 +2056,27 @@ static NSArray<NSString *> *SPKVisibleActionsForContext(SPKActionButtonContext *
     return visible;
 }
 
-// The actions of the menu. A line leaves while its own button is on the story, unless the menu would
-// be empty without it.
+// YES when holding the photo or video already opens it full screen on this page.
+static BOOL SPKHoldOpensFullScreen(SPKActionButtonSource source) {
+    return (source == SPKActionButtonSourceFeed && [SPKUtils getBoolPref:@"feed_long_press_expand"]) ||
+           (source == SPKActionButtonSourceProfile && [SPKUtils getBoolPref:@"profile_photo_zoom"]);
+}
+
+// The actions of the menu. One leaves while its own button is on the story, or while a hold does the
+// same, unless the menu would be empty without it.
 static NSArray<NSString *> *SPKMenuActionsForContext(SPKActionButtonContext *context,
                                                      SPKActionButtonConfiguration *configuration,
                                                      NSArray<NSString *> *visibleActions) {
-    if (context.source != SPKActionButtonSourceStories)
+    BOOL isStory = context.source == SPKActionButtonSourceStories;
+    BOOL holdOpens = SPKHoldOpensFullScreen(context.source);
+    if (!isStory && !holdOpens)
         return visibleActions;
     NSMutableArray<NSString *> *actions = [visibleActions mutableCopy];
-    if (SPKStoryShowsButton(context.view, SPKStoryMentionsButtonTag))
+    if (holdOpens)
+        [actions removeObject:kSPKActionExpand];
+    if (isStory && SPKStoryShowsButton(context.view, SPKStoryMentionsButtonTag))
         [actions removeObject:kSPKActionStoryMentionsSheet];
-    if (SPKStoryShowsButton(context.view, SPKStorySeenButtonTag))
+    if (isStory && SPKStoryShowsButton(context.view, SPKStorySeenButtonTag))
         [actions removeObject:kSPKActionToggleStorySeenUserRule];
     // A tap can run an action that is not in the menu.
     NSSet<NSString *> *outOfMenu = [NSSet setWithArray:configuration.unassignedActions];
@@ -3430,8 +3440,14 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
             continue;
 
         NSMutableArray<SPKActionMenuNode *> *groupNodes = [NSMutableArray array];
+        NSArray<NSString *> *groupCircles = SPKActionMenuCirclesOfSubmenu(group, visibleActions);
+        SPKActionMenuNode *groupCirclesNode = SPKCirclesNode(groupCircles, ^(NSString *identifier) {
+            SPKRunPickedAction(identifier, context, weakButton);
+        });
+        if (groupCirclesNode)
+            [groupNodes addObject:groupCirclesNode];
         for (NSString *identifier in group.actions) {
-            if (![visibleActions containsObject:identifier])
+            if (![visibleActions containsObject:identifier] || [groupCircles containsObject:identifier])
                 continue;
             if (context.source == SPKActionButtonSourceProfile && [identifier isEqualToString:kSPKActionProfileCopyInfo]) {
                 NSMutableArray<SPKActionMenuNode *> *copyNodes = [NSMutableArray array];
@@ -3456,7 +3472,7 @@ static NSArray<SPKActionMenuNode *> *SPKBuildActionMenuNodes(SPKActionButtonCont
             continue;
 
         // A group is a submenu, unless it has a single action.
-        if (group.collapsible && groupNodes.count > 1) {
+        if (group.collapsible && (groupNodes.count > 1 || groupCirclesNode)) {
             [nodes addObject:[SPKActionMenuNode branchWithTitle:(group.title.length > 0 ? group.title : @"More")
                                                           image:[SPKAssetUtils menuIconNamed:(group.iconName.length > 0 ? group.iconName : @"more")]
                                                        children:groupNodes]];
@@ -3528,8 +3544,14 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
             continue;
 
         NSMutableArray<UIMenuElement *> *groupElements = [NSMutableArray array];
+        NSArray<NSString *> *groupCircles = SPKActionMenuCirclesOfSubmenu(group, visibleActions);
+        UIMenu *groupCirclesMenu = SPKCirclesMenu(groupCircles, ^(NSString *identifier) {
+            SPKRunPickedAction(identifier, context, weakButton);
+        });
+        if (groupCirclesMenu)
+            [groupElements addObject:groupCirclesMenu];
         for (NSString *identifier in identifiers) {
-            if (![visibleActions containsObject:identifier])
+            if (![visibleActions containsObject:identifier] || [groupCircles containsObject:identifier])
                 continue;
 
             if (context.source == SPKActionButtonSourceProfile && [identifier isEqualToString:kSPKActionProfileCopyInfo]) {
@@ -3560,7 +3582,7 @@ static NSArray<UIMenuElement *> *SPKBuildActionMenuElements(SPKActionButtonConte
 
         if (groupElements.count == 0)
             continue;
-        if (group.collapsible && groupElements.count > 1) {
+        if (group.collapsible && (groupElements.count > 1 || groupCirclesMenu)) {
             UIImage *sectionImage = nil;
             if (group.iconName.length > 0) {
                 // Coloring an icon changes its size, so the size is set again.
@@ -3681,7 +3703,7 @@ void SPKConfigureActionButton(UIButton *button, SPKActionButtonContext *context)
         id bulkMedia = SPKResolveBulkMediaForContext(context);
         bulkEntryCount = SPKDownloadableEntries(SPKEntriesFromMedia(bulkMedia)).count;
     }
-    NSString *menuSignature = SPKActionButtonMenuSignature(context, configuration, visibleActions, defaultIdentifier, bulkEntryCount);
+    NSString *menuSignature = SPKActionButtonMenuSignature(context, configuration, SPKMenuActionsForContext(context, configuration, visibleActions), defaultIdentifier, bulkEntryCount);
     NSString *existingSignature = objc_getAssociatedObject(button, kSPKActionButtonMenuSignatureAssocKey);
     if ([existingSignature isEqualToString:menuSignature] && button.menu != nil) {
         button.showsMenuAsPrimaryAction = shouldOpenMenuOnTap;
